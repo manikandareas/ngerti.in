@@ -1,3 +1,37 @@
 @import 'tailwindcss';
 @import 'uniwind';
 @import './src/theme/tokens.css';
+
+@layer theme {
+  :root {
+    @variant ios {
+      --font-mono: 'Menlo';
+    }
+    @variant android {
+      --font-mono: 'monospace';
+    }
+  }
+}
+
+/*
+ * What a kit part looks like until its caller says otherwise. Classes clash by their place in the
+ * stylesheet, not by their order in `className`, so a default that is a utility could win over the
+ * caller's. In this layer every utility wins.
+ */
+@layer components {
+  .kit-text {
+    font-size: 17px;
+    color: var(--color-primary);
+  }
+  .kit-button {
+    min-height: 52px;
+    padding-inline: 20px;
+  }
+  .kit-bar {
+    background-color: var(--color-surface-canvas);
+  }
+  .kit-elapsed {
+    font-size: 15px;
+    color: var(--color-secondary);
+  }
+}

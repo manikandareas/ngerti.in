@@ -86,7 +86,7 @@ test('remove signs out on the server and drops the token, even offline', async (
   await servers.add(server('b'), 'nus_b')
   await servers.remove('b')
 
-  const [url, init] = mockFetch.mock.calls[0]!
+  const [url, init] = mockFetch.mock.calls[0]
 
   expect(url).toBe('https://b.example/auth/sessions/current')
   expect(init.method).toBe('DELETE')

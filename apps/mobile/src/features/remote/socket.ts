@@ -92,7 +92,7 @@ export function connectRemote(
       at: Date.now(),
       buttons: bytes[1],
       x: (bytes[2] << 8) | bytes[3],
-      y: (bytes[4] << 8) | bytes[5]!,
+      y: (bytes[4] << 8) | bytes[5],
     }
     put(bytes)
   }

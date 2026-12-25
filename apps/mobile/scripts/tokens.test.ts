@@ -8,7 +8,7 @@ import { themeCss } from './tokens'
 test('every theme defines the same variables', () => {
   const css = themeCss()
   const names = (theme: string) => {
-    const block = css.split(`@variant ${theme} {`)[1]!.split('}')[0]!
+    const block = css.split(`@variant ${theme} {`)[1].split('}')[0]
 
     return [...block.matchAll(/(--color-[a-z0-9-]+):/g)]
       .map((m) => m[1])

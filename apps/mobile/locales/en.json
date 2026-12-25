@@ -1,0 +1,10 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "To scan a pairing code and to send a Bot what you photograph.",
+    "NSMicrophoneUsageDescription": "To let you speak to your Bots.",
+    "NSSpeechRecognitionUsageDescription": "To turn what you say into text.",
+    "NSPhotoLibraryUsageDescription": "To attach the photos you choose.",
+    "NSFaceIDUsageDescription": "To open Ngertiin, and to approve a Bot signing in to a website.",
+    "NSLocalNetworkUsageDescription": "To reach a Ngertiin server on your own network."
+  }
+}

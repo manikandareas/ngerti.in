@@ -1,0 +1,10 @@
+{
+  "ios": {
+    "NSCameraUsageDescription": "Untuk memindai kode pemasangan dan mengirim hasil fotomu ke Bot.",
+    "NSMicrophoneUsageDescription": "Supaya kamu bisa berbicara dengan Bot.",
+    "NSSpeechRecognitionUsageDescription": "Untuk mengubah ucapanmu menjadi teks.",
+    "NSPhotoLibraryUsageDescription": "Untuk melampirkan foto yang kamu pilih.",
+    "NSFaceIDUsageDescription": "Untuk membuka Ngertiin dan mengizinkan Bot masuk ke sebuah situs.",
+    "NSLocalNetworkUsageDescription": "Untuk menghubungi server Ngertiin di jaringanmu sendiri."
+  }
+}

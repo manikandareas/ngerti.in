@@ -1,13 +1,8 @@
+import english from './locales/en.json'
+
 import type { ExpoConfig } from 'expo/config'
 
-// PLACEHOLDER WORDING: every iOS permission text lives here until the final words are written.
-const usage = {
-  camera: 'Ngertiin uses the camera to take photos and scan codes.',
-  microphone: 'Ngertiin uses the microphone so you can talk to your Bots.',
-  speech: 'Ngertiin turns your speech into text.',
-  photos: 'Ngertiin uses the photos you pick as attachments.',
-  faceId: 'Ngertiin uses Face ID to unlock the app.',
-}
+const { ios: usage } = english
 
 const config: ExpoConfig = {
   name: 'Ngertiin',
@@ -21,9 +16,14 @@ const config: ExpoConfig = {
     // A free Apple ID signs its own test ID, so the real one stays free for the paid team.
     bundleIdentifier: process.env.IOS_BUNDLE_ID ?? 'ai.ngertiin.ios',
     supportsTablet: false,
-    infoPlist: { ITSAppUsesNonExemptEncryption: false },
+    infoPlist: {
+      ITSAppUsesNonExemptEncryption: false,
+      CFBundleAllowMixedLocalizations: true,
+      NSLocalNetworkUsageDescription: usage.NSLocalNetworkUsageDescription,
+    },
   },
   android: { package: 'ai.ngertiin.android' },
+  locales: { en: './locales/en.json', id: './locales/id.json' },
   plugins: [
     'expo-router',
     'expo-splash-screen',
@@ -36,20 +36,29 @@ const config: ExpoConfig = {
       'expo-build-properties',
       { ios: { deploymentTarget: '17.0' }, android: { minSdkVersion: 29 } },
     ],
-    ['expo-camera', { cameraPermission: usage.camera, microphonePermission: usage.microphone }],
+    [
+      'expo-camera',
+      {
+        cameraPermission: usage.NSCameraUsageDescription,
+        microphonePermission: usage.NSMicrophoneUsageDescription,
+      },
+    ],
     [
       'expo-image-picker',
       {
-        photosPermission: usage.photos,
-        cameraPermission: usage.camera,
-        microphonePermission: usage.microphone,
+        photosPermission: usage.NSPhotoLibraryUsageDescription,
+        cameraPermission: usage.NSCameraUsageDescription,
+        microphonePermission: usage.NSMicrophoneUsageDescription,
       },
     ],
-    ['expo-local-authentication', { faceIDPermission: usage.faceId }],
-    ['expo-secure-store', { faceIDPermission: usage.faceId }],
+    ['expo-local-authentication', { faceIDPermission: usage.NSFaceIDUsageDescription }],
+    ['expo-secure-store', { faceIDPermission: usage.NSFaceIDUsageDescription }],
     [
       'expo-speech-recognition',
-      { microphonePermission: usage.microphone, speechRecognitionPermission: usage.speech },
+      {
+        microphonePermission: usage.NSMicrophoneUsageDescription,
+        speechRecognitionPermission: usage.NSSpeechRecognitionUsageDescription,
+      },
     ],
   ],
 }

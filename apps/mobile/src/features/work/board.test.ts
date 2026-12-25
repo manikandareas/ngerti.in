@@ -1,0 +1,105 @@
+import { keys, queryClient } from '../../api/queries'
+import { servers } from '../../api/servers'
+
+import { columnsOf, moveCard } from './board'
+import { stopGoal } from './goals'
+
+import type { BoardDetail } from './board'
+
+const mockFetch = jest.fn<Promise<Response>, [string, RequestInit]>()
+
+jest.mock('expo/fetch', () => ({
+  fetch: (url: string, init: RequestInit) => mockFetch(url, init),
+}))
+jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-US' }] }))
+jest.mock('expo-network', () => ({
+  addNetworkStateListener: () => ({ remove: () => undefined }),
+  getNetworkStateAsync: () => Promise.resolve({ isConnected: true }),
+}))
+jest.mock('expo-sqlite/kv-store', () => ({ getItemSync: () => null, setItemSync: () => undefined }))
+jest.mock('expo-secure-store', () => ({
+  setItemAsync: () => Promise.resolve(),
+  getItemAsync: () => Promise.resolve('nus_1'),
+  deleteItemAsync: () => Promise.resolve(),
+}))
+
+const detail: BoardDetail = {
+  columns: [
+    { id: 'doing', name: 'Doing', order: 2, auto_start: true },
+    { id: 'todo', name: 'To do', order: 1, auto_start: false },
+  ],
+  cards: [
+    {
+      id: 'c',
+      board_id: 'b',
+      column_id: 'todo',
+      key: 'A-1',
+      title: 'One',
+      revision: 4,
+      is_done: false,
+      run_status: null,
+      assignee_agent_id: null,
+      assignee_name: null,
+      work_session_id: null,
+    },
+  ],
+}
+const columnNow = () =>
+  queryClient.getQueryData<BoardDetail>(keys.board('s', 'b'))?.cards[0]?.column_id
+const card = () => columnsOf(detail, [])[0].cards[0]
+
+beforeAll(() =>
+  servers.add(
+    { id: 's', origin: 'https://a', name: 's', user: { id: 'u', name: 'u' }, teamId: 't' },
+    'nus_1',
+  ),
+)
+beforeEach(() => {
+  mockFetch.mockReset()
+  queryClient.setQueryData(keys.board('s', 'b'), detail)
+})
+afterAll(() => queryClient.clear())
+
+test('columns come in their order and say which one starts the Bot', () => {
+  expect(columnsOf(detail, []).map(({ id, autoStart }) => [id, autoStart])).toEqual([
+    ['todo', false],
+    ['doing', true],
+  ])
+})
+
+test('a moved card goes there at once and returns to its column on a 409', async () => {
+  let seen: string | undefined
+
+  mockFetch.mockImplementation(() => {
+    seen = columnNow()
+
+    return Promise.resolve(
+      new Response(JSON.stringify({ error: { code: 'board_card_changed' } }), { status: 409 }),
+    )
+  })
+
+  await expect(moveCard(card(), 'doing')).resolves.toBe('conflict')
+  expect(seen).toBe('doing')
+  expect(columnNow()).toBe('todo')
+  const [url, init] = mockFetch.mock.calls[0]
+
+  expect(url).toBe('https://a/agent/boards/b/cards/c/move?teamId=t')
+  expect(JSON.parse(init.body as string)).toEqual({ expected_revision: 4, column_id: 'doing' })
+})
+
+test('a move the server took stays', async () => {
+  mockFetch.mockImplementation(() => Promise.resolve(new Response('{}')))
+
+  await expect(moveCard(card(), 'doing')).resolves.toBeUndefined()
+  expect(columnNow()).toBe('doing')
+})
+
+test('stopping a Goal sends the revision it was read at', async () => {
+  mockFetch.mockImplementation(() => Promise.resolve(new Response('{}')))
+
+  await stopGoal({ id: 'g', sessionId: 'x', revision: 7 })
+  const [url, init] = mockFetch.mock.calls[0]
+
+  expect(url).toBe('https://a/agent/conversations/x/goals/g?teamId=t')
+  expect(JSON.parse(init.body as string)).toEqual({ expected_revision: 7, state: 'stopped' })
+})

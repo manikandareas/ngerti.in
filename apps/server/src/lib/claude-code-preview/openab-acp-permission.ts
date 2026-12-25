@@ -37,6 +37,9 @@ function parsePermissionRequest(params: unknown): OpenAbPermissionRequest | null
       ? [{ optionId: option.optionId, name: option.name, kind: option.kind }]
       : []
   })
+  const seconds = (value._meta as Record<string, unknown> | null | undefined)?.[
+    'dev.openab/permissionWaitSecs'
+  ]
 
   return {
     sessionId: value.sessionId,
@@ -51,6 +54,7 @@ function parsePermissionRequest(params: unknown): OpenAbPermissionRequest | null
         : { rawInput: (toolCall as Record<string, unknown>).rawInput }),
     },
     options,
+    ...(typeof seconds === 'number' && seconds > 0 ? { waitMs: seconds * 1000 } : {}),
   }
 }
 

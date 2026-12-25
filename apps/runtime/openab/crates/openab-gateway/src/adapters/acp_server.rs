@@ -81,6 +81,9 @@ const MAX_INFLIGHT_ESTABLISHES: usize = 64;
 /// Timeout ordering contract (each layer strictly below the next, so the layer that owns the
 /// failure also reports it): gateway idle timeout (this) < pool `prompt_hard_timeout_secs` <
 /// client per-prompt timeout (Ngertiin: 15 min).
+///
+/// An open permission request is not quiet: core keeps the heartbeat going while a person decides,
+/// so [`PERMISSION_RELAY_TIMEOUT_SECS`] bounds that wait instead.
 pub const ACP_PROMPT_IDLE_TIMEOUT_SECS: u64 = 180;
 
 /// Floor for the env override: below this a single slow chunk boundary would spuriously kill
@@ -727,6 +730,9 @@ fn refresh_session_passthrough(session: &mut AcpSession, params: Option<&Value>)
 }
 
 const PERMISSION_POLICY_META_KEY: &str = "dev.openab/permissionPolicy";
+/// Tells the client how long it may let a person decide. A runtime that ends a quiet turn during
+/// the request does not send it.
+const PERMISSION_WAIT_META_KEY: &str = "dev.openab/permissionWaitSecs";
 const PERMISSION_RELAY_TIMEOUT_SECS: u64 = 900;
 /// Covers a client noticing its lost connection and reattaching (Ngertiin: up to ~10 s to detect a
 /// moved device tunnel, then resume retries at 0, 1, 2, 5 and 10 s).
@@ -1422,6 +1428,10 @@ async fn relay_permission(
         return Err("session/request_permission params must be an object".into());
     };
     object.insert("sessionId".into(), Value::String(session_id));
+    let meta = object.entry("_meta").or_insert(Value::Null);
+    if meta.is_null() || meta.is_object() {
+        meta[PERMISSION_WAIT_META_KEY] = json!(PERMISSION_RELAY_TIMEOUT_SECS);
+    }
     let allowed_options: std::collections::HashSet<String> = object
         .get("options")
         .and_then(Value::as_array)
@@ -5488,7 +5498,8 @@ mod acp_requests {
                 json!({
                     "sessionId": "sess_inner",
                     "toolCall": {"toolCallId": "tool-1", "title": "Run command"},
-                    "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}]
+                    "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}],
+                    "_meta": {"agent": "kept"}
                 }),
             )
             .await
@@ -5498,6 +5509,11 @@ mod acp_requests {
             serde_json::from_str(&out_rx.recv().await.expect("permission request frame")).unwrap();
         assert_eq!(frame["method"], json!("session/request_permission"));
         assert_eq!(frame["params"]["sessionId"], json!("sess_outer"));
+        assert_eq!(
+            frame["params"]["_meta"],
+            json!({"agent": "kept", "dev.openab/permissionWaitSecs": 900}),
+            "the client learns how long it may wait for a person"
+        );
         assert_eq!(frame["params"]["toolCall"]["toolCallId"], json!("tool-1"));
         assert_eq!(frame["params"]["options"][0]["optionId"], json!("allow"));
 
@@ -5657,6 +5673,51 @@ mod acp_requests {
             relay.await.unwrap().unwrap(),
             Some(json!({"outcome": {"outcome": "selected", "optionId": "allow"}}))
         );
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_after_the_permission_wait_ended_approves_nothing() {
+        let registry = new_reply_registry();
+        let (sink, mut out_rx) = permission_sink("conn-late");
+        let pending = sink.permission_relay.as_ref().unwrap().pending.clone();
+        assert!(super::install_reply_sink(&registry, "acp_channel", sink));
+
+        let outcome = request_permission(
+            &registry,
+            &crate::adapters::session_operations::SessionOperations::default(),
+            "acp_channel",
+            true,
+            json!({
+                "sessionId": "sess_inner",
+                "toolCall": {"toolCallId": "tool-1", "title": "Run command"},
+                "options": [{"optionId": "allow", "name": "Allow", "kind": "allow_once"}]
+            }),
+        )
+        .await;
+        assert_eq!(outcome, Err("request timed out".into()));
+
+        let request: serde_json::Value =
+            serde_json::from_str(&out_rx.recv().await.unwrap()).unwrap();
+        let cancel: serde_json::Value =
+            serde_json::from_str(&out_rx.recv().await.unwrap()).unwrap();
+        assert_eq!(cancel["method"], json!("$/cancel_request"));
+        assert_eq!(cancel["params"]["requestId"], request["id"]);
+        assert!(
+            pending.lock().await.is_empty(),
+            "nothing is left for a late answer to reach"
+        );
+        assert!(
+            route_client_response(
+                &pending,
+                &json!({
+                    "jsonrpc": "2.0",
+                    "id": request["id"],
+                    "result": {"outcome": {"outcome": "selected", "optionId": "allow"}}
+                }),
+            )
+            .await
+        );
+        assert!(out_rx.try_recv().is_err(), "the request is not asked again");
     }
 
     #[tokio::test]

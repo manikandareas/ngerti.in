@@ -4,6 +4,7 @@ import {
   OPENAB_PERMISSION_DECISION_TIMEOUT_MS,
   PERMISSION_TIMED_OUT_TEXT,
   handleOpenAbPermissionRequest,
+  permissionWaitMs,
 } from './openab-permission-bridge'
 
 type BridgeDeps = NonNullable<Parameters<typeof handleOpenAbPermissionRequest>[1]>
@@ -21,7 +22,47 @@ const request = {
   ],
 }
 
+test('an older runtime keeps two minutes; a newer one gets eight, never more than it offers', () => {
+  expect(permissionWaitMs({})).toBe(120_000)
+  expect(permissionWaitMs({ waitMs: 900_000 })).toBe(480_000)
+  expect(permissionWaitMs({ waitMs: 200_000 })).toBe(200_000)
+})
+
 describe('OpenAB permission bridge', () => {
+  test('waits as long as the runtime allows and records when the request expires', async () => {
+    let expiresAt = 0
+    let timeoutMs = 0
+    const before = Date.now()
+
+    await handleOpenAbPermissionRequest(
+      {
+        userId: 'user-1',
+        conversationId: 'conversation-1',
+        request: { ...request, waitMs: 900_000 },
+        emit: () => undefined,
+        handleTool: () => undefined,
+      },
+      {
+        getSessionBypass: async () => false,
+        hasPendingMessages: async () => false,
+        registerWait: async (args) => {
+          expiresAt = args.expiresAt ?? 0
+
+          return { ...args, waitId: 'wait-1', createdAt: before }
+        },
+        awaitDecision: async (args) => {
+          timeoutMs = args.timeoutMs
+
+          return { timedOut: true as const, reason: 'timeout' }
+        },
+      },
+    )
+
+    expect(timeoutMs).toBe(480_000)
+    expect(expiresAt).toBeGreaterThanOrEqual(before + 480_000)
+    expect(expiresAt).toBeLessThanOrEqual(Date.now() + 480_000)
+  })
+
   test('a request with no options cancels without emitting frames', async () => {
     const frames: unknown[] = []
     const outcome = await handleOpenAbPermissionRequest(
@@ -192,6 +233,7 @@ describe('OpenAB permission bridge', () => {
         sessionId: 'conversation-1',
         kind: 'agent-permission',
         ref: 'tool-dangerous',
+        expiresAt: expect.any(Number),
       },
     ])
 

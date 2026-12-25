@@ -17,11 +17,14 @@ import type {
 } from './openab-acp-session'
 import type { PreviewAgentUpdate } from './preview-agent-update'
 
-// OpenAB's ACP gateway currently gives a prompt roughly three minutes to
-// finish. Keep the human decision inside that envelope so a missed approval
-// fails closed and returns control to the model instead of surfacing the
-// misleading "Timed out waiting for agent backend" transport error first.
+// An older runtime ends a quiet turn after three minutes, even while a person
+// decides. Two minutes keep the decision inside that envelope, so a missed
+// approval fails closed and returns control to the model instead of surfacing
+// the misleading "Timed out waiting for agent backend" transport error first.
+// A runtime that keeps such a turn alive says how long it will wait.
 export const OPENAB_PERMISSION_DECISION_TIMEOUT_MS = 2 * 60_000
+const LONGEST_WAIT_MS = 8 * 60_000 // below the 10 minutes after which a turn reads as stalled
+
 export const PERMISSION_TIMED_OUT_TEXT = 'Permission request timed out'
 const PERMISSION_CANCELLED_TEXT = 'Permission request was cancelled'
 const PERMISSION_SUPERSEDED_TEXT =
@@ -35,6 +38,7 @@ type PermissionBridgeDeps = {
     waitId?: string
     kind: 'agent-permission'
     ref: string
+    expiresAt?: number
   }) => Promise<PreviewWait>
   awaitDecision: (args: {
     userId: string
@@ -74,6 +78,10 @@ function optionById(
 
 function allowOnce(options: OpenAbPermissionOption[]): OpenAbPermissionOption | undefined {
   return options.find((option) => option.kind === 'allow_once')
+}
+
+export function permissionWaitMs(request: { waitMs?: number }): number {
+  return Math.min(request.waitMs ?? OPENAB_PERMISSION_DECISION_TIMEOUT_MS, LONGEST_WAIT_MS)
 }
 
 export async function handleOpenAbPermissionRequest(
@@ -161,11 +169,13 @@ export async function handleOpenAbPermissionRequest(
     return cancelled()
   }
 
+  const timeoutMs = permissionWaitMs(request)
   const wait = await deps.registerWait({
     userId: args.userId,
     sessionId: args.conversationId,
     kind: 'agent-permission',
     ref: toolCallId,
+    expiresAt: Date.now() + timeoutMs,
   })
 
   // Close both sides of the enqueue/register race. If the message arrived
@@ -220,7 +230,7 @@ export async function handleOpenAbPermissionRequest(
     userId: args.userId,
     sessionId: args.conversationId,
     waitId: wait.waitId,
-    timeoutMs: OPENAB_PERMISSION_DECISION_TIMEOUT_MS,
+    timeoutMs,
     ...(args.signal ? { signal: args.signal } : {}),
   })
 

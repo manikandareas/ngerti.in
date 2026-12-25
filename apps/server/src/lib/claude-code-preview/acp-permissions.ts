@@ -12,6 +12,8 @@ export type OpenAbPermissionRequest = {
     rawInput?: unknown
   }
   options: OpenAbPermissionOption[]
+  /** How long the runtime keeps the turn alive for a decision; absent on an older runtime. */
+  waitMs?: number
 }
 
 export type OpenAbPermissionOutcome = {

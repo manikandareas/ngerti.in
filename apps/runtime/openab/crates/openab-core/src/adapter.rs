@@ -540,6 +540,22 @@ pub fn agent_relay_interrupted_update(message: Option<String>) -> serde_json::Va
     update
 }
 
+/// Emit a schema-valid `session_info_update` carrying only `updatedAt` — ACP v1 defines it as
+/// an "ISO 8601 timestamp of last activity" with no required fields — so the gateway's
+/// per-chunk idle timer (ACP_PROMPT_IDLE_TIMEOUT_SECS) and its client's reset while the agent
+/// lives. Send it only while `conn.alive()`, so a dead agent still times out.
+async fn send_heartbeat(adapter: &Arc<dyn ChatAdapter>, channel: &ChannelRef) {
+    let _ = adapter
+        .forward_agent_update(
+            channel,
+            serde_json::json!({
+                "sessionUpdate": "session_info_update",
+                "updatedAt": chrono::Utc::now().to_rfc3339(),
+            }),
+        )
+        .await;
+}
+
 async fn handle_permission_request(
     adapter: &Arc<dyn ChatAdapter>,
     channel: &ChannelRef,
@@ -1266,24 +1282,9 @@ impl AdapterRouter {
                                         stall_last_logged_phase = Some(phase_name.to_string());
                                     }
                                 }
-                                // Agent is alive with a prompt in flight but silent (e.g. a
-                                // long-running tool call). Emit a schema-valid
-                                // `session_info_update` carrying only `updatedAt` — ACP v1
-                                // defines it as an "ISO 8601 timestamp of last activity" with
-                                // no required fields — so the gateway's per-chunk idle timer
-                                // (ACP_PROMPT_IDLE_TIMEOUT_SECS) resets while the agent lives,
-                                // and a dead agent still times out (no heartbeat without
-                                // `conn.alive()`).
+                                // Alive but silent, e.g. a long-running tool call.
                                 if platform_is_acp {
-                                    let _ = adapter
-                                        .forward_agent_update(
-                                            &thread_channel,
-                                            serde_json::json!({
-                                                "sessionUpdate": "session_info_update",
-                                                "updatedAt": chrono::Utc::now().to_rfc3339(),
-                                            }),
-                                        )
-                                        .await;
+                                    send_heartbeat(&adapter, &thread_channel).await;
                                 }
                                 continue;
                             }
@@ -1301,14 +1302,29 @@ impl AdapterRouter {
                         if awaiting_permission {
                             prompt_activity.begin_prompt_permission_wait();
                         }
-                        let handled_permission = handle_permission_request(
-                            &adapter,
-                            &thread_channel,
-                            &permission_responder,
-                            permission_relay_required,
-                            &notification,
-                        )
-                        .await;
+                        // A person deciding is not an agent that hung: keep the turn alive
+                        // for as long as the relay waits.
+                        let handled_permission = {
+                            let permission = handle_permission_request(
+                                &adapter,
+                                &thread_channel,
+                                &permission_responder,
+                                permission_relay_required,
+                                &notification,
+                            );
+                            tokio::pin!(permission);
+                            loop {
+                                tokio::select! {
+                                    biased;
+                                    handled = &mut permission => break handled,
+                                    _ = tokio::time::sleep(liveness_check_interval),
+                                        if awaiting_permission && platform_is_acp && conn.alive() =>
+                                    {
+                                        send_heartbeat(&adapter, &thread_channel).await;
+                                    }
+                                }
+                            }
+                        };
                         if awaiting_permission {
                             prompt_activity.end_prompt_permission_wait();
                             // Human approval time is not agent inactivity.

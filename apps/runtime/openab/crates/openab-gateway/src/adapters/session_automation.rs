@@ -386,6 +386,18 @@ async fn run(state: Arc<crate::AppState>, channel: String, generation: u64) {
                     result = &mut joined => break Ok(result),
                     _ = &mut deadline => break Err(()),
                     _ = progress.tick() => {
+                        // A person deciding on a command is not a runtime that stopped.
+                        if state
+                            .acp_session_requests
+                            .pending(&channel)
+                            .iter()
+                            .any(|wait| wait["kind"] == "agent-permission")
+                        {
+                            deadline.as_mut().reset(
+                                tokio::time::Instant::now()
+                                    + std::time::Duration::from_secs(CONTINUATION_TIMEOUT_SECS),
+                            );
+                        }
                         progress_ticks += 1;
                         warn!(
                             channel = %redact_id(&channel),
@@ -635,6 +647,93 @@ mod tests {
         assert!(
             !out.contains("background continuation timed out"),
             "the hard timeout must not have fired: {out}"
+        );
+    }
+
+    /// The agent asks for approval five minutes in and the person takes eight: the wait must
+    /// not use up the continuation's own budget.
+    #[tokio::test(start_paused = true)]
+    async fn an_open_approval_does_not_use_up_the_continuation_timeout() {
+        // Reaching the progress log without a subscriber would disable it for the test above.
+        let _guard = tracing::subscriber::set_default(
+            tracing_subscriber::fmt()
+                .with_writer(std::io::sink)
+                .finish(),
+        );
+        let (events, mut incoming) = tokio::sync::broadcast::channel(16);
+        let mut state = crate::AppState::test_default(events);
+        state.acp_session_snapshot = Some(Arc::new(|_| {
+            Box::pin(async { json!({"state":"idle","operation":"none"}) })
+        }));
+        let registry = new_reply_registry();
+        state.acp_reply_registry = Some(registry.clone());
+        let state = Arc::new(state);
+        let channel = "acp_cccccccc-cccc-cccc-cccc-cccccccccccc";
+        let session = "sess_cccccccc-cccc-cccc-cccc-cccccccccccc";
+        let (output, _messages) = mpsc::unbounded_channel();
+        install_reply_sink(
+            &registry,
+            channel,
+            ReplySink {
+                turn_id: None,
+                tx: None,
+                session_id: session.into(),
+                out_tx: output,
+                owner: "client".into(),
+                generation: 1,
+                permission_relay: None,
+            },
+        );
+        state
+            .acp_session_automation
+            .configure(channel, vec![], None);
+        let update = json!({"sessionUpdate":"async_task_state_update","asyncTaskId":"t","state":"completed"});
+        spawn_task(&state.acp_session_automation, channel, "t");
+        let generation = state
+            .acp_session_automation
+            .observe(channel, &update, &accepted(channel))
+            .unwrap();
+        let task = tokio::spawn(run(state.clone(), channel.into(), generation));
+        let event: Value = serde_json::from_str(&incoming.recv().await.unwrap()).unwrap();
+        let reply = |command: &str, text: &str| -> GatewayReply {
+            serde_json::from_value(json!({
+                "schema":"openab.gateway.reply.v1", "platform":"acp", "channel":{"id":channel}, "reply_to":event["event_id"],
+                "content":{"type":"text","text":text}, "command":command
+            }))
+            .unwrap()
+        };
+        // Core's heartbeat every 30s keeps the prompt's own idle timer quiet.
+        let heartbeat = json!({"sessionUpdate":"session_info_update"}).to_string();
+        let approval = |operation: &str| {
+            let request = json!({"operation":operation,"userId":"u","waitId":"w",
+                "wait":{"userId":"u","waitId":"w","sessionId":"c","kind":"agent-permission"},
+                "decision":{"payload":{"decision":"approved"}}});
+            state
+                .acp_session_requests
+                .handle(channel, &request)
+                .unwrap();
+        };
+        for half_minute in 0..30 {
+            match half_minute {
+                10 => approval("register"),
+                26 => approval("resolve"),
+                _ => {}
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+            handle_reply(&reply("agent_update", &heartbeat), &registry).await;
+        }
+        handle_reply(&reply("finish_turn:end_turn", "continued"), &registry).await;
+        tokio::time::timeout(std::time::Duration::from_secs(2), task)
+            .await
+            .expect("the continuation settles with the agent's own answer")
+            .unwrap();
+        assert_eq!(
+            state.acp_session_automation.snapshot(channel)["error"],
+            Value::Null
+        );
+        assert!(
+            incoming.try_recv().is_err(),
+            "the continuation must not be prompted a second time"
         );
     }
 

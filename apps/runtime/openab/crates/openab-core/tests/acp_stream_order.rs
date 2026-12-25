@@ -45,6 +45,8 @@ struct RecordingAdapter {
     streaming: bool,
     /// What the permission relay answers, as the gateway does once Stop lands.
     permission_outcome: Option<serde_json::Value>,
+    /// How long the person takes to answer a permission request.
+    permission_delay: std::time::Duration,
 }
 
 impl RecordingAdapter {
@@ -53,6 +55,7 @@ impl RecordingAdapter {
             calls: Mutex::new(Vec::new()),
             streaming,
             permission_outcome: None,
+            permission_delay: std::time::Duration::ZERO,
         }
     }
     fn calls(&self) -> Vec<Call> {
@@ -146,6 +149,7 @@ impl ChatAdapter for RecordingAdapter {
         _relay_required: bool,
         params: serde_json::Value,
     ) -> Result<serde_json::Value> {
+        tokio::time::sleep(self.permission_delay).await;
         Ok(self.permission_outcome.clone().unwrap_or_else(|| {
             openab_core::acp::connection::build_permission_response(Some(&params))
         }))
@@ -829,6 +833,34 @@ async fn acp_agent_receives_cancelled_for_a_released_permission_request() {
             content: "cancelled".into(),
             stop_reason: Some("cancelled".into()),
         }],
+    );
+}
+
+// A person deciding is not an agent that hung: the heartbeat goes on while the request is
+// open, so neither the gateway's idle timer nor its client's ends the turn first.
+#[tokio::test(flavor = "multi_thread")]
+async fn acp_open_permission_request_keeps_the_heartbeat() {
+    let _guard = env_lock();
+    let fx = setup_with_agent("acp", "acp:permission-wait", PERMISSION_AGENT).await;
+    let recorder = Arc::new(RecordingAdapter {
+        permission_delay: std::time::Duration::from_millis(2500),
+        ..RecordingAdapter::new(true)
+    });
+    let adapter: Arc<dyn ChatAdapter> = recorder.clone();
+    run_turn(&fx, &adapter, "acp:permission-wait").await;
+
+    let calls = recorder.calls();
+    let answered = calls
+        .iter()
+        .position(|c| matches!(c, Call::Update(k) if k == "agent_message_chunk:other"))
+        .expect("the agent goes on with the answer");
+    let heartbeats = calls[..answered]
+        .iter()
+        .filter(|c| matches!(c, Call::Update(k) if k == "session_info_update"))
+        .count();
+    assert_eq!(
+        heartbeats, 2,
+        "one heartbeat per 1s liveness interval while the person decides: {calls:?}"
     );
 }
 

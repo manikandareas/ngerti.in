@@ -23,6 +23,8 @@ export type PreviewWait = {
   /** A client tool's full call, so the desktop can run it from the runtime snapshot alone. */
   clientTool?: PreviewClientToolCall
   createdAt: number
+  /** When the waiting turn gives up, for a wait that says so. */
+  expiresAt?: number
 }
 
 export type PreviewClientToolCall = {
@@ -52,6 +54,7 @@ export async function registerPreviewWait(args: {
   ref?: string
   waitId?: string
   clientTool?: PreviewClientToolCall
+  expiresAt?: number
 }): Promise<PreviewWait> {
   let wait: PreviewWait = { ...args, waitId: args.waitId ?? randomUUID(), createdAt: Date.now() }
   const registered = await runtimeRequestStore(args.sessionId, {

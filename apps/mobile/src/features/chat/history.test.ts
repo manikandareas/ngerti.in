@@ -1,8 +1,10 @@
-import { NONE, joinOlder, joinWindow } from './history'
+import { renderHook } from '@testing-library/react-native'
+
+import { NONE, joinOlder, joinWindow, useHistory } from './history'
 
 import type { Detail } from './read'
 
-jest.mock('../../api/hooks', () => ({}))
+jest.mock('../../api/hooks', () => ({ useSession: () => undefined }))
 jest.mock('../../api/queries', () => ({}))
 
 const message = (id: number, text = `Pesan ${String(id)}`) => ({
@@ -60,4 +62,20 @@ test('another conversation starts empty', () => {
   const other = joinWindow(joinWindow(NONE, detail(1, 3)), { ...detail(3, 4), sessionId: 'd' })
 
   expect(ids(other)).toEqual(['m3', 'm4'])
+})
+
+test('new messages are there in the same pass as the read that brought them', async () => {
+  const passes: number[] = []
+  const { rerender } = await renderHook(
+    ({ window }: { window: Detail }) => {
+      // The unread ones are counted once, in the first pass that has the new read.
+      passes.push(useHistory('c', window).messages.length)
+    },
+    { initialProps: { window: detail(1, 2) } },
+  )
+
+  expect(passes[0]).toBe(2)
+  passes.length = 0
+  await rerender({ window: detail(1, 6) })
+  expect(passes[0]).toBe(6)
 })

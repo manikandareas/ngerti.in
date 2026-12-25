@@ -56,10 +56,12 @@ export function joinOlder(
 
 export function useHistory(id: string, window: Detail | undefined) {
   const session = useSession()
-  const [history, setHistory] = useState(NONE)
+  const [kept, setHistory] = useState(NONE)
   const [loading, setLoading] = useState(false)
+  // Joined in this same pass: whoever sees the new read also sees its messages.
+  const history = window && kept.window !== window ? joinWindow(kept, window) : kept
 
-  if (window && history.window !== window) setHistory(joinWindow(history, window))
+  if (history !== kept) setHistory(history)
   const { messages, from } = history.window?.sessionId === id ? history : NONE
   const load = useCallback(() => {
     if (!session || from <= 0) return

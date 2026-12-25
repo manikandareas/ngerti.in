@@ -1,0 +1,222 @@
+// Where a message is written. Nothing typed or picked here is lost before the outbox has it.
+import { ArrowUp, FileText, ListPlus, Plus, X } from 'lucide-react-native'
+import { useImperativeHandle, useRef, useState } from 'react'
+import { ScrollView, TextInput, View } from 'react-native'
+import { useCSSVariable } from 'uniwind'
+
+import { copy } from '../../copy'
+import { IconButton } from '../../kit/buttons'
+import { Face } from '../../kit/face'
+import { haptics } from '../../kit/haptics'
+import { Icon } from '../../kit/icon'
+import { Press } from '../../kit/press'
+import { T } from '../../kit/text'
+
+import type { Member, Outgoing } from './types'
+import type { Ref } from 'react'
+import type { TextInputInstance } from 'react-native'
+
+export type ComposerHandle = {
+  attach: (files: Outgoing['files']) => void
+  mention: () => void
+  focus: () => void
+}
+
+type Draft = { text: string; files: Outgoing['files'] }
+
+const EMPTY: Draft = { text: '', files: [] }
+// What was being written stays with its chat while the app runs.
+const unsent = new Map<string, Draft>()
+
+/** The `@na` a person is typing at the end, or null. */
+export const mentionAt = (text: string): string | null =>
+  /(?:^|\s)@([^\s@]*)$/.exec(text)?.[1] ?? null
+
+/** Whom a finished message names. `@Mochi` does not name a Bot called Mo. */
+export const namedIn = (text: string, members: readonly Pick<Member, 'id' | 'name'>[]): string[] =>
+  members
+    .filter(({ name }) =>
+      text
+        .split(`@${name}`)
+        .slice(1)
+        .some((rest) => !/^[\p{L}\p{N}]/u.test(rest)),
+    )
+    .map(({ id }) => id)
+
+export function Composer({
+  ref,
+  chatId,
+  hint,
+  members,
+  reply,
+  busy,
+  onAdd,
+  onClearReply,
+  onSend,
+  onSteer,
+}: {
+  ref: Ref<ComposerHandle>
+  chatId: string
+  /** What the empty field says: whom the message goes to. */
+  hint: string
+  /** Whom `@` can name. Empty outside a group. */
+  members: readonly Member[]
+  reply?: { author: string; text: string }
+  /** The message waits for the current reply of a Task to end. */
+  busy: boolean
+  onAdd: () => void
+  onClearReply: () => void
+  onSend: (message: Pick<Outgoing, 'text' | 'files' | 'mentions'>) => void
+  /** Holding the button sends the words into the current reply. */
+  onSteer?: (text: string) => Promise<void>
+}) {
+  const input = useRef<TextInputInstance>(null)
+  const [draft, keep] = useState(() => unsent.get(chatId) ?? EMPTY)
+  const quiet = useCSSVariable('--color-tertiary') as string
+  const words = copy().chat
+  const { text, files } = draft
+  const typed = members.length > 0 ? mentionAt(text) : null
+  const named =
+    typed === null
+      ? []
+      : members.filter(({ name }) => name.toLowerCase().startsWith(typed.toLowerCase()))
+  const ready = text.trim() !== '' || files.length > 0
+
+  const setDraft = (next: Draft) => {
+    keep(next)
+    if (next.text || next.files.length) unsent.set(chatId, next)
+    else unsent.delete(chatId)
+  }
+
+  useImperativeHandle(ref, () => ({
+    attach: (more) => setDraft({ text, files: [...files, ...more] }),
+    mention: () => {
+      setDraft({ text: text && !/\s$/.test(text) ? `${text} @` : `${text}@`, files })
+      input.current?.focus()
+    },
+    focus: () => input.current?.focus(),
+  }))
+
+  function send() {
+    const said = text.trim()
+
+    onSend({
+      text: said,
+      files,
+      mentions: namedIn(said, members),
+    })
+    setDraft(EMPTY)
+  }
+  const steer =
+    onSteer &&
+    (() => {
+      haptics.threshold()
+      // Refused words stay in the field.
+      void onSteer(text.trim()).then(
+        () => setDraft(EMPTY),
+        () => undefined,
+      )
+    })
+
+  return (
+    <View className="px-3">
+      {named.length > 0 && (
+        <ScrollView
+          horizontal
+          keyboardShouldPersistTaps="always"
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="gap-2"
+          className="mb-2 grow-0"
+        >
+          {named.map(({ id, name, face }) => (
+            <Press
+              key={id}
+              haptic
+              onPress={() =>
+                setDraft({ text: `${text.slice(0, text.length - typed!.length)}${name} `, files })
+              }
+              className="min-h-11 flex-row items-center gap-2 rounded-full bg-surface-sunken pl-1.5 pr-4"
+            >
+              <Face of={face} size={34} />
+              <T className="text-[15px] font-medium">{name}</T>
+            </Press>
+          ))}
+        </ScrollView>
+      )}
+      {files.length > 0 && (
+        <ScrollView
+          horizontal
+          keyboardShouldPersistTaps="always"
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="gap-2"
+          className="mb-2 grow-0"
+        >
+          {files.map((file) => (
+            <View
+              key={file.uri}
+              className="flex-row items-center gap-2 rounded-[14px] bg-surface-sunken pl-3"
+            >
+              <Icon of={FileText} size={18} className="text-link" />
+              <T numberOfLines={1} ellipsizeMode="middle" className="max-w-[180px] text-[15px]">
+                {file.fileName}
+              </T>
+              <IconButton
+                icon={X}
+                label={words.dropFile(file.fileName)}
+                tone="text-tertiary"
+                onPress={() =>
+                  setDraft({ text, files: files.filter(({ uri }) => uri !== file.uri) })
+                }
+              />
+            </View>
+          ))}
+        </ScrollView>
+      )}
+      {reply && (
+        <View className="mb-2 flex-row items-center rounded-[14px] bg-surface-sunken pl-4">
+          <View className="min-w-0 flex-1">
+            <T numberOfLines={1} className="text-[13px] font-medium text-secondary">
+              {words.replyTo(reply.author)}
+            </T>
+            <T numberOfLines={1} className="text-[15px] text-secondary">
+              {reply.text}
+            </T>
+          </View>
+          <IconButton icon={X} label={words.cancelReply} onPress={onClearReply} />
+        </View>
+      )}
+      <View className="flex-row items-end gap-1.5">
+        <IconButton icon={Plus} label={words.add} onPress={onAdd} />
+        <TextInput
+          ref={input}
+          multiline
+          value={text}
+          onChangeText={(next) => setDraft({ text: next, files })}
+          accessibilityLabel={hint}
+          placeholder={hint}
+          placeholderTextColor={quiet}
+          className="max-h-32 min-h-11 min-w-0 flex-1 bg-surface-sunken px-4 pb-[10px] pt-[10px] text-[17px] text-primary ios:rounded-[22px] android:rounded-[26px]"
+        />
+        <Press
+          disabled={!ready}
+          onPress={() => {
+            haptics.select()
+            send()
+          }}
+          onLongPress={steer}
+          accessibilityLabel={busy ? words.queue : words.send}
+          accessibilityActions={steer && [{ name: 'steer', label: words.steerNow }]}
+          onAccessibilityAction={steer}
+          className={`size-11 items-center justify-center rounded-full ${
+            ready ? 'bg-action-primary' : 'bg-surface-sunken'
+          }`}
+        >
+          <Icon
+            of={busy ? ListPlus : ArrowUp}
+            className={ready ? 'text-inverse' : 'text-tertiary'}
+          />
+        </Press>
+      </View>
+    </View>
+  )
+}

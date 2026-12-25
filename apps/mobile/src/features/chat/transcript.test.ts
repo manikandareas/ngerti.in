@@ -263,9 +263,34 @@ test('a stored message keeps its sender and time', () => {
   expect(message).toEqual({
     id: 'm',
     role: 'user',
-    author: 'Vina',
+    from: 'user',
+    sender: { id: 'x', name: 'Vina' },
     at: Date.parse('2026-12-24T07:00:00.000Z'),
     parts: [{ type: 'text', text: 'Halo' }],
+  })
+})
+
+test('a stored message keeps what it answers, and a Bot is known by its conversation', () => {
+  const message = fromStored({
+    id: 'm',
+    role: 'user',
+    parts: [],
+    metadata: {
+      version: 1,
+      sender: { type: 'agent', id: 'token', displayName: 'Mochi' },
+      source: 'agent.thread',
+      sourceSessionId: 'bot',
+      sentAt: '2026-12-24T07:00:00.000Z',
+      replyTo: { id: 'p', authorName: 'Vina', text: 'Sudah?' },
+      requestId: 'question',
+    },
+  })
+
+  expect(message).toMatchObject({
+    from: 'agent',
+    sender: { id: 'bot', name: 'Mochi' },
+    reply: { id: 'p', author: 'Vina', text: 'Sudah?' },
+    requestId: 'question',
   })
 })
 
@@ -310,15 +335,26 @@ test('internal parts are left out; one the app does not know is marked without i
 })
 
 test('a label is one short line, taken from what the Bot wrote as a label', () => {
-  const label = (input: unknown) => {
-    const [part] = stored({ type: 'tool-Bash', toolCallId: 'c', state: 'input-available', input })
+  const label = (input: unknown, name = 'Bash') => {
+    const [part] = stored({
+      type: `tool-${name}`,
+      toolCallId: 'c',
+      state: 'input-available',
+      input,
+    })
 
     return part.type === 'tool' ? part.label : null
   }
 
   expect(label({ command: 'rm -rf /', description: ' Clear\nthe  cache ' })).toBe('Clear the cache')
   expect(label({ command: 'rm -rf /' })).toBeUndefined()
-  expect(label({ question: 'a'.repeat(200) })).toHaveLength(96)
+  expect(label({ question: 'a'.repeat(200) }, 'request_user_decision')).toHaveLength(96)
+  // To any other tool a question is what it searches for.
+  expect(label({ question: 'gaji Vina' }, 'ask')).toBeUndefined()
+  expect(label({ description: 'Read /Users/vina/gaji.xlsx' })).toBeUndefined()
+  expect(label({ description: 'Edit src/pay/gaji.ts' })).toBeUndefined()
+  expect(label({ description: 'Open https://a.b/c?q=gaji' })).toBeUndefined()
+  expect(label({ description: 'Check input/output speed' })).toBe('Check input/output speed')
   expect(stored({ type: 'tool-rm -rf /tmp/cache', toolCallId: 'c', state: 'odd' })).toEqual([
     { type: 'tool', toolCallId: 'c', toolName: 'tool', state: 'input-available' },
   ])

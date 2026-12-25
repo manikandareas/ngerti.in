@@ -11,12 +11,19 @@ export type Draft = {
   sessionId: string
   text: string
   files: { uri: string; fileName: string; size: number; mediaType?: string }[]
+  /** Ids of whom it names with `@`. */
+  mentions?: string[]
+  /** The message it answers. */
+  reply?: { id: string; author: string; text: string }
+  /** The uploaded `files`. A message that is sent again must name the same ones. */
+  groupId?: string
   at: number
   /** The server refused it. `add` it again to try once more. */
   state?: 'failed'
   errorCode?: string
 }
-type Send = (draft: Draft) => Promise<void>
+/** `uploaded` keeps the group id of the files for the next try. */
+type Send = (draft: Draft, uploaded: (groupId: string) => void) => Promise<void>
 
 const keyOf = (server: string) => `outbox.${server}`
 const folderOf = (server: string, ...draft: string[]) =>
@@ -30,10 +37,21 @@ function read(server: string): Draft[] {
   return JSON.parse(Storage.getItemSync(keyOf(server)) ?? '[]') as Draft[]
 }
 
+const listeners = new Set<() => void>()
+let version = 0
+
 function write(server: string, drafts: Draft[]): void {
   if (drafts.length) Storage.setItemSync(keyOf(server), JSON.stringify(drafts))
   else Storage.removeItemSync(keyOf(server))
+  version++
+  for (const listener of listeners) listener()
 }
+
+const change = (server: string, id: string, more: Partial<Draft>): void =>
+  write(
+    server,
+    read(server).map((draft) => (draft.id === id ? { ...draft, ...more } : draft)),
+  )
 
 const located = (server: string, draft: Draft): Draft => ({
   ...draft,
@@ -59,18 +77,11 @@ async function sendAll(server: string, send: Send): Promise<void> {
     if (!draft) return
 
     try {
-      await send(located(server, draft))
+      await send(located(server, draft), (groupId) => change(server, draft.id, { groupId }))
     } catch (error) {
       // A 401 ends the session, it does not judge the message.
       if (!(error instanceof ApiError) || error.status >= 500 || error.status === 401) return
-      const { code } = error
-
-      write(
-        server,
-        read(server).map((one) =>
-          one.id === draft.id ? { ...one, state: 'failed', errorCode: code } : one,
-        ),
-      )
+      change(server, draft.id, { state: 'failed', errorCode: error.code })
       continue
     }
     drop(server, draft.id)
@@ -113,6 +124,24 @@ export const outbox = {
     return read(server)
       .filter((draft) => draft.sessionId === sessionId)
       .map((draft) => located(server, draft))
+  },
+
+  /** Whether any chat has a message to send. */
+  waiting(): boolean {
+    const server = servers.active()?.id
+
+    return server !== undefined && read(server).some(({ state }) => !state)
+  },
+
+  /** Changes with every write, to know when to `list` again. */
+  version: (): number => version,
+
+  subscribe: (listener: () => void): (() => void) => {
+    listeners.add(listener)
+
+    return () => {
+      listeners.delete(listener)
+    }
   },
 
   /** `send` resolves once the server has the message, and rejects with its `ApiError` if refused. */

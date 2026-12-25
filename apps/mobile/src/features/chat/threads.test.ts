@@ -1,0 +1,54 @@
+import { threads } from './threads'
+
+import type { AgentConversation } from '../../../../web/src/api/agent-types'
+
+const at = '2026-01-05T08:00:00Z'
+const row = (id: string, extra: object) =>
+  ({ sessionId: id, title: id, lastActiveAt: at, ...extra }) as unknown as AgentConversation
+const mochi = row('mochi', { title: 'Mochi', avatar: 'pixel', isOwner: true })
+const chat = row('chat', {
+  title: '',
+  kind: 'channel',
+  faces: [{ id: 'mochi', name: 'Mochi', agent: { avatar: 'pixel' } }],
+  lastMessage: { text: '**Selesai**' },
+  activitySeq: 3,
+  readSeq: 2,
+})
+const none = new Set<string>()
+
+test('a Bot has one row: its chat when there is one, else itself', () => {
+  expect(threads([mochi], none).map(({ id }) => id)).toEqual(['mochi'])
+  expect(threads([mochi, chat], none)).toMatchObject([
+    { id: 'chat', title: 'Mochi', group: false, unread: true, last: { text: 'Selesai' } },
+  ])
+})
+
+test('a group names who spoke last, and Tasks stay out', () => {
+  const group = row('g', {
+    kind: 'channel',
+    group: true,
+    faces: [
+      { id: 'mochi', name: 'Mochi', agent: {} },
+      { id: 'u', name: 'Vina' },
+    ],
+    title: '',
+    lastMessage: { text: 'halo' },
+  })
+  const task = row('task', { parentSessionId: 'mochi' })
+
+  expect(threads([group, task], none)).toMatchObject([
+    {
+      id: 'g',
+      title: 'Mochi, Vina',
+      group: true,
+      faces: [{ avatar: 'mochi' }],
+      last: { from: 'me' },
+    },
+  ])
+})
+
+test("a question in a Bot's Task shows on the Bot's chat", () => {
+  const task = row('task', { parentSessionId: 'mochi' })
+
+  expect(threads([mochi, chat, task], new Set(['task']))).toMatchObject([{ state: 'asks' }])
+})

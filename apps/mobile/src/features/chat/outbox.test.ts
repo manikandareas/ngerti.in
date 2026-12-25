@@ -203,6 +203,37 @@ test('a file that cannot be kept leaves no draft behind', () => {
   expect(ids()).toEqual([])
 })
 
+test('an upload stays with its draft, which keeps its place', async () => {
+  outbox.add(draft('a', { files: [photo] }))
+  outbox.add(draft('b'))
+  await outbox.flush((_, uploaded) => {
+    uploaded('group')
+
+    return Promise.reject(new TypeError('Network request failed'))
+  })
+  expect(outbox.list('chat').map(({ id, groupId }) => [id, groupId])).toEqual([
+    ['a', 'group'],
+    ['b', undefined],
+  ])
+})
+
+test('who shows the drafts hears of every change', async () => {
+  const heard = jest.fn()
+  const stop = outbox.subscribe(heard)
+  const before = outbox.version()
+
+  outbox.add(draft('a'))
+  expect(outbox.version()).not.toBe(before)
+  expect(outbox.waiting()).toBe(true)
+  await outbox.flush(() => Promise.reject(new ApiError(403, 'forbidden', 'No access')))
+  expect(outbox.waiting()).toBe(false)
+  outbox.remove('a')
+  expect(heard).toHaveBeenCalledTimes(3)
+  stop()
+  outbox.add(draft('b'))
+  expect(heard).toHaveBeenCalledTimes(3)
+})
+
 test('leaving a server drops its drafts and files, and only its own', () => {
   outbox.add(draft('a', { files: [photo] }))
   mockServer = { id: 'two' }

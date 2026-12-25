@@ -1,0 +1,163 @@
+import { FlashList } from '@shopify/flash-list'
+import { useIsFocused, useRouter } from 'expo-router'
+import { Archive } from 'lucide-react-native'
+import { useMemo, useState } from 'react'
+import { View } from 'react-native'
+
+import { useConversations } from '../../api/hooks'
+import { copy } from '../../copy'
+import { ago } from '../../copy/time'
+import { TabHeader } from '../../kit/bars'
+import { Face, Faces } from '../../kit/face'
+import { useInsets } from '../../kit/insets'
+import { Row } from '../../kit/rows'
+import { Empty, Failed, LoadingRows } from '../../kit/state'
+import { SwipeRow } from '../../kit/swipe-row'
+import { T } from '../../kit/text'
+import { useNow } from '../../kit/use-now'
+import { titleOf } from '../deck/title'
+import { useDecisions } from '../deck/use-decisions'
+
+import { activityOf } from './activity'
+import { threads } from './threads'
+import { useArchive } from './use-archive'
+
+import type { Thread } from './threads'
+
+export function Chats() {
+  const router = useRouter()
+  const focused = useIsFocused()
+  const { clear } = useInsets()
+  const conversations = useConversations()
+  const { waiting } = useDecisions()
+  const { hidden, archive } = useArchive()
+  const now = useNow(60_000, focused)
+  const [pulled, setPulled] = useState(false)
+  const words = copy().chats
+  const list = useMemo(
+    () =>
+      conversations.data &&
+      threads(conversations.data, new Set(waiting.map(({ sessionId }) => sessionId))).filter(
+        ({ id }) => !hidden.has(id),
+      ),
+    [conversations.data, waiting, hidden],
+  )
+  /** What the Bot or the group waits for, in its own words. */
+  const asked = ({ id, bot }: Thread) => {
+    const first = waiting.find(({ sessionId }) => sessionId === id || sessionId === bot?.sessionId)
+
+    return first ? titleOf(first) : ''
+  }
+
+  return (
+    <View className="flex-1 bg-surface-canvas">
+      <TabHeader title={words.title} />
+      {list ? (
+        <FlashList
+          data={list}
+          extraData={now}
+          keyExtractor={({ id }) => id}
+          contentContainerStyle={{ paddingBottom: clear }}
+          refreshing={pulled}
+          onRefresh={() => {
+            setPulled(true)
+            void conversations.refetch().finally(() => setPulled(false))
+          }}
+          ListEmptyComponent={<Empty>{words.empty}</Empty>}
+          renderItem={({ item }) => {
+            const row = (
+              <ThreadRow
+                thread={item}
+                asked={item.state === 'asks' ? asked(item) : ''}
+                now={now}
+                moving={focused}
+                onOpen={() => router.push(`/chat/${item.id}`)}
+              />
+            )
+
+            return item.canArchive ? (
+              <SwipeRow
+                key={item.id}
+                action={words.archive}
+                icon={Archive}
+                onAction={() => archive(item)}
+              >
+                {row}
+              </SwipeRow>
+            ) : (
+              row
+            )
+          }}
+        />
+      ) : conversations.isError ? (
+        <Failed onRetry={() => void conversations.refetch()} />
+      ) : (
+        <LoadingRows rows={5} />
+      )}
+    </View>
+  )
+}
+
+function ThreadRow({
+  thread,
+  asked,
+  now,
+  moving,
+  onOpen,
+}: {
+  thread: Thread
+  asked: string
+  now: number
+  moving: boolean
+  onOpen: () => void
+}) {
+  const { title, group, faces, bot, state, last, at, unread } = thread
+  const words = copy().chats
+  const said = last && (last.text || words.file)
+  const from = last?.from === 'me' ? words.you : last?.from
+  const note =
+    state === 'asks'
+      ? words.waitsForYou(asked)
+      : state === 'working' && bot
+        ? activityOf(bot)
+        : from
+          ? `${from}: ${said}`
+          : said
+  const time = ago(at, now)
+
+  return (
+    <Row
+      lead={
+        group ? (
+          <Faces of={faces} size={56} />
+        ) : (
+          <Face
+            of={faces[0]}
+            size={56}
+            state={moving && state === 'working' ? 'working' : 'still'}
+          />
+        )
+      }
+      title={<T className="font-semibold">{title}</T>}
+      lines={1}
+      note={note}
+      noteClass={
+        state === 'asks'
+          ? 'text-status-attention'
+          : unread
+            ? 'text-primary font-medium'
+            : 'text-tertiary'
+      }
+      label={[title, note, time, unread && words.unread].filter(Boolean).join(', ')}
+      end={
+        <View className="items-end gap-2 self-start pt-1">
+          <T maxFontSizeMultiplier={1.4} className="text-[12px] tabular-nums text-tertiary">
+            {time}
+          </T>
+          <View className={`size-2.5 rounded-full ${unread ? 'bg-accent-primary' : ''}`} />
+        </View>
+      }
+      onPress={onOpen}
+    />
+  )
+}

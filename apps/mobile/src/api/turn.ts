@@ -29,6 +29,8 @@ export type ChatBody = {
   baseIndex?: number
   permissionMode?: 'auto' | 'bypass'
   launchIntent?: 'flow' | 'code'
+  /** The open question that this message answers. */
+  decisionReplyTo?: string
   resumeFrom?: number
 }
 export type TurnEvent = { type: string } & Record<string, unknown>

@@ -59,7 +59,7 @@ export function buildToolApprovalBlocks(args: {
         {
           type: 'mrkdwn',
           text: allowOnce
-            ? 'Only the person whose credentials this turn is using can decide. This request expires in about 2 minutes.'
+            ? 'Only the person whose credentials this turn is using can decide. This request expires in a few minutes.'
             : 'The runtime did not offer a one-time allow option, so this request can only be rejected.',
         },
       ],

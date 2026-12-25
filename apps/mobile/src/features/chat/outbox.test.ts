@@ -112,6 +112,22 @@ test('flush sends in order and stops at the first network error', async () => {
   expect(outbox.list('chat')).toEqual([draft('b'), draft('c')])
 })
 
+test('a chat that cannot take messages does not hold up the others', async () => {
+  const sent: string[] = []
+
+  outbox.add(draft('a'))
+  outbox.add(draft('b'))
+  outbox.add(draft('c', { sessionId: 'other' }))
+  await outbox.flush(({ id }) => {
+    sent.push(id)
+
+    return id === 'a' ? Promise.reject(new ApiError(502, 'code', 'No')) : Promise.resolve()
+  })
+  expect(sent).toEqual(['a', 'c'])
+  expect(ids()).toEqual(['a', 'b'])
+  expect(outbox.list('other')).toEqual([])
+})
+
 test.each([500, 401])('a %i keeps every draft waiting', async (status) => {
   outbox.add(draft('a'))
   outbox.add(draft('b'))

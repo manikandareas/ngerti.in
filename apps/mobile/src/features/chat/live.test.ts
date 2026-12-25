@@ -56,6 +56,17 @@ test('a message counts as sent with the first event of its reply', async () => {
   leave()
 })
 
+test('a message sent while nobody looks leaves no half reply behind', async () => {
+  const place = at()
+  const start = live.start(place, body(place), message)
+
+  last().onEvent(text('Ha'))
+  await start
+  await settled()
+  expect(last().signal.aborted).toBe(true)
+  expect(live.get(place)).toBeUndefined()
+})
+
 test('a refusal keeps the message with its reason, and shows no reply', async () => {
   const place = at()
   const start = live.start(place, body(place), message)

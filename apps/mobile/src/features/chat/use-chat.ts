@@ -77,7 +77,9 @@ export function useChat(id: string) {
   const viewer = active?.server.user ?? NOBODY
 
   // A Task's reply is followed while its chat is open, and goes on after the background.
-  const streamId = channel ? undefined : (row?.activeRun?.streamId ?? undefined)
+  // The list may no longer know of a reply that was left in the middle.
+  const left = turn?.ended === false ? turn.streamId : undefined
+  const streamId = channel ? undefined : (row?.activeRun?.streamId ?? left)
 
   useEffect(() => (place ? live.watch(place) : undefined), [place])
   useEffect(() => {

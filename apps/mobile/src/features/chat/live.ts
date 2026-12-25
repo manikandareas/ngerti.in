@@ -121,7 +121,8 @@ async function hear(
     return
   }
   if (!mine()) return
-  if (end === 'stopped') set(key, { ...live, hearing: undefined })
+  // With nobody there the stored copy counts, once someone comes.
+  if (end === 'stopped') set(key, watched.get(key) ? { ...live, hearing: undefined } : undefined)
   else if (broke) {
     lost.set(streamId, (lost.get(streamId) ?? 0) + 1)
     set(key, undefined)

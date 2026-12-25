@@ -70,9 +70,11 @@ function drop(server: string, id: string): void {
 }
 
 async function sendAll(server: string, send: Send): Promise<void> {
+  const stuck = new Set<string>()
+
   for (;;) {
     // Read again each time: the person may add or remove one meanwhile.
-    const draft = read(server).find(({ state }) => !state)
+    const draft = read(server).find(({ state, sessionId }) => !state && !stuck.has(sessionId))
 
     if (!draft) return
 
@@ -80,7 +82,12 @@ async function sendAll(server: string, send: Send): Promise<void> {
       await send(located(server, draft), (groupId) => change(server, draft.id, { groupId }))
     } catch (error) {
       // A 401 ends the session, it does not judge the message.
-      if (!(error instanceof ApiError) || error.status >= 500 || error.status === 401) return
+      if (error instanceof ApiError && error.status === 401) return
+      // The chat keeps its order and tries again later. The others do not wait for it.
+      if (!(error instanceof ApiError) || error.status >= 500) {
+        stuck.add(draft.sessionId)
+        continue
+      }
       change(server, draft.id, { state: 'failed', errorCode: error.code })
       continue
     }

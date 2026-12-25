@@ -89,9 +89,13 @@ const DESTRUCTIVE = [
   /\b(drop|truncate)\s+(table|database|schema|index|collection)\b|\bdelete\s+from\b/i,
   // Not `docker run --rm`, which only cleans up after itself.
   /\b(kubectl|docker|gh|aws|gcloud|az)\b.*(?<!--)\b(delete|rm|terminate)\b/i,
-  /\bterraform\s+destroy\b/i,
-  /\bgit\s+push\b.*\s(--force\S*|-f)(\s|$)/i,
-  /\bgit\s+(reset\s+--hard\b|clean\s+-\S*f|branch\s+-D\b)/i,
+  /\b(docker|podman)\b.*\b(prune|down\b.*\s(-v|--volumes))\b/i,
+  /\b(terraform\s+destroy|helm\s+(uninstall|delete)|migrate\s+reset|flushall|flushdb|dropdatabase)\b/i,
+  /\bfind\b.*\s-delete\b/i,
+  /\bgit\s+push\b.*\s(--force\S*|-f|--delete|-d|--mirror|\+\S+|:\S+)(\s|$)/i,
+  /\bgit\s+(reset\s+--hard|branch\s+-D|restore|stash\s+(drop|clear))(\s|$)/i,
+  /\bgit\s+clean\s+-\S*f/i,
+  /\bgit\s+checkout\s+(\S+\s+)?--(\s|$)/i,
 ]
 
 export const isDestructive = (command: string): boolean =>

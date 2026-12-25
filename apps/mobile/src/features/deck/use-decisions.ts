@@ -115,7 +115,7 @@ function shown(
   server: string | undefined,
   now: number,
 ) {
-  const failed: Record<string, Failure> = {}
+  const failed: Partial<Record<string, Failure>> = {}
   const decisions = listed.filter(({ key }) => {
     const mark = answers.get(key)
 
@@ -173,10 +173,14 @@ function usePermissions(rows: AgentConversation[]) {
 /** Everything that waits for this person, and how to answer it. Every screen sees the same list. */
 export function useDecisions(): {
   decisions: Decision[]
+  /** Without the cards that only say what happened: what every other screen counts. */
+  waiting: Decision[]
   loading: boolean
   answer: (decision: Decision, choice: Choice) => void
   undo: (key: string) => boolean
-  failed: Record<string, Failure>
+  /** Its answer went another way, as a secret does. */
+  settle: (decision: Decision) => void
+  failed: Partial<Record<string, Failure>>
 } {
   const session = useSession()
   const conversations = useConversations()
@@ -226,6 +230,10 @@ export function useDecisions(): {
     () => shown(answers, listed, session?.server.id, now),
     [answers, listed, session, now],
   )
+  const waiting = useMemo(
+    () => decisions.filter(({ key }) => !failed[key] || failed[key] === 'offline'),
+    [decisions, failed],
+  )
   const answer = useCallback(
     (decision: Decision, choice: Choice) => {
       const { key, expiresAt } = decision
@@ -240,11 +248,27 @@ export function useDecisions(): {
     [session, failed],
   )
 
+  const settle = useCallback(
+    (decision: Decision) => {
+      if (!session) return
+      setMark(decision.key, {
+        decision,
+        server: session.server.id,
+        state: 'sent',
+        until: Infinity,
+      })
+      void refetch(session.server, decision)
+    },
+    [session],
+  )
+
   return {
     decisions,
+    waiting,
     loading: conversations.isPending || asking.isPending || loading,
     answer,
     undo,
+    settle,
     failed,
   }
 }

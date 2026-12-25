@@ -54,6 +54,8 @@ test('an error keeps the server code; a dead session signs out once', async () =
   expect(onSignedOut).toHaveBeenCalledTimes(1)
   await expect(fail(401, 'mfa_required').get('/x')).rejects.toMatchObject({ code: 'mfa_required' })
   await expect(fail(401, 'reauth_required').get('/x')).rejects.toMatchObject({ status: 401 })
+  // A mistyped authenticator code.
+  await expect(fail(401, 'invalid_mfa_code').get('/x')).rejects.toMatchObject({ status: 401 })
   expect(onSignedOut).toHaveBeenCalledTimes(1)
 })
 

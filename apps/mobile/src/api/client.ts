@@ -72,8 +72,8 @@ export function createApi({ origin, token, onSignedOut, fetch = expoFetch }: Opt
     if (response.ok) return response
 
     const error = await toError(response)
-    // These two ask for more proof; the session itself is still good.
-    const over = error.status === 401 && !['mfa_required', 'reauth_required'].includes(error.code)
+    // Any other code refuses what was typed or asks for more proof; the session is still good.
+    const over = error.status === 401 && ['unauthorized', 'http_error'].includes(error.code)
 
     // A late reply to an old session must not end the one that replaced it.
     if (over && session && session === (await token()) && session !== ended) {

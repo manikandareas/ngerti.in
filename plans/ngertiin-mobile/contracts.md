@@ -29,7 +29,7 @@ Part of the [mobile plan](../ngertiin-mobile.md). This file owns what the phone 
 | Language | `X-Atlas-Locale: id-ID` |
 | Repeated writes | `Idempotency-Key` with a UUID made when the user acts, reused on retry |
 | Errors | `{error:{code,message,details,requestId}}`. Branch on `code`, never on `message` |
-| `401` | Drop the token of that server and open its sign-in. `mfa_required` instead opens the code step |
+| `401` | `unauthorized`, or no code: drop the token of that server and open its sign-in. `mfa_required` instead opens the code step. Any other code refuses what was typed and keeps the session |
 | `409` | Someone else changed it. Refetch, then show the current state |
 | New routes | Declare them in `route-access.json`, or `route-access.test.ts` fails |
 | Older server | A missing `GET /mobile/config` (404) means the server is too old: the app says so and does not connect |

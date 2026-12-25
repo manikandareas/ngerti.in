@@ -21,6 +21,7 @@ import { agentJournal } from '@/routes/agent-journal'
 import { agentSessions } from '@/routes/agent-sessions'
 import { agentTriggersRoutes } from '@/routes/agent-triggers'
 import { auth } from '@/routes/auth'
+import { pairingRoutes } from '@/routes/auth-pairing'
 import { avatarsRoutes } from '@/routes/avatars'
 import { claudeCodeRuntimeSkills } from '@/routes/claude-code-runtime-skills'
 import { cliRoutes } from '@/routes/cli'
@@ -115,6 +116,7 @@ app.route('/.well-known', wellKnownRoutes)
 // The internal issuer's JWKS (conversation tokens), kept apart from the one above.
 app.route('/internal/.well-known', internalWellKnownRoutes)
 app.route('/auth', cliAuthRoutes)
+app.route('/auth/pairings', pairingRoutes)
 app.route('/auth', auth)
 app.route('/avatars', avatarsRoutes)
 // Server-to-server abuse fence for localhost's public email handoff. The route

@@ -11,6 +11,7 @@ const SENSITIVE = [
   'POST /personal-credentials/:provider/complete',
   'POST /auth/cli-tokens',
   'POST /auth/device/approve',
+  'POST /auth/pairings',
   'POST /agent/devices/join-tokens',
   'DELETE /teams/:teamId',
   'PATCH /teams/:teamId/members/:memberId',

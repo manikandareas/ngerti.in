@@ -21,7 +21,7 @@ export function createMobileConfigRoute(read: () => Deployment) {
       minimumApp: MINIMUM_APP,
       name: 'Ngertiin',
       webUrl,
-      features: { pairing: false, permissionAnswers: true, push },
+      features: { pairing: true, permissionAnswers: true, push },
     })
   })
 }

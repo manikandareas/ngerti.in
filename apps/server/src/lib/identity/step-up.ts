@@ -63,6 +63,7 @@ const STEP_UP: [RegExp, RegExp][] = [
   // Minting a credential for a terminal, a device or an agent.
   [/^POST$/, /^\/auth\/cli-tokens\/?$/],
   [/^POST$/, /^\/auth\/device\/approve\/?$/],
+  [/^POST$/, /^\/auth\/pairings\/?$/],
   [/^POST$/, /^\/agent\/devices\/join-tokens\/?$/],
   // The team and the account themselves.
   [/^DELETE$/, /^\/teams\/[^/]+\/?$/],

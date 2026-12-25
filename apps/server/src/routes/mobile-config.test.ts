@@ -16,6 +16,6 @@ test('names the web address and the push services it was given', async () => {
     minimumApp: '1.0.0',
     name: 'Ngertiin',
     webUrl: 'https://ngertiin.example',
-    features: { pairing: false, permissionAnswers: true, push: { ios: true, android: false } },
+    features: { pairing: true, permissionAnswers: true, push: { ios: true, android: false } },
   })
 })

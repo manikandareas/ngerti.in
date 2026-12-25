@@ -133,12 +133,33 @@ function Capacity({ desk }: { desk: Desk }) {
           <strong>{o.retained}</strong>
         </div>
         <div>
+          <span>State drift or issues</span>
+          <strong>{o.drifted}</strong>
+        </div>
+        <div>
+          <span>Pending stops</span>
+          <strong>{o.pendingStops}</strong>
+        </div>
+        <div>
+          <span>Cleanup pending</span>
+          <strong>{o.cleanupPending}</strong>
+        </div>
+        <div>
           <span>Unmatched machines</span>
           <strong>{o.unmatched}</strong>
         </div>
         <div>
           <span>Overdue stops</span>
           <strong>{o.overdue}</strong>
+        </div>
+        <div>
+          <span>Inventory scan</span>
+          <strong>
+            {o.lastInventoryAt
+              ? stamp(o.lastInventoryAt) +
+                (o.staleInventory ? ' · ' + o.staleInventory + ' stale' : '')
+              : 'Not scanned'}
+          </strong>
         </div>
       </div>
     </Panel>

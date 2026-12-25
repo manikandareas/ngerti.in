@@ -144,7 +144,15 @@ export function Table({ labels, children }: { labels: string[]; children: ReactN
     </div>
   )
 }
-export function Pill({ value, tone }: { value: string; tone?: 'good' | 'warn' | 'bad' | 'muted' }) {
+export function Pill({
+  value,
+  label,
+  tone,
+}: {
+  value: string
+  label?: string
+  tone?: 'good' | 'warn' | 'bad' | 'muted'
+}) {
   const status =
     tone ??
     ([
@@ -158,11 +166,28 @@ export function Pill({ value, tone }: { value: string; tone?: 'good' | 'warn' | 
       'enabled',
       'available',
       'verified',
+      'aligned',
+      'fresh',
+      'retained',
+      'completed',
     ].includes(value)
       ? 'good'
-      : ['unknown', 'denied', 'failed', 'quarantined', 'suspended', 'lost', 'stopped'].includes(
-            value,
-          )
+      : [
+            'unknown',
+            'denied',
+            'failed',
+            'quarantined',
+            'suspended',
+            'lost',
+            'stopped',
+            'drift',
+            'overdue',
+            'cleanup_due',
+            'interrupted',
+            'error',
+            'missing',
+            'unreachable',
+          ].includes(value)
         ? 'bad'
         : [
               'open',
@@ -172,10 +197,16 @@ export function Pill({ value, tone }: { value: string; tone?: 'good' | 'warn' | 
               'queued',
               'dispatching',
               'acknowledged',
+              'stale',
+              'expiring',
+              'cleanup_pending',
+              'deleting',
+              'stop_requested',
+              'scheduled',
             ].includes(value)
           ? 'warn'
           : 'muted')
-  return <span className={'pill ' + status}>{human(value)}</span>
+  return <span className={'pill ' + status}>{label ?? human(value)}</span>
 }
 export function Empty({ children, ok = false }: { children: ReactNode; ok?: boolean }) {
   return (

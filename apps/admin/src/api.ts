@@ -2,15 +2,26 @@ export type {
   Access,
   ActionInput,
   ActionResult,
+  AllocationIssue,
+  CaseRow,
+  CleanupState,
   Command,
-  Query,
+  Computer,
+  ComputerInterval,
+  ComputerLease,
   Controls,
   Dashboard,
   Detail,
-  CaseRow,
-  Computer,
+  Freshness,
+  IntervalSettlement,
+  ObservedState,
+  PendingConfirmation,
+  PendingKind,
   Posting,
+  Query,
+  RetentionState,
   Service,
+  StateAlignment,
   Unit,
 } from '../../server/src/lib/cloud-admin/contract'
 
@@ -55,7 +66,10 @@ export async function request<T>(route: string, body: unknown = {}, key?: string
   const data = await response.json().catch(() => {
     throw new RequestError('controls_unavailable')
   })
-  if (!response.ok) throw new RequestError(data.code ?? 'controls_unavailable')
+  if (!response.ok) {
+    const code = data && typeof data === 'object' && 'code' in data ? data.code : undefined
+    throw new RequestError(typeof code === 'string' ? code : 'controls_unavailable')
+  }
   return data as T
 }
 export const explain = (e: unknown) =>

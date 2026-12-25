@@ -1,7 +1,7 @@
 // Where a message is written. Nothing typed or picked here is lost before the outbox has it.
 import { ArrowUp, FileText, ListPlus, Plus, X } from 'lucide-react-native'
 import { useImperativeHandle, useRef, useState } from 'react'
-import { ScrollView, TextInput, View } from 'react-native'
+import { Image, ScrollView, TextInput, View } from 'react-native'
 import { useCSSVariable } from 'uniwind'
 
 import { copy } from '../../copy'
@@ -11,6 +11,8 @@ import { haptics } from '../../kit/haptics'
 import { Icon } from '../../kit/icon'
 import { Press } from '../../kit/press'
 import { T } from '../../kit/text'
+
+import { isPicture } from './picture'
 
 import type { Member, Outgoing } from './types'
 import type { Ref } from 'react'
@@ -152,23 +154,11 @@ export function Composer({
           className="mb-2 grow-0"
         >
           {files.map((file) => (
-            <View
+            <Attached
               key={file.uri}
-              className="flex-row items-center gap-2 rounded-[14px] bg-surface-sunken pl-3"
-            >
-              <Icon of={FileText} size={18} className="text-link" />
-              <T numberOfLines={1} ellipsizeMode="middle" className="max-w-[180px] text-[15px]">
-                {file.fileName}
-              </T>
-              <IconButton
-                icon={X}
-                label={words.dropFile(file.fileName)}
-                tone="text-tertiary"
-                onPress={() =>
-                  setDraft({ text, files: files.filter(({ uri }) => uri !== file.uri) })
-                }
-              />
-            </View>
+              file={file}
+              onDrop={() => setDraft({ text, files: files.filter(({ uri }) => uri !== file.uri) })}
+            />
           ))}
         </ScrollView>
       )}
@@ -217,6 +207,39 @@ export function Composer({
           />
         </Press>
       </View>
+    </View>
+  )
+}
+
+function Attached({ file, onDrop }: { file: Outgoing['files'][number]; onDrop: () => void }) {
+  const label = copy().chat.dropFile(file.fileName)
+
+  if (isPicture(file))
+    return (
+      <View>
+        <Image
+          source={{ uri: file.uri }}
+          accessibilityIgnoresInvertColors
+          className="size-[72px] rounded-[14px] bg-surface-sunken"
+        />
+        <Press
+          onPress={onDrop}
+          accessibilityLabel={label}
+          hitSlop={{ left: 12, bottom: 12, top: 6, right: 6 }}
+          className="absolute right-1 top-1 size-[26px] items-center justify-center rounded-full bg-black/60"
+        >
+          <Icon of={X} size={15} className="text-white" />
+        </Press>
+      </View>
+    )
+
+  return (
+    <View className="flex-row items-center gap-2 self-end rounded-[14px] bg-surface-sunken pl-3">
+      <Icon of={FileText} size={18} className="text-link" />
+      <T numberOfLines={1} ellipsizeMode="middle" className="max-w-[180px] text-[15px]">
+        {file.fileName}
+      </T>
+      <IconButton icon={X} label={label} tone="text-tertiary" onPress={onDrop} />
     </View>
   )
 }

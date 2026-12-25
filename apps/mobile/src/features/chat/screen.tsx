@@ -195,7 +195,14 @@ export function ChatScreen({ id }: { id: string }) {
             />
           </View>
           <KeyboardStickyView offset={{ opened: bottom }}>
-            <View style={{ paddingBottom: bottom + 4 }} className="bg-surface-canvas pt-1">
+            <View
+              // The newest message stays in view when a picture or a second line makes this taller.
+              onLayout={() => {
+                if (atEnd) list.current?.scrollToEnd({ animated: false })
+              }}
+              style={{ paddingBottom: bottom + 4 }}
+              className="bg-surface-canvas pt-1"
+            >
               {!atEnd && (
                 <View className="absolute -top-14 right-4">
                   <IconButton

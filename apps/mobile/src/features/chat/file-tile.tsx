@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { shareAsync } from 'expo-sharing'
 import { FileText } from 'lucide-react-native'
 import { useState } from 'react'
-import { ActivityIndicator, Image, View } from 'react-native'
+import { ActivityIndicator, View } from 'react-native'
 import { useCSSVariable } from 'uniwind'
 
 import { download } from '../../api/files'
@@ -15,30 +15,28 @@ import { Press } from '../../kit/press'
 import { snack } from '../../kit/snack'
 import { T } from '../../kit/text'
 
+import { isPicture, Picture, PictureSpace } from './picture'
+
 import type { Part } from './transcript'
 
 export type FilePart = Extract<Part, { type: 'file' }>
 
-const PREVIEW_BYTES = 10 * 1024 * 1024
-
 export function FileTile({ file, sessionId }: { file: FilePart; sessionId: string }) {
   const active = useServer()
   const [opening, setOpening] = useState(false)
-  const [ratio, setRatio] = useState(4 / 3)
   const spinner = useCSSVariable('--color-tertiary') as string
   const { fileName, size, mediaType, groupId, url } = file
   const words = copy().chat
   const name = fileName ?? words.file
-  const picture = Boolean(mediaType?.startsWith('image/')) && (size ?? 0) < PREVIEW_BYTES
   const get = () => {
     if (!active) throw new Error('There is no server to read from.')
 
     return download(active.api, active.server.teamId, sessionId, { groupId, url, fileName })
   }
-  const { data: preview } = useQuery({
+  const { data: preview, isLoading } = useQuery({
     queryKey: [active?.server.id, 'file', sessionId, groupId ?? url, fileName],
     queryFn: get,
-    enabled: picture && active !== null,
+    enabled: isPicture(file) && active !== null,
     staleTime: Infinity,
     // The phone may empty its cache folder, so the place is not remembered over a restart.
     meta: { secret: true },
@@ -56,20 +54,8 @@ export function FileTile({ file, sessionId }: { file: FilePart; sessionId: strin
     }
   }
 
-  if (preview)
-    return (
-      <Press onPress={() => void open()} accessibilityLabel={name} className="my-1">
-        <Image
-          source={{ uri: preview }}
-          accessibilityIgnoresInvertColors
-          onLoad={({ nativeEvent: { source } }) => {
-            if (source.height) setRatio(Math.max(0.6, Math.min(2, source.width / source.height)))
-          }}
-          style={{ width: 236, aspectRatio: ratio }}
-          className="rounded-[14px] bg-surface-sunken"
-        />
-      </Press>
-    )
+  if (preview) return <Picture uri={preview} name={name} onShare={() => void open()} />
+  if (isLoading) return <PictureSpace />
 
   return (
     <Press

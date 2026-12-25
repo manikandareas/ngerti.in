@@ -11,6 +11,7 @@ import { T } from '../../kit/text'
 
 import { blocksOf } from './blocks'
 import { FileTile } from './file-tile'
+import { isPicture, Picture } from './picture'
 
 import type { Block } from './blocks'
 import type { Post } from './types'
@@ -44,11 +45,15 @@ export function Content({
           live={live && i === blocks.length - 1}
         />
       ))}
-      {draft?.files.map(({ fileName }) => (
-        <T key={fileName} numberOfLines={1} className="text-[15px] text-secondary">
-          {fileName}
-        </T>
-      ))}
+      {draft?.files.map((file) =>
+        isPicture(file) ? (
+          <Picture key={file.uri} uri={file.uri} name={file.fileName} />
+        ) : (
+          <T key={file.uri} numberOfLines={1} className="text-[15px] text-secondary">
+            {file.fileName}
+          </T>
+        ),
+      )}
       {steps.length > 0 && (
         <Press
           still

@@ -1,4 +1,4 @@
-import { getLocales } from 'expo-localization'
+import { getCalendars, getLocales } from 'expo-localization'
 
 import { copy } from './index'
 
@@ -11,9 +11,19 @@ const format = (options: Intl.DateTimeFormatOptions) => {
   return (at: Date | number) => formatter.format(at)
 }
 
-/** 14.02 */
-export const clock = format({ hour: '2-digit', minute: '2-digit' })
+// What the phone is set to, whatever its language usually does.
+const [{ uses24hourClock: whole }] = getCalendars()
+
+/** 14.02, or 2:02 PM */
+export const clock = format({
+  hour: whole === false ? 'numeric' : '2-digit',
+  minute: '2-digit',
+  hourCycle: whole === null ? undefined : whole ? 'h23' : 'h12',
+})
 const weekday = format({ weekday: 'long' })
+
+/** Jum */
+export const short = format({ weekday: 'short' })
 const date = format({ day: 'numeric', month: 'short' })
 
 const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0)

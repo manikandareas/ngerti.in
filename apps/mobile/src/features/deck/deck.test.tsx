@@ -14,7 +14,10 @@ const mockNow: { list: Decision[]; failed: Record<string, Failure>; online: bool
   online: true,
 }
 
-jest.mock('expo-localization', () => ({ getLocales: () => [{ languageTag: 'en-US' }] }))
+jest.mock('expo-localization', () => ({
+  getCalendars: () => [{ uses24hourClock: true }],
+  getLocales: () => [{ languageTag: 'en-US' }],
+}))
 jest.mock('expo-sqlite/kv-store', () => ({ getItemSync: () => null, setItemSync: () => undefined }))
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,

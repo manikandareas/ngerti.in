@@ -48,6 +48,8 @@ test('every key starts with its server', () => {
     keys.conversation('s', 'c'),
     keys.messages('s', 'c'),
     keys.permissions('s', 'c'),
+    keys.decisions('s', 't'),
+    keys.signIns('s', 't'),
     keys.devices('s', 't'),
     keys.routines('s', 't'),
     keys.goals('s', 't'),

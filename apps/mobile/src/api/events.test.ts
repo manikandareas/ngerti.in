@@ -31,6 +31,12 @@ describe('queriesFor', () => {
     ])
   })
 
+  test('a question asked or answered also touches the list of questions', () => {
+    expect(queriesFor({ sessionId: 'c', listingChanged: true }, server)).toContainEqual(
+      keys.decisions('s', 't'),
+    )
+  })
+
   test('a board event touches its board only', () => {
     expect(queriesFor({ boardChanged: true, boardId: 'b', cardId: 'x' }, server)).toEqual([
       keys.board('s', 'b'),

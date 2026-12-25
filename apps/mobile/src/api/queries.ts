@@ -50,6 +50,8 @@ export const keys = {
   messages: (server: string, conversation: string) => [server, 'messages', conversation] as const,
   permissions: (server: string, conversation: string) =>
     [server, 'permissions', conversation] as const,
+  decisions: (server: string, team: string) => [server, 'decisions', team] as const,
+  signIns: (server: string, team: string) => [server, 'sign-ins', team] as const,
   devices: (server: string, team: string) => [server, 'devices', team] as const,
   routines: (server: string, team: string) => [server, 'routines', team] as const,
   goals: (server: string, team: string) => [server, 'goals', team] as const,

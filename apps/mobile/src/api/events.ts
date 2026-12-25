@@ -107,6 +107,8 @@ export function queriesFor(
     keys.conversations(id, teamId),
     keys.conversation(id, event.sessionId),
     keys.permissions(id, event.sessionId),
+    // Asking and answering change the listing; a line of a reply does not.
+    ...(event.listingChanged ? [keys.decisions(id, teamId)] : []),
   ]
 }
 

@@ -1,0 +1,183 @@
+import { useCameraPermissions } from 'expo-camera'
+import { useState } from 'react'
+import { Linking, View } from 'react-native'
+
+import { copy } from '../../copy'
+import { BigButton } from '../../kit/buttons'
+
+import { Field } from './fields'
+import { Frame, TextLink } from './frame'
+import { Viewfinder } from './viewfinder'
+
+import type { ConnectState } from './use-connect'
+
+export type StepProps = { state: ConnectState; problem?: string; onClose?: () => void }
+
+export function Scan({ state, problem, onClose }: StepProps) {
+  const words = copy().connect
+  const [permission, ask] = useCameraPermissions()
+  const refused = permission && !permission.granted && !permission.canAskAgain
+
+  return (
+    <Frame
+      title={words.scan.title}
+      about={state.busy ? words.checking : words.scan.about}
+      problem={problem ?? (refused ? words.problems.camera : undefined)}
+      onClose={onClose}
+      actions={
+        <>
+          {state.trouble === 'unreachable' && (
+            <BigButton onPress={state.rescan}>{copy().common.retry}</BigButton>
+          )}
+          <BigButton tone="quiet" disabled={state.busy} onPress={() => state.go('address')}>
+            {words.scan.type}
+          </BigButton>
+        </>
+      }
+    >
+      <Viewfinder live={permission?.granted === true && !state.busy} onCode={state.scan}>
+        {!state.busy && permission && !permission.granted && (
+          <BigButton onPress={() => void (refused ? Linking.openSettings() : ask())}>
+            {refused ? words.scan.settings : words.scan.camera}
+          </BigButton>
+        )}
+      </Viewfinder>
+    </Frame>
+  )
+}
+
+export function Address({ state, problem, onClose }: StepProps) {
+  const words = copy().connect
+  const [address, setAddress] = useState(state.host)
+  const open = () => state.open(address)
+
+  return (
+    <Frame
+      title={words.address.title}
+      about={state.busy ? words.checking : words.address.about}
+      problem={problem}
+      onBack={state.back}
+      onClose={onClose}
+      actions={
+        <BigButton disabled={!address.trim() || state.busy} onPress={open}>
+          {problem ? copy().common.retry : words.address.go}
+        </BigButton>
+      }
+    >
+      <Field
+        label={words.address.label}
+        placeholder="ngertiin.kantormu.id"
+        value={address}
+        onChangeText={(text) => {
+          setAddress(text)
+          state.clear()
+        }}
+        keyboardType="url"
+        textContentType="URL"
+        returnKeyType="go"
+        onSubmitEditing={open}
+      />
+    </Frame>
+  )
+}
+
+export function Email({ state, problem, onClose }: StepProps) {
+  const words = copy().connect
+
+  return (
+    <Frame
+      title={words.email.title}
+      about={words.email.about(state.host)}
+      problem={problem}
+      onBack={state.back}
+      onClose={onClose}
+      actions={
+        <>
+          <BigButton
+            disabled={!state.email.includes('@') || state.busy}
+            onPress={() => void state.sendCode()}
+          >
+            {words.email.go}
+          </BigButton>
+          {state.providers.map((provider) => (
+            <BigButton
+              key={provider}
+              tone="quiet"
+              disabled={state.busy}
+              onPress={() => void state.social(provider)}
+            >
+              {words.email.providers[provider]}
+            </BigButton>
+          ))}
+          <TextLink onPress={() => state.go('password')}>{words.email.password}</TextLink>
+        </>
+      }
+    >
+      <Field
+        label={words.email.label}
+        placeholder={words.email.example}
+        value={state.email}
+        onChangeText={(text) => {
+          state.setEmail(text)
+          state.clear()
+        }}
+        keyboardType="email-address"
+        textContentType="username"
+        autoComplete="email"
+        returnKeyType="go"
+        onSubmitEditing={() => void state.sendCode()}
+      />
+    </Frame>
+  )
+}
+
+export function Password({ state, problem, onClose }: StepProps) {
+  const words = copy().connect
+  const [secret, setSecret] = useState('')
+
+  return (
+    <Frame
+      title={words.password.title}
+      about={state.email || words.password.about}
+      problem={problem}
+      onBack={state.back}
+      onClose={onClose}
+      actions={
+        <BigButton
+          disabled={!secret || !state.email.includes('@') || state.busy}
+          onPress={() => void state.password(secret)}
+        >
+          {words.enter}
+        </BigButton>
+      }
+    >
+      <View className="w-full gap-2.5">
+        <Field
+          label={words.email.label}
+          placeholder={words.email.example}
+          value={state.email}
+          onChangeText={state.setEmail}
+          keyboardType="email-address"
+          textContentType="username"
+          autoComplete="email"
+          autoFocus={!state.email}
+        />
+        <Field
+          label={words.password.label}
+          placeholder={words.password.label}
+          value={secret}
+          onChangeText={(text) => {
+            setSecret(text)
+            state.clear()
+          }}
+          secureTextEntry
+          textContentType="password"
+          autoComplete="current-password"
+          autoFocus={Boolean(state.email)}
+          returnKeyType="go"
+          onSubmitEditing={() => void state.password(secret)}
+        />
+      </View>
+    </Frame>
+  )
+}

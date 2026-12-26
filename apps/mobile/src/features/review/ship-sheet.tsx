@@ -44,6 +44,8 @@ function problemOf(error: unknown): Problem {
   if (error.code === 'needs-branch') return { text: '', done: false }
   const need = words.need[error.need as keyof typeof words.need]
 
+  if (error.code === 'setup') return { text: need ?? words.failed, done: false }
+
   return { text: [words.partly, need].filter(Boolean).join(' '), done: true }
 }
 
@@ -128,7 +130,8 @@ function Ship({
   }
   onShipped: (url: string | undefined) => void
 }) {
-  const session = useSession()
+  const active = useSession()
+  const [session] = useState(active)
   const { base, branch, expectedWorkspace, revision } = review
   const [name, setName] = useState(title)
   const [message, setMessage] = useState('')

@@ -5,259 +5,255 @@ import Storage from 'expo-sqlite/kv-store'
 import { ApiError } from '../../api/client'
 import { servers } from '../../api/servers'
 
-import type { Api } from '../../api/client'
-import type { Server } from '../../api/servers'
-import type { expectedWorkspace } from '../code/groups'
+import { checkout, forTask, lookup, selection, ShipError, verifyInput } from './ship-checkout'
 
-export type ShipDeps = { api: Api; server: Server }
-export type ShipInput = {
-  sessionId: string
-  expectedWorkspace: ReturnType<typeof expectedWorkspace>
-  /** The revision the person reviewed, from `useReview`. */
-  revision: string
-  title: string
-  message?: string
-  draft: boolean
-  /** Commit onto a new branch. Needed when the Task stands on the default branch. */
-  newBranch?: string
-}
+import type { Destination, ShipDeps, ShipInput, Task } from './ship-checkout'
+import type { PullCreate } from '../../../../web/src/lib/workspacePullApi'
+
+export { branchOf, destination, ShipError, workspacePath } from './ship-checkout'
+export type { GitStatus, ShipDeps, ShipInput } from './ship-checkout'
 export type ShipStep = 'commit' | 'push' | 'pull'
 
-/** What `GET …/project-workspace/git` answers. `files` are the uncommitted ones. */
-export type GitStatus =
-  | { available: false }
-  | {
-      available: true
-      revision: string
-      branch: string
-      files: { path: string }[]
-      remotes: string[]
-      defaultBranches: { remote: string; branch: string }[]
-    }
-
-/**
- * `stale`: the checkout changed since it was read, nothing was committed.
- * `needs-branch`: give `newBranch`, nothing was committed.
- * `partly`: the commit is done and the pull request is not; `need` is the server's error code,
- * `no-remote`, `no-github` or `http_error`, and calling `ship` again goes on from there.
- */
-export class ShipError extends Error {
-  constructor(
-    readonly code: 'stale' | 'needs-branch' | 'partly',
-    readonly need?: string,
-  ) {
-    super(need ? `${code}: ${need}` : code)
-    this.name = 'ShipError'
-  }
+type GitWrite = { operationId: string } & Record<string, unknown>
+type Saved = {
+  plan: Destination
+  commit?: GitWrite
+  push?: GitWrite
+  committed: boolean
+  head?: string
+  pull?: PullCreate
 }
-
-type Commit = { operationId: string } & Record<string, unknown>
-type Saved = { commit?: Commit; committed?: boolean; pull?: Record<string, unknown> }
-type Target = { target: { head: string }; defaultBranch: string; pulls: Pull[] }
-type Pull = { url: string; state: string; base: string }
+type Snapshot = Awaited<ReturnType<typeof checkout>>
+type Save = (saved?: Saved) => void
+type Receipts = Partial<Record<string, Saved | { plan?: undefined }>>
 
 const keyOf = (server: string) => `ship.${server}`
-const read = (server: string): Record<string, Saved> =>
-  JSON.parse(Storage.getItemSync(keyOf(server)) ?? '{}') as Record<string, Saved>
+const read = (server: string): Receipts =>
+  JSON.parse(Storage.getItemSync(keyOf(server)) ?? '{}') as Receipts
 
-function save(server: string, sessionId: string, saved: Saved | undefined): void {
+function restore(task: Task, server: string): Saved | undefined {
+  task.check()
+  const receipt = read(server)[task.input.sessionId]
+
+  if (!receipt) return undefined
+  // A receipt without a verified destination must never acquire a new workspace on retry.
+  if (!receipt.plan) throw new ShipError('stale')
+  verifyInput(task, receipt.plan)
+
+  return receipt
+}
+
+function save(server: string, sessionId: string, saved?: Saved): void {
   const others = Object.entries(read(server)).filter(([name]) => name !== sessionId)
   const all = Object.fromEntries(saved ? [...others, [sessionId, saved]] : others)
 
   Storage.setItemSync(keyOf(server), JSON.stringify(all))
 }
 
-export const workspacePath = (sessionId: string, teamId: string, rest: string) =>
-  `/agent/conversations/${encodeURIComponent(sessionId)}/project-workspace/${rest}?teamId=${encodeURIComponent(teamId)}`
+async function preflight(task: Task, { git, plan, source, head }: Snapshot, retry: boolean) {
+  if (!source || !head) return
+  const { found } = await lookup(task, plan, source, head)
 
-/** The branch out of git's `## main...origin/main [ahead 1]`, or `undefined` when detached. */
-export function branchOf(line: string): string | undefined {
-  if (line.startsWith('HEAD (')) return undefined
-
-  return line.replace(/^No commits yet on /, '').split('...')[0]
+  if (
+    found.dirty !== Boolean(git.files.length) ||
+    (retry && plan.base && plan.base !== found.defaultBranch)
+  )
+    throw new ShipError('stale')
+  plan.base = found.defaultBranch
 }
 
-const remoteOf = (remotes: readonly string[]) =>
-  remotes.includes('origin') ? 'origin' : remotes[0]
+function prepare({ input }: Task, { git, plan, source, head }: Snapshot): Saved {
+  if (!git.files.length) {
+    if (!head || source !== plan.branch) throw new ShipError('needs-branch')
 
-async function status({ api, server }: ShipDeps, sessionId: string) {
-  const found = await api.get<GitStatus>(workspacePath(sessionId, server.teamId, 'git'))
-
-  if (!found.available) throw new ApiError(409, 'project_git_unavailable', 'Git is unavailable.')
-
-  return found
-}
-
-/** The body of a new commit, or `undefined` when there is nothing left to commit. */
-async function prepare(deps: ShipDeps, input: ShipInput): Promise<Commit | undefined> {
-  const now = await status(deps, input.sessionId)
-
-  if (now.revision !== input.revision) throw new ShipError('stale')
-  const branch = input.newBranch ?? branchOf(now.branch)
-  const main = now.defaultBranches.find(({ remote }) => remote === remoteOf(now.remotes))?.branch
-
-  // A push from here would change the default branch itself.
-  if (!branch || (main ? branch === main : branch === 'main' || branch === 'master'))
-    throw new ShipError('needs-branch')
-  // The Bot may have committed everything itself.
-  if (!now.files.length && !input.newBranch) return undefined
+    return { plan, committed: true, head }
+  }
 
   return {
-    action: 'commit',
-    operationId: randomUUID(),
-    expectedWorkspace: input.expectedWorkspace,
-    expectedRevision: now.revision,
-    message: [input.title, input.message?.trim()].filter(Boolean).join('\n\n'),
-    all: true,
-    newBranch: input.newBranch,
+    plan,
+    committed: false,
+    commit: {
+      action: 'commit',
+      operationId: randomUUID(),
+      expectedWorkspace: plan.workspace,
+      expectedRevision: plan.revision,
+      message: [input.title, input.message?.trim()].filter(Boolean).join('\n\n'),
+      all: true,
+      newBranch: input.newBranch,
+    },
   }
 }
 
-/** Leaves `saved.committed` true, or throws. The saved body is resent, so it commits once. */
-async function commit(deps: ShipDeps, input: ShipInput, saved: Saved): Promise<void> {
-  const { api, server } = deps
+const refused = (error: unknown) =>
+  error instanceof ApiError &&
+  [
+    'project_git_changed',
+    'project_workspace_changed',
+    'project_operation_failed',
+    'project_operation_cancelled',
+  ].includes(error.code)
 
-  if (!saved.commit) {
-    saved.commit = await prepare(deps, input)
-    if (!saved.commit) {
-      saved.committed = true
-
-      return save(server.id, input.sessionId, saved)
-    }
-    // Before the request: a reply that never arrives must not lead to a second commit.
-    save(server.id, input.sessionId, saved)
-  }
+/** A lost reply reuses the exact request. The server checks the operation receipt. */
+async function commit(task: Task, saved: Saved, persist: Save) {
   try {
-    await api.send('POST', workspacePath(input.sessionId, server.teamId, 'git'), saved.commit)
+    await task.post('git', saved.commit)
   } catch (error) {
-    const code = error instanceof ApiError ? error.code : ''
-
-    // Only these say for certain that nothing was committed. The id is spent.
-    if (
-      ['project_git_changed', 'project_operation_failed', 'project_operation_cancelled'].includes(
-        code,
-      )
-    )
-      save(server.id, input.sessionId, undefined)
-    if (code === 'project_git_changed') throw new ShipError('stale')
+    if (refused(error)) persist()
     throw error
   }
   saved.committed = true
-  save(server.id, input.sessionId, saved)
+  persist(saved)
 }
 
-async function push(deps: ShipDeps, input: ShipInput): Promise<string> {
-  const { api, server } = deps
-  const now = await status(deps, input.sessionId)
-  const remote = remoteOf(now.remotes)
+async function publish(task: Task, saved: Saved, now: Snapshot, persist: Save) {
+  const { git, plan, head, source } = now
 
-  if (!remote) throw new ShipError('partly', 'no-remote')
-  await api.send('POST', workspacePath(input.sessionId, server.teamId, 'git'), {
-    // A push repeated is harmless, and its revision moves, so each try has its own id.
-    action: now.branch.includes('...') ? 'push' : 'publish',
+  if (!head || source !== plan.branch || git.files.length) throw new ShipError('stale')
+  // Publish can change the tracking refs, so pin the commit as well as the exact request.
+  saved.head = head
+  saved.push ??= {
+    action: git.branch.includes('...') ? 'push' : 'publish',
     operationId: randomUUID(),
-    expectedWorkspace: input.expectedWorkspace,
-    expectedRevision: now.revision,
-    remote,
-  })
-
-  return remote
+    expectedWorkspace: plan.workspace,
+    expectedRevision: git.revision,
+    remote: plan.remote,
+  }
+  persist(saved)
+  try {
+    await task.post('git', saved.push)
+  } catch (error) {
+    if (refused(error)) {
+      delete saved.push
+      persist(saved)
+    }
+    throw error
+  }
+  delete saved.push
+  persist(saved)
 }
 
-async function openPull(
-  { api, server }: ShipDeps,
-  input: ShipInput,
-  saved: Saved,
-  remote: string,
-): Promise<string> {
-  const path = (rest: string) => workspacePath(input.sessionId, server.teamId, rest)
+async function openPull(task: Task, saved: Saved, persist: Save): Promise<string> {
+  const { plan, head } = saved
+  const { title, message, draft } = task.input
 
   if (!saved.pull) {
-    const { installations } = await api.get<{ installations: { id: number }[] }>(path('pulls'))
-    // shortcut: the first GitHub connection and one remote for head and base; a fork with an
-    // `upstream` needs a choice, on the web for now.
-    const selection = {
-      headRemote: remote,
-      baseRemote: remote,
-      installationId: installations[0]?.id,
-    }
+    if (!head) throw new ShipError('stale')
+    const { found, open } = await lookup(task, plan, plan.branch, head)
 
-    if (!selection.installationId) throw new ShipError('partly', 'no-github')
-    const found = await api.send<Target>('POST', path('pulls/lookup'), selection)
-    const open = found.pulls.find(
-      ({ state, base }) => state === 'open' && base === found.defaultBranch,
-    )
-
+    if ((plan.base && plan.base !== found.defaultBranch) || found.dirty)
+      throw new ShipError('stale')
+    if (!found.pushed) throw new ShipError('partly', 'project_pr_not_pushed')
     if (open) return open.url
     saved.pull = {
-      ...selection,
+      ...selection(plan),
       expected: found.target,
       operationId: randomUUID(),
       base: found.defaultBranch,
-      title: input.title,
-      body: input.message?.trim() ?? '',
-      draft: input.draft,
+      title,
+      body: message?.trim() ?? '',
+      draft,
     }
-    save(server.id, input.sessionId, saved)
+    persist(saved)
   }
   try {
-    const made = await api.send<{ pull: Pull }>('POST', path('pulls/create'), saved.pull)
+    const made = await task.post<{ pull: { url: string } }>('pulls/create', saved.pull)
 
     return made.pull.url
   } catch (error) {
-    // Unless the outcome is unknown, the next try asks afresh with a new id.
+    // An unknown outcome must only check the same id and payload next time.
     if (error instanceof ApiError && error.status < 500 && error.code !== 'project_pr_unknown') {
       delete saved.pull
-      save(server.id, input.sessionId, saved)
+      persist(saved)
     }
     throw error
   }
 }
 
+function failure(error: unknown, committed: boolean) {
+  const code = error instanceof ApiError ? error.code : ''
+
+  if (
+    ['project_git_changed', 'project_workspace_changed', 'project_pr_target_changed'].includes(code)
+  )
+    return new ShipError('stale')
+  if (
+    ['credential_not_selected', 'project_github_unavailable', 'project_github_permission'].includes(
+      code,
+    )
+  )
+    return committed ? new ShipError('partly', 'no-github') : new ShipError('setup', 'no-github')
+  if (error instanceof ShipError) {
+    if (committed && error.code === 'setup')
+      return new ShipError('partly', error.need ?? 'http_error')
+
+    return error
+  }
+
+  return committed ? new ShipError('partly', code || 'http_error') : error
+}
+
 async function run(
-  deps: ShipDeps,
-  input: ShipInput,
+  task: Task,
+  server: string,
   onStep: (step: ShipStep) => void,
 ): Promise<{ url?: string }> {
-  const saved = read(deps.server.id)[input.sessionId] ?? {}
-
-  if (!saved.committed) {
-    onStep('commit')
-    await commit(deps, input, saved)
+  const id = task.input.sessionId
+  const persist: Save = (next) => {
+    task.check()
+    save(server, id, next)
   }
-  try {
-    // A pull request already sent is only asked about again.
-    let remote = ''
 
+  let saved = restore(task, server)
+
+  try {
+    if (!saved?.committed) onStep('commit')
+    let now = await checkout(task, saved?.plan, saved?.head)
+
+    if (!saved?.pull) await preflight(task, now, Boolean(saved))
+    if (!saved) {
+      saved = prepare(task, now)
+      // Persist before the request so an interrupted reply cannot duplicate the commit.
+      persist(saved)
+    }
+    if (!saved.committed) {
+      await commit(task, saved, persist)
+      now = await checkout(task, saved.plan)
+    }
     if (!saved.pull) {
       onStep('push')
-      remote = await push(deps, input)
+      await publish(task, saved, now, persist)
     }
     onStep('pull')
-    const url = await openPull(deps, input, saved, remote)
+    const url = await openPull(task, saved, persist)
 
-    save(deps.server.id, input.sessionId, undefined)
+    persist()
 
     return { url }
   } catch (error) {
-    if (error instanceof ShipError) throw error
-    throw new ShipError('partly', error instanceof ApiError ? error.code : 'http_error')
+    throw failure(error, saved?.committed ?? false)
   }
 }
 
-const running = new Map<string, Promise<{ url?: string }>>()
+type InFlight = { request: string; result: Promise<{ url?: string }> }
+const running = new Map<string, InFlight>()
 
 export function ship(
   deps: ShipDeps,
   input: ShipInput,
   onStep: (step: ShipStep) => void,
 ): Promise<{ url?: string }> {
+  const task = forTask(deps, input)
   const key = `${deps.server.id} ${input.sessionId}`
-  const current = running.get(key) ?? run(deps, input, onStep).finally(() => running.delete(key))
+  const request = JSON.stringify([task.scope, input])
+  const current = running.get(key)
 
-  running.set(key, current)
+  if (current)
+    return current.request === request ? current.result : Promise.reject(new ShipError('stale'))
+  const result = run(task, deps.server.id, onStep).finally(() => running.delete(key))
 
-  return current
+  running.set(key, { request, result })
+
+  return result
 }
 
 servers.onRemove((server) => Storage.removeItemSync(keyOf(server)))

@@ -6,7 +6,7 @@ import { keys } from '../../api/queries'
 import { expectedWorkspace } from '../code/groups'
 
 import { parsePatch } from './patch'
-import { branchOf, workspacePath } from './ship'
+import { branchOf, destination, workspacePath } from './ship'
 
 import type { Hunk } from './patch'
 import type { GitStatus } from './ship'
@@ -36,6 +36,7 @@ export async function readReview(api: Api, teamId: string, sessionId: string) {
   const git = await api.get<GitStatus>(workspacePath(sessionId, teamId, 'git'))
 
   if (!git.available) return null
+  const { remote, base } = destination(git)
   // After the status, so a change in between leaves the revision old and the commit refused.
   const diff = await api.get<{ files: Listed[]; truncated: boolean }>(
     `${workspacePath(sessionId, teamId, 'diff')}&mode=task`,
@@ -43,7 +44,8 @@ export async function readReview(api: Api, teamId: string, sessionId: string) {
 
   return {
     revision: git.revision,
-    base: git.defaultBranches[0]?.branch,
+    base,
+    hasRemote: Boolean(remote),
     branch: branchOf(git.branch),
     truncated: diff.truncated,
     files: diff.files.map(({ path, oldPath, status, added = 0, removed = 0, binary = false }) => ({
@@ -90,6 +92,7 @@ export function useReview(sessionId: string) {
     status,
     revision: data?.revision,
     base: data?.base,
+    hasRemote: data?.hasRemote ?? false,
     branch: data?.branch,
     files: data?.files ?? [],
     truncated: data?.truncated ?? false,

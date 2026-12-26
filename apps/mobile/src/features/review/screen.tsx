@@ -5,7 +5,7 @@ import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { FlatList, useWindowDimensions, View } from 'react-native'
 import { ScopedTheme } from 'uniwind'
 
-import { useConversations } from '../../api/hooks'
+import { useConversations, useSession } from '../../api/hooks'
 import { copy } from '../../copy'
 import { NavBar } from '../../kit/bars'
 import { BigButton, IconButton } from '../../kit/buttons'
@@ -15,6 +15,7 @@ import { snack } from '../../kit/snack'
 import { Empty } from '../../kit/state'
 import { T } from '../../kit/text'
 import { organize } from '../code/groups'
+import { taskMemory } from '../code/task-memory'
 
 import { CommentBar } from './comment-bar'
 import { reviewComments } from './comments'
@@ -36,7 +37,7 @@ type Item = Page | { key: 'done' }
 /** Files read ahead of the open page. */
 const AHEAD = 2
 // shortcut: what was marked as read lives as long as the app, move it to kv-store if people lose it.
-const marks = new Map<string, ReadonlySet<string>>()
+const marks = taskMemory<ReadonlySet<string>>()
 
 export function Review({ id }: { id: string }) {
   const router = useRouter()
@@ -115,7 +116,10 @@ function Reader({ id, title, review }: { id: string; title: string; review: Load
   const [height, setHeight] = useState(0)
   const [at, setAt] = useState(0)
   const [line, setLine] = useState<Line>()
-  const [read, setRead] = useState(() => marks.get(`${id} ${revision}`) ?? new Set<string>())
+  const server = useSession()?.server
+  const [read, setRead] = useState(
+    () => marks.get(server, `${id} ${revision}`) ?? new Set<string>(),
+  )
   const [shipping, setShipping] = useState(false)
   const [url, setUrl] = useState<string>()
   // Grows only, so going back never empties a page.
@@ -159,7 +163,7 @@ function Reader({ id, title, review }: { id: string; title: string; review: Load
     haptics.select()
     const next = new Set(read).add(page.key)
 
-    marks.set(`${id} ${revision}`, next)
+    if (server) marks.set(server, `${id} ${revision}`, next)
     setRead(next)
     list.current?.scrollToOffset({ offset: (at + 1) * height, animated: true })
   }
@@ -217,6 +221,7 @@ function Reader({ id, title, review }: { id: string; title: string; review: Load
                   branch={branch}
                   left={pages.filter(({ key }) => !read.has(key)).length}
                   truncated={review.truncated}
+                  hasRemote={review.hasRemote}
                   comments={comments}
                   url={url}
                   onRemove={(one) => kept.remove(one.path, one.line, one.quote)}

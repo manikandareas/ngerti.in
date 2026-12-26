@@ -15,6 +15,7 @@ export function Done({
   branch,
   left,
   truncated,
+  hasRemote,
   comments,
   url,
   onRemove,
@@ -28,6 +29,7 @@ export function Done({
   /** Parts not marked as read. */
   left: number
   truncated: boolean
+  hasRemote: boolean
   comments: readonly Comment[]
   /** The pull request, once there is one. */
   url?: string
@@ -95,6 +97,8 @@ export function Done({
               {words.settle}
             </BigButton>
           </>
+        ) : !some && !hasRemote ? (
+          <T className="leading-relaxed text-secondary">{ship.need['no-remote']}</T>
         ) : (
           <BigButton tone="accent" icon={some ? undefined : GitPullRequest} onPress={onShip}>
             {some ? words.sendComments : words.ship}

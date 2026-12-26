@@ -25,8 +25,11 @@ test('the listing takes its revision and branch from the git status', async () =
       revision: 'r',
       branch: 'fix...origin/fix',
       files: [{ path: 'x' }],
-      remotes: ['origin'],
-      defaultBranches: [{ remote: 'origin', branch: 'main' }],
+      remotes: ['upstream', 'origin'],
+      defaultBranches: [
+        { remote: 'upstream', branch: 'other' },
+        { remote: 'origin', branch: 'main' },
+      ],
     },
     {
       files: [
@@ -40,7 +43,7 @@ test('the listing takes its revision and branch from the git status', async () =
   )
   const review = await readReview(api, 't', 's')
 
-  expect(review).toMatchObject({ revision: 'r', branch: 'fix', base: 'main' })
+  expect(review).toMatchObject({ revision: 'r', branch: 'fix', base: 'main', hasRemote: true })
   expect(review!.files.map((f) => [f.change, f.added, f.binary])).toEqual([
     ['added', 3, false],
     ['deleted', 0, false],
@@ -57,4 +60,17 @@ test('a binary patch and why a read failed', async () => {
   expect(failureOf(new ApiError(409, 'project_computer_unavailable', ''))).toBe('offline')
   expect(failureOf(new ApiError(409, 'project_git_unavailable', ''))).toBe('unsupported')
   expect(failureOf(new TypeError('x'))).toBe('failed')
+})
+
+test('a local-only checkout can still be reviewed', async () => {
+  const api = answering(
+    { available: true, revision: 'seen', branch: 'local', remotes: [], defaultBranches: [] },
+    { files: [], truncated: false },
+  )
+
+  await expect(readReview(api, 't', 's')).resolves.toMatchObject({
+    hasRemote: false,
+    branch: 'local',
+    revision: 'seen',
+  })
 })

@@ -1,5 +1,5 @@
 import { t } from '../../i18n'
-import { useAgentRuntimeStates } from '../../lib/agentRuntimeStates'
+import { useScopedRuntimeStates } from '../../lib/agentRuntimeStates'
 import { chatTyping } from '../../lib/runtimeExecution'
 import { AgentAvatar } from '../agent/AgentAvatar'
 
@@ -20,7 +20,7 @@ export function Typing({
   botId?: string
   pendingPost?: boolean
 }) {
-  const states = useAgentRuntimeStates()
+  const states = useScopedRuntimeStates(agents.map((agent) => agent.sessionId))
 
   // Closed rows take no room: each open one brings its own gap.
   return (
@@ -34,7 +34,7 @@ export function Typing({
         return (
           <div
             key={agent.sessionId}
-            className="t-collapse"
+            className={direct ? 't-collapse cb-typing-direct' : 't-collapse'}
             data-open={open}
             style={{ transitionDelay }}
             aria-hidden={open !== 'true'}

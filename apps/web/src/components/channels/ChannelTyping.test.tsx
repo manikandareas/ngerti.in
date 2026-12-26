@@ -9,7 +9,7 @@ import type { RuntimeExecution } from '../../lib/runtimeExecution'
 
 const states = new Map<string, RuntimeExecution>()
 
-mock.module('../../lib/agentRuntimeStates', () => ({ useAgentRuntimeStates: () => states }))
+mock.module('../../lib/agentRuntimeStates', () => ({ useScopedRuntimeStates: () => states }))
 mock.module('../agent/AgentAvatar', () => ({ AgentAvatar: () => null }))
 const { Typing } = await import('./ChannelTyping')
 const agents = [{ sessionId: 'bot', title: 'Atlas' }] as ChannelAgent[]

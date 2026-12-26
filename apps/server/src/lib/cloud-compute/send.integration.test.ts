@@ -18,7 +18,7 @@ import { cloudSummary } from '@/lib/entitlements/summary'
 import { pendingDispatch } from './dispatch'
 import { deletePrivateComputer } from './exit/deletion'
 import { account, client, isolated, simulatedFleet } from './fixture.test-support'
-import { pauseComputer } from './operations'
+import { pauseComputer, updateOperation } from './operations'
 import { maintainRetention } from './retention'
 import { wire } from './send.test-support'
 import { operations, parked } from './store'
@@ -131,6 +131,46 @@ integration(
     expect(await parked().countDocuments(member)).toBe(0)
     expect(actions.filter((a) => a === 'create')).toHaveLength(1)
     expect(actions.filter((a) => a === 'lease')).toHaveLength(2)
+  },
+)
+
+integration(
+  'a ready chat starts once without a fleet tick and respects queued cancellation',
+  async () => {
+    const { member, caller, post, message } = await chief()
+    const { received, errors } = wire(member, fleet)
+
+    expect((await caller(post, message)).status).toBe(202)
+    await step(5)
+    expect(received).toHaveLength(1)
+    const followUp = { id: randomUUID(), text: 'Compare the totals.' }
+    const [sent, replay] = await Promise.all([caller(post, followUp), caller(post, followUp)])
+
+    expect(sent.status).toBe(202)
+    expect(await replay.json()).toEqual(await sent.json())
+    await pendingDispatch()
+    expect(received).toHaveLength(2)
+    expect(errors).toEqual([])
+    const row = await operations().findOne({ ...member, messageId: followUp.id })
+
+    expect(row?.state).toBe('completed')
+    expect(row?.dispatchedAt).toBeInstanceOf(Date)
+    const active = wire(member, fleet, async () => {
+      const queued = await caller(post, { id: randomUUID(), text: 'Cancel this request.' })
+
+      expect(queued.status).toBe(202)
+      const { operationId } = (await queued.json()) as { operationId: string }
+
+      await updateOperation(member, randomUUID(), operationId, 'cancel')
+      expect((await operations().findOne({ _id: operationId }))?.state).toBe('canceled')
+    })
+
+    expect((await caller(post, { id: randomUUID(), text: 'Show totals.' })).status).toBe(202)
+    await step()
+    expect(active.errors).toEqual([])
+    expect(active.received).toHaveLength(1)
+    expect(await parked().countDocuments(member)).toBe(0)
+    expect(await operations().countDocuments({ ...member, state: 'completed' })).toBe(3)
   },
 )
 

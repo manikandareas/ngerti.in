@@ -593,7 +593,12 @@ button.cb-key:hover {
   transform-origin: bottom left;
 }
 .t-bubble-in-mine {
+  animation-duration: var(--duration-quick);
   transform-origin: bottom right;
+}
+.cb-typing-direct {
+  --resize-dur: var(--duration-quick);
+  --panel-open-dur: var(--duration-quick);
 }
 /* Typing dots — each rises in turn. */
 @keyframes t-typing-dot {

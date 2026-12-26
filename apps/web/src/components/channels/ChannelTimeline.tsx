@@ -77,7 +77,7 @@ export function ChannelTimeline({
         <ChannelMessages
           botId={bot}
           scrollRef={scrollRef}
-          pendingPost={messages.length > detail.messages.length}
+          pendingPost={channelPane.pendingPost}
           messages={messages}
           events={detail.timelineEvents ?? EMPTY_EVENTS}
           agents={agents}

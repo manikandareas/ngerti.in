@@ -88,7 +88,7 @@ export function useChannelSend({
       ])
       const upload = files ? (await files.runUpload()).groupId : undefined
 
-      await api.agentPostChannelMessage(
+      const receipt = await api.agentPostChannelMessage(
         channelId,
         teamId,
         text,
@@ -98,7 +98,8 @@ export function useChannelSend({
         reply?.id,
         managedSelectionId,
       )
-      void client.invalidateQueries({ queryKey: ['cloud', teamId] })
+
+      if (receipt.operationId) void client.invalidateQueries({ queryKey: ['cloud', teamId] })
       if (managedSelectionId !== undefined) {
         void client.invalidateQueries({ queryKey: queryKeys.proactive(teamId) })
         void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })

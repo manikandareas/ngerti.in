@@ -75,7 +75,11 @@ export function useChannelPane({
   const title = chatTitle(chat)
   const channelBot = useChannelBot({ teamId, channelId, user, channel, fixes })
   const { bot, botOwned, chief, needsRuntime } = channelBot
-  const { messages, setSending } = useSendingPosts(detail?.messages, detail?.pendingPosts)
+  const { messages, setSending, pendingPost } = useSendingPosts(
+    detail?.messages,
+    detail?.pendingPosts,
+    Boolean(bot) && !channelBot.preparingFirstReply,
+  )
   const stickToBottom = useStickToBottom(
     scrollRef,
     composer,
@@ -158,6 +162,7 @@ export function useChannelPane({
     ...channelBot,
     firstReplyFailed: hasFailedReply(detail),
     messages,
+    pendingPost,
     linked,
     questions,
     send,

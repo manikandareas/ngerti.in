@@ -67,5 +67,5 @@ export type WindowChannelsApi = {
     mentions?: string[],
     replyTo?: string,
     managedSelectionId?: string,
-  ): Promise<{ id: string }>
+  ): Promise<{ id: string; operationId?: string }>
 }

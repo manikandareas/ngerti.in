@@ -48,7 +48,7 @@ test('a refresh from any pane of the channel fetches it all, even with nothing c
   // Another pane posted: its refresh must reach the load every pane shares.
   await refreshChannel(client, 't', 'c')
   await load()
-  assert.deepEqual(calls.splice(0), ['probe', 'full'])
+  assert.deepEqual(calls.splice(0), ['full'], 'an explicit refresh skips the redundant probe')
   client.clear()
 })
 

@@ -150,7 +150,9 @@ async function refresh(tx: Transaction, row: Operation, machine: Allocation | nu
   return state === 'queued' ? row : undefined
 }
 
-async function advance(scope: Pick<Operation, 'allocationId' | 'generation'>) {
+type Scope = Pick<Operation, 'allocationId' | 'generation'>
+
+async function advance(scope: Scope) {
   return cloudTransaction(async (tx) => {
     const opts = { session: tx.session }
     const machine = await cloudStore().allocations.findOne(
@@ -189,8 +191,43 @@ const launches = new Map<string, Promise<void>>()
 export async function pendingDispatch() {
   await Promise.all(launches.values())
 }
+
+// A committed chat on a ready machine can wake just its queue. Always select
+// the oldest eligible request, including work from other sources.
+export function wakeReadyQueue({ allocationId, generation }: Scope) {
+  if (launches.has(allocationId)) return
+  void dispatchNext({ allocationId, generation })
+}
+
+// The sweep must still advance timeouts and cancellations during a launch.
+function dispatchNext(scope: Scope) {
+  const { allocationId } = scope
+  const next = advance(scope)
+
+  if (!launches.has(allocationId)) {
+    const dispatch = next
+      .then((row) =>
+        row
+          ? launch(row).catch(() => {
+              logEvent('error', 'cloud.dispatch_failed', { ref: row.ref })
+            })
+          : undefined,
+      )
+      .catch(() => {
+        logEvent('error', 'cloud.advance_failed', { generation: scope.generation })
+      })
+      .finally(() => {
+        launches.delete(allocationId)
+      })
+
+    launches.set(allocationId, dispatch)
+  }
+
+  return next
+}
+
 export async function sweepOperations() {
-  const scopes = new Map<string, Pick<Operation, 'allocationId' | 'generation'>>()
+  const scopes = new Map<string, Scope>()
 
   for await (const row of operations().find({
     state: { $in: [...waiting, 'cancel_requested', 'reconciling'] },
@@ -200,20 +237,7 @@ export async function sweepOperations() {
 
     scopes.set(`${row.allocationId}:${String(row.generation)}`, scope)
   }
-  for (const scope of scopes.values()) {
-    const row = await advance(scope)
-
-    if (!row || launches.has(row.allocationId)) continue
-    const dispatch = launch(row)
-      .catch(() => {
-        logEvent('error', 'cloud.dispatch_failed', { ref: row.ref })
-      })
-      .finally(() => {
-        launches.delete(row.allocationId)
-      })
-
-    launches.set(row.allocationId, dispatch)
-  }
+  for (const scope of scopes.values()) await dispatchNext(scope)
 }
 
 export async function idleComputers() {

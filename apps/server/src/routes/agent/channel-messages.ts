@@ -13,6 +13,7 @@ import { resolveMentions } from '@/lib/agent/mentions'
 import { createMessageMetadata } from '@/lib/agent/message-attribution'
 import { resolveWorkReferences } from '@/lib/agent/work-references'
 import { queueManagedChannel } from '@/lib/cloud-compute/channels'
+import { wakeReadyQueue } from '@/lib/cloud-compute/dispatch'
 import { AppError } from '@/lib/errors'
 import { downloadFile } from '@/lib/file-transfer/download'
 import { downloadZip } from '@/lib/file-transfer/download-zip'
@@ -158,7 +159,11 @@ export function registerChannelMessages(channelRoutes: Hono<{ Variables: AuthVar
       fingerprint: [text, body.upload, body.mentions, body.replyTo],
     })
 
-    if (queued) return c.json({ id, operationId: queued.id }, 202)
+    if (queued) {
+      if (queued.ready) wakeReadyQueue(queued.ready)
+
+      return c.json({ id, operationId: queued.id }, 202)
+    }
     if (typeof selection === 'string')
       await bindManagedChief({ teamId, ownerId: userId }, channel.sessionId, selection, id)
     await postChannelMessage(channel, post)

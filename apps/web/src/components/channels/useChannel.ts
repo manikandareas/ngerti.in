@@ -36,7 +36,8 @@ export async function loadChannel(client: QueryClient, teamId: string, channelId
     return { detail, agents: listed.agents, revision: channelRevision(detail) }
   }
 
-  if (!last) return all()
+  // An explicit refresh already knows the window must be read.
+  if (!last?.revision) return all()
   const probe = await api.agentGetConversation(channelId, teamId, {
     tail: 1,
     messages: 'omit',

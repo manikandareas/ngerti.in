@@ -97,7 +97,8 @@ export async function queueManagedChannel(input: Send) {
     connectionId: bot.managedOffer?.connectionId ?? bot.providerConnectionId,
   }
 
-  return acceptStart(
+  let ready: Operation | undefined
+  const receipt = await acceptStart(
     { teamId, userId },
     key,
     intent,
@@ -105,6 +106,11 @@ export async function queueManagedChannel(input: Send) {
     async ({ tx, machine, operation }) => {
       const { session } = tx
 
+      // A ready computer needs no setup transition in the next queue pass.
+      if (machine.state === 'ready') {
+        operation.state = 'queued'
+        ready = operation
+      }
       operation.channelId = channel.sessionId
       operation.targetId = targetId
       operation.messageId = post.id
@@ -136,4 +142,7 @@ export async function queueManagedChannel(input: Send) {
       return { message: { ...message, id: operation._id }, post }
     },
   )
+
+  // A transaction retry can resolve to a previous receipt instead of our own write.
+  return { id: receipt.id, ready: ready?._id === receipt.id ? ready : undefined }
 }

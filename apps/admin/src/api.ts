@@ -55,6 +55,8 @@ export async function request<T>(route: string, body: unknown = {}, key?: string
     method: 'POST',
     credentials: 'same-origin',
     mode: 'same-origin',
+    // WebKit can send a null Origin for a POST under the page's no-referrer policy.
+    referrerPolicy: 'same-origin',
     cache: 'no-store',
     redirect: 'error',
     headers: { 'Content-Type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) },

@@ -24,7 +24,11 @@ import type { FormEvent } from 'react'
 
 function Allowance({ desk, d }: { desk: Desk; d: Detail }) {
   const [mode, setMode] = useState<'grant' | 'limits'>()
-  const { caps, gates, global } = desk.data
+  const { caps, gates, global, budget } = desk.data
+  const maxDays =
+    budget.status === 'unconfigured'
+      ? 31
+      : Math.min(31, Math.floor((Date.parse(budget.end) - Date.now()) / 86400_000))
   const p = d.periods.find((f) => Date.parse(f.start) <= Date.now() && active(f.end))
   const balance = d.balances.filter((b) => b.periodId === p?.periodId)
   const limit = d.controls.limits
@@ -35,19 +39,20 @@ function Allowance({ desk, d }: { desk: Desk; d: Detail }) {
     : d.legacy
       ? 'Check legacy billing ownership before making changes.'
       : undefined
-  const grantBlock = ['stopped', 'outside_window'].includes(desk.data.budget.status)
-    ? 'The pilot budget blocks new grants.'
-    : !desk.data.gates.enrollment ||
-        !gates.all ||
-        global.stops.enrollment ||
-        global.stops.all ||
-        d.controls.stops.all
-      ? 'Enrollment is stopped.'
-      : d.suspended || active(d.controls.until)
-        ? 'This team is suspended.'
-        : !contact || !members.length
-          ? 'A verified billing administrator and member are required.'
-          : undefined
+  const grantBlock =
+    ['stopped', 'outside_window'].includes(budget.status) || maxDays < 1
+      ? 'The pilot budget blocks new grants.'
+      : !desk.data.gates.enrollment ||
+          !gates.all ||
+          global.stops.enrollment ||
+          global.stops.all ||
+          d.controls.stops.all
+        ? 'Enrollment is stopped.'
+        : d.suspended || active(d.controls.until)
+          ? 'This team is suspended.'
+          : !contact || !members.length
+            ? 'A verified billing administrator and member are required.'
+            : undefined
   const capsLabel = (ai: number, seconds: number) => ai + ' credits · ' + duration(seconds)
   function preview(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -140,7 +145,7 @@ function Allowance({ desk, d }: { desk: Desk; d: Detail }) {
               )}
             </div>
           </div>
-          {mode && (
+          {mode && (mode !== 'grant' || !grantBlock) && (
             <form key={mode} className="inline-form" onSubmit={preview}>
               {mode === 'grant' && (
                 <div className="form-pair">
@@ -163,7 +168,14 @@ function Allowance({ desk, d }: { desk: Desk; d: Detail }) {
                   </label>
                   <label>
                     Days
-                    <input name="days" type="number" required min={1} max={31} defaultValue={30} />
+                    <input
+                      name="days"
+                      type="number"
+                      required
+                      min={1}
+                      max={maxDays}
+                      defaultValue={Math.min(30, maxDays)}
+                    />
                   </label>
                 </div>
               )}

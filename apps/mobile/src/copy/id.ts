@@ -701,6 +701,13 @@ export const id = {
   },
   usage: {
     billing: {
+      history: 'Riwayat pembayaran',
+      hideHistory: 'Sembunyikan riwayat pembayaran',
+      tax: 'Pajak',
+      retry: 'Percobaan pembayaran berikutnya',
+      paid: 'Lunas',
+      unfinished: 'Pembayaran belum selesai. Lanjutkan pembayaran untuk mencoba lagi.',
+      subscribe: 'Berlangganan lewat Polar',
       plan: '60 jam Komputer dan 150 kredit AI per bulan. Diperpanjang otomatis. Periksa pajak dan total di Polar.',
       checkout: 'Uji pembayaran',
       resume: 'Lanjutkan pembayaran',

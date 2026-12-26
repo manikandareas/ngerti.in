@@ -690,6 +690,13 @@ export const en: typeof id = {
   },
   usage: {
     billing: {
+      history: 'Payment history',
+      hideHistory: 'Hide payment history',
+      tax: 'Tax',
+      retry: 'Next payment attempt',
+      paid: 'Paid',
+      unfinished: 'Payment incomplete. Continue checkout to try again.',
+      subscribe: 'Subscribe with Polar',
       plan: '60 Computer hours and 150 AI credits per month. Renews automatically. Check tax and total in Polar.',
       checkout: 'Test checkout',
       resume: 'Continue checkout',

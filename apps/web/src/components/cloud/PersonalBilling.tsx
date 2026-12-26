@@ -23,16 +23,19 @@ function billingStatus(data: PersonalBillingSummary) {
     return t('Refund received. Waiting for pending usage to settle.')
   if (data.orders.some((order) => order.delivery === 'review'))
     return t('This payment needs review. Contact support with your receipt.')
+  if (data.pending && data.canCheckout)
+    return t('Payment incomplete. Continue checkout to try again.')
+  if (data.pending) return t('Waiting for payment confirmation.')
   if (!data.status && !data.canCheckout)
     return t('Checkout is unavailable while a plan is funded or billing is paused.')
   if (data.failed) return t('Payment failed. Try checkout again.')
   if (data.status === 'past_due' || data.status === 'unpaid')
     return t('Payment failed. Update your payment method in Polar.')
+  if (data.orders[0]?.delivery === 'reversed') return t('Payment refunded.')
   if (data.cancelAtEnd && data.periodEnd)
     return t('Renewal canceled. Subscription ends {date}.', { date: dateTime(data.periodEnd) })
   if (data.status === 'active' && data.periodEnd)
     return t('Renews on {date}.', { date: dateTime(data.periodEnd) })
-  if (data.pending) return t('Checkout started. Waiting for payment confirmation.')
   if (data.status === 'canceled') return t('Subscription ended.')
   if (data.status) return data.status.replaceAll('_', ' ')
 
@@ -52,6 +55,7 @@ export function PersonalBilling({ teamId, userId }: { teamId: string; userId: st
     refetchOnWindowFocus: 'always',
     refetchInterval: ({ state }) => (state.data?.pending ? 10000 : false),
   })
+  const sandbox = query.data?.sandbox !== false
   const action = useMutation({
     networkMode: 'always',
     mutationFn: async (target: 'checkout' | 'portal' | 'refresh') => {
@@ -60,12 +64,18 @@ export function PersonalBilling({ teamId, userId }: { teamId: string; userId: st
         const page = await request<{ url: string }>(`${path}/${target}`, 'POST', {})
 
         const url = new URL(page.url)
-        if (url.origin !== 'https://sandbox.polar.sh' || url.username || url.password)
+
+        if (
+          url.origin !== (sandbox ? 'https://sandbox.polar.sh' : 'https://polar.sh') ||
+          url.username ||
+          url.password
+        )
           throw new Error('Invalid billing destination')
         if (!workspaceDesktopBridge()) {
           // Safari can block a new tab after the checkout request finishes.
           sessionStorage.setItem(returnKey, 'pending')
           window.location.assign(url.href)
+
           return
         }
         await openWorkspaceExternal(url.href)
@@ -75,6 +85,7 @@ export function PersonalBilling({ teamId, userId }: { teamId: string; userId: st
     },
   })
   const { mutate } = action
+
   useEffect(() => {
     function checkReturn() {
       if (!sessionStorage.getItem(returnKey)) return
@@ -84,6 +95,7 @@ export function PersonalBilling({ teamId, userId }: { teamId: string; userId: st
 
     checkReturn()
     window.addEventListener('pageshow', checkReturn)
+
     return () => window.removeEventListener('pageshow', checkReturn)
   }, [mutate, returnKey])
   const data = query.data
@@ -99,13 +111,15 @@ export function PersonalBilling({ teamId, userId }: { teamId: string; userId: st
   return (
     <section className="space-y-3 rounded-xl border border-subtle p-4 text-[13px] text-main">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-medium">Ngertiin Personal · {t('Sandbox')}</h2>
+        <h2 className="font-medium">Ngertiin Personal{sandbox && ` · ${t('Sandbox')}`}</h2>
         <span>{t('{price} / month', { price: amount(14900000) })}</span>
       </div>
       <p>
-        {t(
-          '60 Computer hours and 150 AI credits per month. Test payments add quota only in this sandbox.',
-        )}
+        {sandbox
+          ? t(
+              '60 Computer hours and 150 AI credits per month. Test payments add quota only in this sandbox.',
+            )
+          : t('60 Computer hours and 150 AI credits per month.')}
       </p>
       <p role="status" className="text-secondary">
         {billingStatus(data)}
@@ -113,7 +127,11 @@ export function PersonalBilling({ teamId, userId }: { teamId: string; userId: st
       <div className="flex flex-wrap gap-2">
         {data.canCheckout && (
           <Button size="sm" disabled={action.isPending} onClick={() => action.mutate('checkout')}>
-            {data.pending ? t('Continue checkout') : t('Test checkout')}
+            {data.pending
+              ? t('Continue checkout')
+              : sandbox
+                ? t('Test checkout')
+                : t('Subscribe with Polar')}
           </Button>
         )}
         {data.portal && (

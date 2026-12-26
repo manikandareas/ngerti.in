@@ -1,4 +1,5 @@
 export type PersonalBillingSummary = {
+  sandbox?: boolean
   canCheckout: boolean
   pending: boolean
   failed: boolean

@@ -2,6 +2,8 @@ import { skipToken, useQuery } from '@tanstack/react-query'
 import { useEffect, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 
+import { useOnline } from '../kit/use-now'
+
 import { mergeRefetches, queriesFor, watchTeam } from './events'
 import { keys, queryClient } from './queries'
 import { servers } from './servers'
@@ -114,7 +116,7 @@ type Read<T> = {
   enabled?: boolean
 }
 
-/** A query of the active server and team. It keeps its last data after a sign-out. */
+/** A query of the active server and team. */
 export function useTeamQuery<T>({ key, read, every, secret, enabled = true }: Read<T>) {
   const active = useServer()
   const session = useSession()
@@ -178,10 +180,11 @@ const inForeground = () => AppState.currentState !== 'background'
 /** Keeps the lists live. Call it once, in the root layout. */
 export function useTeamEvents(): void {
   const session = useSession()
+  const online = useOnline()
   const foreground = useSyncExternalStore(onAppState, inForeground)
 
   useEffect(() => {
-    if (!session || !foreground) return
+    if (!session || !foreground || !online) return
 
     const { api, server } = session
     const stop = new AbortController()
@@ -198,5 +201,5 @@ export function useTeamEvents(): void {
       stop.abort()
       refetches.stop()
     }
-  }, [session, foreground])
+  }, [session, foreground, online])
 }

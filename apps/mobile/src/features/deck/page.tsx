@@ -116,13 +116,15 @@ export function Head({
   )
 }
 
-export function Done({ onClose }: { onClose: () => void }) {
+export function Done({ onClose, missing }: { onClose: () => void; missing?: boolean }) {
   const words = copy().deck
 
   return (
     <View className="flex-1 items-center justify-center gap-5">
       <Sprite avatar="mochi" size={128} state="idle" />
-      <T className="max-w-[260px] text-center leading-relaxed text-secondary">{words.doneNote}</T>
+      {!missing && (
+        <T className="max-w-[260px] text-center leading-relaxed text-secondary">{words.doneNote}</T>
+      )}
       <BigButton onPress={onClose} className="px-7">
         {words.back}
       </BigButton>

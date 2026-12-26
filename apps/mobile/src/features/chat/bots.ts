@@ -7,6 +7,10 @@ type Row = AgentConversation
 /** A Bot is a conversation with a face. The group chats it sits in are not Bots. */
 export const isBot = (row: Row): boolean => Boolean(row.avatar) && row.kind !== 'channel'
 
+/** The first private chat can receive updates before the owner chooses an account. */
+export const needsSetup = (bot: Row) =>
+  bot.isChiefOfStaff === true && bot.botOnboarding === 'pending' && !bot.runtimeId
+
 /** The Bot of a one-to-one chat, unless the chat began as a group. */
 export function botOfChat({ kind, group, faces }: Row): string | undefined {
   if (kind !== 'channel' || group || faces?.length !== 1) return undefined

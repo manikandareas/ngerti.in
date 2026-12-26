@@ -1,5 +1,7 @@
 import * as SecureStore from 'expo-secure-store'
 
+import { rememberDevice } from '../system/push-store'
+
 import { servers } from './servers'
 import { apiFor } from './use-server'
 
@@ -103,6 +105,21 @@ test('remove signs out on the server and drops the token, even offline', async (
   stop()
 })
 
+test('removes the phone before ending the same session, even when the device call fails', async () => {
+  await servers.add(server('phone'), 'nus_phone')
+  await rememberDevice('phone', { token: 'fake:test-phone', platform: 'android' })
+  expect([...mockKv.values()].join()).not.toContain('fake:test-phone')
+  mockFetch.mockRejectedValueOnce(new Error('offline'))
+
+  await servers.remove('phone')
+  expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
+    'https://phone.example/push/devices/fake%3Atest-phone?platform=android',
+    'https://phone.example/auth/sessions/current',
+  ])
+  expect(mockFetch.mock.calls.every(([, init]) => init.method === 'DELETE')).toBe(true)
+  expect(mockKeychain.size).toBe(0)
+})
+
 test('an ended session keeps the server and asks to sign in again', async () => {
   await servers.add(server('a'), 'nus_a')
   mockFetch.mockResolvedValue(new Response('{}', { status: 401 }))
@@ -144,6 +161,33 @@ test('another account on the same server starts with nothing cached', async () =
 test('each server has one api object', async () => {
   await servers.add(server('a'), 'nus_a')
 
-  expect(apiFor(server('a'))).toBe(apiFor(server('a')))
-  expect(apiFor(server('b'))).not.toBe(apiFor(server('a')))
+  const first = apiFor(servers.active()!)
+
+  expect(apiFor(servers.list()[0])).toBe(first)
+  await servers.add(server('b'), 'nus_b')
+  expect(apiFor(servers.active()!)).not.toBe(first)
+})
+
+test('pending clients and sockets cannot use a replacement login', async () => {
+  const original = server('a')
+
+  await servers.add(original, 'nus_a')
+  const old = apiFor(original)
+
+  await servers.add(server('a', 'u2'), 'nus_b')
+  await expect(old.send('POST', '/x')).rejects.toMatchObject({ status: 401 })
+  await expect(servers.token('a', original)).resolves.toBeNull()
+  expect(mockFetch).not.toHaveBeenCalled()
+  await expect(servers.token('a')).resolves.toBe('nus_b')
+})
+
+test('a slow logout cannot remove the next login', async () => {
+  await servers.add(server('a'), 'nus_a')
+  mockFetch.mockImplementationOnce(async () => {
+    await servers.add(server('a'), 'nus_b')
+
+    return new Response(null, { status: 204 })
+  })
+  await servers.remove('a')
+  await expect(servers.token('a')).resolves.toBe('nus_b')
 })

@@ -5,17 +5,23 @@ import {
   focusManager,
   onlineManager,
 } from '@tanstack/react-query'
+import { persistQueryClientSave } from '@tanstack/react-query-persist-client'
 import Constants from 'expo-constants'
 import { addNetworkStateListener, getNetworkStateAsync } from 'expo-network'
 import Storage from 'expo-sqlite/kv-store'
+import { updateId } from 'expo-updates'
 import { AppState } from 'react-native'
 
 import { ApiError } from './client'
 import { servers } from './servers'
 
-import type { PersistQueryClientOptions } from '@tanstack/react-query-persist-client'
+import type {
+  PersistedClient,
+  PersistQueryClientOptions,
+} from '@tanstack/react-query-persist-client'
 import type { NetworkState } from 'expo-network'
 
+const CACHE = 'query-cache'
 const KEPT_MS = 7 * 24 * 60 * 60 * 1000
 
 export const queryClient = new QueryClient({
@@ -32,9 +38,9 @@ export const queryClient = new QueryClient({
 
 /** For `PersistQueryClientProvider`. A query marked `meta: { secret: true }` stays in memory. */
 export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
-  persister: createAsyncStoragePersister({ storage: Storage, key: 'query-cache' }),
+  persister: createAsyncStoragePersister({ storage: Storage, key: CACHE }),
   maxAge: KEPT_MS,
-  buster: Constants.expoConfig?.version ?? '0',
+  buster: [Constants.expoConfig?.version ?? '0', updateId ?? 'embedded'].join('/'),
   dehydrateOptions: {
     shouldDehydrateQuery: (query) =>
       defaultShouldDehydrateQuery(query) && query.meta?.secret !== true,
@@ -65,13 +71,33 @@ export const keys = {
   teams: (server: string) => [server, 'teams'] as const,
 }
 
-servers.onRemove((id) => queryClient.removeQueries({ queryKey: [id] }))
+servers.onSessionEnd((id) => {
+  queryClient.removeQueries({ queryKey: [id] })
+  // A pending throttled write must also use the new snapshot.
+  void persistQueryClientSave({ queryClient, ...persistOptions })
+
+  // The phone may close before the throttle fires. Keep other servers available offline.
+  const saved = Storage.getItemSync(CACHE)
+
+  if (!saved) return
+  try {
+    const snapshot = JSON.parse(saved) as PersistedClient
+    const state = snapshot.clientState
+
+    state.queries = state.queries.filter(({ queryKey }) => queryKey[0] !== id)
+    Storage.setItemSync(CACHE, JSON.stringify(snapshot))
+  } catch {
+    Storage.removeItemSync(CACHE)
+  }
+})
 
 onlineManager.setEventListener((setOnline) => {
   const update = ({ isConnected }: NetworkState) => setOnline(isConnected !== false)
   const subscription = addNetworkStateListener(update)
 
-  void getNetworkStateAsync().then(update)
+  void getNetworkStateAsync()
+    .then(update)
+    .catch(() => undefined)
 
   return () => subscription.remove()
 })

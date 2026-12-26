@@ -12,9 +12,11 @@ import { Icon } from '../../kit/icon'
 import { Press } from '../../kit/press'
 import { T } from '../../kit/text'
 
+import { textOf } from './blocks'
 import { isPicture } from './picture'
+import { plain } from './plain'
 
-import type { Member, Outgoing } from './types'
+import type { Member, Outgoing, Post } from './types'
 import type { Ref } from 'react'
 import type { TextInputInstance } from 'react-native'
 
@@ -29,6 +31,10 @@ type Draft = { text: string; files: Outgoing['files'] }
 const EMPTY: Draft = { text: '', files: [] }
 // What was being written stays with its chat while the app runs.
 const unsent = new Map<string, Draft>()
+
+export function forgetDrafts(server: string) {
+  for (const key of unsent.keys()) if (key.startsWith(`${server}/`)) unsent.delete(key)
+}
 
 /** The `@na` a person is typing at the end, or null. */
 export const mentionAt = (text: string): string | null =>
@@ -45,8 +51,19 @@ export const namedIn = (text: string, members: readonly Pick<Member, 'id' | 'nam
     )
     .map(({ id }) => id)
 
+export function replyTo(post: Post) {
+  const words = copy().chat
+
+  return {
+    id: post.id,
+    author: post.mine ? words.you : (post.sender?.name ?? ''),
+    text: plain(textOf(post.parts)).slice(0, 200) || words.file,
+  }
+}
+
 export function Composer({
   ref,
+  autoFocus,
   chatId,
   hint,
   members,
@@ -58,6 +75,7 @@ export function Composer({
   onSteer,
 }: {
   ref: Ref<ComposerHandle>
+  autoFocus?: boolean
   chatId: string
   /** What the empty field says: whom the message goes to. */
   hint: string
@@ -179,6 +197,7 @@ export function Composer({
         <IconButton icon={Plus} label={words.add} onPress={onAdd} />
         <TextInput
           ref={input}
+          autoFocus={autoFocus}
           multiline
           value={text}
           onChangeText={(next) => setDraft({ text: next, files })}

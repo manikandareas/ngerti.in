@@ -125,3 +125,12 @@ test('a reply that cannot be followed is given up after three tries, until the a
   live.follow(place, 'gone')
   expect(mockCalls).toHaveLength(4)
 })
+
+test('expired authentication keeps a task pending for the next login', async () => {
+  const place = at()
+  const start = live.start(place, body(place), message)
+
+  last().onEvent({ type: 'error', errorCode: 'unauthorized', status: 401 })
+  await expect(start).rejects.toMatchObject({ status: 401 })
+  last().end('failed')
+})

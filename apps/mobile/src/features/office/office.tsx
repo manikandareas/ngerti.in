@@ -2,7 +2,7 @@
 import { useIsFocused, useRouter } from 'expo-router'
 import { openBrowserAsync } from 'expo-web-browser'
 import { CalendarClock, Search } from 'lucide-react-native'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { RefreshControl, ScrollView, useWindowDimensions, View } from 'react-native'
 
 import { useServerConfig } from '../../api/config'
@@ -13,6 +13,7 @@ import { when } from '../../copy/time'
 import { IconButton } from '../../kit/buttons'
 import { Elapsed } from '../../kit/elapsed'
 import { Face } from '../../kit/face'
+import { stillFace } from '../../kit/face-frames'
 import { Icon } from '../../kit/icon'
 import { useInsets } from '../../kit/insets'
 import { Person } from '../../kit/person'
@@ -21,6 +22,7 @@ import { usePull } from '../../kit/pull'
 import { Heading, Row } from '../../kit/rows'
 import { Empty, Failed, LoadingRows } from '../../kit/state'
 import { useNow, useOnline } from '../../kit/use-now'
+import { saveSnapshot } from '../../system/widget-store'
 import { useAccount } from '../account/account'
 import { chatWith } from '../chat/bots'
 import { useDecisions } from '../deck/use-decisions'
@@ -66,6 +68,27 @@ export function Office() {
     [devices.data, rows, waiting],
   )
   const list = nowRows(rows ?? [], routines.data ?? [], now)
+  const server = active?.server
+  const at = conversations.dataUpdatedAt
+  const next = useMemo(
+    () =>
+      routines.data?.reduce<number | undefined>((best, entry) => {
+        const time = Date.parse(entry.nextRunAt ?? '')
+
+        return entry.enabled && time > now && time < (best ?? Infinity) ? time : best
+      }, undefined),
+    [routines.data, now],
+  )
+
+  useEffect(() => {
+    if (!server || !views || !at) return
+    // A widget container can be unavailable on an unsigned simulator build.
+    try {
+      saveSnapshot(server, views, waiting.length, next, at, (recipe) => stillFace(recipe, 128))
+    } catch {
+      // A later Office refresh retries without blocking the list.
+    }
+  }, [at, next, server, views, waiting.length])
   const chat = (id: string) => router.push(`/chat/${id}`)
   const refresh = () =>
     Promise.all([devices.refetch(), conversations.refetch(), routines.refetch()])

@@ -9,6 +9,7 @@ import { AtSign, Camera, FileUp, Image, Shield } from 'lucide-react-native'
 import { useRef } from 'react'
 import { Alert, Linking } from 'react-native'
 
+import { MAX_FILE_BYTES } from '../../api/files'
 import { copy } from '../../copy'
 import { Icon } from '../../kit/icon'
 import { Row } from '../../kit/rows'
@@ -25,7 +26,6 @@ import type { ImagePickerAsset } from 'expo-image-picker'
 type File = Outgoing['files'][number]
 
 const MOST = 20
-const MAX_BYTES = 100 * 1000 * 1000
 
 const ofPhoto = ({ uri, fileName, fileSize, mimeType }: ImagePickerAsset): File => ({
   uri,
@@ -100,10 +100,10 @@ export function AddSheet({
 
       return []
     })
-    const big = picked.find(({ size }) => size > MAX_BYTES)
+    const big = picked.find(({ size }) => size > MAX_FILE_BYTES)
 
     if (big) snack.show({ text: words.tooBig(big.fileName) })
-    onFiles(picked.filter(({ size }) => size <= MAX_BYTES))
+    onFiles(picked.filter(({ size }) => size <= MAX_FILE_BYTES))
   }
   // iOS shows one thing at a time, so the picker waits until this sheet is gone.
   const then = (run: () => void) => () => {

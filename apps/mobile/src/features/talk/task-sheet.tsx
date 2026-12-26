@@ -13,12 +13,15 @@ import { Press } from '../../kit/press'
 import { BottomSheet } from '../../kit/sheet'
 import { Empty } from '../../kit/state'
 import { T } from '../../kit/text'
-import { botOf, byId, faceOf } from '../chat/bots'
+import { botOf, byId, faceOf, needsSetup } from '../chat/bots'
+import { SetupBot } from '../chat/setup-bot'
 
 import { give, newTask } from './new-task'
 import { crew } from './who'
 
 import type { Start } from './new-task'
+import type { AgentConversation } from '../../../../web/src/api/agent-types'
+import type { Outgoing } from '../chat/types'
 
 export function TaskSheet() {
   const sheet = useSyncExternalStore(newTask.subscribe, newTask.now)
@@ -30,7 +33,17 @@ export function TaskSheet() {
   )
 }
 
-function Compose({ text: start = '', to, note }: Start) {
+export function Compose({
+  text: start = '',
+  to,
+  note,
+  share,
+}: Start & {
+  share?: {
+    files: Outgoing['files']
+    send: (bot: string, rows: AgentConversation[], text: string) => void
+  }
+}) {
   const router = useRouter()
   const rows = useConversations().data ?? []
   const quiet = useCSSVariable('--color-tertiary') as string
@@ -43,10 +56,13 @@ function Compose({ text: start = '', to, note }: Start) {
   const bots = crew(rows).sort(
     (a, b) => Number(b.sessionId === meant) - Number(a.sessionId === meant),
   )
-  const bot = bots.find(({ sessionId }) => sessionId === picked) ?? bots.at(0)
+  const selected = bots.find(({ sessionId }) => sessionId === picked)
+  const bot = selected ?? bots.at(0)
   const words = copy().talk
 
   if (!bot) return <Empty>{words.nobody}</Empty>
+  const recipient = share ? selected : bot
+  const hint = recipient ? words.what(recipient.title) : words.who
 
   return (
     <View className="gap-4 px-6">
@@ -61,7 +77,7 @@ function Compose({ text: start = '', to, note }: Start) {
         contentContainerClassName="gap-4 px-6 py-1.5"
       >
         {bots.map((one) => {
-          const on = one.sessionId === bot.sessionId
+          const on = one === recipient
 
           return (
             <Press
@@ -72,7 +88,7 @@ function Compose({ text: start = '', to, note }: Start) {
               accessibilityLabel={one.title}
               onPress={() => {
                 pick(one.sessionId)
-                newTask.keep(text, one.sessionId)
+                if (!share) newTask.keep(text, one.sessionId)
               }}
               className="w-[70px] items-center gap-1"
             >
@@ -92,35 +108,47 @@ function Compose({ text: start = '', to, note }: Start) {
           )
         })}
       </ScrollView>
+      {share?.files.map(({ uri, fileName }) => (
+        <T key={uri}>{fileName}</T>
+      ))}
       <TextInput
-        autoFocus
+        autoFocus={!share}
         multiline
         value={text}
         onChangeText={(next) => {
           setText(next)
-          newTask.keep(next, bot.sessionId)
+          if (!share) newTask.keep(next, bot.sessionId)
         }}
-        accessibilityLabel={words.what(bot.title)}
-        placeholder={words.what(bot.title)}
+        accessibilityLabel={hint}
+        placeholder={hint}
         placeholderTextColor={quiet}
         textAlignVertical="top"
         className="max-h-[220px] min-h-[104px] font-sans text-[21px] leading-[28px] text-primary"
       />
-      <BigButton
-        disabled={!text.trim()}
-        onPress={() => {
-          // The button stays on screen while the sheet leaves.
-          if (!newTask.now().open) return
-          const chat = give(bot.sessionId, rows, text.trim())
+      {recipient && needsSetup(recipient) ? (
+        <SetupBot />
+      ) : (
+        <BigButton
+          disabled={!recipient || (!text.trim() && !share?.files.length)}
+          onPress={() => {
+            if (share) {
+              if (selected) share.send(selected.sessionId, rows, text.trim())
 
-          haptics.success()
-          newTask.keep('', bot.sessionId)
-          newTask.close()
-          router.push(`/chat/${chat}`)
-        }}
-      >
-        {words.to(bot.title)}
-      </BigButton>
+              return
+            }
+            // The button stays on screen while the sheet leaves.
+            if (!newTask.now().open) return
+            const chat = give(bot.sessionId, rows, text.trim())
+
+            haptics.success()
+            newTask.keep('', bot.sessionId)
+            newTask.close()
+            router.push(`/chat/${chat}`)
+          }}
+        >
+          {recipient ? words.to(recipient.title) : words.who}
+        </BigButton>
+      )}
     </View>
   )
 }

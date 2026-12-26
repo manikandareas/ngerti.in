@@ -1,5 +1,12 @@
 {
   "ios": {
+    "Localizable.strings": {
+      "answered.approve": "Diizinkan sekali.",
+      "answered.deny": "Ditolak.",
+      "answered.reply": "Balasan terkirim.",
+      "answered.elsewhere": "Sudah dijawab atau waktunya habis.",
+      "answered.failed": "Pengiriman belum terkonfirmasi. Buka Ngertiin untuk memeriksa."
+    },
     "NSCameraUsageDescription": "Untuk memindai kode pemasangan dan mengirim hasil fotomu ke Bot.",
     "NSMicrophoneUsageDescription": "Supaya kamu bisa berbicara dengan Bot.",
     "NSSpeechRecognitionUsageDescription": "Untuk mengubah ucapanmu menjadi teks.",

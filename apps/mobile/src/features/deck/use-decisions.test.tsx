@@ -261,3 +261,22 @@ test('leaving the app sends what is held', async () => {
     ['/agent/conversations/s/decisions/seven/resolve?teamId=t', { resolution: 'dismissed' }],
   ])
 })
+
+test('the same decision ID on another account has its own answer and undo', async () => {
+  const { posts } = serve('same')
+  const { result, command, keysNow } = await listed('same')
+
+  await act(() => result.current.answer(command, { kind: 'approve' }))
+  await act(async () => {
+    await servers.add(
+      { id: 'other', origin: 'https://b', name: 'b', user: { id: 'b', name: 'b' }, teamId: 't' },
+      'nus_2',
+    )
+  })
+  await waitFor(() => expect(keysNow()).toContain('permission:same'))
+  expect(result.current.undo('permission:same')).toBe(false)
+  await act(() => servers.activate('srv'))
+  await act(() => expect(result.current.undo('permission:same')).toBe(true))
+  await act(() => jest.advanceTimersByTimeAsync(4_000))
+  expect(posts).toEqual([])
+})

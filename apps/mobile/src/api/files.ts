@@ -3,9 +3,12 @@ import { CryptoDigestAlgorithm, digestStringAsync } from 'expo-crypto'
 import { Directory, File, Paths } from 'expo-file-system'
 
 import { ApiError } from './client'
-import { normalizeOrigin } from './servers'
+import { normalizeOrigin, servers } from './servers'
 
 import type { Api } from './client'
+import type { Server } from './servers'
+
+export const MAX_FILE_BYTES = 100 * 1000 * 1000
 
 type Outgoing = { uri: string; fileName: string; size: number; mediaType?: string }
 type Group = {
@@ -76,46 +79,66 @@ async function groupOf(api: Api, teamId: string, sessionId: string, groupId: str
   }
 }
 
+const downloads = (server: string) => new Directory(Paths.cache, 'downloads', server)
+
+servers.onSessionEnd((id) => {
+  const folder = downloads(id)
+
+  if (folder.exists) folder.delete()
+})
+
 /** Puts one file in the app's cache and gives its local uri, for a preview or the share sheet. */
 export async function download(
   api: Api,
-  teamId: string,
+  { id, teamId }: Pick<Server, 'id' | 'teamId'>,
   sessionId: string,
   { groupId, url, fileName }: { groupId?: string; url?: string; fileName?: string },
 ): Promise<string> {
-  // Two files of one message may share a name; the server gives nothing else to tell them apart.
-  const file = groupId
-    ? (await groupOf(api, teamId, sessionId, groupId)).files.find(
-        (one) => fileName === undefined || one.fileName === fileName,
-      )
-    : undefined
-  const from = groupId ? file?.downloadUrl : url
+  let removed = false
+  const stop = servers.onSessionEnd((server) => {
+    if (server === id) removed = true
+  })
 
-  if (!from) throw refused('not_found', 404)
-  const [, data] = /^data:[^,]*;base64,(.+)$/s.exec(from) ?? []
-  const folder = new Directory(
-    Paths.cache,
-    'files',
-    groupId ?? (await digestStringAsync(CryptoDigestAlgorithm.SHA256, from)),
-  )
-  const name =
-    file?.fileName ?? fileName ?? (data ? '' : (new URL(from).pathname.split('/').at(-1) ?? ''))
-  // The share sheet shows the name, so it stays as it is but for what could leave the folder.
-  const kept = name
-    .replace(/[\\/:]/g, '_')
-    .replace(/^\.+/, '')
-    .slice(-120)
-  const target = new File(folder, kept || 'file')
-
-  folder.create({ intermediates: true, idempotent: true })
   try {
-    if (data) await target.write(data, { encoding: 'base64' })
-    else await File.downloadFileAsync(safe(from), target, { idempotent: true })
-  } catch (error) {
-    // Android keeps what it had when a download breaks off.
-    if (target.exists) target.delete()
-    throw error
-  }
+    // Two files of one message may share a name; the server gives nothing else to tell them apart.
+    const file = groupId
+      ? (await groupOf(api, teamId, sessionId, groupId)).files.find(
+          (one) => fileName === undefined || one.fileName === fileName,
+        )
+      : undefined
+    const from = groupId ? file?.downloadUrl : url
 
-  return target.uri
+    if (!from) throw refused('not_found', 404)
+    const [, data] = /^data:[^,]*;base64,(.+)$/s.exec(from) ?? []
+    const folder = new Directory(
+      downloads(id),
+      groupId && /^[a-zA-Z0-9_-]+$/.test(groupId)
+        ? groupId
+        : await digestStringAsync(CryptoDigestAlgorithm.SHA256, groupId ?? from),
+    )
+    const name =
+      file?.fileName ?? fileName ?? (data ? '' : (new URL(from).pathname.split('/').at(-1) ?? ''))
+    // The share sheet shows the name, so it stays as it is but for what could leave the folder.
+    const kept = name
+      .replace(/[\\/:]/g, '_')
+      .slice(-120)
+      .replace(/^\.+/, '')
+    const target = new File(folder, kept || 'file')
+
+    if (removed) throw refused('signed_out', 401)
+    folder.create({ intermediates: true, idempotent: true })
+    try {
+      if (data) await target.write(data, { encoding: 'base64' })
+      else await File.downloadFileAsync(safe(from), target, { idempotent: true })
+      if (removed) throw refused('signed_out', 401)
+    } catch (error) {
+      // Android keeps what it had when a download breaks off.
+      if (target.exists) target.delete()
+      throw error
+    }
+
+    return target.uri
+  } finally {
+    stop()
+  }
 }

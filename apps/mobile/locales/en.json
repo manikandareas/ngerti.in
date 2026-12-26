@@ -1,5 +1,12 @@
 {
   "ios": {
+    "Localizable.strings": {
+      "answered.approve": "Allowed once.",
+      "answered.deny": "Denied.",
+      "answered.reply": "Reply sent.",
+      "answered.elsewhere": "Already answered or expired.",
+      "answered.failed": "Could not confirm delivery. Open Ngertiin to check."
+    },
     "NSCameraUsageDescription": "To scan a pairing code and to send a Bot what you photograph.",
     "NSMicrophoneUsageDescription": "To let you speak to your Bots.",
     "NSSpeechRecognitionUsageDescription": "To turn what you say into text.",

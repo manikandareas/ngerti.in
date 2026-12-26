@@ -1,6 +1,8 @@
 import * as SecureStore from 'expo-secure-store'
 import Storage from 'expo-sqlite/kv-store'
 
+import { forgetDevice, unregister } from '../system/push-store'
+
 import { createApi } from './client'
 
 /** `id` names the keychain entry: letters, digits, `.`, `-` and `_` only. */
@@ -40,6 +42,7 @@ export function normalizeOrigin(input: string, dev = false): string | null {
 
 let state: State | undefined
 const listeners = new Set<() => void>()
+const sessionListeners = new Set<(id: string) => void>()
 const removeListeners = new Set<(id: string) => void>()
 
 function read(): State {
@@ -60,7 +63,12 @@ function write(next: State): void {
 
 const find = (id: string) => read().list.find((server) => server.id === id)
 const tokenKey = (id: string) => `session.${id}`
+const endSession = (id: string) => {
+  forgetDevice(id)
+  for (const listener of sessionListeners) listener(id)
+}
 const forget = (id: string) => {
+  endSession(id)
   for (const listener of removeListeners) listener(id)
 }
 
@@ -69,11 +77,17 @@ async function expire(id: string): Promise<void> {
   if (!find(id) || read().signedOut.includes(id)) return
 
   write({ ...read(), signedOut: [...read().signedOut, id] })
+  endSession(id)
   await SecureStore.deleteItemAsync(tokenKey(id))
 }
 
-async function token(id: string): Promise<string | null> {
+async function token(id: string, owner = find(id)): Promise<string | null> {
+  const current = () => owner && find(id) === owner && !read().signedOut.includes(id)
+
+  if (!current()) return null
   const session = await SecureStore.getItemAsync(tokenKey(id))
+
+  if (!current()) return null
 
   // A restored backup brings the list but not the keychain.
   if (!session) await expire(id)
@@ -99,7 +113,13 @@ export const servers = {
     const { list, signedOut } = read()
 
     // Another account must not see what the last one left behind.
-    if (old && old.user.id !== server.user.id) forget(server.id)
+    if (
+      old &&
+      (old.user.id !== server.user.id ||
+        old.teamId !== server.teamId ||
+        old.origin !== server.origin)
+    )
+      forget(server.id)
     write({
       list: old ? list.map((s) => (s.id === server.id ? server : s)) : [...list, server],
       activeId: server.id,
@@ -118,6 +138,7 @@ export const servers = {
 
     const session = await SecureStore.getItemAsync(tokenKey(id))
 
+    if (find(id) !== server) return
     if (session) {
       const api = createApi({
         origin: server.origin,
@@ -125,11 +146,14 @@ export const servers = {
         onSignedOut: () => undefined,
       })
 
+      await unregister(server, api).catch(() => undefined)
       // An unreachable server must not keep the person from leaving it.
       await api.send('DELETE', '/auth/sessions/current').catch(() => undefined)
     }
 
+    if (find(id) !== server) return
     await SecureStore.deleteItemAsync(tokenKey(id))
+    if (find(id) !== server) return
 
     const { list, activeId, signedOut } = read()
     const rest = list.filter((s) => s.id !== id)
@@ -147,6 +171,15 @@ export const servers = {
 
     return () => {
       listeners.delete(listener)
+    }
+  },
+
+  /** Discard server data on revocation too. Unsent drafts wait for the same account. */
+  onSessionEnd: (listener: (id: string) => void): (() => void) => {
+    sessionListeners.add(listener)
+
+    return () => {
+      sessionListeners.delete(listener)
     }
   },
 

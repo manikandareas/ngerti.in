@@ -1,0 +1,43 @@
+# Start signed out in English. Use a local test TEAM, its unconfigured first BOT,
+# a writable GROUP, a fresh MESSAGE, and an EMAIL in the development inbox.
+appId: ai.ngertiin.ios
+---
+- tapOn:
+    text: "Type the server address"
+    retryTapIfNoChange: true
+- assertVisible: "Your server address"
+- inputText: "http://127.0.0.1:8332"
+- tapOn: "Connect"
+- assertVisible: "Your account email"
+- inputText: "${EMAIL}"
+- tapOn: "Send a code"
+- assertVisible: "Check your email"
+- runScript: inbox.js
+- inputText: "${output.code}"
+- tapOn: "Go to the office"
+- tapOn: "${BOT}, .*"
+- assertVisible: "Set up on the web"
+- tapOn: "Back"
+- tapOn: "Chat"
+- tapOn: "${GROUP}, .*"
+- tapOn:
+    text: "Message, or @ one Bot.*"
+    retryTapIfNoChange: true
+- inputText: "${MESSAGE}"
+- tapOn:
+    text: "Send"
+    enabled: true
+- assertVisible: "${MESSAGE}, [0-9]+[.:][0-9]+.*"
+- tapOn: "Back"
+- tapOn: "Office"
+- tapOn: "Account and settings"
+- scrollUntilVisible:
+    element: "Notifications.*"
+- tapOn: "Notifications.*"
+- assertVisible: "Bot updates.*"
+- tapOn: "Back"
+- scrollUntilVisible:
+    element: "Sign out of ${TEAM}"
+- tapOn: "Sign out of ${TEAM}"
+- tapOn: "Sign out"
+- assertVisible: "Type the server address"

@@ -6,9 +6,10 @@ import { ApiError } from '../../api/client'
 import { useConversations, useDevices, useSession, useTeamQuery } from '../../api/hooks'
 import { keys, queryClient } from '../../api/queries'
 import { useServer } from '../../api/use-server'
+import { useOnline } from '../../kit/use-now'
 import { deviceOf } from '../office/rooms'
 
-import { botOf, botOfChat, byId, faceFrom, faceOf, isBot, isRunning } from './bots'
+import { botOf, botOfChat, byId, faceFrom, faceOf, isBot, isRunning, needsSetup } from './bots'
 import { useHistory } from './history'
 import { live, useLive } from './live'
 import { outbox } from './outbox'
@@ -44,6 +45,7 @@ function parsed(message: AgentPersistedMessage): Message {
 export function useChat(id: string) {
   const active = useServer()
   const session = useSession()
+  const online = useOnline()
   const place = useMemo(() => active && { ...active, id }, [active, id])
   const rows = useConversations().data
   const devices = useDevices().data
@@ -84,6 +86,12 @@ export function useChat(id: string) {
   useEffect(() => (place ? live.watch(place) : undefined), [place])
   useEffect(() => {
     if (!place || !session || !streamId) return
+    if (!online) {
+      live.pause(place)
+      live.forgive()
+
+      return
+    }
     if (AppState.currentState === 'active') live.follow(place, streamId)
     const subscription = AppState.addEventListener('change', (status) => {
       if (status === 'active') {
@@ -94,7 +102,7 @@ export function useChat(id: string) {
 
     return () => subscription.remove()
     // `detail` changes with each read, which is when a lost reply is worth asking for again.
-  }, [place, session, streamId, detail.dataUpdatedAt])
+  }, [place, session, streamId, online, detail.dataUpdatedAt])
 
   const chat = useMemo<Chat | undefined>(() => {
     if (!row) return undefined
@@ -120,6 +128,7 @@ export function useChat(id: string) {
       kind: channel ? (alone ? 'bot' : 'group') : isBot(row) ? 'bot' : 'task',
       title: (channel ? bot?.title : undefined) || row.title || names,
       botId: bot?.sessionId ?? alone,
+      needsSetup: Boolean(alone && bot && needsSetup(bot)),
       members,
       device: device && {
         name: device.label,

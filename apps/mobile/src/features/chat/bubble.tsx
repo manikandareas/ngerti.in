@@ -62,7 +62,8 @@ export const Bubble = memo(function Bubble({
   const words = copy().chat
   const online = useOnline()
   const failed = draft?.state === 'failed'
-  const progress = failed ? words.refused : online ? words.sending : words.waiting
+  const refusal = draft?.errorCode === 'runtime_required' ? words.setupFailed : words.refused
+  const progress = failed ? refusal : online ? words.sending : words.waiting
   const pan = usePanGesture({
     enabled: Boolean(onReply) && !draft,
     activeOffsetX: [-1000, 14],

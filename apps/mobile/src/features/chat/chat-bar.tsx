@@ -13,7 +13,8 @@ function noteOf({ kind, members, device }: Chat, online: boolean): string | unde
   const words = copy().chat
 
   if (!online) return words.offline
-  if (kind === 'group') return words.members(members.map(({ name }) => name).join(', '))
+  if (kind === 'group')
+    return members.length ? words.members(members.map(({ name }) => name).join(', ')) : undefined
 
   return device && (device.online ? words.worksOn(device.name) : words.asleep(device.name))
 }

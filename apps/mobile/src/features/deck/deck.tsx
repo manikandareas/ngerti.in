@@ -28,7 +28,15 @@ import type { Draft } from './draft'
 
 const SHOWN = 3
 
-export function Deck({ first, onClose }: { first?: string; onClose: () => void }) {
+export function Deck({
+  first,
+  unlock,
+  onClose,
+}: {
+  first?: string
+  unlock?: boolean
+  onClose: () => void
+}) {
   const router = useRouter()
   const { bottom } = useInsets()
   const online = useOnline()
@@ -43,17 +51,21 @@ export function Deck({ first, onClose }: { first?: string; onClose: () => void }
   const words = copy().deck
 
   // A more urgent card must not push away the one that is being read.
-  const item = decisions.find(({ key }) => key === front) ?? decisions[0]
+  // An expired notification must not offer an unrelated request in its place.
+  const [answeredFirst, setAnsweredFirst] = useState(false)
+  const targeting = Boolean(first && !answeredFirst)
+  const target =
+    decisions.find(({ key }) => key === front) ?? (targeting ? undefined : decisions[0])
 
-  if (item && item.key !== front) setFront(item.key)
-  const pile = item ? [item, ...decisions.filter((other) => other !== item)].slice(0, SHOWN) : []
-
-  if (!item)
+  if (target && target.key !== front) setFront(target.key)
+  if (!target)
     return (
-      <Page title={loading ? '' : words.done} onClose={onClose}>
-        {loading ? <LoadingRows /> : <Done onClose={onClose} />}
+      <Page title={loading ? '' : targeting ? copy().push.expired : words.done} onClose={onClose}>
+        {loading ? <LoadingRows /> : <Done onClose={onClose} missing={targeting} />}
       </Page>
     )
+  const item = target
+  const pile = [item, ...decisions.filter((other) => other !== item)].slice(0, SHOWN)
   const draft = drafts[item.key] ?? emptyDraft(item)
   const [only, ...others] = item.signIn?.accounts ?? []
   const account = accounts[item.key] ?? (others.length ? undefined : only)
@@ -75,6 +87,7 @@ export function Deck({ first, onClose }: { first?: string; onClose: () => void }
     haptics.success()
     const done = () => {
       setLeaving(false)
+      setAnsweredFirst(true)
       answer(item, choice)
       snack.show({
         text: verdict,
@@ -108,6 +121,7 @@ export function Deck({ first, onClose }: { first?: string; onClose: () => void }
     }
     haptics.success()
     setDrafts(({ [item.key]: _sent, ...rest }) => rest)
+    setAnsweredFirst(true)
     settle(item)
     snack.show({ text: words.verdict.saved })
   }
@@ -123,7 +137,11 @@ export function Deck({ first, onClose }: { first?: string; onClose: () => void }
         item.source === 'question' || item.source === 'secret' ? verdict.skipped : verdict.denied,
       )
     // Someone else holding this phone must not sign a Bot in to a website.
-    if (item.signIn && !(await prove())) return haptics.warning()
+    if (
+      (item.signIn || (unlock && item.key === first)) &&
+      !(await prove('approval').catch(() => false))
+    )
+      return haptics.warning()
     leave(
       way,
       { kind: 'approve', account },

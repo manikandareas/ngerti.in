@@ -33,6 +33,7 @@ test('a phone without a passcode never keeps its owner out', async () => {
   phone(SecurityLevel.NONE, false)
 
   expect(await prove()).toBe(true)
+  expect(await prove('approval')).toBe(false)
   expect(ask).not.toHaveBeenCalled()
 })
 

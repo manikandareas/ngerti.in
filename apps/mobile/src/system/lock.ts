@@ -37,10 +37,10 @@ export const lockOn = () => Storage.getItemSync(KEY) === 'on'
 
 /**
  * True when it was the owner. Falls back to the phone's own passcode. A phone without either
- * has nothing to ask for, and must not keep its owner out.
+ * can open the app but cannot prove ownership for an approval.
  */
-export async function prove(): Promise<boolean> {
-  if ((await getEnrolledLevelAsync()) === SecurityLevel.NONE) return true
+export async function prove(purpose: 'unlock' | 'approval' = 'unlock'): Promise<boolean> {
+  if ((await getEnrolledLevelAsync()) === SecurityLevel.NONE) return purpose === 'unlock'
   const { success } = await authenticateAsync({
     promptMessage: copy().lock.why,
     cancelLabel: copy().common.cancel,

@@ -265,3 +265,11 @@ test('stop asks the server to end the reply', async () => {
   await stop({ send } as unknown as Api, 'a/b')
   expect(send).toHaveBeenCalledWith('POST', '/agent/chat/a%2Fb/abort')
 })
+
+test('a session refusal retains HTTP status for outbox delivery', async () => {
+  const { api } = script(() => new ApiError(401, 'http_error', 'Sign in again'))
+  const { end, events } = start(api)
+
+  expect(await end).toBe('failed')
+  expect(events[0]).toMatchObject({ type: 'error', status: 401, errorCode: 'http_error' })
+})

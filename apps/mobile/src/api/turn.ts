@@ -47,10 +47,11 @@ type Options = {
   signal: AbortSignal
 }
 
-function refusal({ code, message }: ApiError): TurnEvent {
+function refusal({ code, message, status }: ApiError): TurnEvent {
   return (
     agentHttpProductEvent({ code, message }) ?? {
       type: 'error',
+      ...(status === 401 ? { status } : {}),
       errorText: message,
       errorCode: code,
     }

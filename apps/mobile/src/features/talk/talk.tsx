@@ -24,6 +24,7 @@ import { Icon } from '../../kit/icon'
 import { useInsets } from '../../kit/insets'
 import { EASE_OUT } from '../../kit/motion'
 import { snack } from '../../kit/snack'
+import { needsSetup } from '../chat/bots'
 
 import { aimAt, cancels } from './aim'
 import { access, askAccess, listen, prepare } from './listen'
@@ -157,6 +158,7 @@ export function Talk() {
     if (wait.dropped) return
     close()
     if (!said || !bot) return snack.show({ text: words.nothing })
+    if (needsSetup(bot)) return newTask.write({ text: said, to: bot.sessionId })
     const chat = give(bot.sessionId, rows ?? [], said)
 
     haptics.success()

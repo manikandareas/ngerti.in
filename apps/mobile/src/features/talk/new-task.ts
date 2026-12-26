@@ -4,6 +4,7 @@ import { chatWith } from '../chat/bots'
 import { outbox } from '../chat/outbox'
 
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
+import type { Outgoing } from '../chat/types'
 
 export type Start = {
   /** What it starts with, such as the words of a message. */
@@ -16,8 +17,12 @@ export type Start = {
 type Sheet = Start & { key: number; open: boolean }
 
 let current: Sheet = { key: 0, open: false }
+
 /** What was written and not sent yet. Closing the sheet does not lose it. */
-let unsent: Pick<Start, 'text' | 'to'> = {}
+type Draft = Pick<Start, 'text' | 'to'>
+let unsent: Draft = {}
+const drafts = new Map<string, Draft>()
+let scope: string | undefined
 const listeners = new Set<() => void>()
 const set = (next: Sheet) => {
   current = next
@@ -26,6 +31,20 @@ const set = (next: Sheet) => {
 
 /** The one sheet to write a Task in. Any page may open it. */
 export const newTask = {
+  scope: (next: string | undefined) => {
+    if (scope === next) return
+    if (scope && unsent.text) drafts.set(scope, unsent)
+    scope = next
+    unsent = (next ? drafts.get(next) : undefined) ?? {}
+    if (next) drafts.delete(next)
+    set({ key: current.key + 1, open: false })
+  },
+  forget: (id: string) => {
+    drafts.delete(id)
+    if (scope !== id) return
+    unsent = {}
+    set({ key: current.key + 1, open: false })
+  },
   write: (start: Start = {}): void => {
     if (start.text) unsent = { text: start.text, to: start.to }
     set({ ...unsent, ...start, key: current.key + 1, open: true })
@@ -45,7 +64,12 @@ export const newTask = {
 }
 
 /** Puts a Task in the outbox, so it also goes out without a connection. Gives its chat. */
-export function give(bot: string, rows: readonly AgentConversation[], text: string): string {
+export function give(
+  bot: string,
+  rows: readonly AgentConversation[],
+  text: string,
+  files: Outgoing['files'] = [],
+): string {
   const sessionId = chatWith(bot, rows)
 
   outbox.add({
@@ -53,7 +77,7 @@ export function give(bot: string, rows: readonly AgentConversation[], text: stri
     streamId: randomUUID(),
     sessionId,
     text,
-    files: [],
+    files,
     at: Date.now(),
   })
 

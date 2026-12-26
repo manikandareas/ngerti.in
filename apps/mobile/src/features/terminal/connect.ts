@@ -117,7 +117,7 @@ export function connectTerminal(options: Options, listener: Listener) {
 
   async function open(): Promise<void> {
     const mine = ++turn
-    const token = await servers.token(server.id)
+    const token = await servers.token(server.id, server)
 
     if (mine !== turn || over) return
     if (!token) return end({ reason: 'denied' })

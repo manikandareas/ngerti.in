@@ -121,7 +121,7 @@ export function connectRemote(
         ? `runtime/${encodeURIComponent(owner.runtimeId)}`
         : encodeURIComponent(owner.sessionId))
     const { display } = await apiFor(server).send<{ display: number }>('POST', path)
-    const token = await servers.token(server.id)
+    const token = await servers.token(server.id, server)
 
     if (state === 'closed') return
     if (!token) return close('denied')

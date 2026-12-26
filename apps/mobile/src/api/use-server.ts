@@ -1,26 +1,31 @@
 import { useMemo, useSyncExternalStore } from 'react'
 
-import { createApi } from './client'
+import { ApiError, createApi } from './client'
 import { servers } from './servers'
 
 import type { Api } from './client'
 import type { Server } from './servers'
 
-const apis = new Map<string, { origin: string; api: Api }>()
+const apis = new WeakMap<Server, Api>()
 
-/** One `api` per server, for hooks and for code outside React. */
-export function apiFor({ id, origin }: Server): Api {
-  const known = apis.get(id)
+/** Requests queued by a previous login must never borrow its replacement's token. */
+export function apiFor(server: Server): Api {
+  const known = apis.get(server)
 
-  if (known?.origin === origin) return known.api
-
+  if (known) return known
   const api = createApi({
-    origin,
-    token: () => servers.token(id),
-    onSignedOut: () => void servers.expire(id),
+    origin: server.origin,
+    token: async () => {
+      const token = await servers.token(server.id, server)
+
+      if (!token) throw new ApiError(401, 'unauthorized', 'Sign in again.')
+
+      return token
+    },
+    onSignedOut: () => void servers.expire(server.id),
   })
 
-  apis.set(id, { origin, api })
+  apis.set(server, api)
 
   return api
 }

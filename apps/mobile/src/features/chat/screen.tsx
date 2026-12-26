@@ -18,18 +18,17 @@ import { useNow } from '../../kit/use-now'
 import { useDecisions } from '../deck/use-decisions'
 
 import { AddSheet } from './add-sheet'
-import { textOf } from './blocks'
 import { Bubble } from './bubble'
 import { ChatBar } from './chat-bar'
-import { Composer } from './composer'
+import { Composer, replyTo } from './composer'
 import { DecisionCard } from './decision-card'
 import { HoldSheet } from './hold-sheet'
 import { itemsOf } from './items'
 import { dayName, Line } from './notice'
-import { plain } from './plain'
 import { Queue } from './queue'
 import { RunBar } from './run-bar'
 import { RunSheet } from './run-sheet'
+import { SetupBot } from './setup-bot'
 import { stepsOf } from './steps'
 import { useChat } from './use-chat'
 
@@ -42,9 +41,14 @@ import type { KeyboardChatScrollViewProps } from 'react-native-keyboard-controll
 const READ_AFTER_MS = 1000
 const NONE: Post[] = []
 
-type Reply = { id: string; author: string; text: string }
+type ChatScreenProps = {
+  id: string
+  server?: string
+  compose?: boolean
+  showRun?: boolean
+}
 
-export function ChatScreen({ id }: { id: string }) {
+export function ChatScreen({ id, server, compose, showRun }: ChatScreenProps) {
   const focused = useIsFocused()
   const { bottom } = useInsets()
   const now = useNow(60_000, focused)
@@ -54,7 +58,7 @@ export function ChatScreen({ id }: { id: string }) {
   const list = useRef<FlashListRef<Item>>(null)
   const composer = useRef<ComposerHandle>(null)
   const tall = useRef(0)
-  const [reply, setReply] = useState<Reply>()
+  const [reply, setReply] = useState<ReturnType<typeof replyTo>>()
   const [held, setHeld] = useState<Post>()
   const [adding, setAdding] = useState(false)
   const [atEnd, setAtEnd] = useState(true)
@@ -74,6 +78,13 @@ export function ChatScreen({ id }: { id: string }) {
   const last = posts.at(-1)?.id
   const [run] = runs
   const task = chat?.kind === 'task'
+  const [openRun, setOpenRun] = useState(showRun)
+
+  // Consume the link once, even when its run already ended.
+  if (openRun && status === 'ready') {
+    setOpenRun(false)
+    if (run) setLooking({ run: run.sessionId })
+  }
 
   useEffect(() => {
     if (!focused || !last || !atEnd) return
@@ -83,11 +94,7 @@ export function ChatScreen({ id }: { id: string }) {
   }, [focused, last, atEnd, markRead])
 
   const onReply = useCallback((post: Post) => {
-    setReply({
-      id: post.id,
-      author: post.mine ? copy().chat.you : (post.sender?.name ?? ''),
-      text: plain(textOf(post.parts)).slice(0, 200) || copy().chat.file,
-    })
+    setReply(replyTo(post))
     composer.current?.focus()
   }, [])
   const onSteps = useCallback((post: Post) => setLooking({ post }), [])
@@ -114,7 +121,8 @@ export function ChatScreen({ id }: { id: string }) {
       throw error
     }
   }
-  const answers = chat?.canWrite && !task ? onReply : undefined
+  const writable = chat?.canWrite && !chat.needsSetup
+  const answers = writable && !task ? onReply : undefined
   const steered = task && run?.canSteer ? (text: string) => steer(text, run.sessionId) : undefined
   const first = items.findIndex(({ type }) => type === 'fresh')
   const viewed = looking?.run ? runs.find(({ sessionId }) => sessionId === looking.run) : undefined
@@ -227,10 +235,12 @@ export function ChatScreen({ id }: { id: string }) {
                   void data.unqueue(message).catch(() => snack.show({ text: words.unqueueFailed }))
                 }
               />
-              {chat.canWrite ? (
+              {chat.canWrite && chat.needsSetup && <SetupBot />}
+              {writable && (
                 <Composer
                   ref={composer}
-                  chatId={id}
+                  autoFocus={compose}
+                  chatId={`${server ?? ''}/${id}`}
                   hint={
                     { bot: words.to(chat.title), group: words.toGroup, task: words.toTask }[
                       chat.kind
@@ -248,7 +258,8 @@ export function ChatScreen({ id }: { id: string }) {
                   }}
                   onSteer={steered}
                 />
-              ) : (
+              )}
+              {!chat.canWrite && (
                 <T className="px-8 py-3 text-center text-[15px] text-tertiary">{words.readOnly}</T>
               )}
             </View>

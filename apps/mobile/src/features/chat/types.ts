@@ -44,6 +44,7 @@ export type Chat = {
   title: string
   /** The Bot of a one-to-one chat, or the one a task works under. */
   botId?: string
+  needsSetup?: boolean
   members: Member[]
   /** Where the agent works, when the server says. */
   device?: { name: string; online: boolean }

@@ -4,7 +4,7 @@ import { act } from 'react'
 import { copy } from '../../copy'
 
 import { newTask } from './new-task'
-import { TaskSheet } from './task-sheet'
+import { Compose, TaskSheet } from './task-sheet'
 
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
 
@@ -24,6 +24,10 @@ const mockRows = [
 ] as unknown as AgentConversation[]
 
 jest.mock('../../api/hooks', () => ({ useConversations: () => ({ data: mockRows }) }))
+jest.mock('../../api/config', () => ({
+  useServerConfig: () => ({ data: { webUrl: 'https://example.test' } }),
+}))
+jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }))
 jest.mock('../chat/outbox', () => ({ outbox: { add: (draft: unknown) => void mockAdd(draft) } }))
 jest.mock('expo-router', () => ({
   useRouter: () => ({ push: mockPush }),
@@ -65,4 +69,37 @@ test('closing the sheet keeps what was written, and for whom', async () => {
   await act(async () => newTask.close())
   await act(async () => newTask.write())
   expect(screen.getByLabelText(words.what('Aria')).props.value).toBe('Rekap rapat')
+})
+
+test('a share waits for an explicit recipient and does not replace a task draft', async () => {
+  const send = jest.fn()
+  const files = [{ uri: 'file:///photo.jpg', fileName: 'photo.jpg', size: 3 }]
+
+  newTask.write({ text: 'keep this task', to: 'aria' })
+  newTask.close()
+  await render(<Compose share={{ files, send }} />)
+  expect(screen.getByText('photo.jpg')).toBeVisible()
+  expect(screen.getByRole('button', { name: words.who })).toBeDisabled()
+  await fireEvent.press(screen.getByRole('radio', { name: 'Aria' }))
+  await fireEvent.press(screen.getByRole('button', { name: words.to('Aria') }))
+  expect(send).toHaveBeenCalledWith('aria', mockRows, '')
+  newTask.write()
+  expect(newTask.now().text).toBe('keep this task')
+})
+
+test('the first Bot requires setup, but picking another Bot keeps the shared message', async () => {
+  const chief = mockRows[1]
+
+  chief.botOnboarding = 'pending'
+  try {
+    await render(<Compose text="keep" share={{ files: [], send: jest.fn() }} />)
+    await fireEvent.press(screen.getByRole('radio', { name: 'Mochi' }))
+    expect(screen.getByRole('button', { name: copy().chat.setupAction })).toBeEnabled()
+    expect(screen.queryByRole('button', { name: words.to('Mochi') })).toBeNull()
+    await fireEvent.press(screen.getByRole('radio', { name: 'Aria' }))
+    expect(screen.getByLabelText(words.what('Aria')).props.value).toBe('keep')
+    expect(screen.getByRole('button', { name: words.to('Aria') })).toBeEnabled()
+  } finally {
+    delete chief.botOnboarding
+  }
 })

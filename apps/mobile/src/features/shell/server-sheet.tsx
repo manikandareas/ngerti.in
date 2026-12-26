@@ -37,12 +37,17 @@ export function ServerSheet({ open, onClose }: { open: boolean; onClose: () => v
   const reach = useReach(list, open && online)
   const words = copy().servers
 
-  const noteOf = ({ id, origin }: Server, i: number) => {
+  const noteOf = ({ id, origin, user }: Server, i: number) => {
     const host = origin.replace(/^https?:\/\//, '')
+    const account = list.some((s) => s.id !== id && s.origin === origin)
+      ? `${user.name || user.id} · ${host}`
+      : host
 
-    if (!servers.signedIn(id)) return words.signedOut(host)
+    if (!servers.signedIn(id)) return words.signedOut(account)
 
-    return !online || reach[i]?.isError ? words.silent(host) : host
+    return !online || reach[i]?.data === false || reach[i]?.isError
+      ? words.silent(account)
+      : account
   }
   const leave = (server: Server) =>
     Alert.alert(words.leaveTitle(server.name), words.leaveNote, [

@@ -86,7 +86,7 @@ async function hear(
         if (REFUSALS.includes(event.type))
           return first?.(
             new ApiError(
-              400,
+              event.status === 401 || event.errorCode === 'unauthorized' ? 401 : 400,
               text(event.errorCode) ?? event.type,
               text(event.errorText) ?? text(event.message) ?? '',
             ),

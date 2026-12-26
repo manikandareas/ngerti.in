@@ -3,7 +3,7 @@ import '../global.css'
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { Stack, usePathname } from 'expo-router'
 import { StatusBar } from 'expo-status-bar'
-import { useSyncExternalStore } from 'react'
+import { useEffect, useSyncExternalStore } from 'react'
 import { Platform } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
@@ -12,10 +12,13 @@ import { FullWindowOverlay } from 'react-native-screens'
 import { useTeamEvents } from '../src/api/hooks'
 import { persistOptions, queryClient } from '../src/api/queries'
 import { servers } from '../src/api/servers'
+import { forgetDrafts } from '../src/features/chat/composer'
 import { useOutboxDelivery } from '../src/features/chat/use-chat'
 import { LockGate } from '../src/features/shell/lock-gate'
+import { newTask } from '../src/features/talk/new-task'
 import { TaskSheet } from '../src/features/talk/task-sheet'
 import { SnackHost } from '../src/kit/snack'
+import { useNotifications } from '../src/system/use-notifications'
 
 const TABS = ['/', '/chats', '/code', '/work']
 const cover = { presentation: 'fullScreenModal' } as const
@@ -37,9 +40,32 @@ export default function RootLayout() {
   )
 }
 
+function signedInServer() {
+  const active = servers.active()
+
+  return active && servers.signedIn(active.id) ? active.id : undefined
+}
+
 function Pages() {
   const connected = useSyncExternalStore(servers.subscribe, () => servers.active() !== null)
+  const signedIn = useSyncExternalStore(servers.subscribe, signedInServer)
 
+  useEffect(() => {
+    const switchAccount = () => newTask.scope(signedInServer())
+    const stop = servers.subscribe(switchAccount)
+    const forget = servers.onRemove((id) => {
+      forgetDrafts(id)
+      newTask.forget(id)
+    })
+
+    switchAccount()
+
+    return () => {
+      stop()
+      forget()
+    }
+  }, [])
+  useNotifications()
   useTeamEvents()
   useOutboxDelivery()
 
@@ -48,6 +74,26 @@ function Pages() {
     <Stack screenOptions={{ headerShown: false, orientation: 'portrait' }}>
       <Stack.Protected guard={connected}>
         <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="turn" />
+      </Stack.Protected>
+      {/* The tabs can offer sign-in. Remove every account detail from history on expiry. */}
+      <Stack.Protected guard={!!signedIn}>
+        <Stack.Screen name="account/index" />
+        <Stack.Screen name="account/audit" />
+        <Stack.Screen name="account/computers" />
+        <Stack.Screen name="account/files" />
+        <Stack.Screen name="account/logins" />
+        <Stack.Screen name="account/market" />
+        <Stack.Screen name="account/members" />
+        <Stack.Screen name="account/memory" />
+        <Stack.Screen name="account/notifications" />
+        <Stack.Screen name="account/security" />
+        <Stack.Screen name="account/usage" />
+        <Stack.Screen name="bot/[id]" />
+        <Stack.Screen name="bot/new" />
+        <Stack.Screen name="search" />
+        <Stack.Screen name="share" />
+        <Stack.Screen name="talk" />
         <Stack.Screen name="deck" options={cover} />
         <Stack.Screen name="review/[id]" options={stage} />
         <Stack.Screen name="terminal/[id]" options={stage} />
@@ -58,7 +104,7 @@ function Pages() {
           <Stack.Screen name="kit" />
         </Stack.Protected>
       </Stack.Protected>
-      <Stack.Screen name="connect" options={cover} />
+      <Stack.Screen name="connect" options={connected ? cover : undefined} />
     </Stack>
   )
 }

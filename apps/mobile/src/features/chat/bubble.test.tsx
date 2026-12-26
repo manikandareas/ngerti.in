@@ -57,6 +57,14 @@ test('a tap on a refused message offers to send it again or to delete it', async
   expect(screen.queryByRole('button', { name: words.copy })).toBeNull()
 })
 
+test('a refused draft explains when the Bot still needs an account', async () => {
+  const post = draft('failed')
+
+  post.draft!.errorCode = 'runtime_required'
+  await show(post)
+  expect(screen.getByText(words.setupFailed)).toBeTruthy()
+})
+
 test('a part that this version does not know says so', async () => {
   const parts = [{ type: 'unknown' }] as Post['parts']
 

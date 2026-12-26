@@ -5,8 +5,10 @@ import { AppState } from 'react-native'
 import { ApiError } from '../../api/client'
 import { everyPage, useConversations, useSession, useTeamQuery } from '../../api/hooks'
 import { keys, queryClient } from '../../api/queries'
+import { servers } from '../../api/servers'
 import { apiFor } from '../../api/use-server'
 import { useNow } from '../../kit/use-now'
+import { afterDelivery } from '../../system/offer'
 
 import { SNOOZE_MS, answerCall, byUrgency, mergeDecisions } from './decisions'
 import { createHeldAnswer } from './held-answer'
@@ -22,7 +24,7 @@ const CALM_MS = 30_000
 /** `offline`: not sent, the card is back. The other two: the server took no answer any more. */
 export type Failure = 'offline' | 'expired' | 'elsewhere'
 type SignIns = { enabled: boolean; requests: SignIn[] }
-type Mark = { decision: Decision; server: string } & (
+type Mark = { decision: Decision; server: Server } & (
   | { state: 'held' | Failure }
   /** Sent. The lists may show it a moment longer; a question that was put off comes back. */
   | { state: 'sent'; until: number }
@@ -32,7 +34,10 @@ type Mark = { decision: Decision; server: string } & (
 let marks: ReadonlyMap<string, Mark> = new Map()
 const listeners = new Set<() => void>()
 
+const scoped = (id: string, key: string) => `${id}/${key}`
+
 function setMark(key: string, mark?: Mark) {
+  if (mark && (!servers.list().includes(mark.server) || !servers.signedIn(mark.server.id))) return
   const next = new Map(marks)
 
   if (mark) next.set(key, mark)
@@ -76,11 +81,12 @@ function stillWaits({ id, teamId }: Server, { key, sessionId }: Decision): boole
 
 async function send({ key, decision, choice, server }: Answer): Promise<void> {
   const call = answerCall(decision, choice, Date.now())
-  const mark = { decision, server: server.id }
+  const mark = { decision, server }
 
   if (!call) return setMark(key)
   try {
     await apiFor(server).send('POST', call.path, call.body)
+    if (choice.kind !== 'snooze') afterDelivery({ server })
     setMark(key, {
       ...mark,
       state: 'sent',
@@ -104,6 +110,14 @@ async function send({ key, decision, choice, server }: Answer): Promise<void> {
 
 const held = createHeldAnswer(send)
 
+servers.subscribe(() => {
+  for (const [key, { server }] of marks) {
+    if (servers.list().includes(server) && servers.signedIn(server.id)) continue
+    held.undo(key)
+    setMark(key)
+  }
+})
+
 AppState.addEventListener('change', (status) => {
   if (status !== 'active') void held.flush()
 })
@@ -117,7 +131,7 @@ function shown(
 ) {
   const failed: Partial<Record<string, Failure>> = {}
   const decisions = listed.filter(({ key }) => {
-    const mark = answers.get(key)
+    const mark = server ? answers.get(scoped(server, key)) : undefined
 
     if (mark?.state === 'held') return false
     if (mark?.state === 'sent') return mark.until <= now
@@ -127,8 +141,11 @@ function shown(
     return true
   })
 
-  for (const [key, { state, decision, server: from }] of answers) {
-    if (from !== server || (state !== 'expired' && state !== 'elsewhere') || key in failed) continue
+  for (const { state, decision, server: from } of answers.values()) {
+    const { key } = decision
+
+    if (from.id !== server || (state !== 'expired' && state !== 'elsewhere') || key in failed)
+      continue
     failed[key] = state
     decisions.push(decision)
   }
@@ -238,12 +255,15 @@ export function useDecisions(): {
     (decision: Decision, choice: Choice) => {
       const { key, expiresAt } = decision
 
-      if (!session || marks.get(key)?.state === 'held') return
+      if (!session) return
+      const id = scoped(session.server.id, key)
+
+      if (marks.get(id)?.state === 'held') return
       // This card only said what happened. Any answer puts it away.
-      if (failed[key] === 'expired' || failed[key] === 'elsewhere') return setMark(key)
+      if (failed[key] === 'expired' || failed[key] === 'elsewhere') return setMark(id)
       if (!answerCall(decision, choice, Date.now())) return
-      setMark(key, { decision, server: session.server.id, state: 'held' })
-      held.hold({ key, decision, choice, server: session.server }, expiresAt)
+      setMark(id, { decision, server: session.server, state: 'held' })
+      held.hold({ key: id, decision, choice, server: session.server }, expiresAt)
     },
     [session, failed],
   )
@@ -251,12 +271,9 @@ export function useDecisions(): {
   const settle = useCallback(
     (decision: Decision) => {
       if (!session) return
-      setMark(decision.key, {
-        decision,
-        server: session.server.id,
-        state: 'sent',
-        until: Infinity,
-      })
+      const { server } = session
+
+      setMark(scoped(server.id, decision.key), { decision, server, state: 'sent', until: Infinity })
       void refetch(session.server, decision)
     },
     [session],
@@ -267,7 +284,7 @@ export function useDecisions(): {
     waiting,
     loading: conversations.isPending || asking.isPending || loading,
     answer,
-    undo,
+    undo: (key) => !!session && undo(scoped(session.server.id, key)),
     settle,
     failed,
   }

@@ -7,8 +7,10 @@ import { ApiError } from '../../api/client'
 import { upload } from '../../api/files'
 import { useSession } from '../../api/hooks'
 import { keys, queryClient } from '../../api/queries'
+import { servers } from '../../api/servers'
 import { copy } from '../../copy'
 import { snack } from '../../kit/snack'
+import { afterDelivery } from '../../system/offer'
 
 import { live } from './live'
 import { outbox, refused } from './outbox'
@@ -129,6 +131,10 @@ export async function deliver(
         })
         .catch(() => undefined)
   }
+  afterDelivery({
+    server,
+    firstMessage: !chat.watching && chat.messageCount === 0 ? place.id : undefined,
+  })
   void queryClient.invalidateQueries({ queryKey: keys.conversations(server.id, server.teamId) })
 }
 
@@ -138,25 +144,30 @@ export function useOutboxDelivery(): void {
 
   useEffect(() => {
     if (!session) return
+    let stopped = false
+    const current = () =>
+      !stopped && servers.active() === session.server && servers.signedIn(session.server.id)
     let timer: ReturnType<typeof setTimeout> | undefined
     const go = () => {
       clearTimeout(timer)
-      if (!outbox.waiting() || !onlineManager.isOnline()) return
+      if (!current() || !outbox.waiting() || !onlineManager.isOnline()) return
       void outbox
         .flush((draft, uploaded) =>
           deliver(session, draft, uploaded).catch((error: unknown) => {
             // The person may be on another page by now.
-            if (refused(error))
+            if (current() && refused(error))
               snack.show({
                 text: copy().chat.notSent,
-                see: () => router.navigate(`/chat/${draft.sessionId}`),
+                see: () => {
+                  if (current()) router.navigate(`/chat/${draft.sessionId}`)
+                },
               })
             throw error
           }),
         )
         .then(() => {
           clearTimeout(timer)
-          if (outbox.waiting()) timer = setTimeout(go, RETRY_MS)
+          if (current() && outbox.waiting()) timer = setTimeout(go, RETRY_MS)
         })
     }
     const stops = [outbox.subscribe(go), onlineManager.subscribe(go), focusManager.subscribe(go)]
@@ -164,6 +175,7 @@ export function useOutboxDelivery(): void {
     go()
 
     return () => {
+      stopped = true
       clearTimeout(timer)
       for (const stop of stops) stop()
     }

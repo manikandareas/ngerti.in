@@ -31,7 +31,7 @@ export function FileTile({ file, sessionId }: { file: FilePart; sessionId: strin
   const get = () => {
     if (!active) throw new Error('There is no server to read from.')
 
-    return download(active.api, active.server.teamId, sessionId, { groupId, url, fileName })
+    return download(active.api, active.server, sessionId, { groupId, url, fileName })
   }
   const { data: preview, isLoading } = useQuery({
     queryKey: [active?.server.id, 'file', sessionId, groupId ?? url, fileName],

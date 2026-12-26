@@ -2,6 +2,7 @@
 import { useRouter } from 'expo-router'
 import { openBrowserAsync } from 'expo-web-browser'
 import {
+  Bell,
   Brain,
   ExternalLink,
   Files,
@@ -18,6 +19,7 @@ import { Alert, View } from 'react-native'
 
 import { useServerConfig } from '../../api/config'
 import { useDevices } from '../../api/hooks'
+import { servers } from '../../api/servers'
 import { useServer } from '../../api/use-server'
 import { copy } from '../../copy'
 import { day } from '../../copy/time'
@@ -44,13 +46,14 @@ export const PAGES = {
   usage: Gauge,
   members: Users,
   audit: ShieldCheck,
+  notifications: Bell,
   security: LockKeyhole,
 } satisfies Record<string, LucideIcon>
 
 export type PageName = keyof typeof PAGES
 
 const WORKPLACE: PageName[] = ['computers', 'market', 'files', 'logins']
-const PEOPLE: PageName[] = ['memory', 'usage', 'members', 'audit', 'security']
+const PEOPLE: PageName[] = ['memory', 'usage', 'members', 'audit', 'notifications', 'security']
 
 export function PageRow({ name, note }: { name: PageName; note?: string }) {
   const router = useRouter()
@@ -84,7 +87,10 @@ export function Account() {
       {
         text: copy().servers.leave,
         style: 'destructive',
-        onPress: () => void account.signOut().then(() => router.dismissTo('/')),
+        onPress: () =>
+          void account.signOut().then(() => {
+            if (servers.active()) router.dismissTo('/')
+          }),
       },
     ])
 

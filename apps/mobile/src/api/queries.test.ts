@@ -4,6 +4,7 @@ import { ApiError } from './client'
 import { keys, persistOptions, queryClient } from './queries'
 import { servers } from './servers'
 
+const CACHE = 'query-cache'
 const mockKv = new Map<string, string>()
 
 jest.mock('expo/fetch', () => ({
@@ -25,6 +26,7 @@ jest.mock('expo-sqlite/kv-store', () => ({
 
     return Promise.resolve()
   },
+  removeItemSync: (key: string) => mockKv.delete(key),
   removeItem: (key: string) => {
     mockKv.delete(key)
 
@@ -75,7 +77,7 @@ test('a secret query is never written to disk', async () => {
 
   await jest.advanceTimersByTimeAsync(2000)
 
-  const disk = mockKv.get('query-cache')
+  const disk = mockKv.get(CACHE)
 
   expect(disk).toContain('shown')
   expect(disk).not.toContain('private')
@@ -100,10 +102,43 @@ test('removing a server forgets what it showed', async () => {
 
   await add('a')
   await add('b')
-  queryClient.setQueryData(keys.teams('a'), 1)
+  queryClient.setQueryData(keys.teams('a'), 'forgotten')
   queryClient.setQueryData(keys.teams('b'), 2)
+  void persistQueryClientSave({ queryClient, ...persistOptions })
+  await jest.advanceTimersByTimeAsync(2000)
+  expect(mockKv.get(CACHE)).toContain('forgotten')
+
+  // Queue another snapshot while a write is throttled, then leave the server.
+  void persistQueryClientSave({ queryClient, ...persistOptions })
+  await jest.advanceTimersByTimeAsync(1)
+  queryClient.setQueryData(keys.messages('a', 'chat'), 'forgotten during throttle')
+  void persistQueryClientSave({ queryClient, ...persistOptions })
   await servers.remove('a')
+
+  expect(mockKv.get(CACHE)).not.toContain('forgotten')
+  await jest.advanceTimersByTimeAsync(3000)
+  expect(mockKv.get(CACHE)).not.toContain('forgotten')
+  expect(mockKv.get(CACHE)).toContain('["b","teams"]')
 
   expect(queryClient.getQueryData(keys.teams('a'))).toBeUndefined()
   expect(queryClient.getQueryData(keys.teams('b'))).toBe(2)
+})
+
+test('revocation removes only the expired session from memory and disk', async () => {
+  for (const id of ['a', 'b']) {
+    await servers.add(
+      { id, origin: 'https://a', name: id, user: { id, name: id }, teamId: 't' },
+      'login',
+    )
+    queryClient.setQueryData(keys.messages(id, 'chat'), `private-${id}`)
+  }
+  void persistQueryClientSave({ queryClient, ...persistOptions })
+  await jest.advanceTimersByTimeAsync(2000)
+  await servers.expire('a')
+  expect(queryClient.getQueryData(keys.messages('a', 'chat'))).toBeUndefined()
+  expect(mockKv.get(CACHE)).not.toContain('private-a')
+  await jest.advanceTimersByTimeAsync(2000)
+  expect(mockKv.get(CACHE)).not.toContain('private-a')
+  expect(mockKv.get(CACHE)).toContain('private-b')
+  expect(servers.signedIn('b')).toBe(true)
 })

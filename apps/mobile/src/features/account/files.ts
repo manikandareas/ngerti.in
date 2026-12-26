@@ -67,7 +67,7 @@ export function useFiles() {
       const url = files.find((file) => file.id === id)?.downloadUrl
 
       // Without a group id `download` takes the address as it is; no conversation is needed.
-      return download(api, server.teamId, '', { url, fileName: name })
+      return download(api, server, '', { url, fileName: name })
     },
   }
 }

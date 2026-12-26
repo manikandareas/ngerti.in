@@ -1,4 +1,5 @@
 import { ApiError } from '../../api/client'
+import { onDelivery } from '../../system/offer'
 
 import { deliver } from './delivery'
 import { live } from './live'
@@ -58,6 +59,26 @@ test('a chat gets the message under its own id, with what it answers', async () 
     replyTo: 'm0',
   })
   expect(start).not.toHaveBeenCalled()
+})
+
+test('only the first confirmed post offers a watch, and a failure never prompts', async () => {
+  const listener = jest.fn()
+  const stop = onDelivery(listener)
+
+  try {
+    mockChat = { kind: 'channel', messageCount: 0, watching: false }
+    send.mockRejectedValueOnce(new TypeError('offline'))
+    await expect(deliver(session, draft, jest.fn())).rejects.toThrow('offline')
+    expect(listener).not.toHaveBeenCalled()
+    await deliver(session, draft, jest.fn())
+    expect(listener).toHaveBeenCalledWith({ server: session.server, firstMessage: 'c1' })
+
+    mockChat = { ...mockChat, messageCount: 2 }
+    await deliver(session, draft, jest.fn())
+    expect(listener).toHaveBeenLastCalledWith({ server: session.server, firstMessage: undefined })
+  } finally {
+    stop()
+  }
 })
 
 test('files are uploaded once, and the draft remembers where they are', async () => {

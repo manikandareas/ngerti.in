@@ -116,6 +116,30 @@ test('a command is allowed with one press, a destructive one only by holding', a
   expect(mockAnswer).not.toHaveBeenCalled()
 })
 
+test('a notification for a closed decision cannot show the next command instead', async () => {
+  mockNow.list = of({ commands: [command('other')] })
+  await render(<Deck first="permission:expired" onClose={jest.fn()} />)
+
+  expect(screen.queryByRole('button', { name: 'Allow once' })).toBeNull()
+  expect(screen.getByText('Already answered or expired.')).toBeTruthy()
+  expect(mockAnswer).not.toHaveBeenCalled()
+})
+
+test('an Android lock-screen approval still needs the matching card and device owner', async () => {
+  mockNow.list = of({ commands: [command('qa')] })
+  await render(<Deck first="permission:qa" unlock onClose={jest.fn()} />)
+  expect(mockAnswer).not.toHaveBeenCalled()
+  mockProve.mockResolvedValueOnce(false)
+  await press('Allow once')
+  expect(mockAnswer).not.toHaveBeenCalled()
+  mockProve.mockResolvedValueOnce(true)
+  await press('Allow once')
+  expect(mockAnswer).toHaveBeenCalledWith(
+    mockNow.list[0],
+    expect.objectContaining({ kind: 'approve' }),
+  )
+})
+
 test('a cut command offers only no and the chat', async () => {
   await show(of({ commands: [command('npm test', { truncated: true })] }))
 

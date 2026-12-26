@@ -1,5 +1,6 @@
 import { ApiError, createApi } from './client'
 import { download, upload } from './files'
+import { servers } from './servers'
 
 type Reply = { status?: number; body?: unknown }
 
@@ -16,7 +17,11 @@ jest.mock('expo-crypto', () => ({
   digestStringAsync: (_: string, text: string) => Promise.resolve(`hash${String(text.length)}`),
 }))
 jest.mock('expo-sqlite/kv-store', () => ({ getItemSync: () => null, setItemSync: () => undefined }))
-jest.mock('expo-secure-store', () => ({}))
+jest.mock('expo-secure-store', () => ({
+  getItemAsync: async () => null,
+  setItemAsync: async () => undefined,
+  deleteItemAsync: async () => undefined,
+}))
 jest.mock('expo-file-system', () => {
   class Entry {
     uri: string
@@ -27,11 +32,17 @@ jest.mock('expo-file-system', () => {
     }
 
     get exists() {
-      return mockWritten.has(this.uri)
+      return (
+        mockWritten.has(this.uri) ||
+        [...mockWritten.keys()].some((uri) => uri.startsWith(this.uri + '/'))
+      )
     }
 
     create = () => undefined
-    delete = () => mockWritten.delete(this.uri)
+    delete = () => {
+      for (const uri of mockWritten.keys())
+        if (uri === this.uri || uri.startsWith(this.uri + '/')) mockWritten.delete(uri)
+    }
     write = (text: string) => Promise.resolve(mockWritten.set(this.uri, text))
 
     upload(url: string, options: Record<string, unknown>) {
@@ -141,24 +152,25 @@ const files = [
   { id: '2', fileName: '../b:c.pdf', status: 'ready', downloadUrl: 'https://store/b' },
   { id: '3', fileName: 'lost.pdf', status: 'failed' },
 ]
+const account = { id: 'one', teamId: 't' }
 const CHANNEL = 'GET /agent/conversations/c/attachments/g?teamId=t'
 const TEAM = 'GET /teams/t/file-transfers/g/download'
 
 test('a file of a channel is found by its name and keeps it', async () => {
   const { api, calls } = server({ [CHANNEL]: { body: { files } } })
 
-  await expect(download(api, 't', 'c', { groupId: 'g', fileName: '../b:c.pdf' })).resolves.toBe(
-    'file:///cache/files/g/_b_c.pdf',
+  await expect(download(api, account, 'c', { groupId: 'g', fileName: '../b:c.pdf' })).resolves.toBe(
+    'file:///cache/downloads/one/g/_b_c.pdf',
   )
-  expect(mockDownloads).toEqual([['https://store/b', 'file:///cache/files/g/_b_c.pdf']])
+  expect(mockDownloads).toEqual([['https://store/b', 'file:///cache/downloads/one/g/_b_c.pdf']])
   expect(calls.map(({ call }) => call)).toEqual([CHANNEL])
 })
 
 test('a file of a Task is not under its conversation', async () => {
   const { api, calls } = server({ [TEAM]: { body: { files } } })
 
-  await expect(download(api, 't', 'c', { groupId: 'g' })).resolves.toBe(
-    'file:///cache/files/g/a.pdf',
+  await expect(download(api, account, 'c', { groupId: 'g' })).resolves.toBe(
+    'file:///cache/downloads/one/g/a.pdf',
   )
   expect(calls.map(({ call }) => call)).toEqual([CHANNEL, TEAM])
 })
@@ -166,26 +178,46 @@ test('a file of a Task is not under its conversation', async () => {
 test('a file that is gone, or was cut off, leaves nothing to open', async () => {
   const { api } = server({ [TEAM]: { body: { files } } })
 
-  await expect(download(api, 't', 'c', { groupId: 'g', fileName: 'lost.pdf' })).rejects.toThrow(
+  await expect(download(api, account, 'c', { groupId: 'g', fileName: 'lost.pdf' })).rejects.toThrow(
     ApiError,
   )
-  await expect(download(api, 't', 'c', {})).rejects.toThrow(ApiError)
+  await expect(download(api, account, 'c', {})).rejects.toThrow(ApiError)
   mockBroken = true
-  await expect(download(api, 't', 'c', { groupId: 'g' })).rejects.toThrow('Cut off')
+  await expect(download(api, account, 'c', { groupId: 'g' })).rejects.toThrow('Cut off')
   expect(mockWritten.size).toBe(0)
+})
+
+test('sign-out removes only that server’s local copies, including a download still starting', async () => {
+  const { api } = server({ [CHANNEL]: { body: { files } } })
+  const other = { ...account, id: 'two' }
+
+  await servers.add(
+    { ...account, user: { id: 'me', name: 'Me' }, name: 'One', origin: 'https://a' },
+    'nus_1',
+  )
+  const first = await download(api, account, 'c', { groupId: 'g' })
+  const second = await download(api, other, 'c', { groupId: 'g' })
+
+  expect(first).not.toBe(second)
+  expect(mockWritten.size).toBe(2)
+  const pending = download(api, account, 'c', { groupId: 'g' })
+
+  await servers.remove(account.id)
+  await expect(pending).rejects.toMatchObject({ code: 'signed_out' })
+  expect([...mockWritten.keys()]).toEqual([second])
 })
 
 test('a file with its own address needs no server', async () => {
   const { api, calls } = server({})
 
-  await expect(download(api, 't', 'c', { url: 'https://x/a.png' })).resolves.toBe(
-    'file:///cache/files/hash15/a.png',
+  await expect(download(api, account, 'c', { url: 'https://x/a.png' })).resolves.toBe(
+    'file:///cache/downloads/one/hash15/a.png',
   )
   await expect(
-    download(api, 't', 'c', { url: 'data:image/png;base64,QUJD', fileName: 'b.png' }),
+    download(api, account, 'c', { url: 'data:image/png;base64,QUJD', fileName: 'b.png' }),
   ).resolves.toMatch(/b\.png$/)
   expect([...mockWritten.values()]).toEqual(['part', 'QUJD'])
-  await expect(download(api, 't', 'c', { url: 'file:///private/x' })).rejects.toThrow(ApiError)
-  await expect(download(api, 't', 'c', { url: 'http://x/a.png' })).rejects.toThrow(ApiError)
+  await expect(download(api, account, 'c', { url: 'file:///private/x' })).rejects.toThrow(ApiError)
+  await expect(download(api, account, 'c', { url: 'http://x/a.png' })).rejects.toThrow(ApiError)
   expect(calls).toEqual([])
 })

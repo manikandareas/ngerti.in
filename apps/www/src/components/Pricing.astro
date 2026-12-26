@@ -1,0 +1,70 @@
+---
+const benefits = [
+  ['Milo', 'One private workspace', 'Start on your laptop and review the same chats and files on your phone.'],
+  ['Pip', '60 Computer hours per month', 'Your private cloud computer can work while your laptop is closed. Only running time counts.'],
+  ['Nori', '150 AI credits per month', 'Use Ngertiin AI without an API key. Credits depend on how much your bots read and write.'],
+]
+---
+<section id="pricing" class="feature" aria-labelledby="pricing-title">
+  <header class="text-center">
+    <h2 id="pricing-title">Ngertiin Personal</h2>
+    <p class="lead">Invited founders get 30 days free. No card required. Your trial ends without a charge.</p>
+  </header>
+  <div class="ticket showcase grid mx-auto overflow-clip">
+    <div class="price flex flex-col items-start justify-center">
+      <h3>For one person</h3>
+      <p><strong>Rp149.000</strong> /&nbsp;month</p>
+      <p>If you subscribe, your plan renews monthly until you cancel.</p>
+      <a class="primary rounded-full" href="#start">Join free waitlist</a>
+    </div>
+    <ul class="grid gap-6">
+      {benefits.map(([bot, title, text]) => (
+        <li class="flex items-start gap-4">
+          <svg viewBox="0 0 32 32" class="shrink-0" shape-rendering="crispEdges" aria-hidden="true"><use href={'#' + bot}/></svg>
+          <div>
+            <h3>{title}</h3>
+            <p>{text}</p>
+          </div>
+        </li>
+      ))}
+    </ul>
+  </div>
+  <p class="note text-center">
+    When hours or credits run out, affected tasks pause without extra charges. <a href="/policies/#refunds">Billing &amp; refunds</a>
+  </p>
+</section>
+<style>
+  .ticket {
+    max-width: 960px;
+    grid-template-columns: 42% 1fr;
+    border-radius: 32px;
+    color: var(--quiet);
+    background: var(--glass);
+    letter-spacing: -.018em;
+    mask: radial-gradient(circle at 42% 0, transparent 13px, black 14px) top / 100% 51% no-repeat,
+          radial-gradient(circle at 42% 100%, transparent 13px, black 14px) bottom / 100% 51% no-repeat;
+  }
+  .price, ul {padding: clamp(28px, 3.2vw, 44px)}
+  .price {
+    background: color-mix(in srgb, var(--accent) 11%, var(--paper));
+    border-right: 2px dashed color-mix(in srgb, var(--accent) 35%, transparent);
+    color: var(--ink);
+  }
+  h3 {color: var(--ink);font-size: 20px;font-weight: 680;letter-spacing: -.035em}
+  .price h3 {color: var(--accent)}
+  strong {font-size: clamp(36px, 4vw, 46px);letter-spacing: -.06em}
+  .price p + p {margin-top: 10px;max-width: 26ch}
+  .primary {margin-top: 28px;padding: 12px 24px;background: var(--ink);color: var(--paper);font-weight: 600}
+  li svg {width: 54px}
+  li p {margin-top: 4px}
+  .note {margin: 24px auto 0;color: var(--quiet);font-size: 15px;text-wrap: balance}
+  .note a {color: var(--ink);text-decoration: underline;text-underline-offset: 4px;white-space: nowrap}
+  @media (max-width: 840px) {
+    .ticket {max-width: 510px;grid-template-columns: 1fr;mask: none;border-radius: 24px}
+    .price {align-items: center;text-align: center;border: 0;border-bottom: 2px dashed color-mix(in srgb, var(--accent) 35%, transparent)}
+    .price, ul {padding: 28px 20px}
+    li {gap: 10px;font-size: 15px}
+    li svg {width: 38px}
+    h3 {font-size: 18px}
+  }
+</style>

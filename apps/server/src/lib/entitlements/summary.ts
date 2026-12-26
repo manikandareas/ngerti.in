@@ -7,6 +7,7 @@ import { managedStatus } from '@/lib/managed-ai/activity'
 import { managedCatalog, managedRuntime } from '@/lib/managed-ai/catalog'
 import { cloudRoutines } from '@/lib/managed-ai/routines'
 import { flashTariff, posted } from '@/lib/metering/journal'
+import { trialStatus } from '@/lib/waitlist-store'
 
 import { activePeriod, assignable, currentMember, sameSeat } from './scope'
 
@@ -81,10 +82,10 @@ async function readEntitlement(tx: Transaction, seat: Seat, legacy: boolean) {
     restricted
 
   const access = await accessRequest(tx, seat, cloud ? account : null, restricted)
-
   const revision = cloud ? account.revision : 0
+  const trial = await trialStatus(tx, seat, period, !legacy && !account)
 
-  return { ...access, own, revision, period, active, suspended, limits, global }
+  return { ...access, own, revision, period, active, suspended, limits, global, trial }
 }
 
 type Entitlement = Awaited<ReturnType<typeof readEntitlement>>
@@ -237,6 +238,7 @@ export function cloudSummary(member: Member) {
       revision,
       seat: seatState(own, suspended, active, Boolean(period)),
       accessRequested,
+      trial: entitlement.trial,
       payer: own ? member.teamId : null,
       period: period
         ? {

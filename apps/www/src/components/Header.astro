@@ -4,17 +4,24 @@ import logo from '../../../web/public/ngertiin.png'
 import { repository, workspace } from '../links'
 
 // One link per section, in the order they appear on the page.
-const links = [
+const isHome = Astro.url.pathname === '/'
+const links = !isHome ? [
+  ['Support', '#support'],
+  ['Terms', '#terms'],
+  ['Privacy', '#privacy'],
+  ['Refunds', '#refunds'],
+] : [
   ['Demo', '#demo'],
   ['Routines', '#routine'],
   ['Team', '#office'],
   ['Integrations', '#tools'],
   ['Features', '#features'],
+  ['Pricing', '#pricing'],
 ]
 ---
 <header class="topbar">
   <div class="bar mx-auto grid items-center">
-    <a class="brand flex items-center" href="#top">
+    <a class="brand flex items-center" aria-label="Ngertiin home" href={isHome ? '#top' : '/'}>
       <img src={logo.src} width="32" height="32" alt="" /><span>Ngertiin</span>
     </a>
     <nav class="inline" aria-label="Page sections">
@@ -29,7 +36,7 @@ const links = [
       </button>
       <a class="icon github" href={repository} aria-label="Ngertiin on GitHub"><GithubMark className="size-5" /></a>
       <a class="signin" href={workspace}>Sign in</a>
-      <a class="open" href="#start">Join waitlist</a>
+      <a class="open" href={isHome ? '#start' : '/#start'}>Join waitlist</a>
       <button class="icon burger" popovertarget="menu" aria-label="Menu">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <path d="M4 8h16M4 16h16"/>
@@ -48,6 +55,20 @@ const links = [
   const menu = document.getElementById('menu')!
   const links = [...header.querySelectorAll<HTMLAnchorElement>('nav a[href^="#"]')]
 
+  const theme = header.querySelector<HTMLButtonElement>('.theme')!
+  const root = document.documentElement
+  const labelTheme = () => theme.setAttribute('aria-label', root.classList.contains('light') ? 'Switch to dark mode' : 'Switch to light mode')
+  labelTheme()
+  theme.onclick = () => {
+    const light = root.classList.toggle('light')
+    labelTheme()
+    try {
+      sessionStorage.setItem('ngertiin-theme', light ? 'light' : 'dark')
+    } catch {
+      // Storage may be disabled. The toggle still works on this page.
+    }
+  }
+
   const edge = () => header.toggleAttribute('data-scrolled', scrollY > 8)
   addEventListener('scroll', edge, { passive: true })
   edge()
@@ -56,7 +77,7 @@ const links = [
     if ((event.target as Element).closest('a')) menu.hidePopover()
   })
   // The inline menu takes over when the window widens.
-  matchMedia('(min-width: 901px)').addEventListener('change', () => menu.hidePopover())
+  matchMedia('(min-width: 1001px)').addEventListener('change', () => menu.hidePopover())
 
   // The current section is the one crossing the middle of the screen.
   const observer = new IntersectionObserver(
@@ -90,7 +111,7 @@ const links = [
     border-color: var(--border);
   }
   .bar {
-    grid-template-columns: 1fr auto 1fr;
+    grid-template-columns: 1fr auto minmax(max-content, 1fr);
     gap: 16px;
     width: min(1160px, 86vw);
     height: calc(var(--header) - 1px);
@@ -104,7 +125,7 @@ const links = [
     gap: 2px;
   }
   .inline a {
-    padding: 8px 13px;
+    padding: 8px 10px;
     border-radius: 20px;
     color: var(--quiet);
     transition: color 0.15s, background 0.15s;
@@ -183,7 +204,7 @@ const links = [
   #menu .external {
     color: var(--quiet);
   }
-  @media (max-width: 900px) {
+  @media (max-width: 1000px) {
     .bar {
       grid-template-columns: 1fr auto;
       width: 92vw;

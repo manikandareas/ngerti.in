@@ -1,3 +1,5 @@
+import { z } from 'zod'
+
 import { config } from '@/config'
 import { recordDevEmail } from '@/lib/dev-inbox'
 
@@ -19,6 +21,8 @@ export type SendEmailInput = {
 /** The provider refused the address itself: no retry can deliver to it. */
 export class InvalidRecipientError extends Error {}
 
+const receipt = z.object({ id: z.string().min(1).max(256) })
+
 export function isEmailConfigured(): boolean {
   return Boolean(config.email.resendApiKey && config.email.from)
 }
@@ -26,7 +30,7 @@ export function isEmailConfigured(): boolean {
 export async function sendEmail(
   input: SendEmailInput,
   sender: 'from' | 'authFrom' | 'notificationFrom' | 'alertFrom' = 'from',
-): Promise<void> {
+): Promise<string | undefined> {
   if (config.cloud?.loginInvite && (sender !== 'authFrom' || !config.cloud.loginInvite(input.to)))
     throw new InvalidRecipientError('Only invited sign-in mail is enabled')
   const { resendApiKey: apiKey } = config.email
@@ -66,4 +70,7 @@ export async function sendEmail(
     }
     throw new Error(`Resend send failed: HTTP ${String(res.status)}${detail}`)
   }
+
+  // A missing receipt must not trigger a second send after a successful POST.
+  return receipt.safeParse(await res.json().catch(() => null)).data?.id
 }

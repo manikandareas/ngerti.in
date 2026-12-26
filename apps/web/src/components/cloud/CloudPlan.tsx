@@ -77,7 +77,9 @@ export function PlanDetails({
           <h2 className="break-words text-[15px] font-medium">{team}</h2>
           <p className="mt-1 text-[13px] leading-5 text-secondary">{planStatus(summary)}</p>
         </div>
-        {period && <PlanPeriod period={period} asOf={summary.asOf} />}
+        {period && (
+          <PlanPeriod period={period} asOf={summary.asOf} trial={summary.trial === 'granted'} />
+        )}
       </div>
       {summary.actions.requestAccess && <RequestAccess teamId={teamId} summary={summary} />}
       {summary.meters.length > 0 && (

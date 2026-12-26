@@ -66,9 +66,9 @@ describe('sendEmail', () => {
 
   test('posts to Resend with the Resend key', async () => {
     configure({ resendApiKey: 're_key' })
-    const calls = stubFetch(200)
+    const calls = stubFetch(200, '{"id":"mail-receipt"}')
 
-    await sendEmail(message)
+    expect(await sendEmail(message)).toBe('mail-receipt')
 
     expect(calls).toHaveLength(1)
     expect(calls[0]?.url).toBe('https://api.resend.com/emails')
@@ -80,6 +80,14 @@ describe('sendEmail', () => {
       html: '<p>Hi</p>',
       text: 'Hi',
     })
+  })
+
+  test('does not retry an accepted send without a readable receipt', async () => {
+    configure({ resendApiKey: 're_key' })
+    const calls = stubFetch(200)
+
+    expect(await sendEmail(message)).toBeUndefined()
+    expect(calls).toHaveLength(1)
   })
 
   test('names the provider in a failed send', async () => {

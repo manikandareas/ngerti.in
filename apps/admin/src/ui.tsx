@@ -15,6 +15,7 @@ import type { Command, Dashboard, Query, Unit } from './api'
 export const pages = [
   'Overview',
   'Customers',
+  'Waitlist',
   'AI & Credits',
   'Cloud Computers',
   'Billing',

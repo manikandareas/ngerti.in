@@ -46,6 +46,10 @@ export const meter = (summary: CloudSummary, unit: CloudUnit) =>
 export function recovery(summary: CloudSummary, composing = false) {
   if (summary.seat === 'suspended')
     return t('Cloud work is paused. Contact your workspace administrator.')
+  if (summary.trial === 'pending')
+    return t('Your workspace is ready. Your 30-day trial starts when Ngertiin activates access.')
+  if (summary.trial === 'granted' && summary.seat === 'expired')
+    return t('Your free trial ended. You have not been charged.')
   if (summary.seat === 'expired')
     return t('This allowance has expired. Ask your administrator about renewal.')
   if (summary.seat === 'unassigned')

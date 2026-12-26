@@ -10,6 +10,7 @@ import { db } from '@/lib/db'
 import { extractEmailDomain } from '@/lib/email-domains'
 import { AppError } from '@/lib/errors'
 import { teams } from '@/lib/identity/shared'
+import { openInvitation, waitlist } from '@/lib/waitlist-store'
 import { teamInvitations } from '@/models/team'
 
 import type { NgertiinTeamDoc } from '@/lib/identity/shared'
@@ -53,29 +54,48 @@ export async function claimTeamCreation(): Promise<void> {
   }
 }
 
-/** Refuses a new account unless setup is open, it was invited, or its domain is allowed. */
-export async function assertSignupAllowed(email: string): Promise<void> {
-  if (config.cloud?.enabled) {
-    if (config.cloud.enrollment && !config.cloud.stopped && (await signupEnabled())) {
-      const { loginInvite, budget } = config.cloud
-      const now = Date.now()
+async function cloudInvitation(email: string) {
+  const { enrollment, stopped, loginInvite, budget } = config.cloud
+  const denied = new AppError(403, 'signup_not_allowed', 'Cloud enrollment requires an invitation')
 
-      if (loginInvite) {
-        if (budget && Date.parse(budget.start) <= now && now < Date.parse(budget.end) && loginInvite(email)) return
-        throw new AppError(403, 'signup_not_allowed', 'Cloud enrollment requires an invitation')
-      }
-      const invitations = teamInvitations().find({
-        inviteeEmail: email.trim().toLowerCase(),
-        acceptedAt: { $exists: false },
-        rejectedAt: { $exists: false },
-      }, { projection: { teamId: 1 } })
+  if (!enrollment || stopped || !(await signupEnabled())) throw denied
+  const now = Date.now()
 
-      for await (const invitation of invitations) {
-        if (await teams().findOne({ _id: invitation.teamId, ...LIVE }, { projection: { _id: 1 } })) return
-      }
-    }
-    throw new AppError(403, 'signup_not_allowed', 'Cloud enrollment requires an invitation')
+  if (loginInvite) {
+    if (
+      budget &&
+      Date.parse(budget.start) <= now &&
+      now < Date.parse(budget.end) &&
+      loginInvite(email)
+    )
+      return
+    throw denied
   }
+  const normalized = email.trim().toLowerCase()
+  const entry = await waitlist().findOne(openInvitation(normalized, new Date(now)), {
+    projection: { 'invitation.id': 1 },
+  })
+
+  if (entry?.invitation?.id) return entry.invitation.id
+  const invitations = teamInvitations().find(
+    {
+      inviteeEmail: normalized,
+      acceptedAt: { $exists: false },
+      rejectedAt: { $exists: false },
+    },
+    { projection: { teamId: 1 } },
+  )
+
+  for await (const invitation of invitations) {
+    if (await teams().findOne({ _id: invitation.teamId, ...LIVE }, { projection: { _id: 1 } }))
+      return
+  }
+  throw denied
+}
+
+/** Returns the waitlist invitation to consume on verified signup, if applicable. */
+export async function assertSignupAllowed(email: string): Promise<string | undefined> {
+  if (config.cloud?.enabled) return cloudInvitation(email)
   if (!isSingleOrg() || (await canCreateTeam())) return
   // Same normalization as normalizeInviteeEmail (lib/team-invitations pulls in an import cycle).
   const normalized = email.trim().toLowerCase()

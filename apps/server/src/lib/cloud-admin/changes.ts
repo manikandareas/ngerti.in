@@ -11,6 +11,7 @@ import { machineAction, pending, reconciled, setControl } from './containment'
 import { funding, teamFor } from './funding'
 import { attempt, revoke, verifyStep } from './identity'
 import { openIncident } from './incidents'
+import { decideInvitation } from './invitations'
 import { GLOBAL, policy } from './policy'
 import { requestRotation, verifyRotation } from './rotation'
 import { adminStore } from './store'
@@ -102,6 +103,10 @@ async function apply(
   const opts = { session: tx.session }
 
   switch (c.action) {
+    case 'invite':
+    case 'resend_invite':
+    case 'revoke_invite':
+      return decideInvitation(tx, controls, c, id)
     case 'stop':
     case 'reopen':
     case 'suspend':
@@ -112,6 +117,7 @@ async function apply(
     case 'release':
     case 'drain':
       return machineAction(tx, c)
+    case 'activate_trial':
     case 'grant':
     case 'limits':
     case 'reverse':

@@ -1,6 +1,4 @@
-// The server sends Joined. Invited and Reminder are still drafts, and move to
-// apps/server/src/lib/waitlist-email.ts once something sends them.
-import { joinedLetter } from '../../../server/src/lib/waitlist-email'
+import { invitedLetter, joinedLetter } from '../../../server/src/lib/waitlist-email'
 import { workspace } from '../links'
 
 import type { Letter } from '../../../server/src/lib/waitlist-email'
@@ -15,17 +13,8 @@ export const emails = (site: string): { label: string; when: string; letter: Let
   },
   {
     label: 'Invited',
-    when: 'Draft: when you give someone a spot',
-    letter: {
-      subject: 'Your spot in Ngertiin is ready',
-      preview: 'Sign in and give your team its first brief.',
-      paragraphs: [
-        'Your team is ready.',
-        "There's a spot for you in hosted Ngertiin. Sign in, tell your Chief of Staff what you need, and follow the work from there.",
-        'Your invite is tied to {email}, so sign in with that address.',
-      ],
-      action,
-    },
+    when: 'After a Cloud Owner approves an invitation',
+    letter: invitedLetter(workspace, new Date(Date.now() + 7 * 86_400_000)),
   },
   {
     label: 'Reminder',

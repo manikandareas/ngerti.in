@@ -39,6 +39,7 @@ function validProductionConfig(overrides?: {
     localStack: overrides?.localStack ?? false,
     auth: {
       ...config.auth,
+      wwwOrigin: 'https://ngerti.in',
       jwtSecret: overrides && 'jwtSecret' in overrides ? overrides.jwtSecret : randomBytes(32).toString('hex'),
       publicBaseUrl: overrides?.publicBaseUrl ?? 'https://app.ngerti.in',
       workspaceOrigin:
@@ -134,6 +135,16 @@ describe('production config guard', () => {
     expect(collectProductionConfigErrors(cfg)).toEqual([])
     expect(() => assertProductionConfig(cfg)).not.toThrow()
   })
+
+  test.each(['http://localhost', 'https://ngerti.in/demo', 'https://ngerti.in?x=1', '*'])(
+    'rejects an invalid marketing origin %s',
+    (origin) => {
+      const cfg = validProductionConfig()
+
+      cfg.auth.wwwOrigin = origin
+      expect(() => assertProductionConfig(cfg)).toThrow('NGERTIIN_WWW_ORIGIN')
+    },
+  )
 
   test('accepts a 64-char hex 32-byte encryption key', () => {
     const hexKey = randomBytes(32).toString('hex')

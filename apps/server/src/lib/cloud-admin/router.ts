@@ -9,8 +9,9 @@ import { access } from './access'
 import { audit, closed, denied, invalid } from './audit'
 import { change, scopeOf } from './changes'
 import { actionInput, objectId, otp, readInput } from './contract'
-import { dashboard } from './dashboard'
+import { dashboard, readAction } from './dashboard'
 import { beginRecovery, finishRecovery, identify, login, revoke } from './identity'
+import { dispatchInvitation } from './invitations'
 import { GLOBAL } from './policy'
 import { privateConfig } from './settings'
 
@@ -114,12 +115,16 @@ async function dispatch(c: Context, trace: Trace) {
     if (who.session.stopOnly || route !== 'dashboard') throw closed()
     const query = readInput.parse(data)
 
-    trace.action = query.lookup ? 'lookup' : 'dashboard'
+    trace.action = readAction(query)
     trace.context = { teamId: query.teamId }
 
     return dashboard(tx, who, query)
   })
 
+  const command = input?.command
+
+  if ((command?.action === 'invite' || command?.action === 'resend_invite') && 'id' in response)
+    await dispatchInvitation(command.email, response.id)
   if (route === 'logout') deleteCookie(c, cfg.cookie, cookie)
 
   return c.json(response)

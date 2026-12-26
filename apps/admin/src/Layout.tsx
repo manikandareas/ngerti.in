@@ -8,6 +8,7 @@ import {
   DashboardSquare01Icon,
   DollarCircleIcon,
   Logout01Icon,
+  Mail01Icon,
   Menu01Icon,
   Moon02Icon,
   RefreshIcon,
@@ -24,6 +25,7 @@ import type { ReactNode } from 'react'
 const icons = [
   DashboardSquare01Icon,
   UserGroupIcon,
+  Mail01Icon,
   AiBrain03Icon,
   ComputerIcon,
   DollarCircleIcon,
@@ -67,7 +69,7 @@ export function Layout({
         {pages.map((p, i) => (
           <button
             key={p}
-            className={i === 5 ? 'break-before' : ''}
+            className={p === 'Incidents' ? 'break-before' : ''}
             aria-current={page === p ? 'page' : undefined}
             onClick={() => {
               setMobile(false)
@@ -132,19 +134,21 @@ export function Layout({
           </button>
           <span className="grow" />
           <span className="mobile subtle">{data.environment}</span>
-          <select
-            className="team-select"
-            aria-label="Organization"
-            value={teamId ?? ''}
-            onChange={(e) => (e.target.value ? navigate(page, e.target.value) : allTeams())}
-          >
-            <option value="">All teams</option>
-            {desk.choices.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.label}
-              </option>
-            ))}
-          </select>
+          {page !== 'Waitlist' && (
+            <select
+              className="team-select"
+              aria-label="Organization"
+              value={teamId ?? ''}
+              onChange={(e) => (e.target.value ? navigate(page, e.target.value) : allTeams())}
+            >
+              <option value="">All teams</option>
+              {desk.choices.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          )}
           <button
             className="icon"
             aria-label="Refresh data"
@@ -161,7 +165,9 @@ export function Layout({
               <h1>{page}</h1>
               <small>
                 {loading ? 'Updating…' : 'Updated ' + time(data.at)} ·{' '}
-                {data.detail?.team.label ?? 'All teams'}
+                {page === 'Waitlist'
+                  ? 'Private invitations'
+                  : (data.detail?.team.label ?? 'All teams')}
               </small>
             </div>
             {['Overview', 'Billing', 'AI & Credits'].includes(page) && (

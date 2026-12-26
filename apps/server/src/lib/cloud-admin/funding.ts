@@ -8,6 +8,9 @@ import { teams, users } from '@/lib/identity/shared'
 import { reverseDebit } from '@/lib/metering/corrections'
 import { CREDIT, MAX_CREDITS, MAX_SECONDS, MAX_RUN_AI } from '@/lib/metering/journal'
 import { stopWork } from '@/lib/metering/stop'
+import { trialSource } from '@/lib/waitlist-store'
+
+import { trialGrant } from './founder-trial'
 
 import type { Command } from './contract'
 import type { Policy } from './store'
@@ -68,7 +71,7 @@ async function checkCustomer(tx: Transaction, owner: string, teamId: string, use
   }
 }
 
-type Fund = Extract<Command, { action: 'grant' | 'limits' | 'reverse' }>
+type Fund = Extract<Command, { action: 'activate_trial' | 'grant' | 'limits' | 'reverse' }>
 async function correctDebit(
   tx: Transaction,
   owner: string,
@@ -129,7 +132,14 @@ async function changeLimits(
   return { before: `${String(old.credits)} credits, ${String(old.seconds)} s`, after }
 }
 
-export async function funding(tx: Transaction, owner: string, p: Policy, c: Fund, change: Change) {
+export async function funding(
+  tx: Transaction,
+  owner: string,
+  p: Policy,
+  command: Fund,
+  change: Change,
+) {
+  const c = command.action === 'activate_trial' ? await trialGrant(tx, command) : command
   const { accounts } = cloudStore()
   const opts = { session: tx.session }
   const teamId = c.teamId
@@ -150,7 +160,10 @@ export async function funding(tx: Transaction, owner: string, p: Policy, c: Fund
   await grantPersonal(change, {
     beneficiary: c.userId,
     revision: account?.revision ?? 1,
-    sourceId: `operator-${change.key}`,
+    sourceId:
+      command.action === 'activate_trial'
+        ? trialSource(command.invitationId)
+        : `operator-${change.key}`,
     start: tx.now,
     end: new Date(tx.now.getTime() + c.days * 86400_000),
     credits: c.credits,

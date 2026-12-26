@@ -23,6 +23,7 @@ export type {
   Service,
   StateAlignment,
   Unit,
+  WaitlistRow,
 } from '../../server/src/lib/cloud-admin/contract'
 
 const messages: Record<string, string> = {

@@ -32,6 +32,7 @@ export type CloudSummary = {
   asOf: string
   teamName: string
   seat: 'active' | 'expired' | 'unassigned' | 'suspended' | 'unfunded'
+  trial?: 'pending' | 'granted'
   payer: string | null
   period: { id: string; start: string; end: string; plan: string; tariff: string } | null
   computer: {

@@ -28,6 +28,19 @@ export function joinedLetter(site?: string): Letter {
   }
 }
 
+export function invitedLetter(workspace: string, expiresAt: Date): Letter {
+  return {
+    subject: 'Your spot in Ngertiin is ready',
+    preview: 'Verify your email to accept your invitation.',
+    paragraphs: [
+      'Your invitation is ready.',
+      `Sign in with {email} and verify your address before ${expiresAt.toUTCString()}.`,
+      'Accepting this invitation is free. It does not start a paid subscription.',
+    ],
+    action: { label: 'Open Ngertiin', url: workspace },
+  }
+}
+
 const escape = (value: string) =>
   value.replace(/[&<>"']/g, (ch) => `&#${String(ch.codePointAt(0))};`)
 

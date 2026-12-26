@@ -33,7 +33,7 @@ const provider = spyOn(globalThis, 'fetch')
 beforeEach(() => {
   saved.clear()
   provider.mockReset()
-  provider.mockResolvedValue(new Response('{}'))
+  provider.mockResolvedValue(Response.json({ id: 'mail-receipt' }))
   Object.assign(config.email, { resendApiKey: 'test-key', from: 'Ngertiin <noreply@example.com>' })
 })
 afterAll(() => {
@@ -53,8 +53,11 @@ test('writes to a new address once', async () => {
   })
   expect(saved.get('ana@example.com')).toMatchObject({
     useCase: 'Research',
-    confirmedAt: expect.any(Date),
+    providerAcceptedAt: expect.any(Date),
+    providerMessageId: 'mail-receipt',
   })
+  expect(saved.get('ana@example.com')).not.toHaveProperty('verifiedAt')
+  expect(saved.get('ana@example.com')).not.toHaveProperty('confirmedAt')
 })
 
 test('keeps the signup when the letter cannot be sent', async () => {
@@ -63,7 +66,8 @@ test('keeps the signup when the letter cannot be sent', async () => {
   await Bun.sleep(5)
 
   expect(saved.get('ana@example.com')).toBeDefined()
-  expect(saved.get('ana@example.com')).not.toHaveProperty('confirmedAt')
+  expect(saved.get('ana@example.com')).not.toHaveProperty('providerAcceptedAt')
+  expect(saved.get('ana@example.com')).not.toHaveProperty('providerMessageId')
 })
 
 test('escapes the address, and links the demo only when the site is known', () => {

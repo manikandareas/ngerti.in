@@ -29,7 +29,6 @@ import { tour } from '../tour'
   const frame = player.querySelector('iframe')!
   const steps = player.querySelectorAll<HTMLButtonElement>('.step')
   const toggle = player.querySelector<HTMLButtonElement>('.toggle')!
-  const theme = document.querySelector<HTMLButtonElement>('.theme')!
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
   let stage = 0
   let index = 0
@@ -96,11 +95,7 @@ import { tour } from '../tour'
     if (ended) show(0)
     else sync()
   }
-  theme.onclick = () => {
-    const light = document.documentElement.classList.toggle('light')
-    theme.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode')
-    sendFrame()
-  }
+  new MutationObserver(sendFrame).observe(document.documentElement, { attributeFilter: ['class'] })
   document.querySelectorAll<HTMLAnchorElement>('[data-jump]').forEach(link => {
     link.onclick = () => {
       playing = true

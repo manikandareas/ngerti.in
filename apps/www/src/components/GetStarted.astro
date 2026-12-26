@@ -11,9 +11,10 @@ const trees = [
 ---
 <section id="start" class="text-center" aria-labelledby="start-heading">
   <div class="feature">
-    <h2 id="start-heading">Meet your new team.</h2>
-    <p class="lead">Hosted Ngertiin is opening to a small group first.</p>
+    <h2 id="start-heading">Join the private beta.</h2>
+    <p class="lead">The waitlist is free. We’re inviting founders in Indonesia one at a time.</p>
     <Waitlist />
+    <a class="privacy" href="/policies/#privacy">How we use your information</a>
   </div>
   <div class="landscape" aria-hidden="true">
     <svg viewBox="0 0 560 110" shape-rendering="crispEdges" width="100%">
@@ -105,6 +106,7 @@ const trees = [
   #start .feature {margin-top:0}
   #start h2 {font-size:clamp(50px,6.2vw,98px);line-height:1.12}
   #start p {max-width:25em}
+  .privacy {position:relative;z-index:1;color:var(--ink);font-size:14px;text-decoration:underline;text-underline-offset:4px}
   .landscape {width:max(100%,880px);position:relative;left:50%;transform:translateX(-50%);margin-top:14px}
   .landscape svg {overflow:visible}
   .newcomer {transform:translate(140px,87px)}

@@ -98,7 +98,9 @@ function daysLeft(days: number) {
 export function PlanPeriod({
   period,
   asOf,
+  trial,
 }: {
+  trial?: boolean
   period: NonNullable<CloudSummary['period']>
   asOf: string
 }) {
@@ -106,8 +108,13 @@ export function PlanPeriod({
 
   return (
     <div className="text-xs leading-5 text-secondary @[520px]:text-right">
-      <p className="font-medium text-main">{daysLeft(days)}</p>
-      <p>{days ? t('Valid until {date}', { date: dateTime(period.end) }) : dateTime(period.end)}</p>
+      <p className="font-medium text-main">
+        {trial && <>{t('Personal free trial')} · </>}
+        {daysLeft(days)}
+      </p>
+      <p>{t('Starts {date}', { date: dateTime(period.start) })}</p>
+      <p>{t('Ends {date}', { date: dateTime(period.end) })}</p>
+      {trial && days > 0 && <p>{t('Your trial ends without a charge.')}</p>}
     </div>
   )
 }

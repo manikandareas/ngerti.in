@@ -1,0 +1,47 @@
+---
+import Site from '../components/Site.astro'
+import { support } from '../links'
+---
+<Site
+  title="Support and policies — Ngertiin Personal"
+  description="Contact Ngertiin about the private beta, your data, monthly billing, cancellation, or a refund."
+>
+  <article class="mx-auto">
+    <h1>Support and policies</h1>
+    <section id="support">
+      <h2>Contact support</h2>
+      <p>For help with an invitation, a task, or your account, email <a href={`mailto:${support}`}>{support}</a> from the address you used for Ngertiin.</p>
+      <p>Include what happened and a support reference if you have one. Keep passwords, sign-in codes, payment details, and private work out of your message.</p>
+    </section>
+    <section id="terms">
+      <h2>Terms of use</h2>
+      <p>Ngertiin Personal gives one person a hosted workspace where AI agents can work with files, browse, and run scheduled tasks on a private cloud computer.</p>
+      <p>Joining the waitlist is free. We invite founders individually. An invitation does not start a subscription. After you accept and verify your email, you can activate 30 days of free access without a card. Check your invitation for trial limits.</p>
+      <p>Use only accounts, files, and services you have permission to access. Keep your login private. Do not use agents to send spam, bypass access controls, or harm others. We may pause access to investigate abuse or protect the service.</p>
+      <p>AI can make mistakes. Review drafts, data, and code before relying on them. The beta can change or be interrupted, so keep copies of important files.</p>
+    </section>
+    <section id="privacy">
+      <h2>Privacy</h2>
+      <p>We store your email, signup time, and optional use case to review requests and send waitlist updates and invitations. Our email provider processes your address and delivery details. Please leave confidential information out of the form.</p>
+      <p>When you use the workspace, we store your account details, conversations, files, and schedules so you can resume work. We record usage and service events to apply limits, investigate failures, and reconcile charges.</p>
+      <p>Our cloud providers host the service. When you use Ngertiin AI, DeepSeek processes task instructions and relevant content. Apps you connect receive data needed for actions you authorize. Review permissions before connecting an app.</p>
+      <p>To leave the waitlist or request a copy, correction, or deletion of your data, <a href={`mailto:${support}?subject=Ngertiin%20data%20request`}>email support</a>. We verify your identity before making account changes. Some billing and security records may need to be kept after deletion.</p>
+    </section>
+    <section id="refunds">
+      <h2>Billing and refunds</h2>
+      <p>The free trial ends without a charge. Paid subscriptions are not yet open. If you choose to subscribe, <a href="/#pricing">Personal</a> costs Rp149.000 per month and includes 60 Computer hours and 150 AI credits per billing period. Usage stops at the applicable limit without automatic extra charges.</p>
+      <p>When paid plans open, Polar will handle payments. Before you pay, you’ll see the total, applicable taxes, and renewal date. Paid subscriptions renew monthly until canceled. Cancel before renewal through the customer portal or <a href={`mailto:${support}?subject=Cancel%20Ngertiin%20Personal`}>contact support</a> for help. Access continues until the paid period ends.</p>
+      <p>Cancellation stops future renewals. To request a refund for a duplicate charge, missing access, or another billing issue, <a href={`mailto:${support}?subject=Ngertiin%20refund%20request`}>email your order reference and reason</a>. We review requests individually with our payment provider. Your rights under applicable law still apply.</p>
+    </section>
+  </article>
+</Site>
+<style>
+  article {width: min(86vw, 680px);padding: clamp(44px, 6vw, 88px) 0;font-size: clamp(16px, 1.35vw, 18px);letter-spacing: -.015em}
+  h1 {font-size: clamp(42px, 6vw, 68px);text-wrap: balance}
+  section {padding-top: 36px}
+  section + section {border-top: 1px solid var(--border);margin-top: 36px}
+  h2 {font-size: 28px;letter-spacing: -.04em;font-weight: 680}
+  p {margin-top: 14px;line-height: 1.65;color: var(--quiet)}
+  a {color: var(--ink);text-decoration: underline;text-underline-offset: 4px;overflow-wrap: anywhere}
+  a:hover {color: var(--accent)}
+</style>

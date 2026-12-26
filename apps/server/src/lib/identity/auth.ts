@@ -3,12 +3,14 @@ import { randomBytes } from 'node:crypto'
 import { MongoServerError, ObjectId as MongoObjectId } from 'mongodb'
 
 import { upsertCachedUser } from '@/lib/agent/directory'
+import { disabled, GLOBAL, policy } from '@/lib/cloud-admin/policy'
 import { AppError } from '@/lib/errors'
 import { getGoogleAccessToken, getGoogleProfile } from '@/lib/identity/google'
 import { findLiveSession, isSessionToken } from '@/lib/identity/sessions'
 import { mapUser, teams, users } from '@/lib/identity/shared'
 import { MAX_RUN_TOKEN_TTL_SEC, verifyNgertiinToken } from '@/lib/identity/token'
 import { assertSignupAllowed } from '@/lib/instance/policy'
+import { openInvitation, waitlist } from '@/lib/waitlist-store'
 
 import type { NgertiinUserDoc } from '@/lib/identity/shared'
 import type { AuthenticatedIdentity, NgertiinUser } from '@/lib/identity/types'
@@ -66,7 +68,34 @@ function refuseDisabled<T extends { deletedAt?: Date } | null>(user: T): T {
   return user
 }
 
-export async function signInWithGoogleCode(code: string, redirectUri: string): Promise<NgertiinUser> {
+// Only verified sign-in paths may consume an invitation. A concurrent revoke,
+// resend or enrollment stop must also prevent creation of the account.
+export async function insertVerifiedUser(user: NgertiinUserDoc, operator = false) {
+  const id = operator ? undefined : await assertSignupAllowed(user.email)
+
+  if (!id) return users().insertOne(user)
+  const { cloudTransaction } = await import('@/lib/billing/storage')
+
+  return cloudTransaction(async (tx) => {
+    const { now, session } = tx
+    const global = await policy(tx, GLOBAL, true)
+    const claimed = await waitlist().updateOne(
+      { ...openInvitation(user.email, now), 'invitation.id': id },
+      { $set: { 'invitation.activatedAt': now, 'invitation.userId': user._id.toHexString() } },
+      { session },
+    )
+
+    if (!claimed.matchedCount || disabled(global, 'enrollment', now))
+      throw new AppError(403, 'signup_not_allowed', 'Cloud enrollment requires an invitation')
+
+    return users().insertOne(user, { session })
+  })
+}
+
+export async function signInWithGoogleCode(
+  code: string,
+  redirectUri: string,
+): Promise<NgertiinUser> {
   const accessToken = await getGoogleAccessToken(code, redirectUri)
   const profile = await getGoogleProfile(accessToken)
 
@@ -97,7 +126,6 @@ export async function signInWithGoogleCode(code: string, redirectUri: string): P
     await users().updateOne({ _id: user._id }, { $set: update })
     user = { ...user, ...update }
   } else {
-    await assertSignupAllowed(normalizedEmail)
     const _id = new MongoObjectId()
 
     user = {
@@ -112,7 +140,7 @@ export async function signInWithGoogleCode(code: string, redirectUri: string): P
       updatedAt: now,
     }
     try {
-      await users().insertOne(user)
+      await insertVerifiedUser(user)
     } catch (err) {
       if (!(err instanceof MongoServerError) || err.code !== 11000) throw err
       user = refuseDisabled(
@@ -141,7 +169,6 @@ export async function signInWithVerifiedEmail(
   let user = refuseDisabled(await users().findOne({ email: normalizedEmail }))
 
   if (!user) {
-    if (!operator) await assertSignupAllowed(normalizedEmail)
     const now = new Date()
     const candidate: NgertiinUserDoc = {
       _id: new MongoObjectId(),
@@ -155,7 +182,7 @@ export async function signInWithVerifiedEmail(
     }
 
     try {
-      await users().insertOne(candidate)
+      await insertVerifiedUser(candidate, operator)
       user = candidate
     } catch (err) {
       if (!(err instanceof MongoServerError) || err.code !== 11000) throw err

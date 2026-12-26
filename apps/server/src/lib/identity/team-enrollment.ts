@@ -1,6 +1,10 @@
 import { ObjectId as MongoObjectId } from 'mongodb'
+
+import { config } from '@/config'
 import { upsertCachedTeam } from '@/lib/agent/directory'
 import { mapTeam, teams, users } from '@/lib/identity/shared'
+import { waitlist } from '@/lib/waitlist-store'
+
 import type { NgertiinTeamDoc } from '@/lib/identity/shared'
 import type { NgertiinTeam, NgertiinTeamRole } from '@/lib/identity/types'
 import type { ClientSession, Filter, ObjectId } from 'mongodb'
@@ -51,7 +55,32 @@ export async function createTeamForUser(
     updatedAt: now,
   }
 
-  await teams().insertOne(team, { session: importing?.session })
+  if (config.cloud.enabled && !importing) {
+    const { cloudTransaction } = await import('@/lib/billing/storage')
+
+    // Only the first workspace this verified founder creates can receive the trial.
+    // Joining another team, importing one or retrying setup cannot move it.
+    await cloudTransaction(async ({ session }) => {
+      await teams().insertOne(team, { session })
+      await waitlist().updateOne(
+        {
+          _id: user.email,
+          'invitation.userId': userId,
+          'invitation.activatedAt': { $exists: true },
+          'invitation.teamId': { $exists: false },
+        },
+        {
+          $set: {
+            'invitation.teamId': team._id.toHexString(),
+            'invitation.joinedAt': creator.joinedAt,
+          },
+        },
+        { session },
+      )
+    })
+  } else {
+    await teams().insertOne(team, { session: importing?.session })
+  }
   const mapped = mapTeam(team)
 
   if (!importing) {

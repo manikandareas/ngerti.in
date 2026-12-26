@@ -30,7 +30,7 @@ export function Review({ item, environment, revision, close, done, signOut }: Pr
   const [stale, setStale] = useState(false)
   const [key] = useState(() => crypto.randomUUID())
   const [uncertain, setUncertain] = useState(false)
-  const [reason, setReason] = useState('')
+  const [reason, setReason] = useState(item.command.action === 'activate_trial' ? 'trial' : '')
   const { command: c } = item
   const mfa = !['stop', 'flag', 'incident'].includes(c.action)
   const verify = 'reconciled' in c || (c.action === 'incident' && c.state === 'resolved')

@@ -12,6 +12,7 @@ import { Review } from './Review'
 import { Audit, Settings } from './Settings'
 import { SignIn } from './SignIn'
 import { Brand, Icon, Modal } from './ui'
+import { Waitlist } from './Waitlist'
 import './style.css'
 
 import type { Access, Dashboard, Query } from './api'
@@ -203,10 +204,14 @@ function App() {
   const current = data.detail?.team.id
   const refresh = () => void load(page, query, caseRef)
   function navigate(next: Page, selected?: string, ref?: string) {
-    const teamId = ref ? selected : (selected ?? current)
-    const selectedRef = ref ?? (teamId === current ? caseRef : undefined)
     setNotice('')
     setItem(undefined)
+    if (next === 'Waitlist') {
+      void load(next, { days: query.days, waitlist: {} })
+      return
+    }
+    const teamId = ref ? selected : (selected ?? current)
+    const selectedRef = ref ?? (teamId === current ? caseRef : undefined)
     void load(
       next,
       { teamId, days: query.days, ...(next === 'Audit Logs' ? { auditCase: selectedRef } : {}) },
@@ -231,6 +236,7 @@ function App() {
   const pages = {
     Overview: <Overview desk={desk} />,
     Customers: <Customers desk={desk} />,
+    Waitlist: <Waitlist desk={desk} />,
     'AI & Credits': <Credits desk={desk} />,
     'Cloud Computers': <Computers desk={desk} />,
     Billing: <Billing desk={desk} />,
@@ -242,7 +248,7 @@ function App() {
   const target = scope
     ? data.detail?.team.id === scope
       ? data.detail.controls
-      : undefined
+      : data.waitlist?.rows.find((row) => row.workspace?.teamId === scope)?.workspace
     : data.global
   return (
     <Layout

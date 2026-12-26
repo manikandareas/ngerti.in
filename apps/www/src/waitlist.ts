@@ -10,6 +10,7 @@ const section = $<HTMLElement>('#start')
 const stack = $<HTMLElement>('#start .stack')
 const form = $<HTMLFormElement>('#waitlist')
 const email = $<HTMLInputElement>('#waitlist-email')
+const useCase = $<HTMLInputElement>('#waitlist-use')
 const note = $<HTMLElement>('#waitlist-note')
 const pass = $<HTMLElement>('.pass')
 const newcomer = $<SVGGElement>('.newcomer')
@@ -119,6 +120,7 @@ function hatch() {
 }
 
 email.addEventListener('input', () => {
+  email.removeAttribute('aria-invalid')
   wobble = Math.min(3, wobble + 1.2)
   form.toggleAttribute('data-ready', complete())
   if (form.hasAttribute('data-error')) say()
@@ -179,19 +181,21 @@ form.addEventListener('submit', async (event) => {
   email.removeAttribute('aria-invalid')
   say()
   form.setAttribute('aria-busy', 'true')
-  const useCase = $<HTMLInputElement>('#waitlist-use').value.trim()
+  email.readOnly = useCase.readOnly = true
+  const task = useCase.value.trim()
   let status = 0
   try {
     const response = await fetch(form.action, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: address(), ...(useCase ? { useCase } : {}) }),
+      body: JSON.stringify({ email: address(), ...(task ? { useCase: task } : {}) }),
       signal: AbortSignal.timeout(15_000),
     })
-    status = response.status
+    if (!response.ok || (await response.json()).ok === true) status = response.status
   } catch {
     // Offline or timed out: handled below like any other failed save.
   }
+  email.readOnly = useCase.readOnly = false
   form.removeAttribute('aria-busy')
   if (status === 400) return refuse('Enter a valid email address.', true)
   if (status === 429) return refuse('Too many tries. Please try again in an hour.')

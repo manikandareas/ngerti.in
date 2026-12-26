@@ -4,10 +4,9 @@ import { MongoServerError, ObjectId } from 'mongodb'
 
 import { config } from '@/config'
 import { AppError } from '@/lib/errors'
-import { uniqueUsername } from '@/lib/identity/auth'
+import { insertVerifiedUser, uniqueUsername } from '@/lib/identity/auth'
 import { discoverOidc, verifyOidcIdToken } from '@/lib/identity/oidc'
 import { mapUser, users } from '@/lib/identity/shared'
-import { assertSignupAllowed } from '@/lib/instance/policy'
 import { safeEqualStr } from '@/lib/oauth/tokens'
 
 import type { Endpoints } from '@/lib/identity/oidc'
@@ -248,7 +247,6 @@ export async function signInSocial(provider: SocialProvider, claims: SocialClaim
         'account_exists',
         'Sign in with the existing account method. Accounts are not linked by email.',
       )
-    await assertSignupAllowed(email)
     const now = new Date()
     const candidate = {
       _id: new ObjectId(),
@@ -263,7 +261,7 @@ export async function signInSocial(provider: SocialProvider, claims: SocialClaim
     }
 
     try {
-      await users().insertOne(candidate)
+      await insertVerifiedUser(candidate)
       user = candidate
     } catch (error) {
       if (!(error instanceof MongoServerError) || error.code !== 11000) throw error

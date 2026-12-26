@@ -1,61 +1,50 @@
 ---
 import { ClaudeCodeIcon, CodexIcon } from '../../../web/src/components/agent/panel/icons'
 import logo from '../../../web/public/ngertiin.png'
-import Header from '../components/Header.astro'
+import Site from '../components/Site.astro'
 import Team from '../components/Team.astro'
 import Demo from '../components/Demo.astro'
 import Routine from '../components/Routine.astro'
 import Tools from '../components/Tools.astro'
 import Features from '../components/Features.astro'
 import GetStarted from '../components/GetStarted.astro'
-import Footer from '../components/Footer.astro'
+import Pricing from '../components/Pricing.astro'
 import TrailSprites from '../components/TrailSprites.astro'
 import JumpTrail from '../components/JumpTrail.astro'
 import { selfHosting } from '../links'
-import '../styles/global.css'
 ---
-<!doctype html>
-<html lang="en" class="light">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Give your Chief of Staff one brief. Follow your AI team from research and writing to tested code in one Ngertiin workspace." />
-    <link rel="icon" href={logo.src} />
-    <title>Ngertiin — Your AI team</title>
-  </head>
-  <body id="top">
-    <Header />
-    <main>
-      <TrailSprites />
-      <section class="hero text-center">
-        <h1>
-          <span>Where <img src={logo.src} alt="" width="94" height="94" /> teams</span>
-          <span>and agents <span class="mark claude" title="Claude Code"><ClaudeCodeIcon /></span> do</span>
-          <span>their <span class="mark codex" title="Codex"><CodexIcon /></span> best work.</span>
-        </h1>
-        <p>Give your Chief of Staff one brief. Your AI team handles the research, writing, and code in one workspace.</p>
-        <div class="actions flex justify-center gap-2.5">
-          <span class="peek">
-            <svg viewBox="0 0 32 29" shape-rendering="crispEdges" aria-hidden="true"><use href="#trail-bao"/></svg>
-            <a href="#start" class="primary">Join waitlist</a>
-          </span>
-          <a href="#demo" data-jump="0">Watch demo</a>
-        </div>
-        <p class="aside">Have your own server? <a href={selfHosting}>Self-host Ngertiin today</a></p>
-      </section>
-      <JumpTrail stage="intro" />
-      <Demo />
-      <Routine />
-      <Team />
-      <JumpTrail stage="garden" />
-      <Tools />
-      <Features />
-      <JumpTrail stage="finish" />
-      <GetStarted />
-    </main>
-    <Footer />
-  </body>
-</html>
+<Site
+  title="Ngertiin — An AI team for founders"
+  description="Give your AI team a launch brief. Review a cleaned signup list, a draft email, and a tested fix from your phone. Join the free waitlist for Ngertiin Personal."
+>
+  <TrailSprites />
+  <section class="hero text-center">
+    <h1>
+      <span>Where <img src={logo.src} alt="" width="94" height="94" /> founders</span>
+      <span>and agents <span class="mark claude" title="Claude Code"><ClaudeCodeIcon /></span> do</span>
+      <span>their <span class="mark codex" title="Codex"><CodexIcon /></span> best work.</span>
+    </h1>
+    <p>Give your AI team one launch brief. Review a cleaned signup list, a draft invite, and a tested fix from your phone.</p>
+    <div class="actions flex justify-center gap-2.5">
+      <span class="peek">
+        <svg viewBox="0 0 32 29" shape-rendering="crispEdges" aria-hidden="true"><use href="#trail-bao"/></svg>
+        <a href="#start" class="primary">Join free waitlist</a>
+      </span>
+      <a href="#demo" data-jump="0">Watch demo</a>
+    </div>
+    <p class="aside">Have your own server? <a href={selfHosting}>Self-host Ngertiin today</a></p>
+  </section>
+  <JumpTrail stage="intro" />
+  <Demo />
+  <Routine />
+  <Team />
+  <JumpTrail stage="garden" />
+  <Tools />
+  <Features />
+  <Pricing />
+  <JumpTrail stage="finish" />
+  <GetStarted />
+</Site>
 <style>
   /* Bao climbs up behind the main button, and higher when you reach for it. */
   .actions .peek {

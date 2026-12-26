@@ -12,6 +12,7 @@ services:
         aliases: [ngertiin-cloud-api]
     environment:
       MONGODB_DB: ngertiin_cloud_pilot
+      NGERTIIN_WWW_ORIGIN: ${CLOUD_WWW_ORIGIN:-https://ngerti.in}
       MONGODB_URI: mongodb://cloud_app:${CLOUD_MONGO_KEY}@mongo:27017/ngertiin_cloud_pilot?replicaSet=rs0&directConnection=true
       NGERTIIN_CLOUD_FIXTURES: '0'
       NGERTIIN_CLOUD_GLOBAL_STOP: '1'

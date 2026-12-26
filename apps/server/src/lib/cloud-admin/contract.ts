@@ -3,6 +3,7 @@ import { z } from 'zod'
 // This is the complete private write surface. Keep free-form text, arbitrary
 // selectors and identity mutation out of both the protocol and the audit log.
 export const objectId = z.string().regex(/^[a-f0-9]{24}$/)
+const address = z.string().email().max(254).toLowerCase()
 const uuid = z.string().uuid()
 const revision = z.number().int().min(0).safe()
 const service = z.enum(['all', 'enrollment', 'provisioning', 'ai'])
@@ -24,6 +25,10 @@ const machine = { ...team, allocationId: uuid, generation: revision.positive() }
 const confirmed = { reconciled: z.literal(true) }
 
 export const command = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('activate_trial'), ...team, invitationId: uuid }).strict(),
+  z.object({ action: z.literal('invite'), email: address }).strict(),
+  z.object({ action: z.literal('resend_invite'), email: address, invitationId: uuid }).strict(),
+  z.object({ action: z.literal('revoke_invite'), email: address, invitationId: uuid }).strict(),
   z.object({ action: z.literal('stop'), service, teamId: objectId.optional() }).strict(),
   z
     .object({
@@ -102,6 +107,7 @@ export const readInput = z
     lookup: z.union([objectId, z.string().email().max(254), reference]).optional(),
     days: z.union([z.literal(7), z.literal(14), z.literal(30)]).default(14),
     caseState: z.enum(['active', 'resolved', 'all']).optional(),
+    waitlist: z.object({ after: address.optional() }).strict().optional(),
     beforeCase: z.object({ at: z.string().datetime(), ref: reference }).strict().optional(),
     auditAction: z
       .string()
@@ -111,6 +117,7 @@ export const readInput = z
     before: z.object({ at: z.string().datetime(), id: uuid }).strict().optional(),
   })
   .strict()
+  .refine((q) => !q.waitlist || (!q.teamId && !q.lookup))
 export type Command = z.infer<typeof command>
 export type ActionInput = z.infer<typeof actionInput>
 export type Query = z.input<typeof readInput>

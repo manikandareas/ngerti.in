@@ -9,9 +9,23 @@ import { requestPause } from '@/lib/metering/allocations'
 import { dispatchCall, reserveCall } from '@/lib/metering/calls'
 import { settleCall } from '@/lib/metering/holds'
 import { finishRun } from '@/lib/metering/runs'
+import { waitlist } from '@/lib/waitlist-store'
 
 try {
   const owner = await startFixture()
+
+  await waitlist().insertMany([
+    {
+      _id: 'ari@example.invalid',
+      createdAt: new Date(),
+      useCase: 'Review customer feedback and draft weekly product updates.',
+    },
+    {
+      _id: 'nia@example.invalid',
+      createdAt: new Date(),
+      useCase: 'Prepare a weekly sales report from CSV exports.',
+    },
+  ])
   const first = await fund(await customer(), 1)
   const { teamId, userId } = first
   const { machine, start, finishPause, conversation, routine } = await computer(first)

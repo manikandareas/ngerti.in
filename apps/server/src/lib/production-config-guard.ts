@@ -82,6 +82,11 @@ function validateOrigins(cfg: ServerConfig, errors: string[]): void {
   if (cfg.auth.workspaceOrigin) {
     validateHttpsUrl('NGERTIIN_WORKSPACE_ORIGIN', cfg.auth.workspaceOrigin, errors)
   }
+  if (cfg.auth.wwwOrigin) {
+    validateHttpsUrl('NGERTIIN_WWW_ORIGIN', cfg.auth.wwwOrigin, errors)
+    if (URL.parse(cfg.auth.wwwOrigin)?.origin !== cfg.auth.wwwOrigin)
+      errors.push('NGERTIIN_WWW_ORIGIN must be an origin without a path, query or fragment')
+  }
   if (cfg.agent.publicBackendUrl) {
     validateHttpsUrl('NGERTIIN_PUBLIC_BACKEND_URL', cfg.agent.publicBackendUrl, errors)
   }

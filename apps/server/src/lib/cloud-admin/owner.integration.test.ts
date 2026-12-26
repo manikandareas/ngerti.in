@@ -8,9 +8,12 @@ import { fireTrigger } from '@/lib/agent/trigger-executor'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
 import { closeDb, db } from '@/lib/db'
-import { issueEmailOtpCode } from '@/lib/email-otp'
-import { cloudSummary } from '@/lib/entitlements/summary'
+import { issueEmailOtpCode, verifyEmailOtp } from '@/lib/email-otp'
+import { cloudSummary, cloudUsage } from '@/lib/entitlements/summary'
 import { base32Decode, totpCode } from '@/lib/identity/mfa-codes'
+import { addUserToTeam, createTeamForUser } from '@/lib/identity/team-enrollment'
+import { getMyTeams, getTeamMembership } from '@/lib/identity/teams'
+import { assertSignupAllowed } from '@/lib/instance/policy'
 import { claimComputer, requestPause } from '@/lib/metering/allocations'
 import { reserveCall, dispatchCall } from '@/lib/metering/calls'
 import { closeHold, reserve, settleCall } from '@/lib/metering/holds'
@@ -18,6 +21,7 @@ import { CREDIT } from '@/lib/metering/journal'
 import { claimCommand } from '@/lib/metering/outbox'
 import { recoverCloud } from '@/lib/metering/recovery'
 import { finishRun } from '@/lib/metering/runs'
+import { waitlist } from '@/lib/waitlist-store'
 
 import { firstOwnerEmail } from './bootstrap'
 import {
@@ -1027,3 +1031,210 @@ integration('V3 • stale sessions cannot read, stop work or replay changes', as
   setSystemTime(new Date(time + 1))
   expect((await api('dashboard')).status).toBe(401)
 })
+
+integration(
+  'Private waitlist • invite, replace, revoke and activate only the verified address',
+  async () => {
+    const email = 'founder@example.invalid'
+    const invite = { action: 'invite', email } as const
+    const list = async () => {
+      const response = await api('dashboard', { waitlist: {} })
+
+      expect(response.status).toBe(200)
+
+      return ((await response.json()) as Dashboard).waitlist!.rows[0]
+    }
+    const periods = await cloudStore().periods.countDocuments()
+
+    await waitlist().insertOne({ _id: email, createdAt: new Date(), useCase: privateContent })
+    const initial = await read()
+    const revision = initial.global.revision
+
+    expect(initial.waitlist).toBeUndefined()
+    expect((await api('dashboard', { waitlist: {} }, '')).status).toBe(401)
+    expect((await api('dashboard', { waitlist: {}, teamId: id() })).status).toBe(400)
+    expect((await list())?.status).toBe('waiting')
+    await expect(assertSignupAllowed(email)).rejects.toThrow()
+    expect((await api('change', action({ ...invite, email: 'invalid' }, revision))).status).toBe(
+      400,
+    )
+    expect((await api('change', action(invite, revision, loginCode))).status).toBe(403)
+
+    const key = randomUUID()
+    const request = action(invite, revision)
+    const first = await api('change', request, cookie, key)
+
+    expect(first.status).toBe(200)
+    const receipt = (await first.json()) as { id: string; revision: number }
+
+    expect(await (await api('change', request, cookie, key)).json()).toEqual(receipt)
+    expect((await api('change', action(invite, receipt.revision))).status).toBe(409)
+    expect(await list()).toMatchObject({
+      status: 'invited',
+      delivery: 'simulated',
+      invitationId: receipt.id,
+    })
+    await expect(assertSignupAllowed('wrong@example.invalid')).rejects.toThrow()
+    expect(await assertSignupAllowed(email)).toBe(receipt.id)
+
+    await waitlist().updateOne({ _id: email }, { $set: { 'invitation.expiresAt': new Date(0) } })
+    expect((await list())?.status).toBe('expired')
+    await expect(assertSignupAllowed(email)).rejects.toThrow()
+    const resend = action(
+      { action: 'resend_invite', email, invitationId: receipt.id },
+      receipt.revision,
+    )
+    const replacement = await api('change', resend)
+
+    expect(replacement.status).toBe(200)
+    const next = (await replacement.json()) as { id: string; revision: number }
+
+    expect(next.id).not.toBe(receipt.id)
+    const revoke = { action: 'revoke_invite', email, invitationId: next.id } as const
+    const code = await issueEmailOtpCode(email)
+
+    expect((await api('change', action(revoke, next.revision))).status).toBe(200)
+    expect((await list())?.status).toBe('revoked')
+    await expect(verifyEmailOtp(email, code)).rejects.toMatchObject({ code: 'signup_not_allowed' })
+
+    expect((await api('change', action(invite, next.revision + 1))).status).toBe(200)
+    await verifyEmailOtp(email, await issueEmailOtpCode(email))
+    expect(await list()).toMatchObject({ status: 'verified', verified: expect.any(String) })
+    await expect(assertSignupAllowed(email)).rejects.toThrow()
+    expect((await api('change', action(invite, next.revision + 2))).status).toBe(409)
+    expect(await cloudStore().periods.countDocuments()).toBe(periods)
+    await read()
+  },
+  30_000,
+)
+
+integration(
+  'Private waitlist • two founders have separate seats and one free period each',
+  async () => {
+    const { periods, accounts, allocations } = cloudStore()
+    const snapshot = async () => {
+      const response = await api('dashboard', { waitlist: {} })
+
+      expect(response.status).toBe(200)
+
+      return ((await response.json()) as Dashboard).waitlist!.rows
+    }
+
+    async function enroll(email: string) {
+      await waitlist().insertOne({ _id: email, createdAt: new Date() })
+      const { global } = await read()
+      const invitation = await api('change', action({ action: 'invite', email }, global.revision))
+
+      expect(invitation.status).toBe(200)
+      const { id: invitationId } = (await invitation.json()) as { id: string }
+      const user = await verifyEmailOtp(email, await issueEmailOtpCode(email))
+      const team = await createTeamForUser(user.id, privateContent)
+      const member = { userId: user.id, teamId: team.id }
+
+      expect(team.ownerID).toBe(user.id)
+      expect(await getTeamMembership(owner, team.id)).toBeNull()
+      expect(await getMyTeams(user.id)).toHaveLength(1)
+      expect(await cloudSummary(member)).toMatchObject({
+        trial: 'pending',
+        period: null,
+        meters: [],
+      })
+      expect(await accounts.findOne({ _id: team.id })).toBeNull()
+
+      return { ...member, invitationId, email }
+    }
+    const a = await enroll('alpha@example.invalid')
+    const b = await enroll('beta@example.invalid')
+
+    expect(a.teamId).not.toBe(b.teamId)
+    await expect(cloudSummary({ userId: a.userId, teamId: b.teamId })).rejects.toMatchObject({
+      code: 'not_found',
+    })
+    await expect(cloudSummary({ userId: b.userId, teamId: a.teamId })).rejects.toMatchObject({
+      code: 'not_found',
+    })
+    const other = await createTeamForUser(a.userId, 'Another workspace')
+
+    expect((await cloudSummary({ userId: a.userId, teamId: other.id })).trial).toBeUndefined()
+    const ready = await snapshot()
+
+    expect(ready.find((r) => r.email === a.email)).toMatchObject({
+      status: 'ready',
+      workspace: { teamId: a.teamId },
+    })
+    const command = ({ teamId, invitationId }: typeof a) => ({
+      action: 'activate_trial' as const,
+      teamId,
+      invitationId,
+    })
+
+    expect((await api('change', action({ ...command(a), teamId: b.teamId }))).status).toBe(409)
+    expect((await api('change', action({ ...command(a), teamId: other.id }))).status).toBe(409)
+    expect((await api('change', action(command(a), 0, loginCode))).status).toBe(403)
+    const shared = await enroll('shared@example.invalid')
+
+    expect(await addUserToTeam(shared.teamId, b.userId)).toBe(true)
+    expect((await snapshot()).find((r) => r.email === shared.email)?.status).toBe('review')
+    expect((await api('change', action(command(shared)))).status).toBe(409)
+    expect(await accounts.findOne({ _id: shared.teamId })).toBeNull()
+    const budget = installBudget()
+
+    try {
+      budget.setLimit(1)
+      expect((await api('change', action(command(a)))).status).toBe(403)
+      expect(await accounts.findOne({ _id: a.teamId })).toBeNull()
+    } finally {
+      budget.restore()
+    }
+
+    for (const founder of [a, b]) {
+      const { userId, teamId, email } = founder
+      const key = randomUUID()
+      const request = action(command(founder))
+      const first = await api('change', request, cookie, key)
+
+      expect(first.status).toBe(200)
+      expect(await (await api('change', request, cookie, key)).json()).toEqual(await first.json())
+      expect((await api('change', action(command(founder), 1))).status).toBe(409)
+      const summary = await cloudSummary({ teamId, userId })
+      const { start, end } = summary.period!
+
+      expect(summary).toMatchObject({
+        seat: 'active',
+        trial: 'granted',
+        computer: null,
+        actions: { checkout: false },
+      })
+      expect(Date.parse(end) - Date.parse(start)).toBe(30 * 86_400_000)
+      expect(summary.meters.find((m) => m.unit === 'ai_nano_usd')?.available).toBe(150 * CREDIT)
+      expect(summary.meters.find((m) => m.unit === 'computer_seconds')?.available).toBe(60 * 3600)
+      expect((await snapshot()).find((r) => r.email === email)).toMatchObject({
+        status: 'active',
+        period: { start, end },
+      })
+      expect(await periods.countDocuments({ teamId })).toBe(1)
+      expect(await allocations.countDocuments({ teamId })).toBe(0)
+      if (founder === a)
+        expect((await cloudSummary({ userId: b.userId, teamId: b.teamId })).period).toBeNull()
+    }
+    await read()
+    const { teamId, userId } = a
+    const period = await periods.findOne({ teamId })
+
+    await expect(cloudUsage({ userId: b.userId, teamId }, period!._id)).rejects.toMatchObject({
+      code: 'not_found',
+    })
+    setSystemTime(period!.end)
+    const expired = await cloudSummary({ teamId, userId })
+
+    expect(expired.seat).toBe('expired')
+    expect(expired.meters.every((m) => !m.available)).toBe(true)
+    expect(expired.actions.provision).toBe(false)
+    expect(expired.actions.managedAI).toBe(false)
+    await signIn()
+    expect((await snapshot()).find((r) => r.email === a.email)?.status).toBe('expired')
+    expect((await api('change', action(command(a), 1))).status).toBe(409)
+    expect(await periods.countDocuments({ teamId })).toBe(1)
+  },
+  30_000,
+)

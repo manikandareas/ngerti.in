@@ -7,8 +7,9 @@ import { customer, opRef, select } from './customers'
 import { fleet } from './fleet'
 import { projectUsage } from './fleet-project'
 import { caps } from './funding'
+import { readWaitlist } from './invitations'
 import { overview } from './overview'
-import { GLOBAL } from './policy'
+import { GLOBAL, policy } from './policy'
 import { credential } from './rotation'
 import { adminStore } from './store'
 
@@ -147,6 +148,12 @@ async function history(tx: Transaction, q: Query) {
   return { audit: rows.slice(0, 50), moreAudit: rows.length > 50 }
 }
 
+export function readAction(q: Query) {
+  if (q.waitlist) return 'waitlist'
+
+  return q.lookup ? 'lookup' : 'dashboard'
+}
+
 export async function dashboard(tx: Transaction, who: Principal, q: Query): Promise<Dashboard> {
   const { teamId, matchedRef, match, operationId, list } = await select(tx, q)
   const detail = teamId
@@ -170,6 +177,9 @@ export async function dashboard(tx: Transaction, who: Principal, q: Query): Prom
     .toArray()
   const result: Dashboard = {
     ...(await access(tx, who)),
+    ...(q.waitlist && {
+      waitlist: await readWaitlist(tx, await policy(tx, GLOBAL), q.waitlist.after),
+    }),
     budget: await projectBudget(tx),
     credential: await credential(tx),
     at: tx.now.toISOString(),
@@ -198,7 +208,7 @@ export async function dashboard(tx: Transaction, who: Principal, q: Query): Prom
 
   await audit(tx, {
     actor: 'owner',
-    action: q.lookup ? 'lookup' : 'dashboard',
+    action: readAction(q),
     ...(teamId ? { teamId } : {}),
     ...(matchedRef || q.auditCase ? { caseRef: matchedRef ?? q.auditCase } : {}),
   })

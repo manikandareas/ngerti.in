@@ -35,6 +35,7 @@ export const summarySchema = z.object({
   revision: count,
   seat: z.enum(['unassigned', 'suspended', 'active', 'unfunded', 'expired']),
   accessRequested: z.boolean(),
+  trial: z.enum(['pending', 'granted']).optional(),
   routines: z.array(
     z.object({
       id: z.string(),

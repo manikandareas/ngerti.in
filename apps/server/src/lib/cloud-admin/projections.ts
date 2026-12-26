@@ -195,7 +195,35 @@ export type Credential = {
   lastUsed?: string
   expires?: string
 }
+export type WaitlistRow = {
+  email: string
+  joined: string
+  useCase?: string
+  status:
+    | 'waiting'
+    | 'invited'
+    | 'revoked'
+    | 'expired'
+    | 'verified'
+    | 'existing_account'
+    | 'ready'
+    | 'active'
+    | 'suspended'
+    | 'review'
+  workspace?: { teamId: string; revision: number }
+  period?: { start: string; end: string }
+  invitationId?: string
+  expires?: string
+  verified?: string
+  delivery?: string
+}
 export type Dashboard = Access & {
+  waitlist?: {
+    rows: WaitlistRow[]
+    next?: string
+    canInvite: boolean
+    trial: { credits: number; seconds: number; days: number }
+  }
   credential: Credential
   budget: Budget
   at: string

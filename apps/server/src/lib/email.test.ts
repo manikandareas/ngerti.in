@@ -51,6 +51,19 @@ describe('isEmailConfigured', () => {
 })
 
 describe('sendEmail', () => {
+  test('selects only configured senders and falls back to the default', async () => {
+    configure({ resendApiKey: 're_key', authFrom: 'login@example.com', alertFrom: undefined })
+    const calls = stubFetch(200)
+
+    await sendEmail(message, 'authFrom')
+    await sendEmail(message, 'alertFrom')
+
+    expect(calls.map(({ init }) => JSON.parse(init.body as string).from)).toEqual([
+      'login@example.com',
+      'Ngertiin <noreply@example.com>',
+    ])
+  })
+
   test('posts to Resend with the Resend key', async () => {
     configure({ resendApiKey: 're_key' })
     const calls = stubFetch(200)

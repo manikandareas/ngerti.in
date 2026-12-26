@@ -129,12 +129,15 @@ export async function requestEmailOtp(
   }
 
   try {
-    await sendEmail({
-      to: normalized,
-      subject: `${code} is your Ngertiin sign-in code`,
-      html: otpEmailHtml(code, from),
-      text: `Your Ngertiin sign-in code is ${code}. It expires in 10 minutes.\n\n${requestedFrom(from)}\n\nIf you didn't request this, you can ignore this email.`,
-    })
+    await sendEmail(
+      {
+        to: normalized,
+        subject: `${code} is your Ngertiin sign-in code`,
+        html: otpEmailHtml(code, from),
+        text: `Your Ngertiin sign-in code is ${code}. It expires in 10 minutes.\n\n${requestedFrom(from)}\n\nIf you didn't request this, you can ignore this email.`,
+      },
+      'authFrom',
+    )
   } catch (err) {
     // Undo the stored code so the cooldown doesn't lock the user out of
     // retrying after a delivery failure.

@@ -57,6 +57,9 @@ function validProductionConfig(overrides?: {
       },
     },
     email: {
+      authFrom: undefined,
+      notificationFrom: undefined,
+      alertFrom: undefined,
       resendApiKey:
         overrides && 'resendApiKey' in overrides ? overrides.resendApiKey : 're_live_example_key',
       from:

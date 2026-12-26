@@ -23,8 +23,12 @@ export function isEmailConfigured(): boolean {
   return Boolean(config.email.resendApiKey && config.email.from)
 }
 
-export async function sendEmail(input: SendEmailInput): Promise<void> {
-  const { resendApiKey: apiKey, from } = config.email
+export async function sendEmail(
+  input: SendEmailInput,
+  sender: 'from' | 'authFrom' | 'notificationFrom' | 'alertFrom' = 'from',
+): Promise<void> {
+  const { resendApiKey: apiKey } = config.email
+  const from = config.email[sender] || config.email.from
 
   recordDevEmail({ to: input.to, subject: input.subject, text: input.text })
 

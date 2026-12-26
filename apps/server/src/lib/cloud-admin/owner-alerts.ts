@@ -39,12 +39,15 @@ export async function deliverOwnerAlerts() {
     let accepted = false
 
     try {
-      await sendEmail({
-        to,
-        subject: 'Ngertiin Cloud incident',
-        text,
-        html: `<p>${escapeHtml(text)}</p>`,
-      })
+      await sendEmail(
+        {
+          to,
+          subject: 'Ngertiin Cloud incident',
+          text,
+          html: `<p>${escapeHtml(text)}</p>`,
+        },
+        'alertFrom',
+      )
       accepted = true
     } catch {
       logEvent('error', 'cloud.owner_alert_unconfirmed', { ref })

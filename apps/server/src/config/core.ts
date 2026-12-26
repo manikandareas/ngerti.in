@@ -90,6 +90,9 @@ export function coreConfig() {
       // must use a domain verified in Resend.
       resendApiKey: optional('RESEND_API_KEY'),
       from: optional('NGERTIIN_EMAIL_FROM'),
+      authFrom: optional('NGERTIIN_AUTH_EMAIL_FROM'),
+      notificationFrom: optional('NGERTIIN_CLOUD_NOTIFICATION_FROM'),
+      alertFrom: optional('NGERTIIN_CLOUD_ALERT_FROM'),
       // Local stacks only: print sign-in codes to the log instead of sending them.
       devLogOtp: process.env.NODE_ENV !== 'production' && bool('NGERTIIN_DEV_EMAIL_OTP_LOG', false),
     },

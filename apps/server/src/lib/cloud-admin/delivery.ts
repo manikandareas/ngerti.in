@@ -144,7 +144,7 @@ async function send({ notice, to }: Claim): Promise<Outcome> {
     return { state: 'sent' }
   }
   try {
-    await sendEmail(email)
+    await sendEmail(email, 'notificationFrom')
 
     return { state: 'sent' }
   } catch (error) {

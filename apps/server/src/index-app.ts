@@ -108,7 +108,10 @@ app.get('/_workspace/cloud-download', async (c) => {
   return redeemDownload(c.req.raw, actor.user.id)
 })
 app.route('/_workspace/streams/teams/:teamId', workspaceStreams())
-app.route('/_workspace', workspaceClient((request) => app.fetch(request)))
+app.route(
+  '/_workspace',
+  workspaceClient((request) => app.fetch(request)),
+)
 app.route('/health', health)
 app.route('/_dev/inbox', devInboxRoutes)
 // Public OIDC issuer metadata for AWS BYOS web-identity federation. AWS STS

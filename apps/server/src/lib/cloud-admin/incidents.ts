@@ -36,6 +36,7 @@ export async function openIncident(
     userId: member.userId,
     ...details,
     ref: supportReference(),
+    ownerAlert: 'queued',
     at: tx.now,
     state: 'open',
     revision: 1,
@@ -118,7 +119,10 @@ export async function alertFailedNotices(tx: Transaction) {
     .limit(50)) {
     const result = await incidents.updateOne(
       { teamId: n.teamId, userId: n.userId, ref: n.ref },
-      { $set: { state: 'open', updated: tx.now, next: 'contact_customer' }, $inc: { revision: 1 } },
+      {
+        $set: { state: 'open', updated: tx.now, next: 'contact_customer', ownerAlert: 'queued' },
+        $inc: { revision: 1 },
+      },
       opts,
     )
 
@@ -132,6 +136,7 @@ export async function alertFailedNotices(tx: Transaction) {
             teamId: n.teamId,
             userId: n.userId,
             kind: 'notification_failed',
+            ownerAlert: 'queued',
             allocationId: n.allocationId,
             generation: n.generation,
             at: tx.now,

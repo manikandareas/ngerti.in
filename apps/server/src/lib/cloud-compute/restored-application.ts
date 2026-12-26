@@ -1,6 +1,7 @@
 import { config } from '@/config'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { adminStore } from '@/lib/cloud-admin/store'
 import { db } from '@/lib/db'
 import { checkLedger, recoverCloud } from '@/lib/metering/recovery'
 
@@ -36,6 +37,12 @@ export async function fenceRestoredApplication() {
   await cloudTransaction(async (tx) => {
     const opts = { session: tx.session }
 
+    // The backup cannot establish whether an incident email was already delivered.
+    await adminStore().incidents.updateMany(
+      { ownerAlert: { $in: ['queued', 'sending'] } },
+      { $set: { ownerAlert: 'uncertain' } },
+      opts,
+    )
     await operations().updateMany(
       { state: { $nin: ended } },
       {

@@ -15,6 +15,8 @@ import {
   privateContent,
   startFixture,
 } from './fixture.test-support'
+import { provisionOwner } from './identity'
+import { deliverOwnerAlerts } from './owner-alerts'
 import { guardCloudRoutine } from './routine'
 import { adminStore } from './store'
 
@@ -23,6 +25,7 @@ import type { Sample } from './fixture.test-support'
 const integration = test.skipIf(!enabled)
 const realFetch = globalThis.fetch
 const realEmail = { ...config.email }
+const realAlertEmail = config.cloudAdmin.alertEmail
 let sample: Sample
 let machine: Awaited<ReturnType<typeof computer>>
 let sent: { to: string[]; subject: string; text: string; html: string }[]
@@ -48,6 +51,7 @@ beforeEach(() => {
   }) as unknown as typeof fetch
 })
 afterEach(() => {
+  config.cloudAdmin.alertEmail = realAlertEmail
   globalThis.fetch = realFetch
   Object.assign(config.email, realEmail)
 })
@@ -70,6 +74,31 @@ async function blockedRoutine() {
 
   return { trigger, ref, _id, email, incident: () => adminStore().incidents.findOne({ ref }) }
 }
+
+integration(
+  'the private owner receives one minimal alert per open incident, even with concurrent polls',
+  async () => {
+    config.cloudAdmin.alertEmail = 'owner@example.invalid'
+    const { ref, incident } = await blockedRoutine()
+
+    await expect(deliverOwnerAlerts()).rejects.toThrow()
+    expect((await incident())?.ownerAlert).toBe('queued')
+    await provisionOwner(crypto.randomUUID())
+    await Promise.all([deliverOwnerAlerts(), deliverOwnerAlerts()])
+    expect(sent).toHaveLength(1)
+    expect(sent[0]?.to).toEqual(['owner@example.invalid'])
+    expect(sent[0]?.text).toContain(ref)
+    for (const value of [sample.teamId, sample.userId, privateContent])
+      expect(JSON.stringify(sent)).not.toContain(value)
+    expect((await incident())?.ownerAlert).toBe('accepted')
+    reply = () => Promise.reject(new Error('Unknown delivery'))
+    await runCloudNotifications()
+    await deliverOwnerAlerts()
+    await deliverOwnerAlerts()
+    expect((await incident())?.ownerAlert).toBe('uncertain')
+    expect(sent).toHaveLength(3)
+  },
+)
 
 integration('concurrent workers send one private email to the Routine owner', async () => {
   const { ref, email, incident } = await blockedRoutine()

@@ -4,8 +4,10 @@ import { randomUUID } from 'node:crypto'
 
 import { config } from '../src/config'
 import { cloudStore } from '../src/lib/billing/records'
-import { prepareCloudStorage } from '../src/lib/billing/storage'
+import { cloudTransaction, prepareCloudStorage } from '../src/lib/billing/storage'
 import { enabled, startFixture } from '../src/lib/cloud-admin/fixture.test-support'
+import { openIncident } from '../src/lib/cloud-admin/incidents'
+import { adminStore } from '../src/lib/cloud-admin/store'
 import { acceptStart } from '../src/lib/cloud-compute/admission'
 import { account, client } from '../src/lib/cloud-compute/fixture.test-support'
 import { fenceRestoredApplication } from '../src/lib/cloud-compute/restored-application'
@@ -29,6 +31,9 @@ async function seed() {
   const event = await cloudStore().events.findOne({ kind: 'provision' })
 
   assert(event && (await claimCommand(event._id, 'lost-worker')))
+  await cloudTransaction((tx) =>
+    openIncident(tx, member, 'restore-alert', { kind: 'setup_failed' }),
+  )
   await assert.rejects(fenceRestoredApplication, /gates closed/)
 }
 
@@ -54,8 +59,13 @@ async function verify() {
   const entries = await journal.countDocuments()
 
   assert(entries > 0)
+  const { incidents } = adminStore()
+  const queued = await incidents.findOne({ kind: 'setup_failed', ownerAlert: 'queued' })
+
+  assert(queued)
   await fenceRestoredApplication()
   await fenceRestoredApplication()
+  assert.equal((await incidents.findOne({ _id: queued._id }))?.ownerAlert, 'uncertain')
   assert.equal(await journal.countDocuments(), entries)
   assert.equal((await buckets.findOne({ _id: held._id }))?.held, held.held)
   assert.equal(

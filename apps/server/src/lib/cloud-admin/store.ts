@@ -69,6 +69,8 @@ export type AuditRow = {
 }
 
 export type Incident = Member & {
+  ownerAlert?: 'queued' | 'sending' | 'accepted' | 'uncertain'
+  alertClaimedAt?: Date
   _id: string
   ref: string
   kind:
@@ -157,6 +159,7 @@ export async function prepareControls() {
     s.incidents.createIndex({ ref: 1 }, { unique: true }),
     s.incidents.createIndex({ teamId: 1, state: 1, at: -1, ref: -1 }),
     s.incidents.createIndex({ at: -1, ref: -1 }),
+    s.incidents.createIndex({ ownerAlert: 1, state: 1, at: 1 }),
     s.incidents.createIndex({ teamId: 1, at: -1, ref: -1 }),
     s.notifications.createIndex({ state: 1, alertedAt: 1 }),
     s.notifications.createIndex({ kind: 1, state: 1, at: 1 }),

@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { config } from '@/config'
 import { cloudTransaction, prepareCloudStorage } from '@/lib/billing/storage'
 import { currentOwner, provisionOwner } from '@/lib/cloud-admin/identity'
+import { startOwnerAlerts } from '@/lib/cloud-admin/owner-alerts'
 import { ownerApi } from '@/lib/cloud-admin/router'
 import { privateConfig } from '@/lib/cloud-admin/settings'
 import { preparePrivateStorage } from '@/lib/cloud-admin/store'
@@ -80,7 +81,9 @@ async function main() {
     },
     error: () => new Response(null, { status: 503, headers }),
   })
+  const stopAlerts = startOwnerAlerts()
   const stop = async () => {
+    await stopAlerts?.()
     await server.stop()
     await closeDb()
   }

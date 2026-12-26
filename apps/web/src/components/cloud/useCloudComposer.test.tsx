@@ -90,6 +90,7 @@ function Harness(input: ComposerProps) {
   return (
     <>
       {cloud.note}
+      {cloud.usage}
       <button data-submit onClick={send}>
         Send
       </button>
@@ -227,4 +228,19 @@ test('only the active managed session shows the warning at five minutes', async 
     await draw()
     expect(box.textContent).not.toContain('minutes left')
   }
+})
+
+test('usage details stay collapsed and low credits appear at 80% spent', async () => {
+  const ai = { unit: 'ai_nano_usd', included: 100000000, spent: 79000000, available: 21000000 }
+
+  query.data = summary(true)
+  query.data.meters.push(ai)
+  await draw()
+  expect(box.querySelector('[aria-label="Ngertiin AI"]')).not.toBeNull()
+  expect(box.textContent).not.toContain('Paid by')
+  expect(box.textContent).not.toContain('AI credits left')
+  ai.spent = 80000000
+  ai.available = 20000000
+  await draw()
+  expect(box.textContent).toContain('AI credits left · 2')
 })

@@ -29,6 +29,7 @@ export function Composer(props: ComposerProps) {
       layout={layout}
       shell={shell}
       cloudNote={cloud.note}
+      cloudUsage={cloud.usage}
       newChat={props.newChat}
     />
   )

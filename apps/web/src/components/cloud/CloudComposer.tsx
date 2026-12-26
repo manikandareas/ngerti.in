@@ -1,10 +1,12 @@
 import { t } from '../../i18n'
 import { openCloudPlan } from '../../views/onboarding/setup/agentSetupStore'
+import { ChevronDown, ChevronRight, Monitor } from '../code/icons'
+import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from '../ui/popover'
 
 import { CloudNotice } from './CloudNotice'
 import { credits, duration, meter, sendStartsComputer } from './format'
 
-import type { CloudSummary } from '../../api/cloud'
+import type { CloudMeter, CloudSummary } from '../../api/cloud'
 
 const link = 'font-medium text-main underline-offset-2 hover:underline'
 
@@ -29,73 +31,125 @@ function RunLimit({ summary }: { summary: CloudSummary }) {
   )
 }
 
-function ModelPayer({
+function UsageAction({ label, action }: { label: string; action: () => void }) {
+  return (
+    <PopoverClose
+      onClick={action}
+      className="flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-start hover:bg-surface-hover"
+    >
+      {label}
+      <ChevronRight size={14} className="text-secondary" />
+    </PopoverClose>
+  )
+}
+
+function UsageBalances({ ai, time }: { ai?: CloudMeter; time?: CloudMeter }) {
+  if (!ai && !time) return null
+
+  return (
+    <div className="space-y-1.5 px-3 pt-1 pb-3 text-secondary">
+      <dl className="space-y-1.5">
+        {ai && (
+          <div className="flex justify-between gap-2">
+            <dt>{t('AI credits left')}</dt>
+            <dd className="font-medium text-main tabular-nums">{credits(ai.available)}</dd>
+          </div>
+        )}
+        {time && (
+          <div className="flex justify-between gap-2">
+            <dt>{time.held ? t('Unreserved Computer time') : t('Computer time left')}</dt>
+            <dd className="shrink-0 font-medium text-main tabular-nums">
+              {duration(time.available)}
+            </dd>
+          </div>
+        )}
+      </dl>
+      {time && time.held > 0 && (
+        <div className="text-xs">
+          {t('{time} of Computer time on hold', { time: duration(time.held) })}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export function CloudUsage({
   managed,
   teamPays,
   summary,
+  review,
+  onChangeAccount,
 }: {
   managed: boolean
   teamPays: boolean
   summary?: CloudSummary
-}) {
-  if (!managed)
-    return (
-      <span>
-        {teamPays
-          ? t('Your team account pays for the model.')
-          : t('Your AI account pays for the model.')}
-      </span>
-    )
-  const ai = summary && meter(summary, 'ai_nano_usd')
-
-  return (
-    <>
-      <span className="inline-flex items-center gap-1.5 font-medium text-main">
-        <img src="/favicon.svg" alt="" className="size-4 rounded" />
-        Ngertiin AI
-      </span>
-      {summary && (
-        <span className="break-words">{t('Paid by {team}', { team: summary.teamName })}</span>
-      )}
-      {ai && <span>{t('{n} credits', { n: credits(ai.available) })}</span>}
-    </>
-  )
-}
-
-function PlanLinks({
-  managed,
-  summary,
-  review,
-}: {
-  managed: boolean
-  summary: CloudSummary
   review: () => void
+  onChangeAccount?: () => void
 }) {
-  const { offer } = summary
+  const ai = managed && summary ? meter(summary, 'ai_nano_usd') : undefined
+  const time = summary && meter(summary, 'computer_seconds')
+  const title = managed ? 'Ngertiin AI' : t('Private Computer')
+  const payer = teamPays
+    ? t('Your team account pays for the model.')
+    : t('Your AI account pays for the model.')
 
   return (
-    <>
-      <button type="button" className={link} onClick={openCloudPlan}>
-        {t('View limits')}
-      </button>
-      {managed && offer && (
-        <button type="button" className={link} onClick={review}>
-          {offer.accepted ? t('Manage consent') : t('Review processing')}
-        </button>
-      )}
-    </>
+    <Popover>
+      <PopoverTrigger
+        aria-label={title}
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-secondary hover:bg-surface-hover hover:text-main data-[popup-open]:bg-surface-hover"
+      >
+        {managed ? (
+          <img src="/favicon.svg" alt="" className="size-4 rounded" />
+        ) : (
+          <Monitor size={16} />
+        )}
+        <span className="hidden @[440px]:inline">{title}</span>
+        <ChevronDown size={13} />
+      </PopoverTrigger>
+      <PopoverContent side="top" className="w-72">
+        <div className="overflow-y-auto">
+          <div className="space-y-1 px-3 py-2">
+            <PopoverTitle className="font-medium text-main">{title}</PopoverTitle>
+            <p className="text-xs text-secondary [overflow-wrap:anywhere]">
+              {managed ? summary && t('Paid by {team}', { team: summary.teamName }) : payer}
+            </p>
+          </div>
+          <UsageBalances ai={ai} time={time} />
+          {(summary ?? onChangeAccount) && (
+            <div className="border-t border-line-control p-1">
+              {summary && <UsageAction label={t('View limits')} action={openCloudPlan} />}
+              {managed && summary?.offer && (
+                <UsageAction
+                  label={summary.offer.accepted ? t('Manage consent') : t('Review processing')}
+                  action={review}
+                />
+              )}
+              {onChangeAccount && (
+                <UsageAction label={t('Change account')} action={onChangeAccount} />
+              )}
+            </div>
+          )}
+          {time && (
+            <p className="border-t border-line-control px-3 py-2 text-xs leading-5 text-secondary">
+              {t(
+                'Computer time starts once your Computer is ready. It counts while awake, even when idle, and pauses after 15 idle minutes.',
+              )}
+            </p>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }
 
 function SendStatus({
   issue,
   retry,
-  showIdle,
   starts,
 }: {
   issue?: string
   retry?: () => void
-  showIdle: boolean
   starts: boolean
 }) {
   if (issue)
@@ -109,17 +163,9 @@ function SendStatus({
         )}
       </p>
     )
-  if (starts)
-    return (
-      <p>
-        {t(
-          'Sending starts your private Computer. It uses Computer time while awake and pauses after 15 idle minutes.',
-        )}
-      </p>
-    )
-  if (!showIdle) return null
+  if (starts) return <p>{t('Sending starts your Computer and uses Computer time.')}</p>
 
-  return <p>{t('Computer time includes idle time while awake. Paused time is free.')}</p>
+  return null
 }
 
 function startsComputer(summary?: CloudSummary) {
@@ -128,36 +174,25 @@ function startsComputer(summary?: CloudSummary) {
   return sendStartsComputer(summary)
 }
 
-function ComputerTime({ summary }: { summary: CloudSummary }) {
-  const time = meter(summary, 'computer_seconds')
+function LowCredits({ summary }: { summary: CloudSummary }) {
+  const ai = meter(summary, 'ai_nano_usd')
 
-  if (!time) return null
+  if (!ai?.included || ai.spent < ai.included * 0.8) return null
 
   return (
-    <span>
-      ·{' '}
-      {time.held > 0 ? (
-        t('{time} of Computer time on hold', { time: duration(time.held) })
-      ) : (
-        <>
-          {duration(time.available)} {t('Private Computer')}
-        </>
-      )}
-    </span>
+    <p role="status">
+      {t('AI credits left')} · {credits(ai.available)}
+    </p>
   )
 }
 
-/** Who pays for the next message, what is left, and why it may not be sent. */
 export function CloudComposer({
   teamId,
   summary,
   managed,
-  teamPays,
   issue,
-  showIdle,
   running,
   retry,
-  onChangeAccount,
   dialog,
   review,
   close,
@@ -166,41 +201,25 @@ export function CloudComposer({
   teamId?: string
   summary?: CloudSummary
   managed: boolean
-  teamPays: boolean
   issue?: string
-  showIdle: boolean
   running: boolean
   retry?: () => void
-  onChangeAccount?: () => void
   dialog?: 'review' | 'send'
   review: () => void
   close: () => void
   onAccepted: () => void
 }) {
-  const offer = summary?.offer
+  const offer = managed ? summary?.offer : null
 
   return (
-    <div className="mb-2 space-y-1 text-xs leading-[18px] text-secondary">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-        <ModelPayer managed={managed} teamPays={teamPays} summary={summary} />
-        {summary && <ComputerTime summary={summary} />}
-        {summary && <PlanLinks managed={managed} summary={summary} review={review} />}
-        {onChangeAccount && (
-          <button
-            type="button"
-            className="font-medium text-main hover:underline"
-            onClick={onChangeAccount}
-          >
-            {t('Change account')}
-          </button>
-        )}
-      </div>
-      <SendStatus
-        issue={issue}
-        retry={retry}
-        showIdle={showIdle}
-        starts={managed && startsComputer(summary)}
-      />
+    <div className="mb-2 space-y-1 text-xs leading-[18px] text-secondary empty:hidden">
+      <SendStatus issue={issue} retry={retry} starts={managed && startsComputer(summary)} />
+      {!issue && offer?.accepted === false && (
+        <button type="button" className={link} onClick={review}>
+          {t('Review processing')}
+        </button>
+      )}
+      {!issue && managed && summary && <LowCredits summary={summary} />}
       {running && summary && <RunLimit summary={summary} />}
       {dialog && summary && offer && teamId && (
         <CloudNotice

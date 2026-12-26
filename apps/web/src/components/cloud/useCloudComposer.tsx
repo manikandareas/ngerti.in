@@ -5,7 +5,7 @@ import { t } from '../../i18n'
 import { runtimeStateOf, subscribeRuntimeStates } from '../../lib/agentRuntimeStates'
 import { runtimeTurnActive } from '../../lib/runtimeExecution'
 
-import { CloudComposer } from './CloudComposer'
+import { CloudComposer, CloudUsage } from './CloudComposer'
 import { SessionOperations } from './CloudOperation'
 import {
   composerAccount,
@@ -153,6 +153,18 @@ export function useCloudComposer(props: ComposerProps) {
   }
 
   const customer = !managed && runsOnPlanComputer(account, summary)
+  const review = () => {
+    if (context) setDialog({ kind: 'review', context })
+  }
+  const usage = (managed || customer) && (
+    <CloudUsage
+      summary={summary}
+      managed={managed}
+      teamPays={account.target?.apiKeyOf?.scope === 'org'}
+      review={review}
+      onChangeAccount={props.onChangeAccount}
+    />
+  )
   const note = (
     <>
       <SessionOperations
@@ -165,16 +177,11 @@ export function useCloudComposer(props: ComposerProps) {
           teamId={account.teamId}
           summary={summary}
           managed={managed}
-          teamPays={account.target?.apiKeyOf?.scope === 'org'}
           issue={issue}
-          showIdle={Boolean(managedOffer ?? props.newChat) || customer}
           running={running}
           retry={query.isError ? () => void refetch() : undefined}
-          onChangeAccount={props.onChangeAccount}
           dialog={dialog?.kind}
-          review={() => {
-            if (context) setDialog({ kind: 'review', context })
-          }}
+          review={review}
           close={() => setDialog(undefined)}
           onAccepted={() => {
             if (pending.current) pending.current.accepted = true
@@ -184,5 +191,5 @@ export function useCloudComposer(props: ComposerProps) {
     </>
   )
 
-  return { note, send, issue, afterDecision }
+  return { note, usage, send, issue, afterDecision }
 }

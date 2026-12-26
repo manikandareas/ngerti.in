@@ -16,6 +16,7 @@ type ToolbarProps = {
   /** The box the attachment menu opens against. */
   shell: RefObject<HTMLDivElement | null>
   runtimePicker: ReactNode
+  cloudUsage: ReactNode
   connectionTools: ReactNode
 }
 
@@ -23,6 +24,7 @@ function DraftTools({
   composer,
   layout: { inline, hero },
   shell,
+  cloudUsage,
   runtimePicker,
 }: Omit<ToolbarProps, 'connectionTools'>) {
   const { state, stash, slash, mentionScope, code, actions, bypassControl } = composer
@@ -43,6 +45,7 @@ function DraftTools({
         onSelectAttachment={actions.selectAttachment}
         onSelectFolderAttachment={actions.selectFolderAttachment}
       />
+      {cloudUsage}
       {code && runtimePicker}
       {!code && bypassControl && <BypassControlMenu bypassControl={bypassControl} hero={hero} />}
     </Tools>
@@ -96,6 +99,7 @@ function SubmitControls({ composer, hero }: { composer: ComposerModel; hero: boo
 export function ComposerToolbar({
   composer,
   layout,
+  cloudUsage,
   shell,
   runtimePicker,
   connectionTools,
@@ -116,6 +120,7 @@ export function ComposerToolbar({
           composer={composer}
           layout={layout}
           shell={shell}
+          cloudUsage={cloudUsage}
           runtimePicker={runtimePicker}
         />
       )}

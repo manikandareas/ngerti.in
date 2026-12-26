@@ -46,7 +46,7 @@ function ConnectionTools({ composer, layout: { hero } }: FieldProps) {
   )
 }
 
-/** What the viewer should know before writing: who pays, and an agent that cannot answer. */
+/** Warnings that need attention before sending. */
 function ComposerNotes({ composer, layout, cloudNote }: FieldProps & { cloudNote: ReactNode }) {
   const { runtimeControl, switchAgent } = composer
 
@@ -88,10 +88,12 @@ export function ComposerField({
   layout,
   shell,
   cloudNote,
+  cloudUsage,
   newChat,
 }: FieldProps & {
   shell: RefObject<HTMLDivElement | null>
   cloudNote: ReactNode
+  cloudUsage: ReactNode
   newChat?: boolean
 }) {
   const { code, readOnly, mentionScope, mentions, state } = composer
@@ -129,6 +131,7 @@ export function ComposerField({
             composer={composer}
             layout={layout}
             shell={shell}
+            cloudUsage={cloudUsage}
             runtimePicker={runtimePicker}
             connectionTools={connectionTools}
           />

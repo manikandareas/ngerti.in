@@ -2,7 +2,14 @@ import { z } from 'zod'
 
 import type { ApiOperation } from './registry'
 
+const visitorId = z
+  .string()
+  .regex(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
+
+export const visitRequestSchema = z.object({ visitorId }).strict()
+
 export const waitlistRequestSchema = z.object({
+  visitorId: visitorId.optional(),
   email: z
     .string()
     .trim()
@@ -23,6 +30,17 @@ const waitlistResponseSchema = z.object({
 })
 
 export const waitlistApiOperations = [
+  {
+    operationId: 'waitlist.visit',
+    method: 'post',
+    path: '/waitlist/visit',
+    tags: ['Waitlist'],
+    summary: 'Count an anonymous website visit',
+    description: 'Cloud only. Accepts a random browser ID with no page or referrer information.',
+    auth: 'none',
+    requestSchema: visitRequestSchema,
+    responseSchema: z.object({ ok: z.literal(true) }),
+  },
   {
     operationId: 'waitlist.join',
     method: 'post',

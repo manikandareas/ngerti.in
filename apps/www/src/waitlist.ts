@@ -1,5 +1,6 @@
 import { randomPixelAvatar, renderPixels, samplePose } from '../../../packages/pixel-avatar/engine'
 import { eggPixels, spritePaths } from './sprites'
+import { visitorId } from './visitor'
 
 import type { PixelAvatar } from '../../../packages/pixel-avatar/engine'
 
@@ -188,7 +189,7 @@ form.addEventListener('submit', async (event) => {
     const response = await fetch(form.action, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: address(), ...(task ? { useCase: task } : {}) }),
+      body: JSON.stringify({ email: address(), ...(task ? { useCase: task } : {}), visitorId }),
       signal: AbortSignal.timeout(15_000),
     })
     if (!response.ok || (await response.json()).ok === true) status = response.status

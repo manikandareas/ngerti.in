@@ -69,9 +69,10 @@ app.use(
   cors({
     origin: (origin, c) => {
       if (!config.cloud?.enabled) return '*'
-      // The marketing site may only join the waitlist; the rest stays workspace-only.
+      // Only the two public waitlist routes are available to the marketing site.
       const allowed =
-        c.req.path === '/waitlist' && origin === config.auth.wwwOrigin
+        (c.req.path === '/waitlist' || c.req.path === '/waitlist/visit') &&
+        origin === config.auth.wwwOrigin
           ? config.auth.wwwOrigin
           : (config.auth.workspaceOrigin ?? config.auth.publicBaseUrl)
 

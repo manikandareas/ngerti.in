@@ -7,6 +7,7 @@ import { invitedLetter, renderLetter } from '@/lib/waitlist-email'
 import { openInvitation, waitlist } from '@/lib/waitlist-store'
 
 import { founderTrial, trialRows } from './founder-trial'
+import { waitlistFunnel } from './funnel'
 import { disabled } from './policy'
 
 import type { Command, WaitlistRow } from './contract'
@@ -27,7 +28,7 @@ function canInvite(global: Policy, now: Date) {
   )
 }
 
-export async function readWaitlist(tx: Transaction, global: Policy, after?: string) {
+export async function readWaitlist(tx: Transaction, global: Policy, days: number, after?: string) {
   const { session, now } = tx
   const entries = await waitlist()
     .find(after ? { _id: { $gt: after } } : {}, { session })
@@ -75,6 +76,7 @@ export async function readWaitlist(tx: Transaction, global: Policy, after?: stri
 
   return {
     rows,
+    funnel: await waitlistFunnel(tx, days),
     next: entries.length > 50 ? rows.at(-1)?.email : undefined,
     canInvite: canInvite(global, now),
     trial: founderTrial,
@@ -149,6 +151,9 @@ export async function dispatchInvitation(email: string, id: string) {
   await waitlist().updateOne(
     { _id: email, 'invitation.id': id },
     {
+      ...((delivery === 'provider_accepted' || delivery === 'simulated') && {
+        $min: { firstInviteSentAt: new Date() },
+      }),
       $set: {
         'invitation.delivery': delivery,
         ...(messageId && { 'invitation.providerMessageId': messageId }),

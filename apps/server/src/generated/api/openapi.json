@@ -2833,6 +2833,69 @@
         }
       }
     },
+    "/waitlist/visit": {
+      "post": {
+        "operationId": "waitlist.visit",
+        "tags": [
+          "Waitlist"
+        ],
+        "summary": "Count an anonymous website visit",
+        "description": "Cloud only. Accepts a random browser ID with no page or referrer information.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "visitorId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  }
+                },
+                "required": [
+                  "visitorId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request"
+          },
+          "401": {
+            "description": "Unauthorized"
+          },
+          "404": {
+            "description": "Not found"
+          }
+        }
+      }
+    },
     "/waitlist": {
       "post": {
         "operationId": "waitlist.join",
@@ -2848,6 +2911,10 @@
               "schema": {
                 "type": "object",
                 "properties": {
+                  "visitorId": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+                  },
                   "email": {
                     "type": "string",
                     "format": "email",
@@ -4445,6 +4512,13 @@
                     },
                     "accessRequested": {
                       "type": "boolean"
+                    },
+                    "trial": {
+                      "type": "string",
+                      "enum": [
+                        "pending",
+                        "granted"
+                      ]
                     },
                     "routines": {
                       "type": "array",

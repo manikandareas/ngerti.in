@@ -170,7 +170,7 @@ export function Layout({
                   : (data.detail?.team.label ?? 'All teams')}
               </small>
             </div>
-            {['Overview', 'Billing', 'AI & Credits'].includes(page) && (
+            {['Overview', 'Waitlist', 'Billing', 'AI & Credits'].includes(page) && (
               <select
                 className="compact"
                 value={query.days ?? 14}

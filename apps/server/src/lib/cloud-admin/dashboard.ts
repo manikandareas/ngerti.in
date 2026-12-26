@@ -178,7 +178,7 @@ export async function dashboard(tx: Transaction, who: Principal, q: Query): Prom
   const result: Dashboard = {
     ...(await access(tx, who)),
     ...(q.waitlist && {
-      waitlist: await readWaitlist(tx, await policy(tx, GLOBAL), q.waitlist.after),
+      waitlist: await readWaitlist(tx, await policy(tx, GLOBAL), q.days ?? 14, q.waitlist.after),
     }),
     budget: await projectBudget(tx),
     credential: await credential(tx),

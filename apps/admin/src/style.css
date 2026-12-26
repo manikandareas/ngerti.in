@@ -581,6 +581,25 @@
   .panel > .padded {
     padding-top: 4px;
   }
+  .funnel :is(th, td):not(:first-child) {
+    text-align: right;
+    width: 14%;
+  }
+  .funnel td {
+    padding-block: 9px;
+  }
+  .funnel-track {
+    flex: 1;
+    height: 8px;
+    background: var(--soft);
+    border-radius: 4px;
+  }
+  .funnel-track > span {
+    display: block;
+    height: 100%;
+    background: var(--peach);
+    border-radius: inherit;
+  }
   .metrics {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));

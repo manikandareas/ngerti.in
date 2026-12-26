@@ -529,6 +529,7 @@
   "POST /teams/migration/import": "user",
   "POST /teams/migration/preview": "user",
   "POST /waitlist": "public",
+  "POST /waitlist/visit": "public",
   "POST /webhooks/:triggerId": "public",
   "POST /webhooks/composio": "public",
   "POST /webhooks/github": "public",

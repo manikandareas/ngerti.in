@@ -1,15 +1,18 @@
 import { Hono } from 'hono'
 
-import { waitlistRequestSchema } from '@/lib/api/waitlist'
+import { config } from '@/config'
+import { visitRequestSchema, waitlistRequestSchema } from '@/lib/api/waitlist'
+import { isCloud } from '@/lib/instance/cloud'
 import { clientIp } from '@/lib/request-origin'
 import { zv } from '@/lib/validate'
-import { consumeWaitlistRateLimit, joinWaitlist } from '@/lib/waitlist'
+import { consumeWaitlistRateLimit, joinWaitlist, recordVisit } from '@/lib/waitlist'
 
-import type { DownloadHandoffRateLimitResult } from '@/lib/download-handoff-rate-limit'
 import type { WaitlistRequest } from '@/lib/waitlist'
+import type { MiddlewareHandler } from 'hono'
 
 type Dependencies = {
-  consume(clientIp: string): Promise<DownloadHandoffRateLimitResult>
+  consume: typeof consumeWaitlistRateLimit
+  visit(visitorId: string): Promise<void>
   join(request: WaitlistRequest): Promise<void>
 }
 
@@ -18,13 +21,30 @@ type Dependencies = {
 export function createWaitlistRoutes(dependencies: Dependencies) {
   const routes = new Hono()
 
-  routes.post('/', zv('json', waitlistRequestSchema), async (c) => {
-    const ip =
-      clientIp(c.req.header('CF-Connecting-IP'), c.req.header('X-Forwarded-For')) ?? 'unknown'
-    const result = await dependencies.consume(ip)
+  const limit =
+    (visit: boolean): MiddlewareHandler =>
+    async (c, next) => {
+      if (
+        visit &&
+        (!isCloud() || !config.auth.wwwOrigin || c.req.header('Origin') !== config.auth.wwwOrigin)
+      )
+        return c.notFound()
+      const ip =
+        clientIp(c.req.header('CF-Connecting-IP'), c.req.header('X-Forwarded-For')) ?? 'unknown'
+      const result = await dependencies.consume(ip, visit)
 
-    if (result === 'limited') return c.json({ error: 'rate_limited' }, 429)
-    if (result === 'unavailable') return c.json({ error: 'limiter_unavailable' }, 503)
+      if (result === 'limited') return c.json({ error: 'rate_limited' }, 429)
+      if (result === 'unavailable') return c.json({ error: 'limiter_unavailable' }, 503)
+      await next()
+    }
+
+  routes.post('/visit', zv('json', visitRequestSchema), limit(true), async (c) => {
+    await dependencies.visit(c.req.valid('json').visitorId)
+
+    return c.json({ ok: true })
+  })
+
+  routes.post('/', zv('json', waitlistRequestSchema), limit(false), async (c) => {
     await dependencies.join(c.req.valid('json'))
 
     return c.json({ ok: true })
@@ -35,5 +55,6 @@ export function createWaitlistRoutes(dependencies: Dependencies) {
 
 export const waitlistRoutes = createWaitlistRoutes({
   consume: consumeWaitlistRateLimit,
+  visit: recordVisit,
   join: joinWaitlist,
 })

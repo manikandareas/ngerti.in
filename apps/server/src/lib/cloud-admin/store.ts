@@ -1,5 +1,5 @@
 import { db } from '@/lib/db'
-import { waitlist } from '@/lib/waitlist-store'
+import { visitors, waitlist } from '@/lib/waitlist-store'
 
 import type { ActionResult, Service } from './contract'
 import type { Member, Unit } from '@/lib/billing/records'
@@ -156,6 +156,8 @@ export async function prepareControls() {
   const s = adminStore()
 
   await Promise.all([
+    visitors().createIndex({ lastSeenAt: 1 }, { expireAfterSeconds: 30 * 86400 }, {}),
+    waitlist().createIndex({ createdAt: 1 }),
     waitlist().createIndex({ 'invitation.teamId': 1 }, { unique: true, sparse: true }, {}),
     s.policies.createIndex({ revision: 1 }),
     s.incidents.createIndex({ ref: 1 }, { unique: true }),

@@ -11,6 +11,10 @@ import type { Overview } from './contract'
 import type { Transaction } from '@/lib/billing/storage'
 
 const DAY = 86400_000
+
+export const reportingStart = (now: Date, days: number) =>
+  new Date(Math.floor(now.getTime() / DAY) * DAY - (days - 1) * DAY)
+
 const dateKey = (date: string) => ({ $dateToString: { date, format: '%Y-%m-%d', timezone: 'UTC' } })
 
 type Count = { _id: string; count: number }
@@ -25,7 +29,7 @@ export async function overview(
   const { incidents } = adminStore()
   const opts = { session: tx.session }
   const scope = teamId ? { teamId } : {}
-  const start = new Date(Math.floor(tx.now.getTime() / DAY) * DAY - (days - 1) * DAY)
+  const start = reportingStart(tx.now, days)
   const recent = { $gte: start, $lte: tx.now }
   const signups = await users().countDocuments(
     {

@@ -1,6 +1,9 @@
+import { randomUUID } from 'node:crypto'
+
 import { describe, expect, test } from 'bun:test'
 import { Hono } from 'hono'
 
+import { config } from '@/config'
 import { errorHandler } from '@/lib/errors'
 import { createWaitlistRoutes } from '@/routes/waitlist'
 
@@ -10,16 +13,22 @@ import type { WaitlistRequest } from '@/lib/waitlist'
 function setup(limit: DownloadHandoffRateLimitResult = 'allowed') {
   const joined: WaitlistRequest[] = []
   const clients: string[] = []
+  const visits: string[] = []
   const app = new Hono()
 
   app.onError(errorHandler)
   app.route(
     '/waitlist',
     createWaitlistRoutes({
-      consume: (ip) => {
-        clients.push(ip)
+      consume: (ip, visit) => {
+        clients.push(visit ? 'visit' : ip)
 
         return Promise.resolve(limit)
+      },
+      visit: (id) => {
+        visits.push(id)
+
+        return Promise.resolve()
       },
       join: (request) => {
         joined.push(request)
@@ -29,17 +38,41 @@ function setup(limit: DownloadHandoffRateLimitResult = 'allowed') {
     }),
   )
 
-  const post = (body: unknown) =>
-    app.request('/waitlist', {
+  const post = (body: unknown, path = '/waitlist', origin = 'https://www.example.com') =>
+    app.request(path, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.7' },
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': '203.0.113.7', origin },
       body: JSON.stringify(body),
     })
 
-  return { post, joined, clients }
+  return { post, joined, clients, visits }
 }
 
 describe('waitlist route', () => {
+  test('accepts only a random browser ID on the website visit route with its own quota', async () => {
+    const { post, joined, clients, visits } = setup()
+    const path = '/waitlist/visit'
+    const visitorId = randomUUID()
+    const { wwwOrigin } = config.auth
+    const { enabled } = config.cloud
+
+    try {
+      config.auth.wwwOrigin = 'https://www.example.com'
+      config.cloud.enabled = true
+      expect((await post({ visitorId, email: 'a@example.com' }, path)).status).toBe(400)
+      expect((await post({ visitorId: 'user@example.com' }, path)).status).toBe(400)
+      expect((await post({ visitorId }, path, 'https://another.example')).status).toBe(404)
+      expect((await post({ visitorId }, path)).status).toBe(200)
+      expect((await setup('limited').post({ visitorId }, path)).status).toBe(429)
+      expect(clients).toEqual(['visit'])
+      expect(visits).toEqual([visitorId])
+      expect(joined).toEqual([])
+    } finally {
+      Object.assign(config.auth, { wwwOrigin })
+      Object.assign(config.cloud, { enabled })
+    }
+  })
+
   test('normalizes the address before saving it', async () => {
     const { post, joined, clients } = setup()
     const response = await post({ email: '  Ana@Example.com ', useCase: ' Research ' })

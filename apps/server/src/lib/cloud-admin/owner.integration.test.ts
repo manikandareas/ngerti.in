@@ -21,7 +21,8 @@ import { CREDIT } from '@/lib/metering/journal'
 import { claimCommand } from '@/lib/metering/outbox'
 import { recoverCloud } from '@/lib/metering/recovery'
 import { finishRun } from '@/lib/metering/runs'
-import { waitlist } from '@/lib/waitlist-store'
+import { recordVisit } from '@/lib/waitlist'
+import { visitors, waitlist } from '@/lib/waitlist-store'
 
 import { firstOwnerEmail } from './bootstrap'
 import {
@@ -1074,6 +1075,9 @@ integration(
       delivery: 'simulated',
       invitationId: receipt.id,
     })
+    const sent = (await waitlist().findOne({ _id: email }))?.firstInviteSentAt
+
+    expect(sent).toBeInstanceOf(Date)
     await expect(assertSignupAllowed('wrong@example.invalid')).rejects.toThrow()
     expect(await assertSignupAllowed(email)).toBe(receipt.id)
 
@@ -1090,6 +1094,7 @@ integration(
     const next = (await replacement.json()) as { id: string; revision: number }
 
     expect(next.id).not.toBe(receipt.id)
+    expect((await waitlist().findOne({ _id: email }))?.firstInviteSentAt).toEqual(sent)
     const revoke = { action: 'revoke_invite', email, invitationId: next.id } as const
     const code = await issueEmailOtpCode(email)
 
@@ -1112,6 +1117,9 @@ integration(
   'Private waitlist • two founders have separate seats and one free period each',
   async () => {
     const { periods, accounts, allocations } = cloudStore()
+    const funnel = async () =>
+      ((await (await api('dashboard', { waitlist: {} })).json()) as Dashboard).waitlist!.funnel
+    const baseline = await funnel()
     const snapshot = async () => {
       const response = await api('dashboard', { waitlist: {} })
 
@@ -1218,6 +1226,14 @@ integration(
         expect((await cloudSummary({ userId: b.userId, teamId: b.teamId })).period).toBeNull()
     }
     await read()
+    expect(await funnel()).toEqual({
+      ...baseline,
+      joined: baseline.joined + 3,
+      invited: baseline.invited + 3,
+      verified: baseline.verified + 3,
+      workspaces: baseline.workspaces + 3,
+      trials: baseline.trials + 2,
+    })
     const { teamId, userId } = a
     const period = await periods.findOne({ teamId })
 
@@ -1237,4 +1253,54 @@ integration(
     expect(await periods.countDocuments({ teamId })).toBe(1)
   },
   30_000,
+)
+
+integration(
+  'Private waitlist • anonymous conversion and signup cohorts span all pages',
+  async () => {
+    const day = 86_400_000
+
+    setSystemTime(new Date(Date.now() + 31 * day))
+    await signIn()
+    const since = (days: number) => new Date(Date.now() - days * day)
+    const visitor = randomUUID()
+
+    await recordVisit(visitor)
+    await recordVisit(visitor, true)
+    await recordVisit(visitor)
+    await recordVisit(randomUUID())
+    const stored = await visitors().findOne({ lastSignupAt: { $exists: true } })
+
+    expect(stored).toEqual({
+      _id: expect.stringMatching(/^[0-9a-f]{64}$/),
+      lastSeenAt: expect.any(Date),
+      lastSignupAt: expect.any(Date),
+    })
+    await waitlist().insertMany(
+      Array.from({ length: 53 }, (_, i) => ({
+        _id: `cohort${String(i)}@example.invalid`,
+        useCase: privateContent,
+        createdAt: since([8, 16][i] ?? 1),
+        ...(i === 2 && { firstInviteSentAt: since(0) }),
+      })),
+    )
+    for (const [days, joined] of [
+      [7, 51],
+      [14, 52],
+      [30, 53],
+    ] as const) {
+      const request = { days, waitlist: { after: 'cohort9@example.invalid' } }
+      const response = (await (await api('dashboard', request)).json()) as Dashboard
+
+      expect(response.waitlist!.funnel).toEqual({
+        visitors: 2,
+        convertedVisitors: 1,
+        joined,
+        invited: 1,
+        verified: 0,
+        workspaces: 0,
+        trials: 0,
+      })
+    }
+  },
 )

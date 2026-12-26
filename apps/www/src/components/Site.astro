@@ -17,6 +17,9 @@ const canonical = new URL(Astro.url.pathname, 'https://ngerti.in')
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>
+      import '../visitor'
+    </script>
     <script is:inline>
       try {
         if (sessionStorage.getItem('ngertiin-theme') === 'dark') document.documentElement.classList.remove('light')

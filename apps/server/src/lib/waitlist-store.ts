@@ -10,6 +10,7 @@ export type WaitlistEntry = {
   createdAt: Date
   providerAcceptedAt?: Date
   providerMessageId?: string
+  firstInviteSentAt?: Date
   invitation?: {
     id: string
     expiresAt: Date
@@ -26,7 +27,11 @@ export type WaitlistEntry = {
 
 export const waitlist = () => db().collection<WaitlistEntry>('waitlist')
 
-const trialPrefix = 'founder-'
+// Only a digest of the random browser ID and two dates. No link to a waitlist entry.
+export const visitors = () =>
+  db().collection<{ _id: string; lastSeenAt: Date; lastSignupAt?: Date }>('waitlist_visitors')
+
+export const trialPrefix = 'founder-'
 
 export const trialSource = (invitationId: string) => trialPrefix + invitationId
 

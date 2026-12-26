@@ -195,6 +195,15 @@ export type Credential = {
   lastUsed?: string
   expires?: string
 }
+export type WaitlistFunnel = {
+  visitors: number
+  convertedVisitors: number
+  joined: number
+  invited: number
+  verified: number
+  workspaces: number
+  trials: number
+}
 export type WaitlistRow = {
   email: string
   joined: string
@@ -219,6 +228,7 @@ export type WaitlistRow = {
 }
 export type Dashboard = Access & {
   waitlist?: {
+    funnel: WaitlistFunnel
     rows: WaitlistRow[]
     next?: string
     canInvite: boolean

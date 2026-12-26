@@ -1,8 +1,9 @@
 // Today's Routines on one line of time. The server keeps no log of runs, only the latest one of each.
-import { botOf, byId, faceOf, isRunning } from '../chat/bots'
+import { botOf, byId, faceOf, isBot, isRunning } from '../chat/bots'
 
 import type { AgentTrigger } from '../../../../web/src/api/agent-trigger-types'
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
+import type { Server } from '../../api/servers'
 import type { FaceOf } from '../../kit/face'
 
 export type BotRef = { id: string; name: string; face: FaceOf }
@@ -19,6 +20,7 @@ export function botRef(
 }
 
 type Row = {
+  scope?: Server
   routineId: string
   title: string
   bot?: BotRef
@@ -93,11 +95,61 @@ function lastRun(routine: AgentTrigger, busy: boolean, now: number): Run | undef
 
 const midnight = (at: number) => new Date(at).setHours(0, 0, 0, 0)
 
+/** Finished loops and elapsed or cancelled one-time runs cannot be turned back on. */
+function resumable(routine: AgentTrigger, now: number) {
+  const reason = routine.loopProgress?.reason
+
+  if (reason === 'condition_met' || reason === 'run_limit') return false
+  if (routine.projectPolicy?.continueAtReset) return false
+
+  return !routine.onceAt || Date.parse(routine.onceAt) > now
+}
+
+function canRunForGroup(bot: AgentConversation, group: AgentConversation) {
+  if (!isBot(bot) || bot.archivedAt || bot.teamId !== group.teamId) return false
+
+  return group.owner && bot.owner ? group.owner.id === bot.owner.id : group.isOwner && bot.isOwner
+}
+
+/** Match the server's current group executor, keeping the group as the destination chat. */
+export function routineBot(
+  rows: ReadonlyMap<string, AgentConversation>,
+  { targetSessionId, groupRoutineExecutor: executor }: AgentTrigger,
+): BotRef | undefined {
+  if (!executor) return botRef(rows, targetSessionId)
+  const group = rows.get(targetSessionId ?? '')
+
+  if (!group?.group || group.kind !== 'channel' || group.archivedAt || !group.teamId)
+    return undefined
+  const members = new Set(group.agentSessionIds)
+  const candidates = executor === 'auto' ? [group.leadAgentSessionId, ...members] : [executor]
+
+  for (const id of candidates) {
+    if (!id || !members.has(id)) continue
+    const bot = rows.get(id)
+
+    if (bot && canRunForGroup(bot, group)) return botRef(rows, id)
+  }
+
+  return undefined
+}
+
+/** A group has no runtime of its own. A direct Task keeps its own run state. */
+function executionSession(routine: AgentTrigger, bot?: BotRef) {
+  return (routine.groupRoutineExecutor ? bot?.id : routine.targetSessionId) ?? ''
+}
+
+function nextTime(routine: AgentTrigger) {
+  // A one-time listing keeps the original due date while a delivery waits for quota.
+  return Date.parse(routine.projectDelivery?.resetAt ?? routine.nextRunAt ?? '')
+}
+
 /** Today in the phone's zone, each part by time. The now-line goes between the two. */
 export function timeline(
   routines: readonly AgentTrigger[],
   conversations: readonly AgentConversation[],
   now: number,
+  scope?: Server,
 ): { past: PastRun[]; coming: ComingRun[] } {
   const rows = byId(conversations)
   const today = (at: number) => midnight(at) === midnight(now)
@@ -107,30 +159,29 @@ export function timeline(
   for (const routine of routines) {
     // A webhook waits for someone else; it has no time of day.
     if (routine.triggerType === 'webhook') continue
+    const bot = routineBot(rows, routine)
     const row = {
+      scope,
       routineId: routine.id,
       title: routine.name,
-      bot: botRef(rows, routine.targetSessionId),
+      bot,
       chat: routine.targetSessionId,
       canManage: routine.canManage ?? false,
     }
 
-    const chat = rows.get(routine.targetSessionId ?? '')
+    const chat = rows.get(executionSession(routine, bot))
     const run = lastRun(routine, chat !== undefined && isRunning(chat), now)
     const ranToday = run && today(run.at) ? run : undefined
 
     if (!routine.enabled) {
-      // A one-time or a finished loop is over, not paused: there is nothing left to change.
-      const spent = Boolean(routine.onceAt) && Date.parse(routine.onceAt ?? '') < now
-
-      if (!spent && !routine.loopProgress?.reason) coming.push({ ...row, paused: true })
+      if (resumable(routine, now)) coming.push({ ...row, paused: true })
       else if (ranToday) past.push({ ...row, ...ranToday, canManage: false })
       continue
     }
-    const next = routine.nextRunAt ? Date.parse(routine.nextRunAt) : undefined
+    const next = nextTime(routine)
 
     if (ranToday) past.push({ ...row, ...ranToday })
-    if (next !== undefined && today(next)) coming.push({ ...row, at: next, paused: false })
+    if (next > now && today(next)) coming.push({ ...row, at: next, paused: false })
   }
   past.sort((a, b) => a.at - b.at)
   coming.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity))

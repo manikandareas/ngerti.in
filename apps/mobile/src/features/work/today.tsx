@@ -32,7 +32,7 @@ const isPast = (run: PastRun | ComingRun): run is PastRun => 'state' in run
 async function change(run: PastRun | ComingRun, off: boolean) {
   const words = copy().work
 
-  if (await pause(run.routineId, off)) {
+  if (await pause(run.routineId, off, run.scope)) {
     haptics.warning()
     snack.show({ text: words.failed })
 
@@ -128,7 +128,9 @@ function Stop({ run, onOpen }: { run: PastRun | ComingRun; onOpen?: () => void }
         note={note}
         noteClass={wrong ? 'text-status-danger' : 'text-tertiary'}
         end={null}
-        label={[time, run.title, run.bot?.name, note].filter(Boolean).join(', ')}
+        label={[time, run.title, run.bot?.name, note === run.bot?.name ? undefined : note]
+          .filter(Boolean)
+          .join(', ')}
         onPress={onOpen}
       />
     </View>
@@ -164,7 +166,7 @@ function Again({ run }: { run: PastRun }) {
     setBusy(true)
     // A computer that stays off has already said so itself.
     if (!asleep || (await wake({ id: device.deviceId, name: device.label }))) {
-      const failed = await runNow(run.routineId)
+      const failed = await runNow(run.routineId, run.scope)
 
       haptics[failed ? 'warning' : 'success']()
       snack.show({ text: failed ? words.failed : words.started(run.title) })

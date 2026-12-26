@@ -3,7 +3,7 @@ import { randomUUID } from 'expo-crypto'
 import { useCallback, useMemo } from 'react'
 
 import { ApiError } from '../../api/client'
-import { useConversations, useRoutines } from '../../api/hooks'
+import { useConversations, useRoutines, useSession } from '../../api/hooks'
 import { keys, queryClient } from '../../api/queries'
 import { servers } from '../../api/servers'
 import { apiFor } from '../../api/use-server'
@@ -11,6 +11,7 @@ import { useNow } from '../../kit/use-now'
 
 import { timeline } from './timeline'
 
+import type { AgentTrigger } from '../../../../web/src/api/agent-trigger-types'
 import type { Api } from '../../api/client'
 import type { Server } from '../../api/servers'
 import type { QueryKey } from '@tanstack/react-query'
@@ -19,6 +20,7 @@ export type Status = 'loading' | 'ready' | 'failed'
 
 /** What is already read stays on screen when a later read fails. */
 export function statusOf({ data, error }: { data: unknown; error: unknown }): Status {
+  if (error instanceof ApiError && [401, 403, 404].includes(error.status)) return 'failed'
   if (data !== undefined) return 'ready'
 
   return error ? 'failed' : 'loading'
@@ -35,10 +37,17 @@ export const codeOf = (error: unknown): string =>
 export async function write(
   list: (server: Server) => QueryKey,
   call: (api: Api, teamId: string, server: Server) => Promise<unknown>,
+  scope?: Server,
 ): Promise<string | undefined> {
   const server = servers.active()
 
-  if (!server) return 'offline'
+  if (!server || !servers.signedIn(server.id)) return 'offline'
+  // A confirmation, Undo or wake can finish after a workspace switch.
+  if (
+    scope &&
+    (scope.id !== server.id || scope.user.id !== server.user.id || scope.teamId !== server.teamId)
+  )
+    return 'forbidden'
   try {
     await call(apiFor(server), server.teamId, server)
 
@@ -55,22 +64,43 @@ const routinePath = (teamId: string, id: string) =>
 const routines = ({ id, teamId }: Server) => keys.routines(id, teamId)
 
 /** `on` pauses it, `false` lets it run again. Gives the failure's code. */
-export const pause = (id: string, on: boolean): Promise<string | undefined> =>
-  write(routines, (api, teamId) => api.send('PATCH', routinePath(teamId, id), { enabled: !on }))
+export const pause = (id: string, on: boolean, scope?: Server): Promise<string | undefined> =>
+  write(
+    routines,
+    async (api, teamId, server) => {
+      const updated = await api.send<AgentTrigger>('PATCH', routinePath(teamId, id), {
+        enabled: !on,
+      })
 
-export const runNow = (id: string): Promise<string | undefined> =>
-  write(routines, (api, teamId) =>
-    api.send('POST', `${routinePath(teamId, id)}/test-fire`, { requestId: randomUUID() }),
+      // Only the listing includes permissions, descriptions and the next cron time.
+      queryClient.setQueryData<AgentTrigger[]>(routines(server), (rows) =>
+        rows?.map((row) =>
+          row.id === id && row.updatedAt <= updated.updatedAt
+            ? { ...row, ...updated, nextRunAt: updated.enabled ? updated.nextRunAt : null }
+            : row,
+        ),
+      )
+    },
+    scope,
+  )
+
+export const runNow = (id: string, scope?: Server): Promise<string | undefined> =>
+  write(
+    routines,
+    (api, teamId) =>
+      api.send('POST', `${routinePath(teamId, id)}/test-fire`, { requestId: randomUUID() }),
+    scope,
   )
 
 export function useToday() {
+  const scope = useSession()?.server
   const read = useRoutines()
   const conversations = useConversations().data
   const now = useNow(60_000)
   const { refetch } = read
   const day = useMemo(
-    () => timeline(read.data ?? [], conversations ?? [], now),
-    [read.data, conversations, now],
+    () => timeline(read.data ?? [], conversations ?? [], now, scope),
+    [read.data, conversations, now, scope],
   )
   const refresh = useCallback((): Promise<unknown> => refetch(), [refetch])
 

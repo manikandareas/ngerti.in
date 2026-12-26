@@ -1,5 +1,7 @@
 /** @jest-environment ./src/features/work/new-york.env.js */
-import { timeline } from './timeline'
+import { byId } from '../chat/bots'
+
+import { routineBot, timeline } from './timeline'
 
 import type { AgentTrigger } from '../../../../web/src/api/agent-trigger-types'
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
@@ -17,10 +19,11 @@ const routine = (id: string, more: Partial<AgentTrigger> = {}): AgentTrigger => 
   ...more,
 })
 const at = (text: string) => Date.parse(text)
+const noon = at('2026-12-25T12:00:00-05:00')
 const titles = (rows: { title: string }[]) => rows.map((row) => row.title)
 
 test('today runs from local midnight to local midnight', () => {
-  const now = at('2026-12-25T12:00:00-05:00')
+  const now = noon
   const { past, coming } = timeline(
     [
       routine('yesterday', { lastRunAt: '2026-12-24T23:59:00-05:00' }),
@@ -62,7 +65,7 @@ test('a paused Routine is only in the future part, marked paused', () => {
       routine('hook', { triggerType: 'webhook', enabled: false }),
     ],
     [],
-    at('2026-12-25T12:00:00-05:00'),
+    noon,
   )
 
   expect(past).toEqual([])
@@ -84,7 +87,7 @@ test('a missed run is marked, and a failed one says which way', () => {
       }),
     ],
     [],
-    at('2026-12-25T12:00:00-05:00'),
+    noon,
   )
 
   expect(past.map(({ title, state, code, chat }) => [title, state, code, chat])).toEqual([
@@ -94,7 +97,7 @@ test('a missed run is marked, and a failed one says which way', () => {
 })
 
 test('a start without a result is at work while its chat is, and failed after that', () => {
-  const now = at('2026-12-25T12:00:00-05:00')
+  const now = noon
   const chat = (sessionId: string, more: Partial<AgentConversation> = {}) =>
     ({ sessionId, ...more }) as AgentConversation
   const fired = {
@@ -112,10 +115,7 @@ test('a start without a result is at work while its chat is, and failed after th
       routine('missed', { ...fired, missedRunAt: '2026-12-25T09:00:00-05:00' }),
       routine('quota', { ...fired, projectDelivery: { state: 'waiting', at: fired.lastFiredAt } }),
     ],
-    [
-      chat('busy', { runtimeState: { state: 'active' } } as Partial<AgentConversation>),
-      chat('idle'),
-    ],
+    [chat('busy', { activeRun: { streamId: 'stream', startedAt: null } }), chat('idle')],
     now,
   )
 
@@ -140,9 +140,111 @@ test('a one-time Routine that ran today is in the past, with nothing left to cha
       }),
     ],
     [],
-    at('2026-12-25T12:00:00-05:00'),
+    noon,
   )
 
   expect(past).toMatchObject([{ title: 'once', state: 'done', canManage: false }])
   expect(coming).toEqual([])
+})
+
+test('a waiting delivery uses its reset, not the elapsed one-time schedule', () => {
+  const now = noon
+  const then = '2026-12-25T08:00:00-05:00'
+  const resetAt = '2026-12-25T16:45:00-05:00'
+  const { past, coming } = timeline(
+    [
+      routine('waiting', {
+        onceAt: then,
+        nextRunAt: then,
+        projectDelivery: { state: 'waiting', at: then, resetAt },
+      }),
+      routine('elapsed', { onceAt: then, nextRunAt: then }),
+      routine('old', { nextRunAt: '2026-12-25T11:58:00-05:00' }),
+    ],
+    [],
+    now,
+  )
+
+  expect(past).toMatchObject([{ title: 'waiting', state: 'waiting' }])
+  expect(coming).toMatchObject([{ title: 'waiting', at: at(resetAt) }])
+})
+
+test('a paused safety-limit loop can resume, a finished loop and cancelled continuation cannot', () => {
+  const paused = { enabled: false, triggerType: 'loop' } as const
+  const { coming } = timeline(
+    [
+      routine('safety', { ...paused, loopProgress: { runs: 12, reason: 'safety_limit' } }),
+      routine('ended', { ...paused, loopProgress: { runs: 8, reason: 'run_limit' } }),
+      routine('cancelled', {
+        enabled: false,
+        projectPolicy: {
+          projectId: 'p',
+          target: 'current',
+          resumeAtReset: true,
+          continueAtReset: true,
+        },
+      }),
+    ],
+    [],
+    noon,
+  )
+
+  expect(coming).toMatchObject([{ title: 'safety', paused: true, canManage: true }])
+})
+
+test('a group Routine shows the selected Bot and opens the group', () => {
+  const { coming } = timeline(
+    [
+      routine('group', {
+        targetSessionId: 'room',
+        groupRoutineExecutor: 'bot',
+        nextRunAt: '2026-12-25T16:00:00-05:00',
+      }),
+    ],
+    [
+      {
+        sessionId: 'room',
+        kind: 'channel',
+        group: true,
+        teamId: 't',
+        isOwner: true,
+        agentSessionIds: ['bot'],
+      },
+      { sessionId: 'bot', title: 'Aria', avatar: 'aria', teamId: 't', isOwner: true },
+    ] as AgentConversation[],
+    noon,
+  )
+
+  expect(coming).toMatchObject([{ bot: { name: 'Aria' }, chat: 'room' }])
+})
+
+test('auto prefers the lead, then an active member of the same owner and team', () => {
+  const owner = { id: 'u', name: 'Alex', email: 'alex@example.org' }
+  const member = { teamId: 't', owner, avatar: 'aria' }
+  const rows = byId([
+    {
+      sessionId: 'room',
+      kind: 'channel',
+      group: true,
+      teamId: 't',
+      owner,
+      leadAgentSessionId: 'lead',
+      agentSessionIds: ['absent', 'otherTeam', 'otherOwner', 'active', 'lead'],
+    },
+    { ...member, sessionId: 'otherTeam', teamId: 'u' },
+    { ...member, sessionId: 'otherOwner', owner: { ...owner, id: 'someone-else' } },
+    { ...member, sessionId: 'active' },
+    { ...member, sessionId: 'lead' },
+    { ...member, sessionId: 'removed' },
+    { sessionId: 'task', parentSessionId: 'active' },
+  ] as AgentConversation[])
+  const executor = (groupRoutineExecutor: string) =>
+    routineBot(rows, routine('group', { targetSessionId: 'room', groupRoutineExecutor }))
+
+  expect(executor('auto')?.id).toBe('lead')
+  rows.set('lead', { ...rows.get('lead')!, archivedAt: '2026-12-25T14:00:00Z' })
+  expect(executor('auto')?.id).toBe('active')
+  expect(executor('lead')).toBeUndefined()
+  expect(executor('removed')).toBeUndefined()
+  expect(routineBot(rows, routine('regular', { targetSessionId: 'task' }))?.id).toBe('active')
 })

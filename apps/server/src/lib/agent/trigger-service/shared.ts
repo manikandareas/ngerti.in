@@ -204,7 +204,11 @@ export function serializeTrigger(
           updatedAt: trigger.updatedAt,
           heartbeatIntervalSeconds: trigger.heartbeatIntervalSeconds,
           ...(exposeGroupInstructions
-            ? { heartbeatOutcome: trigger.heartbeatOutcome, lastRunAt: trigger.lastRunAt }
+            ? {
+                heartbeatOutcome: trigger.heartbeatOutcome,
+                lastRunAt: trigger.lastRunAt,
+                lastFiredAt: trigger.lastFiredAt,
+              }
             : {}),
           messageTemplate: '',
           timeZone: undefined,

@@ -118,6 +118,18 @@ test('a change and its record land in one transaction, without the webhook secre
   expect(records[2]).not.toHaveProperty('after')
 })
 
+test('only the owner sees the last time a proactive check fired', () => {
+  const check = {
+    ...trigger('owners-task'),
+    triggerType: 'heartbeat' as const,
+    proactive: { mail: true },
+    lastFiredAt: new Date(),
+  }
+
+  expect(serializeTrigger(check)).toHaveProperty('lastFiredAt', check.lastFiredAt)
+  expect(serializeTrigger(check, false, false)).not.toHaveProperty('lastFiredAt')
+})
+
 test('a write that lost its revision fence records nothing', async () => {
   const lost = await writeTrigger(
     { before: trigger('owners-task'), by: { actorId: 'owner', via: 'request' } },

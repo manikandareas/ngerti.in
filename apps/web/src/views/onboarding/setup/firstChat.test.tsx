@@ -179,3 +179,42 @@ test('a managed offer saves a deferred profile without picking a local runtime',
     el.remove()
   }
 })
+
+test('a lone Cloud offer is visible and reversible before the Chief introduction', async () => {
+  const el = dom.document.createElement('div')
+
+  dom.document.body.append(el)
+  const root = createRoot(el as unknown as HTMLElement)
+  const client = new QueryClient()
+  const count = start.mock.calls.length
+
+  try {
+    available = []
+    offer = { connectionId: 'managed', revision: 4, version: 'notice' }
+    await act(() =>
+      root.render(
+        <QueryClientProvider client={client}>
+          <ChiefIntroduction teamId="cloud" settings={{ chiefRevision: 1 } as ProactiveSettings} />
+        </QueryClientProvider>,
+      ),
+    )
+    const choice = findButton(el, 'button[aria-pressed="false"]')
+    const submit = [...el.querySelectorAll<HTMLButtonElement>('button')].find(
+      (button) => button.textContent === 'Start chat',
+    )
+
+    expect(choice.textContent).toContain('Ngertiin AI')
+    expect(submit?.disabled).toBe(true)
+    await act(() => choice.click())
+    expect(choice.getAttribute('aria-pressed')).toBe('true')
+    expect(submit?.disabled).toBe(false)
+    await act(() => choice.click())
+    expect(submit?.disabled).toBe(true)
+    expect(start.mock.calls).toHaveLength(count)
+  } finally {
+    available = [account]
+    offer = undefined
+    await act(() => root.unmount())
+    el.remove()
+  }
+})

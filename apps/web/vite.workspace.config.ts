@@ -3,11 +3,13 @@ import { defineConfig } from 'vite'
 
 import postcss from './postcss.config.js'
 import { dataAssets } from './vite.data-assets'
+import { mobileGallery } from './vite.mobile-gallery.mjs'
 
 export default defineConfig(({ command }) => ({
   plugins: [
     react(),
     dataAssets(),
+    mobileGallery(),
     {
       name: 'workspace-product-only',
       apply: 'build',

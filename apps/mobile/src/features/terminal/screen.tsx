@@ -1,6 +1,6 @@
 // A shell on the computer, with the keys a phone keyboard lacks.
 import { useRouter } from 'expo-router'
-import { Power } from 'lucide-react-native'
+import { Folder, GitBranch, Power } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
@@ -107,16 +107,28 @@ export function TerminalScreen({ id }: { id: string }) {
           note={state.state === 'open' ? state.label || task?.title : words.connecting}
           className="bg-[#0f0e14]"
           right={
-            state.state === 'open' && (
+            <>
               <IconButton
-                icon={Power}
-                label={words.end}
-                onPress={() => {
-                  leaving.current = true
-                  shell.current?.terminate()
-                }}
+                icon={GitBranch}
+                label={copy().code.changes}
+                onPress={() => router.navigate(`/review/${id}`)}
               />
-            )
+              <IconButton
+                icon={Folder}
+                label={copy().mobile.files}
+                onPress={() => router.navigate(`/project/${id}`)}
+              />
+              {state.state === 'open' && (
+                <IconButton
+                  icon={Power}
+                  label={words.end}
+                  onPress={() => {
+                    leaving.current = true
+                    shell.current?.terminate()
+                  }}
+                />
+              )}
+            </>
           }
         />
         <View className="flex-1">

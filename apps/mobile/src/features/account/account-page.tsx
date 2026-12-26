@@ -10,7 +10,6 @@ import {
   KeyRound,
   LockKeyhole,
   Monitor,
-  ShieldCheck,
   Store,
   Users,
 } from 'lucide-react-native'
@@ -45,7 +44,6 @@ export const PAGES = {
   memory: Brain,
   usage: Gauge,
   members: Users,
-  audit: ShieldCheck,
   notifications: Bell,
   security: LockKeyhole,
 } satisfies Record<string, LucideIcon>
@@ -53,7 +51,7 @@ export const PAGES = {
 export type PageName = keyof typeof PAGES
 
 const WORKPLACE: PageName[] = ['computers', 'market', 'files', 'logins']
-const PEOPLE: PageName[] = ['memory', 'usage', 'members', 'audit', 'notifications', 'security']
+const PEOPLE: PageName[] = ['memory', 'usage', 'members', 'notifications', 'security']
 
 export function PageRow({ name, note }: { name: PageName; note?: string }) {
   const router = useRouter()

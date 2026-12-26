@@ -20,7 +20,7 @@ export function SearchField({
   const hint = useCSSVariable('--color-tertiary') as string
 
   return (
-    <View className="mx-5 mb-2 min-h-[50px] flex-row items-center gap-3 rounded-[16px] bg-surface-sunken px-4">
+    <View className="mx-5 mb-2 min-h-[50px] flex-row items-center gap-3 rounded-full bg-surface-sunken px-4">
       <Icon of={Search} size={20} className="text-tertiary" />
       <TextInput
         value={value}

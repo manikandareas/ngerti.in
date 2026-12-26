@@ -1,5 +1,5 @@
 // Where a message is written. Nothing typed or picked here is lost before the outbox has it.
-import { ArrowUp, FileText, ListPlus, Plus, X } from 'lucide-react-native'
+import { ArrowUp, AudioLines, FileText, ListPlus, Mic, Plus, Square, X } from 'lucide-react-native'
 import { useImperativeHandle, useRef, useState } from 'react'
 import { Image, ScrollView, TextInput, View } from 'react-native'
 import { useCSSVariable } from 'uniwind'
@@ -13,6 +13,7 @@ import { Press } from '../../kit/press'
 import { T } from '../../kit/text'
 
 import { textOf } from './blocks'
+import { useDictation } from './dictation'
 import { isPicture } from './picture'
 import { plain } from './plain'
 
@@ -69,6 +70,7 @@ export function Composer({
   members,
   reply,
   busy,
+  runtime,
   onAdd,
   onClearReply,
   onSend,
@@ -84,6 +86,7 @@ export function Composer({
   reply?: { author: string; text: string }
   /** The message waits for the current reply of a Task to end. */
   busy: boolean
+  runtime?: React.ReactNode
   onAdd: () => void
   onClearReply: () => void
   onSend: (message: Pick<Outgoing, 'text' | 'files' | 'mentions'>) => void
@@ -101,12 +104,15 @@ export function Composer({
       ? []
       : members.filter(({ name }) => name.toLowerCase().startsWith(typed.toLowerCase()))
   const ready = text.trim() !== '' || files.length > 0
-
   const setDraft = (next: Draft) => {
     keep(next)
     if (next.text || next.files.length) unsent.set(chatId, next)
     else unsent.delete(chatId)
   }
+
+  const { dictating, dictate } = useDictation(members, (speech) =>
+    setDraft({ text: [text, speech].filter(Boolean).join(' '), files }),
+  )
 
   useImperativeHandle(ref, () => ({
     attach: (more) => setDraft({ text, files: [...files, ...more] }),
@@ -139,8 +145,8 @@ export function Composer({
     })
 
   return (
-    <View className="px-3">
-      {named.length > 0 && (
+    <View className="px-4">
+      {!dictating && named.length > 0 && (
         <ScrollView
           horizontal
           keyboardShouldPersistTaps="always"
@@ -175,7 +181,9 @@ export function Composer({
             <Attached
               key={file.uri}
               file={file}
-              onDrop={() => setDraft({ text, files: files.filter(({ uri }) => uri !== file.uri) })}
+              onDrop={() =>
+                !dictating && setDraft({ text, files: files.filter(({ uri }) => uri !== file.uri) })
+              }
             />
           ))}
         </ScrollView>
@@ -193,38 +201,46 @@ export function Composer({
           <IconButton icon={X} label={words.cancelReply} onPress={onClearReply} />
         </View>
       )}
-      <View className="flex-row items-end gap-1.5">
-        <IconButton icon={Plus} label={words.add} onPress={onAdd} />
+      <View className="flex-row items-end rounded-[27px] border border-line-control bg-surface-sunken p-1">
+        <IconButton icon={Plus} disabled={dictating} label={words.add} onPress={onAdd} />
         <TextInput
           ref={input}
           autoFocus={autoFocus}
           multiline
+          editable={!dictating}
           value={text}
           onChangeText={(next) => setDraft({ text: next, files })}
           accessibilityLabel={hint}
           placeholder={hint}
           placeholderTextColor={quiet}
-          className="max-h-32 min-h-11 min-w-0 flex-1 bg-surface-sunken px-4 pb-[10px] pt-[10px] text-[17px] text-primary ios:rounded-[22px] android:rounded-[26px]"
+          className="max-h-32 min-h-11 min-w-0 flex-1 px-1 py-[10px] text-[16px] leading-[23px] text-primary"
         />
-        <Press
-          disabled={!ready}
-          onPress={() => {
-            haptics.select()
-            send()
-          }}
-          onLongPress={steer}
-          accessibilityLabel={busy ? words.queue : words.send}
-          accessibilityActions={steer && [{ name: 'steer', label: words.steerNow }]}
-          onAccessibilityAction={steer}
-          className={`size-11 items-center justify-center rounded-full ${
-            ready ? 'bg-action-primary' : 'bg-surface-sunken'
-          }`}
-        >
-          <Icon
-            of={busy ? ListPlus : ArrowUp}
-            className={ready ? 'text-inverse' : 'text-tertiary'}
+        {!dictating && runtime}
+        {!dictating && (
+          <IconButton icon={Mic} label={copy().mobile.dictate} onPress={() => void dictate()} />
+        )}
+        {dictating || !ready ? (
+          <IconButton
+            filled
+            icon={dictating ? Square : AudioLines}
+            label={dictating ? copy().mobile.finish : copy().talk.speak}
+            onPress={() => void dictate()}
           />
-        </Press>
+        ) : (
+          <Press
+            onPress={() => {
+              haptics.select()
+              send()
+            }}
+            onLongPress={steer}
+            accessibilityLabel={busy ? words.queue : words.send}
+            accessibilityActions={steer && [{ name: 'steer', label: words.steerNow }]}
+            onAccessibilityAction={steer}
+            className="size-11 items-center justify-center rounded-full bg-action-primary"
+          >
+            <Icon of={busy ? ListPlus : ArrowUp} className="text-inverse" />
+          </Press>
+        )}
       </View>
     </View>
   )

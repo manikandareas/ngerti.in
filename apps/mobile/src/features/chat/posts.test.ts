@@ -147,7 +147,14 @@ test('the lines of the chat itself stand between the posts by their time', () =>
   expect(shown.map(({ id, parts: [part] }) => (part.type === 'notice' ? part : id))).toEqual([
     'a',
     { type: 'notice', code: 'agents_paused', count: 10, at: 1500 },
-    { type: 'notice', code: 'delegated', name: 'Mochi', sessionId: 'task', at: 1500 },
+    {
+      type: 'notice',
+      code: 'delegated',
+      name: 'Mochi',
+      target: 'Laporan',
+      sessionId: 'task',
+      at: 1500,
+    },
     'b',
     { type: 'notice', code: 'agent_reply_failed', name: 'Mochi', sessionId: 'bot', at: 3000 },
   ])
@@ -266,4 +273,22 @@ test('a quote of my own message says so, not my account name', () => {
 
   expect(authors('q')).toBe('You')
   expect(authors('older')).toBe('me@example.com')
+})
+
+test('timeline bars only expose display values and the linked conversation', () => {
+  const events = [
+    event('runtime_moved', 1000, { to: { label: 'Studio' }, text: 'private' }),
+    event('settings_changed', 1100, {
+      settings: [{ setting: 'model', to: { value: 'private', name: 'Model A' } }],
+    }),
+    event('conversation_forked', 1200, { forkSessionId: 'child' }),
+    event('participant_removed', 1300, { actor: { id: 'a' }, target: { id: 'a', name: 'Aria' } }),
+  ]
+
+  expect(postsOf([], channel, events, true).map((post) => post.parts[0])).toEqual([
+    { type: 'notice', code: 'runtime_moved', at: 1000, target: 'Studio' },
+    { type: 'notice', code: 'settings_changed', at: 1100, target: 'Model A' },
+    { type: 'notice', code: 'conversation_forked', at: 1200, sessionId: 'child' },
+    { type: 'notice', code: 'participant_left', at: 1300, name: 'Aria' },
+  ])
 })

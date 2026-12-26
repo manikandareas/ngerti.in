@@ -53,6 +53,7 @@ export type Chat = {
   archived: boolean
   /** A Task in a project has code to read. */
   code: boolean
+  progress?: string
 }
 
 export type Outgoing = {

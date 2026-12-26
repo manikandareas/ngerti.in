@@ -35,7 +35,7 @@ const tones = {
   primary: ['bg-action-primary', 'text-inverse'],
   quiet: ['bg-surface-sunken', 'text-primary'],
   danger: ['bg-status-danger', 'text-inverse'],
-  accent: ['bg-accent-primary', 'text-onattention'],
+  accent: ['bg-action-primary', 'text-inverse'],
 } as const
 
 export function BigButton({
@@ -53,7 +53,7 @@ export function BigButton({
 
   return (
     <Press
-      className={`kit-button flex-row items-center justify-center gap-2 disabled:opacity-40 ios:rounded-[16px] android:rounded-full ${fill} ${className}`}
+      className={`kit-button flex-row items-center justify-center gap-2 disabled:opacity-40 rounded-full ${fill} ${className}`}
       {...props}
     >
       {icon && <Icon of={icon} size={20} className={ink} />}

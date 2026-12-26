@@ -6,7 +6,9 @@ import { ApiError } from '../../api/client'
 import { useConversations, useDevices, useSession, useTeamQuery } from '../../api/hooks'
 import { keys, queryClient } from '../../api/queries'
 import { useServer } from '../../api/use-server'
-import { useOnline } from '../../kit/use-now'
+import { copy } from '../../copy'
+import { useOnline, useNow } from '../../kit/use-now'
+import { groupOf, stateOf } from '../code/groups'
 import { deviceOf } from '../office/rooms'
 
 import { botOf, botOfChat, byId, faceFrom, faceOf, isBot, isRunning, needsSetup } from './bots'
@@ -43,6 +45,7 @@ function parsed(message: AgentPersistedMessage): Message {
 }
 
 export function useChat(id: string) {
+  const now = useNow(30_000)
   const active = useServer()
   const session = useSession()
   const online = useOnline()
@@ -106,7 +109,9 @@ export function useChat(id: string) {
 
   const chat = useMemo<Chat | undefined>(() => {
     if (!row) return undefined
-    const bot = channel ? known.get(botOfChat(row) ?? '') : botOf(row, known)
+    const bot = channel
+      ? known.get(botOfChat(row) ?? '')
+      : (known.get(row.projectBot?.sessionId ?? '') ?? botOf(row, known))
     const alone = channel ? botOfChat(row) : undefined
     const members: Member[] = channel
       ? (agents ?? []).map(({ sessionId, title, avatar, avatarBackground, ownerId }) => ({
@@ -119,8 +124,9 @@ export function useChat(id: string) {
       : bot
         ? [{ id: bot.sessionId, name: bot.title, face: faceOf(bot), lead: false, mine: true }]
         : []
-    const at = deviceOf((bot ?? row).runtimeId)
+    const at = row.workspace?.computer?.deviceId ?? deviceOf((bot ?? row).runtimeId)
     const device = devices?.find(({ deviceId }) => deviceId === at)
+    const group = row.workspace?.projectId ? groupOf(row, now) : undefined
     const names = members.map(({ name }) => name).join(', ')
 
     return {
@@ -137,8 +143,13 @@ export function useChat(id: string) {
       canWrite: !row.readOnly && !row.archivedAt,
       archived: Boolean(row.archivedAt),
       code: !channel && Boolean(row.workspace?.projectId),
+      progress:
+        group &&
+        (group === 'done' || group === 'snoozed'
+          ? copy().code[group]
+          : copy().code.states[stateOf(row)]),
     }
-  }, [row, channel, known, agents, devices, viewer, id])
+  }, [row, channel, known, agents, devices, viewer, id, now])
 
   const people = useMemo<People>(() => {
     const bots = new Map(

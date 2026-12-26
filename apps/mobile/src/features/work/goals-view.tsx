@@ -1,12 +1,12 @@
 import { useIsFocused, useRouter } from 'expo-router'
-import { CircleStop, MessageCircle, Pause, Play } from 'lucide-react-native'
+import { CircleStop, Ellipsis, MessageCircle, Pause, Play } from 'lucide-react-native'
 import { useState } from 'react'
 import { Alert, RefreshControl, ScrollView, View } from 'react-native'
 
 import { useConversations } from '../../api/hooks'
 import { copy } from '../../copy'
 import { when } from '../../copy/time'
-import { BigButton } from '../../kit/buttons'
+import { BigButton, IconButton } from '../../kit/buttons'
 import { Face } from '../../kit/face'
 import { haptics } from '../../kit/haptics'
 import { useInsets } from '../../kit/insets'
@@ -115,7 +115,7 @@ function GoalLine({
   const checks = nextCheckAt !== undefined && nextCheckAt > now && !over(goal) && state !== 'paused'
   const row = (
     <Row
-      lead={<Face of={bot?.face ?? { avatar: goal.sessionId }} size={56} />}
+      lead={<Face of={bot?.face ?? { avatar: goal.sessionId }} size={34} />}
       title={<T className="font-semibold">{title}</T>}
       note={
         checks
@@ -123,6 +123,11 @@ function GoalLine({
           : words.goal[state]
       }
       noteClass={state === 'blocked' ? 'text-status-attention' : 'text-tertiary'}
+      end={
+        over(goal) ? undefined : (
+          <IconButton icon={Ellipsis} label={copy().chat.more} onPress={onHold} />
+        )
+      }
       onPress={onOpen}
       onLongPress={over(goal) ? undefined : onHold}
     />

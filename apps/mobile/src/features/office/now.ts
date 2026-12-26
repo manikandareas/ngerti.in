@@ -16,7 +16,7 @@ export type NowRow = { key: string; title: string; bot?: string } & (
 
 /** A Code Task that finished something its owner has not read. */
 const isReady = (row: AgentConversation, now: number) =>
-  row.taskMode === 'code' &&
+  (row.taskMode === 'code' || !!row.workspace?.projectId) &&
   Boolean(row.isOwner) &&
   !isRunning(row) &&
   (row.activitySeq ?? 0) > (row.readSeq ?? 0) &&
@@ -28,6 +28,7 @@ export function nowRows(
   conversations: readonly AgentConversation[],
   routines: readonly AgentTrigger[],
   now: number,
+  limit = ROWS,
 ): NowRow[] {
   const rows = byId(conversations)
   const open = conversations.filter((row) => !row.archivedAt)
@@ -66,5 +67,5 @@ export function nowRows(
     .sort((a, b) => a.at - b.at)
     .slice(0, 1)
 
-  return [...runs, ...reviews, ...next].slice(0, ROWS)
+  return [...runs, ...reviews, ...next].slice(0, limit)
 }

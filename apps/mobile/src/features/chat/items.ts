@@ -1,7 +1,6 @@
 import { daysTo } from '../../copy/time'
 
-import { noticeText } from './notice'
-
+import type { Part } from './transcript'
 import type { Post } from './types'
 import type { Decision } from '../deck/decisions'
 
@@ -10,7 +9,7 @@ export type Item =
   | { type: 'post'; key: string; post: Post; quote: boolean }
   | { type: 'day'; key: string; at: number }
   | { type: 'fresh'; key: 'fresh' }
-  | { type: 'notice'; key: string; text: string }
+  | { type: 'notice'; key: string; part: Extract<Part, { type: 'notice' }> }
   | { type: 'decision'; key: string; decision: Decision }
 
 // The list keeps a row that is the same object, so a reply under way redraws only itself.
@@ -29,7 +28,7 @@ function rowOf(post: Post, above?: Post): Item {
   const [part] = post.parts
   const row: Item =
     part?.type === 'notice'
-      ? { type: 'notice', key: post.id, text: noticeText(part) }
+      ? { type: 'notice', key: post.id, part }
       : { type: 'post', key: post.id, post, quote }
 
   rows.set(post, row)

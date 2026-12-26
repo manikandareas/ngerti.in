@@ -1,4 +1,3 @@
-import { shareAsync } from 'expo-sharing'
 import { File, FileArchive, FileImage, FileText, FileVideo } from 'lucide-react-native'
 import { useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
@@ -12,6 +11,7 @@ import { Intro, Page, Ready } from '../../kit/page'
 import { Heading, Row } from '../../kit/rows'
 import { Empty } from '../../kit/state'
 import { useNow } from '../../kit/use-now'
+import { useDocument } from '../chat/document'
 
 import { useFiles } from './files'
 import { say } from './say'
@@ -37,6 +37,7 @@ function ageOf({ createdAt }: FileRow, now: number): Age {
 
 export function FilesPage() {
   const files = useFiles()
+  const document = useDocument()
   const { status, rows, refetch } = files
   const spinner = useCSSVariable('--color-tertiary') as string
   const [opening, setOpening] = useState<string | null>(null)
@@ -49,51 +50,54 @@ export function FilesPage() {
     setOpening(row.id)
     const shared = files
       .open(row)
-      .then((uri) => shareAsync(uri, { mimeType: row.type ?? undefined, dialogTitle: row.name }))
+      .then((uri) => document.open(uri, row.name, row.type ?? undefined))
 
     await say(shared, { failed: copy().chat.fileFailed(row.name) })
     setOpening(null)
   }
 
   return (
-    <Page title={words.title} refresh={refetch}>
-      <Intro>{words.about}</Intro>
-      <Ready status={status} onRetry={() => void refetch()}>
-        {(['today', 'week', 'older'] as const).map((age) => {
-          const mine = newest.filter((row) => ageOf(row, now) === age)
+    <>
+      <Page title={words.title} refresh={refetch}>
+        <Intro>{words.about}</Intro>
+        <Ready status={status} onRetry={() => void refetch()}>
+          {(['today', 'week', 'older'] as const).map((age) => {
+            const mine = newest.filter((row) => ageOf(row, now) === age)
 
-          if (!mine.length) return null
+            if (!mine.length) return null
 
-          return (
-            <View key={age}>
-              <Heading>{words.ages[age]}</Heading>
-              {mine.map((row) => (
-                <Row
-                  key={row.id}
-                  lead={
-                    <View className="size-11 items-center justify-center rounded-[12px] bg-surface-sunken">
-                      {opening === row.id ? (
-                        <ActivityIndicator color={spinner} />
-                      ) : (
-                        <Icon of={iconOf(row.type)} className="text-secondary" />
-                      )}
-                    </View>
-                  }
-                  title={row.name}
-                  note={[
-                    row.size === null ? '' : bytes(row.size),
-                    ago(Date.parse(row.createdAt), now),
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                  onPress={() => void show(row)}
-                />
-              ))}
-            </View>
-          )
-        })}
-        {!rows.length && <Empty>{words.none}</Empty>}
-      </Ready>
-    </Page>
+            return (
+              <View key={age}>
+                <Heading>{words.ages[age]}</Heading>
+                {mine.map((row) => (
+                  <Row
+                    key={row.id}
+                    lead={
+                      <View className="size-11 items-center justify-center rounded-[12px] bg-surface-sunken">
+                        {opening === row.id ? (
+                          <ActivityIndicator color={spinner} />
+                        ) : (
+                          <Icon of={iconOf(row.type)} className="text-secondary" />
+                        )}
+                      </View>
+                    }
+                    title={row.name}
+                    note={[
+                      row.size === null ? '' : bytes(row.size),
+                      ago(Date.parse(row.createdAt), now),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                    onPress={() => void show(row)}
+                  />
+                ))}
+              </View>
+            )
+          })}
+          {!rows.length && <Empty>{words.none}</Empty>}
+        </Ready>
+      </Page>
+      {document.sheet}
+    </>
   )
 }

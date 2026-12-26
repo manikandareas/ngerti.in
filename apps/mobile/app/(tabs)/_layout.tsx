@@ -1,36 +1,37 @@
+import { usePathname } from 'expo-router'
 import { TabList, Tabs, TabSlot, TabTrigger } from 'expo-router/ui'
 
+import { useServer } from '../../src/api/use-server'
 import { useDecisions } from '../../src/features/deck/use-decisions'
 import { Gate } from '../../src/features/shell/gate'
-import { Tab, TabBar, TalkGap } from '../../src/features/shell/tab-bar'
-import { Talk } from '../../src/features/talk/talk'
+import { Dock, Tab } from '../../src/features/shell/tab-bar'
 
 export default function TabsLayout() {
   const { waiting } = useDecisions()
+  const path = usePathname()
+  const server = useServer()?.server
 
   return (
     <Gate>
-      <Tabs>
+      <Tabs key={server?.id}>
         <TabSlot />
-        <TabList asChild>
-          <TabBar>
-            <TabTrigger name="index" href="/" asChild>
-              <Tab name="office" badge={waiting.length} />
-            </TabTrigger>
-            <TabTrigger name="chats" href="/chats" asChild>
-              <Tab name="chats" />
-            </TabTrigger>
-            <TalkGap />
-            <TabTrigger name="code" href="/code" asChild>
-              <Tab name="code" />
-            </TabTrigger>
-            <TabTrigger name="work" href="/work" asChild>
-              <Tab name="work" />
-            </TabTrigger>
-          </TabBar>
+        <TabList style={{ display: 'none' }}>
+          <TabTrigger name="index" href="/" />
+          <TabTrigger name="work" href="/work" />
+          <TabTrigger name="code" href="/code" />
         </TabList>
+        <Dock active={path === '/code' ? 'code' : path === '/work' ? 'work' : 'chats'}>
+          <TabTrigger name="index" asChild>
+            <Tab name="chats" badge={waiting.length} />
+          </TabTrigger>
+          <TabTrigger name="work" asChild>
+            <Tab name="work" />
+          </TabTrigger>
+          <TabTrigger name="code" asChild>
+            <Tab name="code" />
+          </TabTrigger>
+        </Dock>
       </Tabs>
-      <Talk />
     </Gate>
   )
 }

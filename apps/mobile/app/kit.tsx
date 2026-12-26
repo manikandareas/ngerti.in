@@ -5,7 +5,6 @@ import { useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { Uniwind, useUniwind } from 'uniwind'
 
-import { ROOM_HEIGHT, Room } from '../src/features/office/room'
 import { NavBar, TabHeader } from '../src/kit/bars'
 import { BigButton, IconButton } from '../src/kit/buttons'
 import { Choice } from '../src/kit/choice'
@@ -19,22 +18,10 @@ import { SwipeRow } from '../src/kit/swipe-row'
 import { Switch } from '../src/kit/switch'
 import { T } from '../src/kit/text'
 
-import type { RoomBot, RoomComputer } from '../src/features/office/room'
-
 const looks = [
   { avatar: 'mochi', background: 'peach' },
   { avatar: 'aria', background: 'sky' },
   { avatar: 'luna', background: 'lilac' },
-]
-const bots: RoomBot[] = [
-  { id: '1', name: 'Mochi', of: looks[0], state: 'working' },
-  { id: '2', name: 'Aria', of: looks[1], state: 'asks' },
-  { id: '3', name: 'Luna', of: looks[2], state: 'idle' },
-]
-const computers: RoomComputer[] = [
-  { id: 'a', name: 'MacBook', kind: 'study', power: 'on', canWake: false },
-  { id: 'b', name: 'Cloud', kind: 'cloud', power: 'on', canWake: true },
-  { id: 'c', name: 'Box', kind: 'server', power: 'off', canWake: true },
 ]
 const themes = [
   ['light', 'Paper'],
@@ -59,22 +46,9 @@ export default function Kit() {
           value={theme === 'dark' ? 'dark' : 'light'}
           onChange={(next) => Uniwind.setTheme(next)}
         />
-        <TabHeader title="Kantor">
+        <TabHeader title="Chat">
           <IconButton icon={Search} label="Cari" />
         </TabHeader>
-        <ScrollView horizontal pagingEnabled style={{ height: ROOM_HEIGHT }}>
-          {computers.map((computer) => (
-            <Room
-              key={computer.id}
-              computer={computer}
-              bots={computer.id === 'b' ? bots.slice(0, 1) : bots}
-              current
-              onBot={(bot) => snack.show({ text: bot.name })}
-              onBotHold={() => setSheet(true)}
-              onWake={() => snack.show({ text: 'Lampu' })}
-            />
-          ))}
-        </ScrollView>
         <Heading>Baris</Heading>
         <SwipeRow
           action="Arsipkan"

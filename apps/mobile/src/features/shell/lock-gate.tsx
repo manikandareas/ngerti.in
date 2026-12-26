@@ -1,13 +1,13 @@
+import { LockKeyhole } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
-import { AppState, useWindowDimensions, View } from 'react-native'
+import { AppState, View } from 'react-native'
 
 import { copy } from '../../copy'
 import { BigButton } from '../../kit/buttons'
+import { Icon } from '../../kit/icon'
 import { useInsets } from '../../kit/insets'
 import { T } from '../../kit/text'
 import { AWAY_MS, biometric, biometricName, lockOn, prove } from '../../system/lock'
-import { PixelArt } from '../office/art'
-import { rooms } from '../office/scene'
 
 import { LockCover } from './lock-cover'
 
@@ -62,7 +62,6 @@ export function LockGate() {
 }
 
 function Cover({ locked, onUnlock }: { locked: boolean; onUnlock: () => void }) {
-  const { width, height } = useWindowDimensions()
   const { bottom } = useInsets()
   const words = copy().gate
   const [name, setName] = useState('')
@@ -73,15 +72,8 @@ function Cover({ locked, onUnlock }: { locked: boolean; onUnlock: () => void }) 
 
   return (
     <View className="absolute inset-0 bg-surface-canvas" accessibilityViewIsModal>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-        <PixelArt
-          parts={rooms.study}
-          width={width}
-          height={height * 0.6}
-          grid={[100, 100]}
-          moving={false}
-        />
-        <View className="absolute inset-0 bg-[#0d0b16]/66" />
+      <View className="flex-1 items-center justify-center">
+        <Icon of={LockKeyhole} size={48} className="text-secondary" />
       </View>
       {locked && (
         <View style={{ paddingBottom: bottom + 10 }} className="flex-1 justify-end px-6">

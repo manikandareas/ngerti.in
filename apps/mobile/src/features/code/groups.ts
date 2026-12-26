@@ -35,7 +35,7 @@ const asks = ({ inputRequests, runtimeState }: AgentConversation): boolean =>
 const unread = ({ activitySeq, readSeq }: AgentConversation): boolean =>
   (activitySeq ?? 0) > (readSeq ?? 0)
 
-function stateOf(row: AgentConversation): Task['state'] {
+export function stateOf(row: AgentConversation): Task['state'] {
   if (asks(row)) return 'asks'
   if (isRunning(row)) return 'working'
   if (row.runtimeState?.state === 'interrupted' || row.workspace?.state === 'failed')
@@ -44,15 +44,15 @@ function stateOf(row: AgentConversation): Task['state'] {
   return unread(row) ? 'ready' : 'idle'
 }
 
-function groupOf(row: AgentConversation, now: number): keyof Tasks {
+export function groupOf(row: AgentConversation, now: number): keyof Tasks {
   const { settledAt, snoozedUntil } = row.projectOrganization ?? {}
 
   // Settled: the person closed it, whatever happened since.
   if (settledAt) return 'done'
   // Snoozed: put off until a time that has not come. After it, the Task is judged again.
   if (snoozedUntil && Date.parse(snoozedUntil) > now) return 'snoozed'
-  // Ready: the Bot stopped and left something the person has not read.
-  if (!isRunning(row) && unread(row)) return 'ready'
+  // A live run waiting for input belongs above the collapsed shelves too.
+  if (asks(row) || (!isRunning(row) && unread(row))) return 'ready'
 
   // Running: still open. Also holds a Task that was read and not settled (state `idle`).
   return 'running'
@@ -94,7 +94,22 @@ export function groupTasks(
   return tasks
 }
 
-const useProjects = (): UseQueryResult<{ id: string; name: string }[]> =>
+export type Project = {
+  id: string
+  name: string
+  computer: { deviceId: string; ownerId: string }
+  rootPath: string
+  settings: {
+    defaultRuntimeId?: string
+    defaultModel?: string
+    workspaceMode?: 'root' | 'worktree'
+  }
+  revision: number
+  archivedAt?: string | null
+  unregisteredAt?: string | null
+}
+
+export const useProjects = (): UseQueryResult<Project[]> =>
   useTeamQuery({
     key: keys.projects,
     read: (api, teamId) => api.get('/agent/projects', { teamId }),

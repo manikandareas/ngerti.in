@@ -14,11 +14,10 @@ appId: ai.ngertiin.ios
 - assertVisible: "Check your email"
 - runScript: inbox.js
 - inputText: "${output.code}"
-- tapOn: "Go to the office"
-- tapOn: "${BOT}, .*"
+- tapOn: "Open chat"
 - assertVisible: "Set up on the web"
-- tapOn: "Back"
-- tapOn: "Chat"
+- tapOn: "Open menu"
+- tapOn: "All conversations"
 - tapOn: "${GROUP}, .*"
 - tapOn:
     text: "Message, or @ one Bot.*"
@@ -29,8 +28,8 @@ appId: ai.ngertiin.ios
     enabled: true
 - assertVisible: "${MESSAGE}, [0-9]+[.:][0-9]+.*"
 - tapOn: "Back"
-- tapOn: "Office"
-- tapOn: "Account and settings"
+- tapOn: "Open menu"
+- tapOn: "Settings"
 - scrollUntilVisible:
     element: "Notifications.*"
 - tapOn: "Notifications.*"

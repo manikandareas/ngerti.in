@@ -1,5 +1,5 @@
 import { ApiError, createApi } from './client'
-import { download, upload } from './files'
+import { download, previewText, upload } from './files'
 import { servers } from './servers'
 
 type Reply = { status?: number; body?: unknown }
@@ -25,7 +25,10 @@ jest.mock('expo-secure-store', () => ({
 jest.mock('expo-file-system', () => {
   class Entry {
     uri: string
-    size = 7
+    get size() {
+      return mockWritten.get(this.uri)?.length ?? 7
+    }
+    text = () => Promise.resolve(mockWritten.get(this.uri))
 
     constructor(...parts: (string | { uri: string })[]) {
       this.uri = parts.map((part) => (typeof part === 'string' ? part : part.uri)).join('/')
@@ -34,14 +37,14 @@ jest.mock('expo-file-system', () => {
     get exists() {
       return (
         mockWritten.has(this.uri) ||
-        [...mockWritten.keys()].some((uri) => uri.startsWith(this.uri + '/'))
+        [...mockWritten.keys()].some((uri) => uri.startsWith(`${this.uri  }/`))
       )
     }
 
     create = () => undefined
     delete = () => {
       for (const uri of mockWritten.keys())
-        if (uri === this.uri || uri.startsWith(this.uri + '/')) mockWritten.delete(uri)
+        if (uri === this.uri || uri.startsWith(`${this.uri  }/`)) mockWritten.delete(uri)
     }
     write = (text: string) => Promise.resolve(mockWritten.set(this.uri, text))
 
@@ -220,4 +223,14 @@ test('a file with its own address needs no server', async () => {
   await expect(download(api, account, 'c', { url: 'file:///private/x' })).rejects.toThrow(ApiError)
   await expect(download(api, account, 'c', { url: 'http://x/a.png' })).rejects.toThrow(ApiError)
   expect(calls).toEqual([])
+})
+
+test('only small text documents open inline', async () => {
+  const uri = 'file:///cache/notes'
+
+  mockWritten.set(uri, 'Notes')
+  await expect(previewText(uri, 'notes.MD')).resolves.toBe('Notes')
+  await expect(previewText(uri, 'notes.pdf')).resolves.toBeUndefined()
+  mockWritten.set(uri, 'x'.repeat(128 * 1024 + 1))
+  await expect(previewText(uri, 'notes.txt')).resolves.toBeUndefined()
 })

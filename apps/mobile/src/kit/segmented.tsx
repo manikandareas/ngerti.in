@@ -18,7 +18,7 @@ export function Segmented<Key extends string>({
     <View
       accessibilityRole="radiogroup"
       accessibilityLabel={label}
-      className="mx-5 flex-row ios:rounded-[12px] ios:bg-surface-sunken ios:p-[3px] android:gap-2"
+      className="mx-4 flex-row rounded-full bg-surface-sunken p-1"
     >
       {options.map(([key, text]) => {
         const on = key === value
@@ -32,15 +32,13 @@ export function Segmented<Key extends string>({
             accessibilityState={{ checked: on }}
             onPress={() => onChange(key)}
             hitSlop={{ top: 4, bottom: 4 }}
-            className={`min-h-[38px] items-center justify-center rounded-[10px] px-1 ios:flex-1 android:border android:px-4 ${
-              on
-                ? 'ios:bg-surface-raised ios:dark:bg-line-control ios:shadow-[0_1px_3px_rgba(0,0,0,0.12)] android:border-accent-primary android:bg-accent-primary'
-                : 'android:border-line-control'
+            className={`min-h-[38px] items-center justify-center flex-1 rounded-full px-1 ${
+              on ? 'bg-surface-raised shadow-[0_1px_4px_rgba(0,0,0,0.14)]' : ''
             }`}
           >
             <T
               numberOfLines={1}
-              className={`text-[15px] font-medium ${on ? 'android:text-onattention' : 'text-secondary'}`}
+              className={`text-[15px] font-medium ${on ? 'text-primary' : 'text-secondary'}`}
             >
               {text}
             </T>

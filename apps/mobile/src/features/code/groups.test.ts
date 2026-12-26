@@ -40,9 +40,9 @@ test.each([
   ['ready: idle with unread activity', {}, 'ready:ready'],
   ['running, never ready: a run is under way', { activeRun: { streamId: 'x' } }, 'running:working'],
   [
-    'running: a Bot that asks in the middle of a run',
+    'ready: a Bot that asks in the middle of a run',
     { activeRun: {}, inputRequests: [{ status: 'open' }] },
-    'running:asks',
+    'ready:asks',
   ],
   ['running: read and not settled is still open', { readSeq: 2 }, 'running:idle'],
   [

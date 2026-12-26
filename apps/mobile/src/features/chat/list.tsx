@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list'
 import { useIsFocused, useRouter } from 'expo-router'
 import { Archive, Plus, Search } from 'lucide-react-native'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 
 import { useConversations } from '../../api/hooks'
@@ -13,12 +13,16 @@ import { Face, Faces } from '../../kit/face'
 import { useInsets } from '../../kit/insets'
 import { usePull } from '../../kit/pull'
 import { Row } from '../../kit/rows'
+import { SearchField } from '../../kit/search-field'
 import { Empty, Failed, LoadingRows } from '../../kit/state'
 import { SwipeRow } from '../../kit/swipe-row'
 import { T } from '../../kit/text'
 import { useNow } from '../../kit/use-now'
 import { titleOf } from '../deck/title'
 import { useDecisions } from '../deck/use-decisions'
+import { StartSheet } from '../shell/start-sheet'
+import { ChatDock } from '../shell/tab-bar'
+import { WorkspaceMenu } from '../shell/workspace'
 
 import { activityOf } from './activity'
 import { threads } from './threads'
@@ -28,6 +32,8 @@ import type { Thread } from './threads'
 
 export function Chats() {
   const router = useRouter()
+  const [start, setStart] = useState(false)
+  const [query, setQuery] = useState('')
   const focused = useIsFocused()
   const { clear } = useInsets()
   const conversations = useConversations()
@@ -53,26 +59,29 @@ export function Chats() {
 
   return (
     <View className="flex-1 bg-surface-canvas">
-      <TabHeader title={words.title}>
+      <TabHeader title={words.title} left={<WorkspaceMenu />}>
         <IconButton
           icon={Search}
           label={copy().search.title}
           onPress={() => router.push('/search')}
         />
-        <IconButton
-          icon={Plus}
-          label={copy().newBot.title}
-          onPress={() => router.push('/bot/new')}
-        />
+        <IconButton icon={Plus} label={copy().mobile.start} onPress={() => setStart(true)} />
       </TabHeader>
+      <SearchField value={query} onChange={setQuery} label={copy().mobile.findChat} />
+      <StartSheet open={start} onClose={() => setStart(false)} />
       {list ? (
         <FlashList
-          data={list}
+          data={list.filter((row) =>
+            [row.title, row.last?.text]
+              .join(' ')
+              .toLowerCase()
+              .includes(query.trim().toLowerCase()),
+          )}
           extraData={now}
           keyExtractor={({ id }) => id}
           contentContainerStyle={{ paddingBottom: clear }}
           {...pull}
-          ListEmptyComponent={<Empty>{words.empty}</Empty>}
+          ListEmptyComponent={<Empty>{query ? copy().search.none : words.empty}</Empty>}
           renderItem={({ item }) => {
             const row = (
               <ThreadRow
@@ -103,6 +112,7 @@ export function Chats() {
       ) : (
         <LoadingRows rows={5} />
       )}
+      <ChatDock />
     </View>
   )
 }

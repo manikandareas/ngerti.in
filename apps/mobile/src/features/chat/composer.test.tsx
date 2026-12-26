@@ -1,5 +1,7 @@
 import { mentionAt, namedIn } from './composer'
 
+jest.mock('../talk/listen', () => ({}))
+
 test.each([
   ['@', ''],
   ['halo @mo', 'mo'],

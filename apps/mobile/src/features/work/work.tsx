@@ -1,43 +1,205 @@
-// The Work tab: the day, the Board and the Goals.
-import { Plus } from 'lucide-react-native'
+import { useRouter } from 'expo-router'
+import {
+  CalendarDays,
+  CircleDashed,
+  CircleHelp,
+  GitPullRequest,
+  ListFilter,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react-native'
 import { useState } from 'react'
-import { View } from 'react-native'
+import { FlatList, View } from 'react-native'
 
+import { useConversations } from '../../api/hooks'
 import { copy } from '../../copy'
+import { clock } from '../../copy/time'
 import { TabHeader } from '../../kit/bars'
 import { IconButton } from '../../kit/buttons'
+import { Icon } from '../../kit/icon'
+import { useInsets } from '../../kit/insets'
+import { Press } from '../../kit/press'
+import { usePull } from '../../kit/pull'
+import { Heading, Row } from '../../kit/rows'
+import { SearchField } from '../../kit/search-field'
 import { Segmented } from '../../kit/segmented'
+import { Empty, Failed, LoadingRows } from '../../kit/state'
+import { T } from '../../kit/text'
+import { useNow } from '../../kit/use-now'
+import { chatWith } from '../chat/bots'
+import { titleOf } from '../deck/title'
+import { useDecisions } from '../deck/use-decisions'
+import { nowRows } from '../office/now'
+import { Profile, WorkspaceMenu } from '../shell/workspace'
 import { newTask } from '../talk/new-task'
 
 import { BoardView } from './board-view'
 import { GoalsView } from './goals-view'
+import { useToday } from './routines'
 import { Today } from './today'
 
-const VIEWS = { today: Today, board: BoardView, goals: GoalsView } as const
-
-export type WorkView = keyof typeof VIEWS
+export type WorkView = 'today' | 'board' | 'goals' | 'routines'
 
 export function Work({ first = 'today' }: { first?: WorkView }) {
   const [view, setView] = useState(first)
   const words = copy().work
-  const View_ = VIEWS[view]
 
   return (
     <View className="flex-1 bg-surface-canvas">
-      <TabHeader title={words.title}>
-        <IconButton icon={Plus} label={copy().talk.title} onPress={() => newTask.write()} />
+      <TabHeader title={words.title} left={<WorkspaceMenu />}>
+        <Profile />
       </TabHeader>
-      <Segmented
+      <Segmented<WorkView>
         label={words.view}
         options={[
           ['today', words.views.today],
           ['board', words.views.board],
           ['goals', words.views.goals],
+          ['routines', copy().mobile.routines],
         ]}
         value={view}
         onChange={setView}
       />
-      <View_ />
+      {view === 'board' ? (
+        <BoardView />
+      ) : view === 'goals' ? (
+        <GoalsView />
+      ) : view === 'routines' ? (
+        <Today />
+      ) : (
+        <Overview onRoutines={() => setView('routines')} />
+      )}
+    </View>
+  )
+}
+
+function Overview({ onRoutines }: { onRoutines: () => void }) {
+  const { tabs } = useInsets()
+  const router = useRouter()
+  const { waiting } = useDecisions()
+  const { coming } = useToday()
+  const { data, refetch, isError } = useConversations()
+  const pull = usePull(refetch)
+  const now = useNow(60_000)
+  const [only, setOnly] = useState(false)
+  const [query, setQuery] = useState<string>()
+  const words = copy().mobile
+  const matches = (text: string) =>
+    !query || text.toLowerCase().includes(query.trim().toLowerCase())
+  const asked = new Set(waiting.map((d) => d.sessionId))
+  const tasks = nowRows(data ?? [], [], now, Infinity)
+  const list = [
+    ...waiting.map((d) => ({
+      key: d.key,
+      title: titleOf(d),
+      note: [copy().chat.asks, d.bot.name].filter(Boolean).join(' · '),
+      icon: CircleHelp,
+      tone: 'text-status-warning',
+      onPress: () => router.push({ pathname: '/deck', params: { key: d.key } }),
+    })),
+    ...tasks.flatMap((t) =>
+      t.kind === 'routine' || asked.has(t.sessionId) || (only && t.kind !== 'review')
+        ? []
+        : [
+            {
+              key: t.key,
+              title: t.title,
+              note: [t.kind === 'review' ? words.ready : t.note, t.bot].filter(Boolean).join(' · '),
+              icon: t.kind === 'review' ? GitPullRequest : CircleDashed,
+              tone: t.kind === 'review' ? 'text-status-success' : 'text-secondary',
+              onPress: () =>
+                router.push(
+                  t.kind === 'review'
+                    ? `/review/${t.sessionId}`
+                    : `/chat/${chatWith(t.sessionId, data ?? [])}`,
+                ),
+            },
+          ],
+    ),
+  ].filter((t) => matches(`${t.title} ${t.note}`))
+
+  return (
+    <View className="flex-1" style={{ paddingBottom: tabs }}>
+      <View className="mx-4 mt-4 flex-row items-center">
+        <T className="flex-1 text-[20px] font-semibold">
+          {only ? words.attention : words.allTasks}
+        </T>
+        <IconButton
+          icon={query === undefined ? Search : X}
+          label={query === undefined ? copy().search.title : copy().common.close}
+          onPress={() => setQuery(query === undefined ? '' : undefined)}
+        />
+        <IconButton
+          icon={ListFilter}
+          label={words.attention}
+          accessibilityState={{ selected: only }}
+          className={only ? 'bg-state-selected' : ''}
+          onPress={() => setOnly(!only)}
+        />
+      </View>
+      {query !== undefined && (
+        <SearchField label={copy().search.tasks} value={query} onChange={setQuery} autoFocus />
+      )}
+      <FlatList
+        data={list}
+        {...pull}
+        keyboardShouldPersistTaps="handled"
+        keyExtractor={(t) => t.key}
+        renderItem={({ item: t }) => (
+          <Row
+            title={t.title}
+            note={t.note}
+            lead={<Icon of={t.icon} className={t.tone} size={20} />}
+            end={null}
+            onPress={t.onPress}
+          />
+        )}
+        ListEmptyComponent={
+          !data ? (
+            isError ? (
+              <Failed onRetry={() => void refetch()} />
+            ) : (
+              <LoadingRows rows={3} />
+            )
+          ) : (
+            <Empty>{query ? copy().search.none : words.noWork}</Empty>
+          )
+        }
+        ListFooterComponent={
+          !query && !only && coming.length ? (
+            <>
+              <Heading
+                end={
+                  <Press onPress={onRoutines} hitSlop={10}>
+                    <T className="text-[15px] text-link">{words.allRoutines}</T>
+                  </Press>
+                }
+              >
+                {words.next}
+              </Heading>
+              {coming.slice(0, 2).map((r) => (
+                <Row
+                  key={r.routineId}
+                  lead={<Icon of={CalendarDays} size={20} />}
+                  title={r.title}
+                  note={[r.paused ? copy().work.paused : r.at && clock(r.at), r.bot?.name]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  onPress={onRoutines}
+                />
+              ))}
+            </>
+          ) : undefined
+        }
+      />
+      <Press
+        className="mx-4 my-2 min-h-[52px] flex-row items-center justify-between rounded-full bg-surface-sunken px-5"
+        onPress={() => newTask.write()}
+      >
+        <T className="text-secondary">{words.quick}</T>
+        <Icon of={Plus} />
+      </Press>
     </View>
   )
 }

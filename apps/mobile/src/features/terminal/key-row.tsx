@@ -30,14 +30,14 @@ export function KeyRow({ ctrl, onKey }: { ctrl: boolean; onKey: (key: string) =>
             accessibilityLabel={key === 'up' ? copy().terminal.previous : key}
             accessibilityState={key === 'ctrl' ? { selected: ctrl } : undefined}
             onPress={() => onKey(key)}
-            className={`min-h-11 flex-1 items-center justify-center rounded-[10px] ${held ? 'bg-accent-primary' : 'bg-white/10'}`}
+            className={`min-h-11 flex-1 items-center justify-center rounded-[10px] ${held ? 'bg-action-primary' : 'bg-white/10'}`}
           >
             {key === 'up' ? (
               <Icon of={ArrowBigUp} size={18} />
             ) : (
               <T
                 maxFontSizeMultiplier={1.2}
-                className={`font-mono text-[14px] ${held ? 'text-onattention' : ''}`}
+                className={`font-mono text-[14px] ${held ? 'text-inverse' : ''}`}
               >
                 {key}
               </T>

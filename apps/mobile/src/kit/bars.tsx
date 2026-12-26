@@ -13,7 +13,7 @@ import type { ReactNode } from 'react'
 
 const ios = Platform.OS === 'ios'
 
-/** The bar of a pushed page. iOS centres the title; Android leads with it. */
+/** The bar of a pushed page. Both platforms use the same title hierarchy. */
 export function NavBar({
   title,
   note,
@@ -34,17 +34,14 @@ export function NavBar({
 }) {
   const router = useRouter()
   const { top } = useInsets()
-  const center = lead ? '' : 'ios:text-center'
+  const center = lead ? '' : 'text-center'
   // Both ends as wide as each other keep the title centred, also beside two actions.
-  const side = right && !lead ? 'ios:min-w-[88px]' : 'ios:min-w-11'
+  const side = right && !lead ? 'min-w-[88px]' : 'min-w-11'
   const words = (
     <View className="flex-row items-center gap-2.5 ios:justify-center">
       {lead}
       <View className={lead ? 'shrink' : 'flex-1'}>
-        <T
-          numberOfLines={1}
-          className={`ios:font-semibold android:text-[20px] android:font-medium ${center}`}
-        >
+        <T numberOfLines={1} className={`text-[20px] font-semibold tracking-[-0.4px] ${center}`}>
           {title}
         </T>
         {note && (
@@ -59,10 +56,11 @@ export function NavBar({
   return (
     <View
       style={{ paddingTop: top }}
-      className={`kit-bar z-10 flex-row items-center px-1.5 pb-1.5 ${className}`}
+      className={`kit-bar z-10 flex-row items-center px-4 pb-2 ${className}`}
     >
       <View className={`flex-row ${side}`}>
         <IconButton
+          className="bg-surface-raised border border-line-control"
           icon={ios ? ChevronLeft : ArrowLeft}
           label={copy().common.back}
           onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
@@ -82,19 +80,28 @@ export function NavBar({
   )
 }
 
-/** A tab's own heading: large and at the left, with room for one or two actions. */
-export function TabHeader({ title, children }: { title: string; children?: ReactNode }) {
+export function TabHeader({
+  title,
+  left,
+  children,
+}: {
+  title: string
+  left?: ReactNode
+  children?: ReactNode
+}) {
   const { top } = useInsets()
 
   return (
-    <View style={{ paddingTop: top }} className="flex-row items-center justify-between px-5 pb-2">
+    <View style={{ paddingTop: top }} className="flex-row items-center px-4 pb-3">
+      <View className="w-11">{left}</View>
       <T
         accessibilityRole="header"
-        className="shrink leading-[44px] ios:text-[32px] ios:font-bold ios:tracking-[-0.64px] android:text-[26px]"
+        numberOfLines={1}
+        className="min-w-0 flex-1 text-center text-[20px] font-semibold tracking-[-0.4px]"
       >
         {title}
       </T>
-      <View className="-mr-2.5 flex-row">{children}</View>
+      <View className="min-w-11 flex-row justify-end">{children}</View>
     </View>
   )
 }

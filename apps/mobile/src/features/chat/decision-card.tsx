@@ -22,7 +22,7 @@ export function DecisionCard({ decision }: { decision: Decision }) {
 
   return (
     <View className="flex-row px-4">
-      <View className="w-[86%] gap-2.5 rounded-[22px] rounded-bl-[6px] bg-bubble-assistant p-4">
+      <View className="w-full gap-2.5 rounded-[22px] border border-line-control bg-surface-raised p-4">
         <T className="font-semibold leading-snug">{titleOf(decision)}</T>
         {command && (
           <View className="rounded-[12px] bg-[#16151d] px-3 py-2">
@@ -33,7 +33,7 @@ export function DecisionCard({ decision }: { decision: Decision }) {
         )}
         <Press
           onPress={() => void decide()}
-          className="min-h-11 items-center justify-center rounded-[12px] bg-action-primary px-4"
+          className="min-h-11 items-center justify-center rounded-full bg-action-primary px-4"
         >
           <T className="text-[15px] font-semibold text-inverse">{copy().chat.decide}</T>
         </Press>

@@ -90,9 +90,9 @@ export function CommandBar({
         <Press
           disabled={!enabled}
           onPress={() => run(draft)}
-          className="min-h-11 justify-center rounded-[12px] bg-accent-primary px-4 disabled:opacity-40"
+          className="min-h-11 justify-center rounded-[12px] bg-action-primary px-4 disabled:opacity-40"
         >
-          <T className="text-[15px] font-semibold text-onattention">{words.run}</T>
+          <T className="text-[15px] font-semibold text-inverse">{words.run}</T>
         </Press>
       </View>
       <View>

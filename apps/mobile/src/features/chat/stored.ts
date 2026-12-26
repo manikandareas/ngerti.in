@@ -39,6 +39,7 @@ export type Part =
   | {
       type: 'notice'
       code: string
+      target?: string
       name?: string
       sessionId?: string
       count?: number

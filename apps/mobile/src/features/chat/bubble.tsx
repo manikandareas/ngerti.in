@@ -127,7 +127,7 @@ export const Bubble = memo(function Bubble({
       <GestureDetector gesture={pan}>
         <Animated.View
           style={moved}
-          className={`flex-row items-end gap-2 ${mine || group ? 'max-w-[86%]' : 'max-w-[90%]'}`}
+          className={`flex-row items-end gap-2 ${mine ? 'max-w-[86%]' : 'max-w-full'}`}
         >
           {group && !mine && sender?.face && <Face of={sender.face} size={32} />}
           <Press
@@ -142,8 +142,8 @@ export const Bubble = memo(function Bubble({
             }}
             onPress={failed ? () => onHold(post) : undefined}
             delayLongPress={350}
-            className={`shrink rounded-[22px] px-4 py-2.5 ${
-              mine ? 'rounded-br-[6px] bg-bubble-user' : 'rounded-bl-[6px] bg-bubble-assistant'
+            className={`shrink py-2.5 ${
+              mine ? 'rounded-[22px] bg-bubble-user px-4' : 'px-1'
             } ${draft ? 'opacity-60' : ''}`}
           >
             {group && !mine && sender && <T className="text-[15px] font-semibold">{sender.name}</T>}

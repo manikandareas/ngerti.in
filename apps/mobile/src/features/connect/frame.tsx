@@ -1,6 +1,6 @@
-import { ChevronLeft, X } from 'lucide-react-native'
+import { ArrowLeft, X } from 'lucide-react-native'
 import { useEffect } from 'react'
-import { AccessibilityInfo, View } from 'react-native'
+import { AccessibilityInfo, ScrollView, View } from 'react-native'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 
 import { copy } from '../../copy'
@@ -11,7 +11,6 @@ import { T } from '../../kit/text'
 
 import type { ReactNode } from 'react'
 
-/** One step: something to do in the middle, what it is about below, and the way on under that. */
 export function Frame({
   title,
   about,
@@ -42,29 +41,46 @@ export function Frame({
       style={{ paddingTop: top }}
       className="flex-1 bg-surface-canvas"
     >
-      <View className="min-h-11 flex-row justify-between px-2">
+      <View className="mx-4 mb-2 h-11 flex-row items-center justify-between">
         {onBack ? (
-          <IconButton icon={ChevronLeft} label={copy().common.back} onPress={onBack} />
+          <IconButton
+            className="rounded-full border border-line-control bg-surface-raised"
+            icon={ArrowLeft}
+            label={copy().common.back}
+            onPress={onBack}
+          />
         ) : (
-          <View />
+          <View className="size-11" />
         )}
-        {onClose && <IconButton icon={X} label={copy().common.close} onPress={onClose} />}
+        <T className="text-[20px] font-semibold">Ngertiin</T>
+        {onClose ? (
+          <IconButton
+            className="rounded-full border border-line-control bg-surface-raised"
+            icon={X}
+            label={copy().common.close}
+            onPress={onClose}
+          />
+        ) : (
+          <View className="size-11" />
+        )}
       </View>
-      <View className="min-h-0 flex-1 items-center justify-center px-6">{children}</View>
-      <View style={{ paddingBottom: bottom + 10 }} className="px-6">
-        <T
-          accessibilityRole="header"
-          className="text-[31px] font-semibold leading-[1.14] tracking-[-0.62px]"
-        >
+      <ScrollView
+        className="flex-1"
+        keyboardShouldPersistTaps="handled"
+        contentContainerClassName="grow px-6 pt-6"
+        contentContainerStyle={{ paddingBottom: bottom + 10 }}
+      >
+        <T accessibilityRole="header" className="text-[27px] font-semibold tracking-tight">
           {title}
         </T>
         <T
-          className={`mb-7 mt-3 leading-relaxed ${problem ? 'text-status-danger' : 'text-secondary'}`}
+          className={`mb-7 mt-2 leading-relaxed ${problem ? 'text-status-danger' : 'text-secondary'}`}
         >
           {problem ?? about}
         </T>
-        <View className="gap-2.5">{actions}</View>
-      </View>
+        <View className="items-center">{children}</View>
+        <View className="mt-auto gap-2.5 pt-7">{actions}</View>
+      </ScrollView>
     </KeyboardAvoidingView>
   )
 }

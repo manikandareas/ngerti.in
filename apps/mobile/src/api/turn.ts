@@ -29,6 +29,16 @@ export type ChatBody = {
   baseIndex?: number
   permissionMode?: 'auto' | 'bypass'
   launchIntent?: 'flow' | 'code'
+  runtimeId?: string
+  agentRuntime?: string
+  initialSessionConfig?: { model: string }
+  workspace?: {
+    kind: 'folder'
+    path: string
+    projectId: string
+    projectRevision: number
+    selection: { mode: 'root' | 'worktree' }
+  }
   /** The open question that this message answers. */
   decisionReplyTo?: string
   resumeFrom?: number

@@ -64,7 +64,7 @@ export function Content({
           still
           hitSlop={10}
           onPress={() => onSteps(post)}
-          className="mt-1.5 flex-row items-center gap-1.5 self-start"
+          className="mt-2 min-h-10 flex-row items-center gap-2 self-start rounded-full border border-line-control bg-surface-sunken px-3"
         >
           <Icon of={ListChecks} size={16} className="text-tertiary" />
           <T className="text-[15px] text-tertiary">{words.steps(steps.length)}</T>

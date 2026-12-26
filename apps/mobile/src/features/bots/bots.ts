@@ -95,9 +95,7 @@ export function botPage(botId: string, from: Sources): BotPage | undefined {
   }
 }
 
-type ModelConfig = {
-  options: { kind: string; currentValue: string; options: { value: string; name: string }[] }[]
-}
+type ModelConfig = import('../../../../web/src/api/session-config-types').SessionConfigState
 
 function modelName(config: ModelConfig | undefined): string | undefined {
   const model = config?.options.find(({ kind }) => kind === 'model')

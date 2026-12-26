@@ -1,47 +1,99 @@
-import { Building2, CalendarCheck, Code2, MessageCircle } from 'lucide-react-native'
-import { Platform, View } from 'react-native'
+import { useRouter } from 'expo-router'
+import { CodeXml, ListChecks, MessageCircle } from 'lucide-react-native'
+import { useEffect, useState } from 'react'
+import { Keyboard, View } from 'react-native'
 
 import { copy } from '../../copy'
 import { Icon } from '../../kit/icon'
 import { useInsets } from '../../kit/insets'
 import { Press } from '../../kit/press'
-import { T } from '../../kit/text'
+import { NewCode } from '../code/new-code'
+import { useDecisions } from '../deck/use-decisions'
+import { newTask } from '../talk/new-task'
+import { Talk } from '../talk/talk'
 
-import type { LucideIcon } from '../../kit/icon'
+import { StartSheet } from './start-sheet'
+
 import type { TabTriggerSlotProps } from 'expo-router/ui'
 
-const ICONS = { office: Building2, chats: MessageCircle, code: Code2, work: CalendarCheck } as const
+const ICONS = { chats: MessageCircle, work: ListChecks, code: CodeXml } as const
 
 export type TabName = keyof typeof ICONS
 
-/** The bar itself. On iOS its middle stays free for the Talk button. */
+export function ChatDock() {
+  const router = useRouter()
+  const { waiting } = useDecisions()
+
+  return (
+    <Dock active="chats">
+      <Tab name="chats" isFocused badge={waiting.length} onPress={() => router.dismissTo('/')} />
+      <Tab name="work" onPress={() => router.dismissTo('/work')} />
+      <Tab name="code" onPress={() => router.dismissTo('/code')} />
+    </Dock>
+  )
+}
+
+export function Dock({ active, children }: { active: TabName; children: React.ReactNode }) {
+  const [keyboard, setKeyboard] = useState(false)
+  const [open, setOpen] = useState(false)
+  const words = copy()
+
+  useEffect(() => {
+    const show = Keyboard.addListener('keyboardDidShow', () => setKeyboard(true))
+    const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboard(false))
+
+    return () => {
+      show.remove()
+      hide.remove()
+    }
+  }, [])
+
+  return (
+    <>
+      <View pointerEvents="box-none" className={keyboard ? 'hidden' : 'absolute inset-0'}>
+        <TabBar>{children}</TabBar>
+        <Talk
+          label={
+            active === 'work'
+              ? words.talk.title
+              : active === 'code'
+                ? words.mobile.newCode
+                : words.mobile.start
+          }
+          onTap={active === 'work' ? newTask.write : () => setOpen(true)}
+        />
+      </View>
+      {active === 'code' ? (
+        <NewCode open={open} onClose={() => setOpen(false)} />
+      ) : (
+        <StartSheet open={open} onClose={() => setOpen(false)} />
+      )}
+    </>
+  )
+}
+
 export function TabBar({ children }: { children: React.ReactNode }) {
   const { bottom } = useInsets()
 
   return (
     <View
       accessibilityRole="tabbar"
-      style={{ paddingBottom: bottom - 2 }}
-      className="absolute inset-x-0 bottom-0 flex-row px-2.5 pt-2 ios:border-t ios:border-line-control/70 ios:bg-surface-sheet android:bg-surface-sunken"
+      style={{ bottom }}
+      className="absolute left-4 right-[86px] h-[60px] flex-row rounded-full border border-line-control bg-surface-sheet/95 p-1 shadow-[0_3px_14px_rgba(0,0,0,0.09)]"
     >
       {children}
     </View>
   )
 }
 
-export const TalkGap = () => (Platform.OS === 'ios' ? <View className="w-[84px]" /> : null)
-
 export function Tab({
   name,
   badge = 0,
   isFocused = false,
-  // The router's own style lays a tab out as a row.
   style: _,
   ...props
 }: Omit<TabTriggerSlotProps, 'children'> & { name: TabName; badge?: number }) {
   const words = copy().tabs
-  const icon: LucideIcon = ICONS[name]
-  const ink = isFocused ? 'text-primary' : 'text-tertiary'
 
   return (
     <Press
@@ -50,25 +102,19 @@ export function Tab({
       accessibilityRole="tab"
       accessibilityState={{ selected: isFocused }}
       accessibilityLabel={badge ? `${words[name]}, ${words.waiting(badge)}` : words[name]}
-      className="min-h-[50px] flex-1 items-center justify-center gap-0.5"
+      className={`flex-1 items-center justify-center rounded-full border ${isFocused ? 'border-line-active/50 bg-state-selected' : 'border-transparent'}`}
     >
-      <View
-        className={`items-center justify-center android:h-8 android:w-[62px] android:rounded-[16px] ${
-          isFocused ? 'android:bg-accent-primary/35' : ''
-        }`}
-      >
-        <Icon of={icon} size={25} stroke={isFocused ? 2.2 : 1.7} className={ink} />
+      <View>
+        <Icon
+          of={ICONS[name]}
+          size={25}
+          stroke={isFocused ? 2.2 : 1.8}
+          className={isFocused ? 'text-primary' : 'text-secondary'}
+        />
         {badge > 0 && (
-          <View className="absolute -right-[11px] -top-[5px] h-[19px] min-w-[19px] items-center justify-center rounded-full bg-accent-primary px-[5px] android:right-[7px]">
-            <T allowFontScaling={false} className="text-[12px] font-bold text-onattention">
-              {badge > 99 ? '99+' : badge}
-            </T>
-          </View>
+          <View className="absolute -right-1 -top-1 size-2.5 rounded-full bg-accent-primary" />
         )}
       </View>
-      <T maxFontSizeMultiplier={1.3} numberOfLines={1} className={`text-[12px] font-medium ${ink}`}>
-        {words[name]}
-      </T>
     </Press>
   )
 }

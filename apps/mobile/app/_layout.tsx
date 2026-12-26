@@ -79,7 +79,7 @@ function Pages() {
       {/* The tabs can offer sign-in. Remove every account detail from history on expiry. */}
       <Stack.Protected guard={!!signedIn}>
         <Stack.Screen name="account/index" />
-        <Stack.Screen name="account/audit" />
+        <Stack.Screen name="chats" />
         <Stack.Screen name="account/computers" />
         <Stack.Screen name="account/files" />
         <Stack.Screen name="account/logins" />
@@ -95,6 +95,7 @@ function Pages() {
         <Stack.Screen name="share" />
         <Stack.Screen name="talk" />
         <Stack.Screen name="deck" options={cover} />
+        <Stack.Screen name="project/[id]" />
         <Stack.Screen name="review/[id]" options={stage} />
         <Stack.Screen name="terminal/[id]" options={stage} />
         <Stack.Screen name="remote" options={stage} />

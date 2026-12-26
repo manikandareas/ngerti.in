@@ -111,6 +111,18 @@ test('a Bot never starts on an agent the server would refuse to chat with', asyn
 
   expect(JSON.parse(made?.[1].body as string)).toMatchObject({ runtimeId: 'free' })
 
+  answer([agent('first'), agent('selected')])
+  await botMaker()({ ...input, runtimeId: 'selected' })
+  const selected = mockFetch.mock.calls.find(([url]) => url.includes('/agent/bots'))
+
+  expect(JSON.parse(selected?.[1].body as string)).toMatchObject({ runtimeId: 'selected' })
+
+  answer([agent('first')])
+  await expect(botMaker()({ ...input, runtimeId: 'selected' })).rejects.toMatchObject({
+    code: 'no_runtime',
+  })
+  expect(mockFetch.mock.calls.some(([, init]) => init.method === 'POST')).toBe(false)
+
   answer([blocked, { ...agent('signed-out'), local: { deviceId: 'd', signedIn: false } }])
   await expect(botMaker()(input)).rejects.toMatchObject({ code: 'no_runtime' })
   expect(mockFetch.mock.calls.some(([, init]) => init.method === 'POST')).toBe(false)

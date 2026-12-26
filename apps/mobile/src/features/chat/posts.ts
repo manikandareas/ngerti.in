@@ -78,9 +78,32 @@ function noticeOf(event: AgentTimelineEvent, bots: People['bots']): Omit<Notice,
   }
   if (code === 'agents_paused') return { code, count: turns, at }
   if (code === 'delegated')
-    return { code, name: delegation?.from.title, sessionId: delegation?.to.sessionId, at }
+    return {
+      code,
+      name: delegation?.from.title,
+      target: delegation?.to.title,
+      sessionId: delegation?.to.sessionId,
+      at,
+    }
+  if (code === 'runtime_moved' && event.to?.label) return { code, target: event.to.label, at }
+  if (code === 'runtime_fallback_stopped') return { code, at }
+  if (code === 'settings_changed' && event.settings?.length) {
+    const target = event.settings
+      .map((s) => s.to?.name)
+      .filter(Boolean)
+      .join(' · ')
+
+    return { code, target, at }
+  }
+  if (code === 'conversation_forked' || code === 'message_edited')
+    return { code, sessionId: event.forkSessionId, at }
+  if ((code === 'participant_invited' || code === 'participant_removed') && event.target?.name) {
+    const left = code === 'participant_removed' && event.actor?.id === event.target.id
+
+    return { code: left ? 'participant_left' : code, name: event.target.name, at }
+  }
   if (code !== 'agent_reply_failed') return null
-  const { agentId } = event as { agentId?: string }
+  const { agentId } = event
 
   return { code, name: bots.get(agentId ?? '')?.name, sessionId: agentId, at }
 }

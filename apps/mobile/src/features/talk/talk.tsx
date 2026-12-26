@@ -1,8 +1,8 @@
 // Hold to talk, slide to a Bot, let go to send. A tap writes instead.
 import { useRouter } from 'expo-router'
-import { Mic } from 'lucide-react-native'
+import { Mic, Plus } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
-import { Platform, useWindowDimensions, View } from 'react-native'
+import { useWindowDimensions, View } from 'react-native'
 import {
   GestureDetector,
   useCompetingGestures,
@@ -34,18 +34,17 @@ import { crew, seated } from './who'
 
 import type { Listening } from './listen'
 
-const ios = Platform.OS === 'ios'
 const HOLD_MS = 220
 const SLOW_MS = 300
-const SIZE = 66
+const SIZE = 60
 const MOVE = { duration: 240, easing: EASE_OUT }
 
 type State = 'off' | 'starting' | 'slow' | 'hearing' | 'refused'
 
-export function Talk() {
+export function Talk({ onTap = newTask.write, label }: { onTap?: () => void; label?: string }) {
   const router = useRouter()
   const rows = useConversations().data
-  const { bottom, tabs, top } = useInsets()
+  const { bottom, top } = useInsets()
   const { width, height } = useWindowDimensions()
   const [state, setState] = useState<State>('off')
   const [text, setText] = useState('')
@@ -114,7 +113,7 @@ export function Talk() {
 
   async function hold() {
     // The one before is still catching its last words.
-    if (last.current) return
+    if (!first || last.current) return
     setAimed(NOBODY)
     held.current = true
     const now = await access()
@@ -187,23 +186,18 @@ export function Talk() {
     },
     onDeactivate: ({ canceled }) => scheduleOnRN(letGo, aim.get(), canceled),
   })
-  const tap = useTapGesture({ onActivate: () => scheduleOnRN(newTask.write) })
+  const tap = useTapGesture({ onActivate: () => scheduleOnRN(onTap) })
   const gesture = useCompetingGestures(pan, tap)
   const moved = useAnimatedStyle(() => ({
-    borderRadius: interpolate(raised.get(), [0, 1], [ios ? SIZE / 2 : 20, SIZE / 2]),
     transform: [
-      // Android keeps it in the corner until it is held.
-      { translateX: ios ? 0 : interpolate(raised.get(), [0, 1], [0, SIZE / 2 + 19 - width / 2]) },
-      { translateY: ios ? 0 : interpolate(raised.get(), [0, 1], [0, tabs - bottom - 6]) },
+      { translateX: interpolate(raised.get(), [0, 1], [0, SIZE / 2 + 16 - width / 2]) },
       { scale: 1 + raised.get() * 0.18 },
     ],
   }))
 
-  if (!first) return null
-
   return (
     <View pointerEvents="box-none" className="absolute inset-0">
-      {state !== 'off' && (
+      {first && state !== 'off' && (
         <Overlay
           state={state}
           text={text}
@@ -228,17 +222,13 @@ export function Talk() {
           <Animated.View
             accessible
             accessibilityRole="button"
-            accessibilityLabel={words.label}
+            accessibilityLabel={label ?? words.label}
             accessibilityHint={words.hint}
-            onAccessibilityTap={() => newTask.write()}
-            style={[
-              { width: SIZE, height: SIZE, bottom: ios ? bottom - 2 : tabs - 8 },
-              ios ? { left: width / 2 - SIZE / 2 } : { right: 19 },
-              moved,
-            ]}
-            className="absolute items-center justify-center bg-accent-primary"
+            onAccessibilityTap={onTap}
+            style={[{ width: SIZE, height: SIZE, bottom, right: 16 }, moved]}
+            className="absolute items-center justify-center rounded-full border border-line-control bg-surface-raised shadow-[0_3px_14px_rgba(0,0,0,0.09)]"
           >
-            <Icon of={Mic} size={27} stroke={2} className="text-onattention" />
+            <Icon of={state === 'off' ? Plus : Mic} size={27} stroke={2} />
           </Animated.View>
         </GestureDetector>
       )}

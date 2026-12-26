@@ -87,6 +87,16 @@ servers.onSessionEnd((id) => {
   if (folder.exists) folder.delete()
 })
 
+// Bound the amount of selectable text laid out in a single native view.
+export async function previewText(uri: string, name: string) {
+  if (!/\.(md|markdown|txt|csv)$/i.test(name)) return
+  const file = new File(uri)
+
+  if (!file.size || file.size > 128 * 1024) return
+
+  return file.text().catch(() => undefined)
+}
+
 /** Puts one file in the app's cache and gives its local uri, for a preview or the share sheet. */
 export async function download(
   api: Api,

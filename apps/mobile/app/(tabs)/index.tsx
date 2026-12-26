@@ -1,1 +1,1 @@
-export { Office as default } from '../../src/features/office/office'
+export { Home as default } from '../../src/features/chat/home'

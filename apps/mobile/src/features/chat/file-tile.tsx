@@ -1,4 +1,3 @@
-// A file in a message. A picture shows itself; anything else opens in the share sheet.
 import { useQuery } from '@tanstack/react-query'
 import { shareAsync } from 'expo-sharing'
 import { FileText } from 'lucide-react-native'
@@ -15,6 +14,7 @@ import { Press } from '../../kit/press'
 import { snack } from '../../kit/snack'
 import { T } from '../../kit/text'
 
+import { useDocument } from './document'
 import { isPicture, Picture, PictureSpace } from './picture'
 
 import type { Part } from './transcript'
@@ -23,6 +23,7 @@ export type FilePart = Extract<Part, { type: 'file' }>
 
 export function FileTile({ file, sessionId }: { file: FilePart; sessionId: string }) {
   const active = useServer()
+  const document = useDocument()
   const [opening, setOpening] = useState(false)
   const spinner = useCSSVariable('--color-tertiary') as string
   const { fileName, size, mediaType, groupId, url } = file
@@ -46,7 +47,8 @@ export function FileTile({ file, sessionId }: { file: FilePart; sessionId: strin
     if (opening) return
     setOpening(true)
     try {
-      await shareAsync(preview ?? (await get()), { mimeType: mediaType, dialogTitle: name })
+      if (preview) await shareAsync(preview, { mimeType: mediaType, dialogTitle: name })
+      else await document.open(await get(), name, mediaType)
     } catch {
       snack.show({ text: words.fileFailed(name) })
     } finally {
@@ -58,22 +60,25 @@ export function FileTile({ file, sessionId }: { file: FilePart; sessionId: strin
   if (isLoading) return <PictureSpace />
 
   return (
-    <Press
-      onPress={() => void open()}
-      accessibilityLabel={size === undefined ? name : `${name}, ${bytes(size)}`}
-      className="my-1 min-h-11 flex-row items-center gap-3 rounded-[12px] bg-surface-sheet p-3"
-    >
-      {opening ? (
-        <ActivityIndicator color={spinner} />
-      ) : (
-        <Icon of={FileText} size={24} className="text-link" />
-      )}
-      <View className="shrink">
-        <T numberOfLines={1} ellipsizeMode="middle" className="text-[15px] font-medium">
-          {name}
-        </T>
-        {size !== undefined && <T className="text-[13px] text-tertiary">{bytes(size)}</T>}
-      </View>
-    </Press>
+    <>
+      <Press
+        onPress={() => void open()}
+        accessibilityLabel={size === undefined ? name : `${name}, ${bytes(size)}`}
+        className="my-1 min-h-11 flex-row items-center gap-3 rounded-[12px] bg-surface-sheet p-3"
+      >
+        {opening ? (
+          <ActivityIndicator color={spinner} />
+        ) : (
+          <Icon of={FileText} size={24} className="text-link" />
+        )}
+        <View className="shrink">
+          <T numberOfLines={1} ellipsizeMode="middle" className="text-[15px] font-medium">
+            {name}
+          </T>
+          {size !== undefined && <T className="text-[13px] text-tertiary">{bytes(size)}</T>}
+        </View>
+      </Press>
+      {document.sheet}
+    </>
   )
 }

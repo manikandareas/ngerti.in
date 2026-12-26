@@ -41,7 +41,7 @@ export function Viewfinder({
   }, [live, reduced, y])
 
   return (
-    <View className="size-[284px] overflow-hidden rounded-[40px] bg-accent-primary p-1.5">
+    <View className="size-[284px] overflow-hidden rounded-[40px] border border-line-control bg-surface-raised p-1.5">
       <View className="flex-1 items-center justify-center overflow-hidden rounded-[34px] bg-surface-sunken">
         {live ? (
           <>

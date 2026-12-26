@@ -1,6 +1,6 @@
 // A chat: with one Bot, with several, or inside a Task.
 import { FlashList } from '@shopify/flash-list'
-import { useIsFocused } from 'expo-router'
+import { useIsFocused, useRouter } from 'expo-router'
 import { ArrowDown } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
@@ -15,21 +15,20 @@ import { snack } from '../../kit/snack'
 import { Empty, Failed, LoadingRows } from '../../kit/state'
 import { T } from '../../kit/text'
 import { useNow } from '../../kit/use-now'
+import { RuntimeButton } from '../bots/runtime-sheet'
 import { useDecisions } from '../deck/use-decisions'
+import { ChatDock } from '../shell/tab-bar'
 
 import { AddSheet } from './add-sheet'
 import { Bubble } from './bubble'
-import { ChatBar } from './chat-bar'
+import { ChatBar, TaskTitle } from './chat-bar'
 import { Composer, replyTo } from './composer'
 import { DecisionCard } from './decision-card'
 import { HoldSheet } from './hold-sheet'
 import { itemsOf } from './items'
-import { dayName, Line } from './notice'
-import { Queue } from './queue'
-import { RunBar } from './run-bar'
-import { RunSheet } from './run-sheet'
+import { dayName, Line, EventBar } from './notice'
+import { ChatDetails } from './run-sheet'
 import { SetupBot } from './setup-bot'
-import { stepsOf } from './steps'
 import { useChat } from './use-chat'
 
 import type { ComposerHandle } from './composer'
@@ -43,14 +42,16 @@ const NONE: Post[] = []
 
 type ChatScreenProps = {
   id: string
+  home?: boolean
   server?: string
   compose?: boolean
   showRun?: boolean
 }
 
-export function ChatScreen({ id, server, compose, showRun }: ChatScreenProps) {
+export function ChatScreen({ id, server, compose, showRun, home = false }: ChatScreenProps) {
   const focused = useIsFocused()
-  const { bottom } = useInsets()
+  const router = useRouter()
+  const insets = useInsets()
   const now = useNow(60_000, focused)
   const { waiting } = useDecisions()
   const data = useChat(id)
@@ -66,18 +67,20 @@ export function ChatScreen({ id, server, compose, showRun }: ChatScreenProps) {
   const [looking, setLooking] = useState<{ run?: string; post?: Post }>()
   const spinner = useCSSVariable('--color-tertiary') as string
   const words = copy().chat
-  const agents = [id, chat?.botId, ...runs.map(({ sessionId }) => sessionId)]
-  const asked = waiting.filter(({ sessionId }) => agents.includes(sessionId))
-  const cards = asked.map(({ key }) => key).join()
+  const asked = useMemo(() => {
+    const agents = [id, chat?.botId, ...runs.map(({ sessionId }) => sessionId)]
+
+    return waiting.filter(({ sessionId }) => agents.includes(sessionId))
+  }, [waiting, id, chat?.botId, runs])
   const items = useMemo(
     () => itemsOf(status === 'ready' ? posts : NONE, firstUnread, asked),
-    // The cards change with their keys; the array itself is new on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [status, posts, firstUnread, cards],
+    [status, posts, firstUnread, asked],
   )
   const last = posts.at(-1)?.id
   const [run] = runs
   const task = chat?.kind === 'task'
+  const dock = home || !task
+  const bottom = dock ? insets.tabs : insets.bottom
   const [openRun, setOpenRun] = useState(showRun)
 
   // Consume the link once, even when its run already ended.
@@ -125,11 +128,24 @@ export function ChatScreen({ id, server, compose, showRun }: ChatScreenProps) {
   const answers = writable && !task ? onReply : undefined
   const steered = task && run?.canSteer ? (text: string) => steer(text, run.sessionId) : undefined
   const first = items.findIndex(({ type }) => type === 'fresh')
-  const viewed = looking?.run ? runs.find(({ sessionId }) => sessionId === looking.run) : undefined
 
   return (
     <View className="flex-1 bg-surface-canvas">
-      <ChatBar id={id} chat={chat} />
+      <ChatBar
+        id={id}
+        chat={chat}
+        home={home}
+        run={run}
+        asked={!!asked.length}
+        queued={queue.length}
+        onOpen={() => {
+          if (chat?.kind === 'bot' && chat.botId && !run && !asked.length && !queue.length)
+            router.push(`/bot/${chat.botId}`)
+          else setLooking({ run: run?.sessionId })
+        }}
+        onStop={() => data.stop(run?.sessionId)}
+      />
+      {task && <TaskTitle chat={chat} />}
       {status === 'loading' ? (
         <View className="flex-1 justify-end pb-6">
           <LoadingRows rows={4} />
@@ -194,7 +210,7 @@ export function ChatScreen({ id, server, compose, showRun }: ChatScreenProps) {
                   case 'fresh':
                     return <Line strong>{words.fresh}</Line>
                   case 'notice':
-                    return <Line>{item.text}</Line>
+                    return <EventBar part={item.part} />
                 }
               }}
             />
@@ -220,25 +236,11 @@ export function ChatScreen({ id, server, compose, showRun }: ChatScreenProps) {
                   />
                 </View>
               )}
-              {run && (
-                <RunBar
-                  key={run.sessionId}
-                  run={run}
-                  more={runs.length - 1}
-                  onOpen={() => setLooking({ run: run.sessionId })}
-                  onStop={() => data.stop(run.sessionId)}
-                />
-              )}
-              <Queue
-                messages={queue}
-                onCancel={(message) =>
-                  void data.unqueue(message).catch(() => snack.show({ text: words.unqueueFailed }))
-                }
-              />
               {chat.canWrite && chat.needsSetup && <SetupBot />}
               {writable && (
                 <Composer
                   ref={composer}
+                  runtime={chat.code && !run && <RuntimeButton id={id} />}
                   autoFocus={compose}
                   chatId={`${server ?? ''}/${id}`}
                   hint={
@@ -279,18 +281,17 @@ export function ChatScreen({ id, server, compose, showRun }: ChatScreenProps) {
             onDiscard={data.discard}
             onClose={() => setHeld(undefined)}
           />
-          <RunSheet
-            open={looking !== undefined}
-            title={viewed ? words.runOf(viewed.name) : words.stepsOf}
-            steps={viewed?.steps ?? (looking?.post ? stepsOf(looking.post.parts) : [])}
-            run={viewed}
-            onQueue={task ? (text) => data.send({ text, files: [] }) : undefined}
-            onSteer={steered}
-            onStop={() => data.stop(viewed?.sessionId)}
-            onClose={() => setLooking(undefined)}
+          <ChatDetails
+            chat={chat}
+            data={data}
+            asked={asked}
+            looking={looking}
+            setLooking={setLooking}
+            steered={steered}
           />
         </>
       )}
+      {!home && dock && <ChatDock />}
     </View>
   )
 }

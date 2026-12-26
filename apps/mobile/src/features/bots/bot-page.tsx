@@ -3,7 +3,6 @@ import { useRouter } from 'expo-router'
 import {
   Brain,
   CalendarClock,
-  Cpu,
   Ellipsis,
   MessageCircle,
   Monitor,
@@ -11,7 +10,7 @@ import {
   Target,
 } from 'lucide-react-native'
 import { useState } from 'react'
-import { useWindowDimensions, View } from 'react-native'
+import { View } from 'react-native'
 
 import { useConversations } from '../../api/hooks'
 import { copy } from '../../copy'
@@ -25,22 +24,21 @@ import { Empty } from '../../kit/state'
 import { Switch } from '../../kit/switch'
 import { T } from '../../kit/text'
 import { chatWith } from '../chat/bots'
-import { PixelArt } from '../office/art'
-import { rooms } from '../office/scene'
 import { pause } from '../work/routines'
 
 import { More, told, WordsSheet } from './bot-sheets'
 import { renameBot, setInstructions, useBotPage } from './bots'
+import { RuntimeSheet } from './runtime-sheet'
 
 import type { BotPage as Bot } from './bots'
 import type { LucideIcon } from '../../kit/icon'
 
-const BANNER = 190
+const BANNER = 136
 const quiet = (icon: LucideIcon) => <Icon of={icon} className="text-secondary" />
 
 export function BotPage({ id }: { id: string }) {
   const { status, bot, refetch } = useBotPage(id)
-  const [sheet, setSheet] = useState<'more' | 'name' | 'instructions' | null>(null)
+  const [sheet, setSheet] = useState<'more' | 'runtime' | 'name' | 'instructions' | null>(null)
   const words = copy().bot
 
   return (
@@ -56,12 +54,19 @@ export function BotPage({ id }: { id: string }) {
       >
         <Ready status={status} onRetry={() => void refetch()}>
           {bot ? (
-            <About bot={bot} onInstructions={() => setSheet('instructions')} />
+            <About
+              bot={bot}
+              onRuntime={bot.canEdit ? () => setSheet('runtime') : undefined}
+              onInstructions={() => setSheet('instructions')}
+            />
           ) : (
             <Empty>{words.gone}</Empty>
           )}
         </Ready>
       </Page>
+      {bot?.canEdit && (
+        <RuntimeSheet id={id} open={sheet === 'runtime'} onClose={() => setSheet(null)} />
+      )}
       {bot && <More bot={bot} open={sheet === 'more'} onChoose={setSheet} />}
       {bot && (
         <WordsSheet
@@ -89,9 +94,16 @@ export function BotPage({ id }: { id: string }) {
   )
 }
 
-function About({ bot, onInstructions }: { bot: Bot; onInstructions: () => void }) {
+function About({
+  bot,
+  onInstructions,
+  onRuntime,
+}: {
+  bot: Bot
+  onRuntime?: () => void
+  onInstructions: () => void
+}) {
   const router = useRouter()
-  const { width } = useWindowDimensions()
   const rows = useConversations().data ?? []
   const { id, name, face, state, computer, screen, goals, routines } = bot
   const words = copy().bot
@@ -100,28 +112,22 @@ function About({ bot, onInstructions }: { bot: Bot; onInstructions: () => void }
   return (
     <>
       <View style={{ height: BANNER }} className="items-center justify-end overflow-hidden">
-        <View className="absolute inset-0">
-          <PixelArt
-            parts={rooms[computer?.kind ?? 'cloud']}
-            width={width}
-            height={BANNER}
-            grid={[100, 100]}
-            moving={false}
-          />
-        </View>
         <Sprite
           avatar={face.avatar}
           photo={face.photo}
-          size={160}
+          size={126}
           state={computer?.awake === false ? 'still' : state === 'working' ? 'working' : 'idle'}
           dark={computer?.awake === false}
         />
       </View>
       <View className="px-5 pt-5">
-        <T accessibilityRole="header" className="text-[27px] font-semibold tracking-[-0.4px]">
+        <T
+          accessibilityRole="header"
+          className="text-center text-[24px] font-semibold tracking-[-0.4px]"
+        >
           {name}
         </T>
-        <T className="mt-0.5 text-secondary">
+        <T className="mt-0.5 text-center text-secondary">
           {computer?.awake === false ? words.asleep(computer.name) : words.state[state]}
         </T>
         <View className="mt-5 flex-row gap-2.5">
@@ -177,6 +183,7 @@ function About({ bot, onInstructions }: { bot: Bot; onInstructions: () => void }
           lead={<ProviderIcon of={bot.runtime.provider} size={22} />}
           title={bot.runtime.name}
           note={bot.model ?? words.usualModel}
+          onPress={onRuntime}
         />
       )}
       {(bot.canEdit || bot.instructions) && (

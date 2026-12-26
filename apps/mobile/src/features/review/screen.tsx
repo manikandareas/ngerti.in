@@ -1,6 +1,6 @@
 // Reading a change on a phone: one hunk fills the screen, a flick up brings the next.
 import { useRouter } from 'expo-router'
-import { MessageCircle, SquareTerminal } from 'lucide-react-native'
+import { Folder, MessageCircle, SquareTerminal } from 'lucide-react-native'
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { FlatList, useWindowDimensions, View } from 'react-native'
 import { ScopedTheme } from 'uniwind'
@@ -56,8 +56,8 @@ export function Review({ id }: { id: string }) {
       <LightStatusBar />
       <View className="flex-1 bg-surface-canvas">
         <NavBar
-          title={task?.title ?? copy().code.title}
-          note={open?.branch}
+          title={words.title}
+          note={[open?.branch, open?.base].filter(Boolean).join(' → ')}
           right={
             <>
               <IconButton
@@ -66,9 +66,14 @@ export function Review({ id }: { id: string }) {
                 onPress={() => router.push(`/terminal/${id}`)}
               />
               <IconButton
+                icon={Folder}
+                label={copy().mobile.files}
+                onPress={() => router.navigate(`/project/${id}`)}
+              />
+              <IconButton
                 icon={MessageCircle}
                 label={words.chat}
-                onPress={() => router.push(`/chat/${id}`)}
+                onPress={() => router.navigate(`/chat/${id}`)}
               />
             </>
           }
@@ -158,20 +163,27 @@ function Reader({ id, title, review }: { id: string; title: string; review: Load
     if (file && 'at' in file) setNear((now) => Math.max(now, file.at + AHEAD + 1))
   }
 
-  function okay() {
-    if (!page) return
+  function mark(key: string, checked: boolean) {
     haptics.select()
-    const next = new Set(read).add(page.key)
+    const next = new Set(read)
+
+    if (checked) next.add(key)
+    else next.delete(key)
 
     if (server) marks.set(server, `${id} ${revision}`, next)
     setRead(next)
+  }
+
+  function okay() {
+    if (!page) return
+    mark(page.key, true)
     list.current?.scrollToOffset({ offset: (at + 1) * height, animated: true })
   }
 
   return (
     <>
       <Progress
-        files={files.length}
+        changes={files}
         current={page?.at ?? -1}
         read={files.map((_, i) => pages.every(({ at: of, key }) => of !== i || read.has(key)))}
         label={words.pages(at + 1, items.length)}
@@ -203,6 +215,8 @@ function Reader({ id, title, review }: { id: string; title: string; review: Load
                 <View style={{ height }}>
                   <HunkPage
                     page={item}
+                    read={read.has(item.key)}
+                    onRead={() => mark(item.key, !read.has(item.key))}
                     height={height}
                     width={width}
                     marked={item.key === page?.key && line ? lineKey(line) : undefined}
@@ -245,6 +259,8 @@ function Reader({ id, title, review }: { id: string; title: string; review: Load
         key={`${page?.key ?? ''} ${line ? lineKey(line) : ''}`}
         hidden={!page}
         line={line?.line}
+        onDismiss={() => setLine(undefined)}
+        quote={target?.text}
         said={comments.find(about)?.text ?? ''}
         onSay={(text) => {
           if (!page) return

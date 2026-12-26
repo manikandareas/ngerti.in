@@ -1,35 +1,49 @@
 // The Code tab: Tasks ordered by what a person can do about them from a phone.
 import { useIsFocused, useRouter } from 'expo-router'
-import { BellOff, Play, Plus } from 'lucide-react-native'
-import { SectionList, View } from 'react-native'
+import { ChevronDown, ChevronRight, Search, X, Check, SlidersHorizontal } from 'lucide-react-native'
+import { useState } from 'react'
+import { FlatList, View } from 'react-native'
 
-import { useConversations } from '../../api/hooks'
+import { useConversations, useDevices } from '../../api/hooks'
 import { copy } from '../../copy'
-import { ago, when } from '../../copy/time'
 import { TabHeader } from '../../kit/bars'
 import { IconButton } from '../../kit/buttons'
-import { haptics } from '../../kit/haptics'
+import { Icon } from '../../kit/icon'
 import { useInsets } from '../../kit/insets'
-import { ProviderIcon } from '../../kit/provider-icon'
+import { Press } from '../../kit/press'
 import { usePull } from '../../kit/pull'
 import { Heading, Row } from '../../kit/rows'
-import { snack } from '../../kit/snack'
+import { SearchField } from '../../kit/search-field'
+import { BottomSheet } from '../../kit/sheet'
 import { Empty, Failed, LoadingRows } from '../../kit/state'
-import { SwipeRow } from '../../kit/swipe-row'
 import { T } from '../../kit/text'
 import { useNow } from '../../kit/use-now'
-import { newTask } from '../talk/new-task'
+import { useDecisions } from '../deck/use-decisions'
+import { deviceOf } from '../office/rooms'
+import { WorkspaceMenu } from '../shell/workspace'
 
-import { organize, useCodeTasks } from './groups'
-import { Ready } from './ready'
+import { useCodeTasks } from './groups'
+import { TaskRow } from './task-row'
 
 import type { Task, Tasks } from './groups'
 
 const GROUPS = ['ready', 'running', 'snoozed', 'done'] as const
 
-/** Tomorrow at 09.00, when a person starts again. */
-export const morning = (now: number): number =>
-  new Date(new Date(now).setHours(9, 0, 0, 0)).setDate(new Date(now).getDate() + 1)
+type Group = keyof Tasks
+type Entry = { group: Group; task?: Task; shelf?: boolean; count: number }
+
+function Cell({
+  item,
+  children,
+  onLayout,
+  style,
+}: import('react-native').ViewProps & { item: Entry }) {
+  return (
+    <View style={[style, item.shelf && { marginTop: 'auto' }]} onLayout={onLayout}>
+      {children}
+    </View>
+  )
+}
 
 export function CodeTasks() {
   const router = useRouter()
@@ -37,151 +51,214 @@ export function CodeTasks() {
   const { clear } = useInsets()
   const conversations = useConversations()
   const tasks = useCodeTasks()
+  const devices = useDevices().data ?? []
+  const { waiting } = useDecisions()
   const now = useNow(60_000, focused)
   const pull = usePull(conversations.refetch)
   const words = copy().code
-
-  if (!tasks)
-    return (
-      <View className="flex-1 bg-surface-canvas">
-        <TabHeader title={words.title} />
-        {conversations.isError ? (
-          <Failed onRetry={() => void conversations.refetch()} />
-        ) : (
-          <LoadingRows rows={4} />
-        )}
-      </View>
-    )
-  // The newest finished work is the reason to open this tab, so it shows its code.
-  const [first, ...ready] = tasks.ready
-  const lists: Tasks = { ...tasks, ready }
-  const open = ({ id, state }: Task) => {
-    const talks = state === 'working' || state === 'asks' || state === 'failed'
-
-    router.push(talks ? `/chat/${id}` : `/review/${id}`)
+  const labels = copy().mobile
+  const [query, setQuery] = useState<string>()
+  const [computer, setComputer] = useState('')
+  const [project, setProject] = useState('')
+  const [filter, setFilter] = useState<'computer' | 'project' | 'all'>()
+  const [expanded, setExpanded] = useState<Partial<Record<Group, boolean>>>({})
+  const headings = {
+    ready: labels.attention,
+    running: labels.run,
+    snoozed: words.snoozed,
+    done: words.done,
   }
+  const search = query?.trim().toLowerCase()
+  const computers = new Map(devices.map((d) => [d.deviceId, d.label]))
+  const projects = new Map<string, string>()
+  const entries: Entry[] = []
+  let shelf = true
+
+  const device = (t: Task) =>
+    t.conversation.workspace?.computer?.deviceId ?? deviceOf(t.conversation.runtimeId) ?? ''
+
+  for (const group of GROUPS) {
+    const rows = tasks?.[group].filter((t) => {
+      const id = t.conversation.workspace?.projectId
+
+      if (id && t.project) projects.set(id, t.project)
+
+      return (
+        (!project || project === id) &&
+        (!computer || computer === device(t)) &&
+        (!search ||
+          [t.title, t.project, computers.get(device(t)), t.bot?.name]
+            .join(' ')
+            .toLowerCase()
+            .includes(search))
+      )
+    })
+
+    if (!rows?.length) continue
+    entries.push({ group, count: rows.length, shelf: group !== 'ready' && shelf })
+    if (group !== 'ready') shelf = false
+    if (expanded[group] ?? (group === 'ready' || !!search)) {
+      for (const task of rows) entries.push({ task, group, count: 0 })
+    }
+  }
+
+  const filters = [
+    {
+      key: 'computer',
+      label: labels.allDevices,
+      options: computers,
+      value: computer,
+      change: setComputer,
+    },
+    {
+      key: 'project',
+      label: labels.allProjects,
+      options: projects,
+      value: project,
+      change: setProject,
+    },
+  ] as const
 
   return (
     <View className="flex-1 bg-surface-canvas">
-      <TabHeader title={words.title}>
-        <IconButton icon={Plus} label={copy().talk.title} onPress={() => newTask.write()} />
+      <TabHeader title={words.title} left={<WorkspaceMenu />}>
+        <IconButton
+          icon={query === undefined ? Search : X}
+          label={query === undefined ? copy().search.title : copy().common.close}
+          className="border border-line-control bg-surface-raised"
+          onPress={() => {
+            setQuery(query === undefined ? '' : undefined)
+            setExpanded({})
+          }}
+        />
       </TabHeader>
-      <SectionList
-        sections={GROUPS.map((group) => ({ group, data: lists[group] })).filter(
-          ({ data }) => data.length,
-        )}
-        keyExtractor={({ id }) => id}
-        stickySectionHeadersEnabled={false}
-        contentContainerStyle={{ paddingBottom: clear }}
-        {...pull}
-        ListHeaderComponent={
-          first && <Ready task={first} onPress={() => router.push(`/review/${first.id}`)} />
-        }
-        ListEmptyComponent={first ? undefined : <Empty>{words.empty}</Empty>}
-        renderSectionHeader={({ section }) => <Heading>{words[section.group]}</Heading>}
-        renderItem={({ item, section }) => (
-          <TaskRow
-            task={item}
-            snoozed={section.group === 'snoozed'}
-            settled={section.group === 'done'}
-            now={now}
-            onOpen={() => open(item)}
-          />
-        )}
-      />
-    </View>
-  )
-}
-
-function change(task: Task, until: number | null, said: string, undo?: () => void) {
-  const { lastActiveAt } = task.conversation
-
-  organize(task.id, { snoozedUntil: until, lastActiveAt }).then(
-    () => {
-      haptics.success()
-      snack.show({ text: said, undo })
-    },
-    () => {
-      haptics.warning()
-      snack.show({ text: copy().code.failed })
-    },
-  )
-}
-
-function TaskRow({
-  task,
-  snoozed,
-  settled,
-  now,
-  onOpen,
-}: {
-  task: Task
-  snoozed: boolean
-  settled: boolean
-  now: number
-  onOpen: () => void
-}) {
-  const words = copy().code
-  const { title, project, bot, state, at, conversation } = task
-  const until = Date.parse(conversation.projectOrganization?.snoozedUntil ?? '')
-  const note = snoozed
-    ? words.snoozedUntil(when(until, now))
-    : settled
-      ? words.done
-      : words.states[state]
-  const time = ago(at, now)
-  const row = (
-    <Row
-      lead={
-        <View className="size-11 items-center justify-center rounded-[14px] bg-surface-sunken">
-          <ProviderIcon of={conversation.agentRuntime} />
-        </View>
-      }
-      title={title}
-      note={note}
-      noteClass={state === 'asks' ? 'text-status-attention' : 'text-tertiary'}
-      label={[title, note, project, bot?.name, time].filter(Boolean).join(', ')}
-      end={
-        <View className="max-w-[120px] items-end gap-1 self-start pt-1">
-          <T maxFontSizeMultiplier={1.4} className="text-[12px] tabular-nums text-tertiary">
-            {time}
-          </T>
-          {project && (
-            <T
-              numberOfLines={1}
-              maxFontSizeMultiplier={1.4}
-              className="font-mono text-[12px] text-tertiary"
-            >
-              {project}
+      {query !== undefined && (
+        <SearchField
+          autoFocus
+          value={query}
+          label={copy().search.tasks}
+          onChange={(value) => {
+            setQuery(value)
+            setExpanded({})
+          }}
+        />
+      )}
+      <View className="mb-1 flex-row items-center gap-2 px-4">
+        {filters.map((f) => (
+          <Press
+            key={f.key}
+            onPress={() => setFilter(f.key)}
+            hitSlop={4}
+            className="min-h-9 min-w-0 shrink flex-row items-center gap-1 rounded-full bg-surface-sunken px-3"
+          >
+            <T numberOfLines={1} className="shrink text-[14px] font-medium">
+              {f.options.get(f.value) ?? f.label}
             </T>
-          )}
-        </View>
-      }
-      onPress={onOpen}
-    />
-  )
-
-  // Someone else's order of work, or one that is over, is not this row's to change.
-  if (settled) return row
-
-  return (
-    <SwipeRow
-      action={snoozed ? words.wake : words.snooze}
-      icon={snoozed ? Play : BellOff}
-      onAction={() => {
-        if (snoozed) {
-          change(task, null, words.woken)
-
-          return
-        }
-        const later = morning(Date.now())
-
-        change(task, later, words.snoozedUntil(when(later, Date.now())), () =>
-          change(task, null, words.woken),
+            <Icon of={ChevronDown} size={15} />
+          </Press>
+        ))}
+        <IconButton
+          icon={SlidersHorizontal}
+          className="ml-auto"
+          label={labels.filter}
+          onPress={() => setFilter('all')}
+        />
+      </View>
+      {!tasks ? (
+        conversations.isError ? (
+          <Failed onRetry={() => void conversations.refetch()} />
+        ) : (
+          <LoadingRows rows={4} />
         )
-      }}
-    >
-      {row}
-    </SwipeRow>
+      ) : (
+        <FlatList
+          data={entries}
+          {...pull}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ flexGrow: 1, paddingBottom: clear }}
+          CellRendererComponent={Cell}
+          keyExtractor={(row) => row.task?.id ?? `heading-${row.group}`}
+          ListEmptyComponent={
+            search || project || computer ? (
+              <Empty
+                action={copy().search.clear}
+                onAction={() => {
+                  setQuery(undefined)
+                  setComputer('')
+                  setProject('')
+                  setExpanded({})
+                }}
+              >
+                {copy().search.none}
+              </Empty>
+            ) : (
+              <Empty>{words.empty}</Empty>
+            )
+          }
+          renderItem={({ item: { group, task, count } }) => {
+            if (task)
+              return (
+                <TaskRow
+                  task={task}
+                  device={computers.get(device(task))}
+                  snoozed={group === 'snoozed'}
+                  settled={group === 'done'}
+                  now={now}
+                  onOpen={() => {
+                    const decision = waiting.find((d) => d.sessionId === task.id)
+
+                    if (decision) router.push({ pathname: '/deck', params: { key: decision.key } })
+                    else router.push(`/chat/${task.id}`)
+                  }}
+                />
+              )
+            const shown = expanded[group] ?? (group === 'ready' || !!search)
+
+            return (
+              <Press
+                accessibilityState={{ expanded: shown }}
+                onPress={() => setExpanded({ ...expanded, [group]: !shown })}
+                className="mx-4 min-h-12 flex-row items-center gap-2 border-b border-line-control/60"
+              >
+                <T
+                  className={
+                    group === 'ready' ? 'flex-1 font-semibold' : 'flex-1 text-[16px] text-secondary'
+                  }
+                >
+                  {headings[group]}
+                </T>
+                <T className="text-[14px] tabular-nums text-tertiary">{count}</T>
+                <Icon of={shown ? ChevronDown : ChevronRight} size={16} className="text-tertiary" />
+              </Press>
+            )
+          }}
+        />
+      )}
+      <BottomSheet open={!!filter} title={labels.filter} onClose={() => setFilter(undefined)}>
+        {filters
+          .filter((f) => filter === 'all' || filter === f.key)
+          .map((f) => (
+            <View key={f.key}>
+              {filter === 'all' && (
+                <Heading>
+                  {f.key === 'computer' ? copy().account.pages.computers[0] : labels.project}
+                </Heading>
+              )}
+              {Array.from(new Map([['', f.label], ...f.options])).map(([id, title]) => (
+                <Row
+                  key={id}
+                  title={title}
+                  end={f.value === id ? <Icon of={Check} className="text-link" /> : null}
+                  onPress={() => {
+                    f.change(id)
+                    setExpanded({})
+                    if (filter !== 'all') setFilter(undefined)
+                  }}
+                />
+              ))}
+            </View>
+          ))}
+      </BottomSheet>
+    </View>
   )
 }

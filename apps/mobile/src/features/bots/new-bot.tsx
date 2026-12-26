@@ -1,6 +1,6 @@
 // Making a Bot: shuffle a face, give it a name, choose where it works.
 import { useRouter } from 'expo-router'
-import { Dices } from 'lucide-react-native'
+import { Check, Dices } from 'lucide-react-native'
 import { useState } from 'react'
 import { TextInput, View } from 'react-native'
 import Animated, {
@@ -21,6 +21,9 @@ import { Icon } from '../../kit/icon'
 import { useInsets } from '../../kit/insets'
 import { Page, Ready } from '../../kit/page'
 import { Press } from '../../kit/press'
+import { ProviderIcon } from '../../kit/provider-icon'
+import { Row } from '../../kit/rows'
+import { BottomSheet } from '../../kit/sheet'
 import { snack } from '../../kit/snack'
 import { T } from '../../kit/text'
 import { useOnline } from '../../kit/use-now'
@@ -42,6 +45,8 @@ export function NewBot() {
   const create = useCreateBot()
   const [avatar, setAvatar] = useState(shuffle)
   const [name, setName] = useState('')
+  const [picking, setPicking] = useState(false)
+  const [runtimeId, setRuntime] = useState<string>()
   const [chosen, setChosen] = useState<string>()
   const [busy, setBusy] = useState(false)
   const turn = useSharedValue(0)
@@ -52,6 +57,13 @@ export function NewBot() {
   const ready = awake.filter(({ runtimes }) => runtimes.some(({ signIn }) => canStartBot(signIn)))
   // A computer disappearing must not silently move a person's choice to another one.
   const home = chosen ? ready.find(({ id }) => id === chosen)?.id : ready[0]?.id
+  const runtimes =
+    ready.find((c) => c.id === home)?.runtimes.filter((r) => canStartBot(r.signIn)) ?? []
+  const runtime = runtimeId
+    ? runtimes.find((r) => r.id === runtimeId)
+    : runtimes.length === 1
+      ? runtimes[0]
+      : undefined
   const words = copy().newBot
 
   function roll() {
@@ -65,10 +77,15 @@ export function NewBot() {
   }
 
   async function join() {
-    if (busy || !home) return
+    if (busy || !home || !runtime) return
     setBusy(true)
     try {
-      const chat = await create({ name: name.trim(), avatar, deviceId: home })
+      const chat = await create({
+        name: name.trim(),
+        avatar,
+        deviceId: home,
+        runtimeId: runtime.id,
+      })
 
       haptics.success()
       router.replace(`/chat/${chat}`)
@@ -89,10 +106,10 @@ export function NewBot() {
           still
           accessibilityLabel={words.shuffle}
           onPress={roll}
-          className="min-h-[300px] items-center justify-center pb-10"
+          className="min-h-[212px] items-center justify-center pb-10"
         >
           <Animated.View style={hop}>
-            <Sprite avatar={avatar} size={224} state="idle" />
+            <Sprite avatar={avatar} size={150} state="idle" />
           </Animated.View>
           <View className="absolute bottom-1 min-h-11 flex-row items-center gap-2 rounded-full bg-surface-sunken px-5">
             <Icon of={Dices} size={19} />
@@ -109,7 +126,7 @@ export function NewBot() {
           accessibilityLabel={words.name}
           placeholder={words.name}
           placeholderTextColor={hint}
-          className="mt-6 px-5 text-center text-[32px] font-semibold tracking-[-0.6px] text-primary"
+          className="mt-6 px-5 text-center text-[25px] font-semibold tracking-[-0.6px] text-primary"
         />
         <T accessibilityRole="header" className="mb-3 mt-7 px-5 font-semibold">
           {words.where}
@@ -118,18 +135,51 @@ export function NewBot() {
           <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2.5 px-5">
             {ready.map(({ id, name: label }) => (
               <View key={id} className="min-w-[45%] flex-1">
-                <Choice on={id === home} title={label} onPress={() => setChosen(id)} />
+                <Choice
+                  on={id === home}
+                  title={label}
+                  onPress={() => {
+                    setChosen(id)
+                    setRuntime(undefined)
+                  }}
+                />
               </View>
             ))}
           </View>
+          {home && (
+            <Row
+              title={copy().mobile.runtime}
+              note={runtime?.name ?? copy().mobile.chooseRuntime}
+              lead={runtime && <ProviderIcon of={runtime.provider} />}
+              onPress={() => setPicking(true)}
+            />
+          )}
           {!ready.length && (
             <T className="px-5 text-secondary">{awake.length ? words.noAgent : words.noComputer}</T>
           )}
         </Ready>
       </Page>
+      <BottomSheet
+        open={picking}
+        title={copy().mobile.chooseRuntime}
+        onClose={() => setPicking(false)}
+      >
+        {runtimes.map((r) => (
+          <Row
+            key={r.id}
+            title={r.name}
+            lead={<ProviderIcon of={r.provider} />}
+            end={r.id === runtime?.id ? <Icon of={Check} className="text-link" /> : null}
+            onPress={() => {
+              setRuntime(r.id)
+              setPicking(false)
+            }}
+          />
+        ))}
+      </BottomSheet>
       <View style={{ paddingBottom: bottom + 8 }} className="px-5 pt-2">
         <BigButton
-          disabled={busy || !online || !home || status !== 'ready' || !name.trim()}
+          disabled={busy || !online || !home || !runtime || status !== 'ready' || !name.trim()}
           onPress={() => void join()}
         >
           {busy ? words.joining : words.join}

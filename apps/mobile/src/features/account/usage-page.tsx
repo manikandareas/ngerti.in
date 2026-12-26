@@ -11,6 +11,7 @@ import { Empty } from '../../kit/state'
 import { T } from '../../kit/text'
 import { useNow } from '../../kit/use-now'
 
+import { PersonalBilling } from './personal-billing'
 import { useUsage } from './usage'
 
 import type { DayUse, Meter as Quota } from './usage'
@@ -18,7 +19,7 @@ import type { DayUse, Meter as Quota } from './usage'
 const BARS = 116
 
 export function Usage() {
-  const { status, meters, week, refetch } = useUsage()
+  const { status, meters, week, refetch, hasCloud } = useUsage()
   const words = copy().usage
 
   return (
@@ -37,6 +38,7 @@ export function Usage() {
           <Left key={meter.id} meter={meter} />
         ))}
         {!meters.length && <Empty>{words.none}</Empty>}
+        {hasCloud && <PersonalBilling />}
       </Ready>
     </Page>
   )

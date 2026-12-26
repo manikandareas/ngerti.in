@@ -10,6 +10,7 @@ import { cloudSummary, cloudUsage } from '@/lib/entitlements/summary'
 import { isCloud } from '@/lib/instance/cloud'
 import { cloudActivity } from '@/lib/managed-ai/activity'
 import { decideManagedNotice } from '@/lib/managed-ai/consent'
+import { openPage, summary } from '@/lib/polar/billing'
 import { zv } from '@/lib/validate'
 import { requireTeamRole } from '@/middleware/auth'
 
@@ -33,6 +34,19 @@ cloudRoutes.use('*', async (c, next) => {
 })
 
 cloudRoutes.route('/', cloudExitRoutes)
+cloudRoutes.get('/billing', async (c) => {
+  if (!c.get('sessionId')) throw unavailable()
+
+  return c.json(await summary(member(c)))
+})
+cloudRoutes.post('/billing/refresh', zv('json', emptyInput), async (c) =>
+  c.json(await summary(member(c), true)),
+)
+for (const action of ['checkout', 'portal'] as const) {
+  cloudRoutes.post(`/billing/${action}`, zv('json', emptyInput), async (c) =>
+    c.json(await openPage(member(c), action)),
+  )
+}
 cloudRoutes.post('/starts', zv('json', startInput), async (c) => {
   const input = c.req.valid('json')
 

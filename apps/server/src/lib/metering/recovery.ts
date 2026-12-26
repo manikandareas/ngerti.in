@@ -219,6 +219,9 @@ export async function startCloudRecovery() {
   await checkLedger()
   const { startComputerWorker } = await import('@/lib/cloud-compute/worker')
   const stopWorker = startComputerWorker()
+  const stopPolar = config.cloud.payments
+    ? (await import('@/lib/polar/recovery')).startPolarRecovery()
+    : undefined
   let lastCheck = Date.now()
   let active: Promise<void> | undefined
 
@@ -241,6 +244,6 @@ export async function startCloudRecovery() {
 
   return async () => {
     clearInterval(timer)
-    await Promise.all([active, stopWorker()])
+    await Promise.all([active, stopWorker(), stopPolar?.()])
   }
 }

@@ -42,6 +42,7 @@ import { pushAnswerRoutes } from '@/routes/push-answers'
 import { pushRoutes } from '@/routes/push-devices'
 import { teamsRoutes } from '@/routes/teams'
 import { waitlistRoutes } from '@/routes/waitlist'
+import { polarWebhooks } from '@/routes/polar-webhook'
 import { webhooksRoutes } from '@/routes/webhooks'
 import { composioWebhookRoutes } from '@/routes/composio-webhook'
 import { internalWellKnownRoutes, wellKnownRoutes } from '@/routes/well-known'
@@ -144,6 +145,7 @@ app.route('/agent', agent)
 
 app.route('/agent-journal', agentJournal)
 // Before /webhooks/:triggerId, which would otherwise take it.
+app.route('/webhooks/polar', polarWebhooks)
 app.route('/webhooks/composio', composioWebhookRoutes)
 app.route('/webhooks', webhooksRoutes)
 app.route('/agent-sessions', agentSessions)

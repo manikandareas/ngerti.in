@@ -8,6 +8,7 @@ import { stripTrailingSlashes } from '@/lib/agent/text-scan'
 
 import { computerProfile } from './cloud-compute'
 import { optional } from './env'
+import { polarSandbox } from './polar'
 
 import type { InstanceMode } from './platform'
 
@@ -164,7 +165,7 @@ export function cloudConfig(mode: InstanceMode) {
     throw new Error('Cloud switches require NGERTIIN_CLOUD_ENABLED=1')
   if (flags.loginInvite && (!flags.budget || flags.fixtures || flags.provisioning || flags.managedAI))
     throw new Error('Cloud login invitations require a bounded window and disabled suppliers')
-  if (flags.payments)
+  if (flags.payments && (!polarSandbox.enabled || !polarSandbox.secret || !flags.fixtures))
     throw new Error('Cloud checkout requires a qualified payment adapter and catalog')
 
   return { enabled, ...flags, ...cloudProviders(enabled, flags) }

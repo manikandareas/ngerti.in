@@ -73,7 +73,7 @@ export const routes: Record<string, RegExp[]> = {
     new RegExp(`^${team}/box-usage(?:/history)?$`),
     new RegExp(`^${team}/box-billing/subscription$`),
     new RegExp(
-      `^${team}/cloud/(?:summary|usage|activity|access-requests|operations/[0-9a-f-]{36}|exports/[0-9a-f-]{36}/download)$`,
+      `^${team}/cloud/(?:billing|summary|usage|activity|access-requests|operations/[0-9a-f-]{36}|exports/[0-9a-f-]{36}/download)$`,
     ),
     new RegExp(`^${instabox}(?:/[a-f0-9]{24})?$`),
     new RegExp(`^${instructions}$`),
@@ -123,7 +123,7 @@ export const routes: Record<string, RegExp[]> = {
     new RegExp(`^${team}/runtime-desktop/(?:${id}|runtime/${runtimeId})$`),
     new RegExp(`^${team}/box-billing/page$`),
     new RegExp(
-      `^${team}/cloud/(?:ai-consent|starts|exports|deletions|computers/[0-9a-f-]{36}/pause|operations/[0-9a-f-]{36}/(?:cancel|notify))$`,
+      `^${team}/cloud/(?:billing/(?:checkout|portal|refresh)|ai-consent|starts|exports|deletions|computers/[0-9a-f-]{36}/pause|operations/[0-9a-f-]{36}/(?:cancel|notify))$`,
     ),
     new RegExp(`^${team}/cloud/access-requests(?:/[0-9a-f-]{36}/decision)?$`),
     new RegExp(`^${instabox}$`),

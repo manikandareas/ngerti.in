@@ -152,6 +152,7 @@ export function useUsage() {
 
   return {
     status: statusOf(quotas, runtimes, cloud, days),
+    hasCloud: Boolean(cloud.data),
     meters: rows,
     week: week(days.data ?? [], now),
     refetch: (): Promise<unknown> =>

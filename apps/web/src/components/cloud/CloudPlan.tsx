@@ -2,6 +2,7 @@ import { ArrowLeft, ChevronRight, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 
 import { useCloud } from '../../api/cloud'
+import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { t } from '../../i18n'
 import { Button } from '../ui/button'
 
@@ -12,6 +13,7 @@ import { CloudRoutines } from './CloudRoutines'
 import { ComputerControls } from './ComputerControls'
 import { CloudExit } from './exit/CloudExit'
 import { credits, dateTime, duration, meter, recovery } from './format'
+import { PersonalBilling } from './PersonalBilling'
 import { Balance, PlanOffer, PlanPeriod, StoppedRun } from './PlanSections'
 
 import type { CloudSummary } from '../../api/cloud'
@@ -132,6 +134,7 @@ export function CloudPlan({
   onBack: () => void
 }) {
   const query = useCloud(teamId)
+  const user = useCurrentUser()
 
   return (
     <div className="@container flex-1 overflow-y-auto scrollbar-thin">
@@ -161,6 +164,9 @@ export function CloudPlan({
           <p role="status" className="text-sm text-secondary">
             {t('Couldn’t refresh usage. Check your connection and try again.')}
           </p>
+        )}
+        {query.data && user && (
+          <PersonalBilling key={teamId + user.id} teamId={teamId} userId={user.id} />
         )}
         {query.data && <PlanDetails teamId={teamId} summary={query.data} teamName={teamName} />}
       </div>

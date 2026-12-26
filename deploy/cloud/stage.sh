@@ -58,7 +58,11 @@ done
 for switch in "$CLOUD_STOP" "$CLOUD_ENROLLMENT" "$CLOUD_PROVISIONING" "$CLOUD_MANAGED_AI"; do
   [[ "$switch" =~ ^[01]$ ]] || fail 'Cloud flags must be 0 or 1'
 done
-compose() { docker compose -p "$project" --env-file "$envfile" -f compose.yml "$@"; }
+files=(-f compose.yml)
+if [[ "${CLOUD_OVERLAY:-0}" == 1 ]]; then
+  files+=(-f compose.overlay.yml)
+fi
+compose() { docker compose -p "$project" --env-file "$envfile" "${files[@]}" "$@"; }
 compose config --quiet
 case "${1:-preflight}" in
   preflight)
@@ -131,7 +135,15 @@ case "${1:-preflight}" in
     CLOUD_MONGO_KEY="$(openssl rand -hex 32)"
     CLOUD_RUNTIME_KEY="$(openssl rand -hex 32)"
     export CLOUD_STOP=1 CLOUD_ENROLLMENT=0 CLOUD_MANAGED_AI=0 CLOUD_PROVISIONING=0
-    trap 'compose down --volumes --remove-orphans' EXIT
+    cleanup_restore() {
+      compose down --volumes --remove-orphans
+      # Swarm can release the last endpoint after Compose has returned.
+      if [[ "${CLOUD_OVERLAY:-0}" == 1 ]]; then
+        sleep 4
+        compose down --volumes --remove-orphans
+      fi
+    }
+    trap cleanup_restore EXIT
     compose up -d --wait mongo
     compose run --no-deps --rm -T initialize
     compose exec -T mongo sh -ec '

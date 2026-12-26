@@ -1,0 +1,23 @@
+# For Docker hosts with an active Swarm. Keep ingress on the loopback bridge.
+networks:
+  data:
+    driver: overlay
+    attachable: true
+  objects:
+    driver: overlay
+    attachable: true
+  api:
+    driver: overlay
+    attachable: true
+
+# Start on a network already attached by a healthy dependency. Docker creates
+# a local overlay endpoint lazily on the first attachment on this node.
+services:
+  backend:
+    networks:
+      data:
+        priority: 100
+  web:
+    networks:
+      ingress:
+        priority: 100

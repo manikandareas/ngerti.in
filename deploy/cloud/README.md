@@ -29,7 +29,7 @@ The workspace and its ingress never serve Ngertiin Admin. Build the client with 
 - Generate a separate 32-byte random key for `NGERTIIN_CLOUD_OWNER_MFA_KEY` and store it as 64 lowercase hexadecimal characters. Keep a protected backup separate from the database.
 - Set `NGERTIIN_CLOUD_ADMIN_ORIGIN` to the exact private HTTPS origin, with a distinct hostname and no trailing slash. The listener binds to 127.0.0.1 on `NGERTIIN_CLOUD_ADMIN_PORT` (default 3010). Terminate TLS on a restricted private proxy, preserve Host and Origin and disable request body logging. Only non-production fixtures allow loopback HTTP.
 
-To enable incident email, set `NGERTIIN_CLOUD_OWNER_ALERT_EMAIL` to the approved private destination in the admin process only, alongside `RESEND_API_KEY` and `NGERTIIN_EMAIL_FROM`. Fixtures never start the sender. Only the incident kind and support reference leave the service. A provider acceptance is not a delivery receipt. Check the destination before inviting users. Reconcile uncertain deliveries manually, including after a restore.
+To enable incident email, set `NGERTIIN_CLOUD_OWNER_ALERT_EMAIL` to the approved private destination in the admin process only, alongside `RESEND_API_KEY` and `NGERTIIN_EMAIL_FROM`. The private process can override its sender with `NGERTIIN_CLOUD_ALERT_FROM`. The application can set `NGERTIIN_AUTH_EMAIL_FROM` for sign-in codes and `NGERTIIN_CLOUD_NOTIFICATION_FROM` for Cloud notifications. All three default to `NGERTIIN_EMAIL_FROM`. Fixtures never start the sender. Only the incident kind and support reference leave the service. A provider acceptance is not a delivery receipt. Check the destination before inviting users. Reconcile uncertain deliveries manually, including after a restore.
 
 Prepare a separate 16–256 character password in a private file. From a clean shell, run setup once with a new output path, transfer the factor and recovery codes to secure storage, then remove the plaintext files. Never put these values on the command line.
 
@@ -59,6 +59,8 @@ cd deploy/cloud
 ./stage.sh check
 ./stage.sh inventory
 ```
+
+On hosts with an active Docker Swarm, set `CLOUD_OVERLAY=1` for all staging commands to use separate internal overlay networks for data, objects and API traffic. The web port stays on the loopback bridge.
 
 Keep the generated `.env` private. Initialization refuses to overwrite it. For a different instance, use a separate absolute `CLOUD_ENV_FILE`, unique `CLOUD_PROJECT`, distinct loopback port and non-overlapping private networks. The default network prefixes are `10.237.91` for the service and `10.237.92` for the restore. Set `CLOUD_NET` in the file and `CLOUD_RESTORE_NET` in the shell to override them.
 

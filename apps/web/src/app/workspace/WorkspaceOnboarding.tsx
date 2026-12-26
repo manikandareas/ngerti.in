@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRef } from 'react'
 
+import { api } from '../../api'
 import { proactiveSettingsQuery, startChiefIntroduction } from '../../api/proactive'
 import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
@@ -16,6 +18,7 @@ type Props = Omit<OnboardingFlowProps, 'onFinish'> & {
 /** Only a real onboarding completion opens the owner's private Bot chat. */
 export function WorkspaceOnboarding({ onOpen, ...props }: Props) {
   const client = useQueryClient()
+  const retry = useRef<{ request: string; id: string; selectionId: string }>(undefined)
   const landing = useMutation({
     mutationFn: async ({
       teamId,
@@ -29,8 +32,58 @@ export function WorkspaceOnboarding({ onOpen, ...props }: Props) {
       providerConnectionId?: string
     }) => {
       // The same owner-scoped lookup as the sidebar provisions the Bot and its DM.
-      const settings = await client.query(proactiveSettingsQuery(teamId))
+      const query = proactiveSettingsQuery(teamId)
+      const settings = await client.query(
+        firstBot?.firstMessage ? { ...query, staleTime: 0 } : query,
+      )
       const { dmChannelId, chiefRevision } = settings
+
+      const message = firstBot?.firstMessage
+      const offer = firstBot?.managedOffer
+
+      if (message && offer) {
+        if (!dmChannelId) throw new Error(t('Could not open your Bot chat'))
+        const request = JSON.stringify([teamId, dmChannelId, chiefRevision, firstBot])
+        let attempt = retry.current
+
+        if (attempt?.request !== request) {
+          if (settings.status !== 'setup' || settings.setupRuntimeId)
+            throw new Error(t('This selection changed. Close and review the latest details.'))
+          await startChiefIntroduction(teamId, chiefRevision, {
+            firstBot,
+            expectedSelectionId: settings.managedOffer?.selectionId,
+          })
+          const saved = await client.query({ ...query, staleTime: 0 })
+          const selected = saved.managedOffer
+
+          if (
+            saved.dmChannelId !== dmChannelId ||
+            saved.chiefRevision !== chiefRevision ||
+            selected?.connectionId !== offer.connectionId ||
+            selected.version !== offer.version ||
+            selected.revision !== offer.revision
+          )
+            throw new Error(t('This selection changed. Close and review the latest details.'))
+          attempt = { request, id: crypto.randomUUID(), selectionId: selected.selectionId }
+          retry.current = attempt
+        }
+        // Reuse both identifiers if the admission receipt was lost.
+        await api.agentPostChannelMessage(
+          dmChannelId,
+          teamId,
+          message,
+          attempt.id,
+          undefined,
+          undefined,
+          undefined,
+          attempt.selectionId,
+        )
+        void client.invalidateQueries({ queryKey: ['cloud', teamId] })
+        void client.invalidateQueries({ queryKey: queryKeys.proactive(teamId) })
+        void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
+
+        return dmChannelId
+      }
 
       if (
         dmChannelId &&
@@ -44,6 +97,7 @@ export function WorkspaceOnboarding({ onOpen, ...props }: Props) {
             runtimeId,
             providerConnectionId,
             firstBot,
+            expectedSelectionId: settings.managedOffer?.selectionId,
           })
           void client.invalidateQueries({ queryKey: queryKeys.proactive(teamId) })
           void client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })

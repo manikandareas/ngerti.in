@@ -2,6 +2,7 @@ import { config } from '@/config'
 import { cloudStore } from '@/lib/billing/records'
 import { AppError } from '@/lib/errors'
 import { CREDIT } from '@/lib/metering/journal'
+import { founderTrial, waitlist } from '@/lib/waitlist-store'
 
 import { estimateComputerCostNanoUsd } from './fleet-rules'
 import { openIncident } from './incidents'
@@ -53,6 +54,16 @@ export async function projectBudget(
   const end = cfg ? new Date(cfg.end) : new Date(Date.UTC(year, month + 1, 1))
   const { buckets, intervals, holds, periods } = cloudStore()
   const opts = { session: tx.session }
+  // Binding the first workspace replaces this reservation with grant buckets in one transaction.
+  const pending = await waitlist().countDocuments(
+    {
+      'invitation.trialApproval': { $exists: true },
+      'invitation.expiresAt': { $gt: tx.now },
+      'invitation.revokedAt': { $exists: false },
+      'invitation.teamId': { $exists: false },
+    },
+    opts,
+  )
   const active = await periods.distinct('_id', { start: { $lt: end }, end: { $gt: start } }, opts)
   const committed = await buckets
     .aggregate<{ _id: string; amount: number }>(
@@ -104,11 +115,18 @@ export async function projectBudget(
     )
     .next()
   const ai = line(
-    amount('ai_nano_usd') + extra.ai + (excess?.amount ?? 0),
+    amount('ai_nano_usd') +
+      pending * founderTrial.credits * CREDIT +
+      extra.ai +
+      (excess?.amount ?? 0),
     cfg?.aiReserveCents,
     cfg?.aiCents,
   )
-  const seconds = amount('computer_seconds') + extra.seconds + (overhead?.seconds ?? 0)
+  const seconds =
+    amount('computer_seconds') +
+    pending * founderTrial.seconds +
+    extra.seconds +
+    (overhead?.seconds ?? 0)
   const listCost = estimateComputerCostNanoUsd(seconds)
   const computer = line(Math.max(MINIMUM, listCost), cfg?.computerReserveCents, cfg?.computerCents)
 
@@ -127,7 +145,12 @@ export async function projectBudget(
     unusedMinimum: Math.max(0, MINIMUM - listCost),
     start: start.toISOString(),
     end: end.toISOString(),
-    status: status(tx.now, start, end, computerUsage ? [ai, computer, computerUsage] : [ai, computer]),
+    status: status(
+      tx.now,
+      start,
+      end,
+      computerUsage ? [ai, computer, computerUsage] : [ai, computer],
+    ),
   }
 }
 

@@ -35,8 +35,12 @@ export function FirstBot({
 }) {
   const [name, setName] = useState(names[0])
   const [look, setLook] = useState({ ears: 0, color: 0 })
+  const [draft, setDraft] = useState<string>()
   const display = name.trim() || 'Bot'
-  const message = `Hi ${display}! Help me set up my workspace and get started.`
+  const message = managed
+    ? (draft ?? t('Hi {name}! Help me set up my workspace and get started.', { name: display }))
+    : `Hi ${display}! Help me set up my workspace and get started.`
+  const blocked = disabled || !name.trim() || !message.trim()
 
   return (
     <div className="@container m-auto w-full max-w-[750px] shrink-0">
@@ -48,8 +52,8 @@ export function FirstBot({
           className="mx-auto w-full min-w-0 max-w-[400px] space-y-4"
           onSubmit={(e) => {
             e.preventDefault()
-            if (disabled || !name.trim()) return
-            onCreate({ name: display, look, message })
+            if (blocked) return
+            onCreate({ name: display, look, message: message.trim() })
           }}
         >
           <header>
@@ -91,11 +95,22 @@ export function FirstBot({
             {picker}
           </div>
           {managed ? (
-            <p className="text-[13px] leading-5 text-secondary">
-              {t(
-                'Opening a chat uses no AI credits. Computer time counts while awake, even when idle.',
-              )}
-            </p>
+            <div className="space-y-1.5">
+              <label htmlFor="gb-message" className="block text-sm font-medium">
+                {t('First message')}
+              </label>
+              <textarea
+                id="gb-message"
+                className="block w-full resize-y rounded-xl border border-line-control bg-transparent px-3 py-2 text-sm focus-visible:outline-accent-primary"
+                value={message}
+                rows={3}
+                maxLength={20000}
+                onChange={(event) => setDraft(event.target.value)}
+              />
+              <p className="text-xs leading-5 text-secondary">
+                {t('Sending uses AI credits. Computer time counts while awake, even when idle.')}
+              </p>
+            </div>
           ) : (
             <div className="text-[13px] leading-5 text-secondary">
               <p className="mb-1.5 font-medium text-main">
@@ -121,12 +136,14 @@ export function FirstBot({
               type="submit"
               variant={connected ? 'primary' : 'secondary'}
               className="min-h-10 min-w-0 grow"
-              disabled={disabled || !name.trim()}
+              disabled={blocked}
             >
               <span className="truncate">
-                {connected
-                  ? t('Create & start chat')
-                  : t('Create {name} without an account', { name: display })}
+                {managed
+                  ? t('Create & send message')
+                  : connected
+                    ? t('Create & start chat')
+                    : t('Create {name} without an account', { name: display })}
               </span>
               <ArrowRight size={15} />
             </Button>

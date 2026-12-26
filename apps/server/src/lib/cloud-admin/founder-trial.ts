@@ -6,7 +6,7 @@ import { sameSeat, stale } from '@/lib/entitlements/scope'
 import { AppError } from '@/lib/errors'
 import { teams, users } from '@/lib/identity/shared'
 import { CREDIT } from '@/lib/metering/journal'
-import { trialSource, waitlist } from '@/lib/waitlist-store'
+import { founderTrial, trialSource, waitlist } from '@/lib/waitlist-store'
 
 import { projectBudget } from './budget'
 import { blocked, disabled, emptyPolicy } from './policy'
@@ -18,12 +18,10 @@ import type { Transaction } from '@/lib/billing/storage'
 import type { NgertiinTeamDoc } from '@/lib/identity/shared'
 import type { WaitlistEntry } from '@/lib/waitlist-store'
 
-export const founderTrial = { credits: 150, seconds: 60 * 3600, days: 30 }
 type Invitation = NonNullable<WaitlistEntry['invitation']>
 const projection = { members: 1, ownerID: 1, billing: 1, boxVcpuLimit: 1 }
 
-// Invitations reserve nothing. Recheck the full allowance when activating the trial.
-export async function invitationDeadline(tx: Transaction) {
+export async function invitationDeadline(tx: Transaction, replacing = false) {
   const { budget, fixtures } = config.cloud
   const week = tx.now.getTime() + 7 * 86_400_000
 
@@ -31,17 +29,22 @@ export async function invitationDeadline(tx: Transaction) {
   const latest = Date.parse(budget.end) - founderTrial.days * 86_400_000
 
   if (latest <= tx.now.getTime()) return
-  const projected = await projectBudget(tx, {
-    ai: founderTrial.credits * CREDIT,
-    seconds: founderTrial.seconds,
-  })
+  const projected = await projectBudget(
+    tx,
+    replacing
+      ? undefined
+      : {
+          ai: founderTrial.credits * CREDIT,
+          seconds: founderTrial.seconds,
+        },
+  )
 
   if (projected.status === 'active' || projected.status === 'warning')
     return new Date(Math.min(week, latest))
 }
 
-export async function requireTrialBudget(tx: Transaction) {
-  const deadline = await invitationDeadline(tx)
+export async function requireTrialBudget(tx: Transaction, replacing = false) {
+  const deadline = await invitationDeadline(tx, replacing)
 
   if (!deadline)
     throw new AppError(403, 'budget_exhausted', 'Review the pilot window and available budget')

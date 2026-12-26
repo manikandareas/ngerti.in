@@ -1,5 +1,6 @@
 import { ModelSelector } from '../../../components/agent/panel/ModelSelector'
 import { RequestAccess } from '../../../components/cloud/CloudNotice'
+import { credits, duration, meter } from '../../../components/cloud/format'
 import { Button } from '../../../components/ui/button'
 import { t } from '../../../i18n'
 
@@ -113,9 +114,25 @@ export function FirstBotPicker({
       )}
       <AccountPickerControl {...picker} />
       {offer && (
-        <Button type="button" size="sm" variant="ghost" onClick={onAddAgent} disabled={!onAddAgent}>
-          {t('Connect account')}
-        </Button>
+        <div className="flex flex-wrap items-center justify-between gap-1">
+          {picker.managed && cloud.data?.trial === 'granted' && (
+            <p className="text-xs text-secondary">
+              {t('Free trial · {credits} credits · {time} Computer', {
+                credits: credits(meter(cloud.data, 'ai_nano_usd')?.available ?? 0),
+                time: duration(meter(cloud.data, 'computer_seconds')?.available ?? 0),
+              })}
+            </p>
+          )}
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={onAddAgent}
+            disabled={!onAddAgent}
+          >
+            {t('Connect account')}
+          </Button>
+        </div>
       )}
       {active && <ModelPickerControl failed={failed} control={control} />}
       {missing && !available.length && (

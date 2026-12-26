@@ -25,10 +25,28 @@ const account = {
 }
 let available = [account]
 let offer: { connectionId: string; revision: number; version: string } | undefined
+const consent = mock((_input: unknown, handlers: { onSuccess: () => void }) => handlers.onSuccess())
+mock.module('../../../api/cloud', () => ({ useCloudAction: () => ({ mutate: consent }) }))
 const start = mock(async (..._args: unknown[]) => ({ started: true }))
 
 mock.module('./useFirstChatRuntimes', () => ({
-  useFirstChatRuntimes: () => ({ available, runtimes: {}, cloud: {}, offer }),
+  useFirstChatRuntimes: () => ({
+    available,
+    runtimes: {},
+    cloud: {
+      data: offer && {
+        revision: offer.revision,
+        actions: { managedAI: true },
+        trial: 'granted',
+        meters: [
+          { unit: 'ai_nano_usd', available: 1500000000 },
+          { unit: 'computer_seconds', available: 216000 },
+        ],
+        offer: { ...offer, accepted: false, decisionRevision: 0, limits: {} },
+      },
+    },
+    offer,
+  }),
 }))
 mock.module('../../../hooks/useCurrentUser', () => ({ useCurrentUser: () => ({ id: 'owner' }) }))
 mock.module('../../../api/proactive', () => ({ startChiefIntroduction: start }))
@@ -151,7 +169,7 @@ test('a single private option for the same team grant is suggested without an au
   }
 })
 
-test('a managed offer saves a deferred profile without picking a local runtime', async () => {
+test('a trial offers an editable first message and sends only after consent', async () => {
   const el = dom.document.createElement('div')
 
   dom.document.body.append(el)
@@ -164,12 +182,36 @@ test('a managed offer saves a deferred profile without picking a local runtime',
     offer = { connectionId: 'managed', revision: 4, version: 'notice' }
     await act(() => root.render(<CreateFirstBot teamId="team" onFinish={finish} />))
     expect(el.textContent).toContain('Ngertiin AI')
+    expect(el.textContent).toContain('Free trial · 150 credits · 60h Computer')
+    expect(el.textContent).toContain('Create & send message')
+    const input = el.querySelector('textarea')!
+    const edit = (value: string) =>
+      act(() => {
+        Object.getOwnPropertyDescriptor(dom.HTMLTextAreaElement.prototype, 'value')!.set!.call(
+          input,
+          value,
+        )
+        input.dispatchEvent(new dom.Event('input', { bubbles: true }))
+      })
+    const submit = findButton(el, 'button[type=submit]')
+    const button = (label: string) =>
+      [...dom.document.querySelectorAll('button')].find((b) => b.textContent === label)!
+
+    await edit('   ')
+    expect(submit.disabled).toBe(true)
+    await edit('Plan my day')
+    await act(() => submit.click())
     expect(finish).not.toHaveBeenCalled()
-    await act(() => findButton(el, 'button[type=submit]').click())
+    await act(() => button('Cancel').click())
+    expect(consent).not.toHaveBeenCalled()
+    expect(input.value).toBe('Plan my day')
+    await act(() => submit.click())
+    await act(() => button('Agree & send').click())
+    expect(consent).toHaveBeenCalledTimes(1)
+    expect(finish).toHaveBeenCalledTimes(1)
     expect(finish).toHaveBeenCalledWith(
       undefined,
-      expect.objectContaining({ managedOffer: offer }),
-      undefined,
+      expect.objectContaining({ managedOffer: offer, firstMessage: 'Plan my day' }),
     )
     expect(start.mock.calls).toHaveLength(count)
   } finally {

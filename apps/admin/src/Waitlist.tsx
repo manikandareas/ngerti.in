@@ -42,7 +42,7 @@ function Actions({ desk, row }: { desk: Desk; row: WaitlistRow }) {
       </div>
     )
   }
-  if (row.verified || status === 'existing_account') return null
+  if (row.verified || status === 'existing_account' || !trial) return null
   const resend = invitationId && status !== 'revoked'
   return (
     <div className="flex gap-2">
@@ -54,7 +54,8 @@ function Actions({ desk, row }: { desk: Desk; row: WaitlistRow }) {
               target: email,
               before: 'Invited until ' + stamp(row.expires),
               after: 'Invitation revoked',
-              impact: 'This invitation will no longer allow the recipient to create an account.',
+              impact:
+                'This releases the trial reservation and prevents sign-up with this invitation.',
               command: { action: 'revoke_invite', email, invitationId },
             })
           }
@@ -64,17 +65,18 @@ function Actions({ desk, row }: { desk: Desk; row: WaitlistRow }) {
       )}
       <button
         className={resend ? '' : 'primary'}
-        disabled={!desk.data.waitlist?.canInvite}
+        disabled={!desk.data.waitlist?.canInvite && !row.resendUntil}
         onClick={() =>
           desk.review({
             title: resend ? 'Resend invitation' : 'Approve and invite',
             target: email,
             before: human(status),
-            after: 'Invited until ' + stamp(inviteUntil),
+            after: 'Trial reserved until ' + stamp(row.resendUntil ?? inviteUntil),
             impact:
-              desk.data.environment === 'Fixture'
-                ? 'This drill simulates delivery. No email will be sent.'
-                : 'An email will be sent to this address. The recipient must verify it to sign up. No credits or charges are applied.',
+              (desk.data.environment === 'Fixture'
+                ? 'Delivery is simulated. '
+                : 'We’ll email this address. ') +
+              `After verification, creating the first private workspace automatically starts a free ${trial.days}-day Personal trial with ${trial.credits} AI credits and ${trial.seconds / 3600} Computer hours. Approval does not start a subscription or run the Computer.`,
             command: resend
               ? { action: 'resend_invite', email, invitationId }
               : { action: 'invite', email },
@@ -184,8 +186,8 @@ export function Waitlist({ desk }: { desk: Desk }) {
         {!canInvite && (
           <p className="callout">
             {list.inviteUntil
-              ? 'Invitations are paused. Check enrollment and email settings.'
-              : 'Invitations are paused. Check that the pilot budget covers a full 30-day trial.'}
+              ? 'Invitations are paused. Check enrollment, email, Ngertiin AI and Computer settings.'
+              : 'New invitations are paused. Check that the pilot budget covers a full 30-day trial.'}
           </p>
         )}
         {rows.length ? (

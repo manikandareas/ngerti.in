@@ -4,17 +4,22 @@ import { stale, unavailable } from '@/lib/entitlements/scope'
 import { AppError } from '@/lib/errors'
 import { users } from '@/lib/identity/shared'
 import { invitedLetter, renderLetter } from '@/lib/waitlist-email'
-import { openInvitation, waitlist } from '@/lib/waitlist-store'
+import { founderTrial, openInvitation, waitlist } from '@/lib/waitlist-store'
 
-import { founderTrial, invitationDeadline, requireTrialBudget, trialRows } from './founder-trial'
+import { invitationDeadline, requireTrialBudget, trialRows } from './founder-trial'
 import { waitlistFunnel } from './funnel'
 import { disabled } from './policy'
 
 import type { Command, WaitlistRow } from './contract'
 import type { Policy } from './store'
 import type { Transaction } from '@/lib/billing/storage'
+import type { WaitlistEntry } from '@/lib/waitlist-store'
 
 type Decision = Extract<Command, { email: string }>
+
+function reserved(invite: WaitlistEntry['invitation'], now: Date) {
+  return !!invite?.trialApproval && !invite.revokedAt && !invite.teamId && invite.expiresAt > now
+}
 
 function canInvite(global: Policy, now: Date) {
   const { enrollment, stopped, loginInvite, fixtures } = config.cloud
@@ -24,7 +29,13 @@ function canInvite(global: Policy, now: Date) {
     !stopped &&
     !loginInvite &&
     !disabled(global, 'enrollment', now) &&
-    (fixtures || isEmailConfigured())
+    !disabled(global, 'ai', now) &&
+    !disabled(global, 'provisioning', now) &&
+    (fixtures ||
+      (config.cloud.managedAI &&
+        !!config.cloud.aiProvider?.location &&
+        config.cloud.provisioning &&
+        isEmailConfigured()))
   )
 }
 
@@ -43,6 +54,13 @@ export async function readWaitlist(tx: Transaction, global: Policy, days: number
     )
     .toArray()
   const access = await trialRows(tx, global, page)
+  const deadline = await invitationDeadline(tx)
+  const resendUntil =
+    !deadline &&
+    canInvite(global, now) &&
+    page.some(({ invitation }) => reserved(invitation, now) && !invitation?.activatedAt)
+      ? (await invitationDeadline(tx, true))?.toISOString()
+      : undefined
   const rows = page.map(({ _id: email, createdAt, useCase, invitation: invite }): WaitlistRow => {
     const common = { email, joined: createdAt.toISOString(), useCase }
     const user = accounts.find((u) => u.email === email)
@@ -71,10 +89,9 @@ export async function readWaitlist(tx: Transaction, global: Policy, days: number
       expires: invite.expiresAt.toISOString(),
       invitationId: invite.id,
       delivery: invite.delivery,
+      resendUntil: reserved(invite, now) ? resendUntil : undefined,
     }
   })
-
-  const deadline = await invitationDeadline(tx)
 
   return {
     rows,
@@ -86,7 +103,13 @@ export async function readWaitlist(tx: Transaction, global: Policy, days: number
   }
 }
 
-export async function decideInvitation(tx: Transaction, global: Policy, c: Decision, id: string) {
+export async function decideInvitation(
+  tx: Transaction,
+  global: Policy,
+  c: Decision,
+  id: string,
+  trialApproval: { ownerId: string; caseRef: string },
+) {
   const { session, now } = tx
   const entry = await waitlist().findOne({ _id: c.email }, { session })
 
@@ -115,11 +138,11 @@ export async function decideInvitation(tx: Transaction, global: Policy, c: Decis
   }
   if (!canInvite(global, now))
     throw new AppError(409, 'service_disabled', 'Invitations are unavailable')
-  const expiresAt = await requireTrialBudget(tx)
+  const expiresAt = await requireTrialBudget(tx, reserved(previous, now))
 
   await waitlist().updateOne(
     { _id: c.email },
-    { $set: { invitation: { id, expiresAt, delivery: 'queued' } } },
+    { $set: { invitation: { id, expiresAt, delivery: 'queued', trialApproval } } },
     { session },
   )
 

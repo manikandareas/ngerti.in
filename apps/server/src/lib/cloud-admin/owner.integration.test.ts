@@ -1145,6 +1145,7 @@ integration(
       expect((await readApplications()).canInvite).toBe(false)
       budget.setUsageLimit()
       expect(await readApplications()).toMatchObject({ canInvite: true, inviteUntil: deadline })
+      const initial = (await read()).budget.ai.committed
       const response = await api('change', action(invite, revision))
 
       expect(response.status).toBe(200)
@@ -1152,12 +1153,14 @@ integration(
       const saved = await waitlist().findOne({ _id: email })
 
       expect(saved?.invitation?.expiresAt.toISOString()).toBe(deadline)
+      expect((await read()).budget.ai.committed).toBe(initial + 150 * CREDIT)
       budget.setLimit(150)
       const resend = { action: 'resend_invite', email, invitationId } as const
       const revoke = { action: 'revoke_invite', email, invitationId } as const
 
       expect((await api('change', action(resend, revision + 1))).status).toBe(403)
       expect((await api('change', action(revoke, revision + 1))).status).toBe(200)
+      expect((await read()).budget.ai.committed).toBe(initial)
     } finally {
       budget.restore()
     }
@@ -1165,7 +1168,96 @@ integration(
 )
 
 integration(
-  'Private waitlist • two founders have separate seats and one free period each',
+  'Private waitlist • one approval reserves capacity through verification and funds only the first workspace',
+  async () => {
+    const budget = installBudget()
+    const provider = config.cloud.aiProvider
+    const { periods, allocations } = cloudStore()
+
+    try {
+      config.cloud.budget!.end = new Date(Date.now() + 35 * 86400_000).toISOString()
+      config.cloud.aiProvider = {
+        baseUrl: 'https://example.invalid',
+        model: 'fixture',
+        credentialVersion: 1,
+        location: 'Test',
+        getApiKey: () => 'fixture',
+      }
+      const baseline = (await read()).budget.ai.committed
+      const members = []
+
+      for (const email of ['one@example.invalid', 'two@example.invalid']) {
+        const { budget: before, global } = await read()
+        const reserved = before.ai.committed + 150 * CREDIT
+
+        budget.setLimit(Math.ceil(reserved / CREDIT / 0.95) + 1)
+        await waitlist().insertOne({ _id: email, createdAt: new Date() })
+        const invite = await api('change', action({ action: 'invite', email }, global.revision))
+
+        expect(invite.status).toBe(200)
+        const { id: invitationId, revision } = (await invite.json()) as {
+          id: string
+          revision: number
+        }
+        const list = await readApplications()
+
+        expect(list.canInvite).toBe(false)
+        expect(list.rows.find((row) => row.email === email)?.resendUntil).toBeDefined()
+        const resend = await api(
+          'change',
+          action({ action: 'resend_invite', email, invitationId }, revision),
+        )
+
+        expect(resend.status).toBe(200)
+        const user = await verifyEmailOtp(email, await issueEmailOtpCode(email))
+
+        expect((await read()).budget.ai.committed).toBe(reserved)
+        expect(await periods.countDocuments({ userId: user.id })).toBe(0)
+        budget.setLimit(1)
+        await expect(createTeamForUser(user.id, 'Private')).rejects.toMatchObject({
+          code: 'budget_exhausted',
+        })
+        expect(await getMyTeams(user.id)).toHaveLength(0)
+        budget.setLimit(Math.ceil(reserved / CREDIT / 0.95) + 1)
+        const team = await createTeamForUser(user.id, 'Private')
+        const member = { teamId: team.id, userId: user.id }
+
+        members.push(member)
+        expect(await cloudSummary(member)).toMatchObject({
+          trial: 'granted',
+          seat: 'active',
+          actions: { managedAI: true, checkout: false },
+          offer: { accepted: false },
+          computer: null,
+        })
+        expect((await read()).budget.ai.committed).toBe(reserved)
+        expect(await allocations.countDocuments({ teamId: team.id })).toBe(0)
+        expect(
+          await adminStore().audit.countDocuments({
+            teamId: team.id,
+            action: 'activate_trial',
+            actor: 'system',
+          }),
+        ).toBe(1)
+        const other = await createTeamForUser(user.id, 'Other')
+
+        expect((await cloudSummary({ ...member, teamId: other.id })).trial).toBeUndefined()
+        expect(await periods.countDocuments({ userId: user.id })).toBe(1)
+      }
+      expect((await read()).budget.ai.committed).toBe(baseline + 300 * CREDIT)
+      await expect(
+        cloudSummary({ ...members[0]!, teamId: members[1]!.teamId }),
+      ).rejects.toMatchObject({ code: 'not_found' })
+    } finally {
+      config.cloud.aiProvider = provider
+      budget.restore()
+    }
+  },
+  30_000,
+)
+
+integration(
+  'Private waitlist • legacy invitations require manual funding and keep separate seats',
   async () => {
     const { periods, accounts, allocations } = cloudStore()
     const baseline = (await readApplications()).funnel
@@ -1178,6 +1270,7 @@ integration(
       expect(invitation.status).toBe(200)
       const { id: invitationId } = (await invitation.json()) as { id: string }
 
+      await waitlist().updateOne({ _id: email }, { $unset: { 'invitation.trialApproval': '' } })
       if (email === 'alpha@example.invalid')
         await waitlist().updateOne(
           { _id: email },

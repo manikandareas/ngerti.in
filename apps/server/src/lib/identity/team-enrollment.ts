@@ -60,9 +60,11 @@ export async function createTeamForUser(
 
     // Only the first workspace this verified founder creates can receive the trial.
     // Joining another team, importing one or retrying setup cannot move it.
-    await cloudTransaction(async ({ session }) => {
+    await cloudTransaction(async (tx) => {
+      const { session } = tx
+
       await teams().insertOne(team, { session })
-      await waitlist().updateOne(
+      const entry = await waitlist().findOneAndUpdate(
         {
           _id: user.email,
           'invitation.userId': userId,
@@ -75,8 +77,14 @@ export async function createTeamForUser(
             'invitation.joinedAt': creator.joinedAt,
           },
         },
-        { session },
+        { session, returnDocument: 'after' },
       )
+
+      if (entry?.invitation?.trialApproval) {
+        const { activateApprovedTrial } = await import('@/lib/cloud-admin/funding')
+
+        await activateApprovedTrial(tx, entry.invitation)
+      }
     })
   } else {
     await teams().insertOne(team, { session: importing?.session })

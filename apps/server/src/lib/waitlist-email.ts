@@ -34,8 +34,8 @@ export function invitedLetter(workspace: string, expiresAt: Date): Letter {
     preview: 'Verify your email to accept your invitation.',
     paragraphs: [
       'Your invitation is ready.',
-      `Sign in with {email} and verify your address before ${expiresAt.toUTCString()}.`,
-      'Accepting this invitation is free. It does not start a paid subscription.',
+      `Sign in with {email}, verify your address and create your first private workspace before ${expiresAt.toUTCString()}.`,
+      'Your free 30-day Personal trial starts when you create the workspace. It includes 150 AI credits and 60 hours of Computer time. No card or paid subscription is required.',
     ],
     action: { label: 'Open Ngertiin', url: workspace },
   }

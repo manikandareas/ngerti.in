@@ -106,7 +106,10 @@ async function apply(
     case 'invite':
     case 'resend_invite':
     case 'revoke_invite':
-      return decideInvitation(tx, controls, c, id)
+      return decideInvitation(tx, controls, c, id, {
+        ownerId: who.owner.userId,
+        caseRef: input.caseRef,
+      })
     case 'stop':
     case 'reopen':
     case 'suspend':

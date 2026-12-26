@@ -158,6 +158,7 @@ export async function prepareControls() {
   await Promise.all([
     visitors().createIndex({ lastSeenAt: 1 }, { expireAfterSeconds: 30 * 86400 }, {}),
     waitlist().createIndex({ createdAt: 1 }),
+    waitlist().createIndex({ 'invitation.expiresAt': 1 }, { sparse: true }),
     waitlist().createIndex({ 'invitation.teamId': 1 }, { unique: true, sparse: true }, {}),
     s.policies.createIndex({ revision: 1 }),
     s.incidents.createIndex({ ref: 1 }, { unique: true }),

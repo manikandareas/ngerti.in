@@ -222,6 +222,7 @@ export type WaitlistRow = {
   workspace?: { teamId: string; revision: number }
   period?: { start: string; end: string }
   invitationId?: string
+  resendUntil?: string
   expires?: string
   verified?: string
   delivery?: string

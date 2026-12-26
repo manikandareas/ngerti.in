@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import { useAddAgent } from '../../../components/agent/panel/useAddAgent'
 import { useRuntimeModelConfig } from '../../../components/agent/panel/useRuntimeModelConfig'
+import { CloudNotice } from '../../../components/cloud/CloudNotice'
 import { accountRevision } from '../../../lib/providerPresentation'
 
 import { firstAvatar } from './firstAvatar'
@@ -90,6 +91,7 @@ export function CreateFirstBot({
 }) {
   const accounts = useFirstChatRuntimes(teamId)
   const { available, runtimes, cloud, offer } = accounts
+  const [pending, setPending] = useState<FirstBotSetup>()
   const [selection, setSelection] = useState<string>()
   const [pick, setPick] = useState<SessionConfigPick>({})
   const choose = (id: string) => {
@@ -136,31 +138,43 @@ export function CreateFirstBot({
   )
 
   return (
-    <FirstBot
-      picker={picker}
-      onDefer={(name, look) => onFinish(undefined, { name, avatar: firstAvatar(look) })}
-      disabled={isCreateDisabled({
-        missing,
-        runtimesLoading: runtimes.isLoading,
-        hasActive: Boolean(active),
-        failed,
-        control,
-      })}
-      connected={Boolean(active) || managed}
-      managed={managed}
-      onCreate={({ name, look }) =>
-        onFinish(
-          runtimeId,
-          buildFirstBotSetup({
+    <>
+      <FirstBot
+        picker={picker}
+        onDefer={(name, look) => onFinish(undefined, { name, avatar: firstAvatar(look) })}
+        disabled={isCreateDisabled({
+          missing,
+          runtimesLoading: loadingAccounts || Boolean(pending),
+          hasActive: Boolean(active),
+          failed,
+          control,
+        })}
+        connected={Boolean(active) || managed}
+        managed={managed}
+        onCreate={({ name, look, message }) => {
+          const bot = buildFirstBotSetup({
             name,
             look,
             pick,
             hasActive: Boolean(active),
             managedOffer,
-          }),
-          connectionId,
-        )
-      }
-    />
+          })
+
+          if (!managedOffer) return onFinish(runtimeId, bot, connectionId)
+          const setup = { ...bot, firstMessage: message }
+
+          if (cloud.data?.offer?.accepted) onFinish(undefined, setup)
+          else setPending(setup)
+        }}
+      />
+      {pending && cloud.data && (
+        <CloudNotice
+          teamId={teamId}
+          summary={cloud.data}
+          close={() => setPending(undefined)}
+          onAccepted={() => onFinish(undefined, pending)}
+        />
+      )}
+    </>
   )
 }

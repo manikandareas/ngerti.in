@@ -10,7 +10,9 @@ import { CREDIT, MAX_CREDITS, MAX_SECONDS, MAX_RUN_AI } from '@/lib/metering/jou
 import { stopWork } from '@/lib/metering/stop'
 import { trialSource } from '@/lib/waitlist-store'
 
+import { audit } from './audit'
 import { trialGrant } from './founder-trial'
+import { emptyPolicy } from './policy'
 
 import type { Command } from './contract'
 import type { Policy } from './store'
@@ -18,6 +20,7 @@ import type { Change } from '@/lib/billing/mutation'
 import type { Account } from '@/lib/billing/records'
 import type { Transaction } from '@/lib/billing/storage'
 import type { NgertiinTeamDoc } from '@/lib/identity/shared'
+import type { WaitlistEntry } from '@/lib/waitlist-store'
 
 export const caps = {
   credits: MAX_CREDITS,
@@ -130,6 +133,31 @@ async function changeLimits(
     await stopWork(tx, account.seat)
 
   return { before: `${String(old.credits)} credits, ${String(old.seconds)} s`, after }
+}
+
+export async function activateApprovedTrial(
+  tx: Transaction,
+  invite: NonNullable<WaitlistEntry['invitation']>,
+) {
+  const { teamId, trialApproval, id: invitationId } = invite
+
+  if (!trialApproval || !teamId || invite.revokedAt || invite.expiresAt <= tx.now) return
+  const changes = await funding(
+    tx,
+    trialApproval.ownerId,
+    emptyPolicy(teamId),
+    { action: 'activate_trial', teamId, invitationId },
+    { transaction: tx, teamId, actorId: 'system', key: trialSource(invitationId), reason: 'trial' },
+  )
+
+  await audit(tx, {
+    actor: 'system',
+    action: 'activate_trial',
+    teamId,
+    caseRef: trialApproval.caseRef,
+    reason: 'trial',
+    ...changes,
+  })
 }
 
 export async function funding(

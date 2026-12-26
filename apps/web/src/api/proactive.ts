@@ -56,6 +56,7 @@ export type FirstBotSetup = {
   name: string
   avatar: string
   managedOffer?: CloudSelection
+  firstMessage?: string
   initialSessionConfig?: SessionConfigPick
 }
 
@@ -83,7 +84,9 @@ export function startChiefIntroduction(
       expectedChiefRevision,
       runtimeId,
       providerConnectionId,
-      firstBot: firstBot ? { ...firstBot, managedOffer: undefined } : undefined,
+      firstBot: firstBot
+        ? { ...firstBot, managedOffer: undefined, firstMessage: undefined }
+        : undefined,
       managedOffer,
       expectedSelectionId,
     },

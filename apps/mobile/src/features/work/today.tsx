@@ -1,5 +1,5 @@
-// The day on one line of time: what ran above the line of now, what comes below it.
-import { useIsFocused, useRouter } from 'expo-router'
+// Upcoming routines followed by today’s runs.
+import { useRouter } from 'expo-router'
 import { Pause, Play } from 'lucide-react-native'
 import { useState } from 'react'
 import { RefreshControl, ScrollView, View } from 'react-native'
@@ -12,12 +12,11 @@ import { haptics } from '../../kit/haptics'
 import { useInsets } from '../../kit/insets'
 import { Press } from '../../kit/press'
 import { usePull } from '../../kit/pull'
-import { Row } from '../../kit/rows'
+import { Heading, Row } from '../../kit/rows'
 import { snack } from '../../kit/snack'
 import { Empty, Failed, LoadingRows } from '../../kit/state'
 import { SwipeRow } from '../../kit/swipe-row'
 import { T } from '../../kit/text'
-import { useNow } from '../../kit/use-now'
 import { chatWith } from '../chat/bots'
 import { deviceOf } from '../office/rooms'
 import { useWake } from '../office/use-wake'
@@ -48,7 +47,7 @@ async function change(run: PastRun | ComingRun, off: boolean) {
 export function Today() {
   const router = useRouter()
   const { clear } = useInsets()
-  const now = useNow(60_000, useIsFocused())
+
   const { past, coming, status } = useToday()
   const { refetch } = useRoutines()
   const pull = usePull(refetch)
@@ -70,16 +69,10 @@ export function Today() {
       refreshControl={<RefreshControl {...pull} />}
       contentContainerStyle={{ paddingTop: 16, paddingBottom: clear }}
     >
-      {past.map(stop)}
-      <View
-        accessible
-        accessibilityLabel={words.now(clock(now))}
-        className="flex-row items-center gap-3.5 px-5 py-2"
-      >
-        <Time className="font-semibold text-status-attention">{clock(now)}</Time>
-        <View className="h-[3px] flex-1 rounded-full bg-accent-primary" />
-      </View>
+      {coming.length > 0 && <Heading>{copy().mobile.next}</Heading>}
       {coming.map(stop)}
+      {past.length > 0 && <Heading>{words.views.today}</Heading>}
+      {past.map(stop)}
       {!coming.length && (
         <Empty action={words.askRoutine} onAction={() => newTask.write()}>
           {past.length ? words.nothingMore : words.nothing}
@@ -120,14 +113,13 @@ function Stop({ run, onOpen }: { run: PastRun | ComingRun; onOpen?: () => void }
       <Row
         lead={
           <>
-            <Time className="text-secondary">{time}</Time>
-            <Face of={run.bot?.face ?? { avatar: run.routineId }} size={44} />
+            <Face of={run.bot?.face ?? { avatar: run.routineId }} size={38} />
           </>
         }
         title={run.title}
         note={note}
         noteClass={wrong ? 'text-status-danger' : 'text-tertiary'}
-        end={null}
+        end={<Time className="text-secondary">{time}</Time>}
         label={[time, run.title, run.bot?.name, note === run.bot?.name ? undefined : note]
           .filter(Boolean)
           .join(', ')}
@@ -178,7 +170,7 @@ function Again({ run }: { run: PastRun }) {
     <Press
       disabled={busy}
       onPress={() => void again()}
-      className="mb-2 ml-[142px] min-h-11 justify-center self-start rounded-full bg-surface-sunken px-4 disabled:opacity-40"
+      className="mb-2 ml-[70px] min-h-11 justify-center self-start rounded-full bg-surface-sunken px-4 disabled:opacity-40"
     >
       <T className="text-[15px] font-medium">
         {device && waking.has(device.deviceId)

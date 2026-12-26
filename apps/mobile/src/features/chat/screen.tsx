@@ -3,7 +3,7 @@ import { FlashList } from '@shopify/flash-list'
 import { useIsFocused, useRouter } from 'expo-router'
 import { ArrowDown } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, View } from 'react-native'
+import { View } from 'react-native'
 import { KeyboardChatScrollView, KeyboardStickyView } from 'react-native-keyboard-controller'
 import { useCSSVariable } from 'uniwind'
 
@@ -21,12 +21,13 @@ import { ChatDock } from '../shell/tab-bar'
 
 import { AddSheet } from './add-sheet'
 import { Bubble } from './bubble'
-import { ChatBar, TaskTitle } from './chat-bar'
+import { ChatBar, ChatIntro } from './chat-bar'
 import { Composer, replyTo } from './composer'
-import { DecisionCard } from './decision-card'
 import { HoldSheet } from './hold-sheet'
 import { itemsOf } from './items'
-import { dayName, Line, EventBar } from './notice'
+import { ChatNotice, TaskPreview } from './notice'
+import { Queue } from './queue'
+import { RunPreview } from './run-preview'
 import { ChatDetails } from './run-sheet'
 import { SetupBot } from './setup-bot'
 import { useChat } from './use-chat'
@@ -37,7 +38,6 @@ import type { Post } from './types'
 import type { FlashListRef } from '@shopify/flash-list'
 import type { KeyboardChatScrollViewProps } from 'react-native-keyboard-controller'
 
-const READ_AFTER_MS = 1000
 const NONE: Post[] = []
 
 type ChatScreenProps = {
@@ -62,8 +62,8 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
   const [reply, setReply] = useState<ReturnType<typeof replyTo>>()
   const [held, setHeld] = useState<Post>()
   const [adding, setAdding] = useState(false)
+  const [header, setHeader] = useState(52)
   const [atEnd, setAtEnd] = useState(true)
-  /** Whose steps the sheet shows: a reply that runs, or a message that has ended. */
   const [looking, setLooking] = useState<{ run?: string; post?: Post }>()
   const spinner = useCSSVariable('--color-tertiary') as string
   const words = copy().chat
@@ -79,6 +79,7 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
   const last = posts.at(-1)?.id
   const [run] = runs
   const task = chat?.kind === 'task'
+  const recipient = chat?.code && chat.members[0]?.name
   const dock = home || !task
   const bottom = dock ? insets.tabs : insets.bottom
   const [openRun, setOpenRun] = useState(showRun)
@@ -86,12 +87,12 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
   // Consume the link once, even when its run already ended.
   if (openRun && status === 'ready') {
     setOpenRun(false)
-    if (run) setLooking({ run: run.sessionId })
+    if (run || asked.length) setLooking({ run: run?.sessionId })
   }
 
   useEffect(() => {
     if (!focused || !last || !atEnd) return
-    const timer = setTimeout(markRead, READ_AFTER_MS)
+    const timer = setTimeout(markRead, 1000)
 
     return () => clearTimeout(timer)
   }, [focused, last, atEnd, markRead])
@@ -130,8 +131,9 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
   const first = items.findIndex(({ type }) => type === 'fresh')
 
   return (
-    <View className="flex-1 bg-surface-canvas">
+    <View className="flex-1 bg-surface-canvas" style={{ paddingTop: insets.top }}>
       <ChatBar
+        onHeight={setHeader}
         id={id}
         chat={chat}
         home={home}
@@ -145,7 +147,6 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
         }}
         onStop={() => data.stop(run?.sessionId)}
       />
-      {task && <TaskTitle chat={chat} />}
       {status === 'loading' ? (
         <View className="flex-1 justify-end pb-6">
           <LoadingRows rows={4} />
@@ -170,8 +171,10 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
                 item.type === 'post' ? `post:${item.post.mine ? 'mine' : 'theirs'}` : item.type
               }
               renderScrollComponent={Scroll}
-              contentContainerStyle={{ paddingTop: 12, paddingBottom: 14 }}
+              contentContainerStyle={{ paddingBottom: 14 }}
               initialScrollIndex={first > 0 ? first : undefined}
+              initialScrollIndexParams={{ viewOffset: -header }}
+              scrollIndicatorInsets={{ top: header }}
               maintainVisibleContentPosition={{
                 autoscrollToBottomThreshold: 0.2,
                 startRenderingFromBottom: first <= 0,
@@ -181,7 +184,17 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
               }}
               onStartReachedThreshold={0.6}
               ListHeaderComponent={
-                older.loading ? <ActivityIndicator color={spinner} className="py-4" /> : null
+                <ChatIntro chat={chat} header={header} loading={older.loading} spinner={spinner} />
+              }
+              ListFooterComponent={
+                <>
+                  {run?.steps.length ? (
+                    <RunPreview run={run} onOpen={() => setLooking({ run: run.sessionId })} />
+                  ) : chat.code && !run ? (
+                    <TaskPreview id={id} compact />
+                  ) : null}
+                  <Queue messages={queue} onCancel={data.unqueue} />
+                </>
               }
               ListEmptyComponent={
                 <Empty art={chat.members[0] && <Sprite {...chat.members[0].face} size={112} />}>
@@ -189,30 +202,21 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
                 </Empty>
               }
               ItemSeparatorComponent={Gap}
-              renderItem={({ item }) => {
-                switch (item.type) {
-                  case 'post':
-                    return (
-                      <Bubble
-                        post={item.post}
-                        quote={item.quote}
-                        sessionId={id}
-                        group={chat.kind === 'group'}
-                        onReply={answers}
-                        onHold={setHeld}
-                        onSteps={onSteps}
-                      />
-                    )
-                  case 'decision':
-                    return <DecisionCard decision={item.decision} />
-                  case 'day':
-                    return <Line>{dayName(item.at, now)}</Line>
-                  case 'fresh':
-                    return <Line strong>{words.fresh}</Line>
-                  case 'notice':
-                    return <EventBar part={item.part} />
-                }
-              }}
+              renderItem={({ item }) =>
+                item.type === 'post' ? (
+                  <Bubble
+                    post={item.post}
+                    quote={item.quote}
+                    sessionId={id}
+                    group={chat.kind === 'group' || chat.code}
+                    onReply={answers}
+                    onHold={setHeld}
+                    onSteps={onSteps}
+                  />
+                ) : (
+                  <ChatNotice item={item} home={home} now={now} last={last} />
+                )
+              }
             />
           </View>
           <KeyboardStickyView offset={{ opened: bottom }}>
@@ -243,11 +247,7 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
                   runtime={chat.code && !run && <RuntimeButton id={id} />}
                   autoFocus={compose}
                   chatId={`${server ?? ''}/${id}`}
-                  hint={
-                    { bot: words.to(chat.title), group: words.toGroup, task: words.toTask }[
-                      chat.kind
-                    ]
-                  }
+                  hint={recipient ? words.askBot(recipient) : words.messageHint}
                   members={chat.kind === 'group' ? chat.members : []}
                   reply={reply}
                   busy={task && runs.length > 0}
@@ -296,4 +296,4 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
   )
 }
 
-const Gap = () => <View className="h-2.5" />
+const Gap = () => <View className="h-4" />

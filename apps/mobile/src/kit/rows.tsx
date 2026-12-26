@@ -11,6 +11,7 @@ import type { LucideIcon } from './icon'
 import type { ReactNode } from 'react'
 
 export function Row({
+  drawer = false,
   lead,
   title,
   note,
@@ -21,6 +22,7 @@ export function Row({
   onLongPress,
   label,
 }: {
+  drawer?: boolean
   lead?: ReactNode
   title: ReactNode
   note?: ReactNode
@@ -37,11 +39,16 @@ export function Row({
     <>
       {lead}
       <View className="min-w-0 flex-1">
-        <T numberOfLines={lines} className="leading-snug">
+        <T
+          numberOfLines={lines}
+          className={
+            drawer ? 'text-[16px] leading-snug' : 'font-medium leading-snug tracking-[-0.3px]'
+          }
+        >
           {title}
         </T>
         {note !== undefined && note !== '' && (
-          <T numberOfLines={lines} className={`mt-0.5 text-[15px] leading-snug ${noteClass}`}>
+          <T numberOfLines={lines} className={`mt-0.5 text-[14px] leading-snug ${noteClass}`}>
             {note}
           </T>
         )}
@@ -51,7 +58,9 @@ export function Row({
         : end}
     </>
   )
-  const box = 'min-h-[60px] w-full flex-row items-center gap-3.5 px-5 py-2.5'
+  const box = drawer
+    ? 'min-h-[52px] w-full flex-row items-center gap-[13px] rounded-[15px] px-2.5 py-[9px]'
+    : 'min-h-[52px] w-full flex-row items-center gap-[13px] px-[19px] py-[11px]'
 
   const offers = swipe && {
     accessibilityActions: [{ name: swipe.label, label: swipe.label }],
@@ -98,15 +107,15 @@ export const ActionRow = ({
     lead={<Icon of={icon} className={danger ? 'text-status-danger' : 'text-secondary'} />}
     title={danger ? <T className="text-status-danger">{title}</T> : title}
     label={title}
-    end={null}
+    end={danger ? null : undefined}
     onPress={onPress}
   />
 )
 
 export function Heading({ children, end }: { children: string; end?: ReactNode }) {
   return (
-    <View className="flex-row items-end justify-between px-5 pb-1 pt-7">
-      <T accessibilityRole="header" className="shrink font-semibold">
+    <View className="flex-row items-end justify-between px-5 pb-1 pt-4">
+      <T accessibilityRole="header" className="shrink text-[14px] font-medium text-secondary">
         {children}
       </T>
       {end}

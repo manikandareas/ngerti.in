@@ -43,7 +43,7 @@ export function PadWords({
   if (problem)
     return (
       <T
-        className={`max-w-[290px] text-center leading-snug ${over ? 'rounded-[16px] bg-black/70 px-5 py-3' : ''}`}
+        className={`max-w-[290px] text-center leading-snug ${over ? 'rounded-[16px] bg-black/70 text-white px-5 py-3' : ''}`}
       >
         {problem}
       </T>
@@ -61,13 +61,39 @@ export function PadWords({
   const doing = activityOf(row)
 
   return (
-    <View className="items-center gap-4">
-      <Face of={faceOf(bot)} size={72} state={running ? 'working' : 'idle'} />
-      <T className="max-w-[260px] text-center leading-snug">
+    <View className="flex-row items-center gap-2">
+      <Face of={faceOf(bot)} size={28} state={running ? 'working' : 'idle'} />
+      <T className="max-w-[260px] text-center text-[14px] leading-snug text-secondary">
         {running
           ? words.doing(bot.title, doing === copy().activity.other ? undefined : doing)
           : words.resting(bot.title)}
       </T>
     </View>
   )
+}
+
+export function noteOf(state: RemoteState, bot?: string): string {
+  const words = copy().remote
+
+  switch (state.state) {
+    case 'opening':
+      return words.opening
+    case 'asking':
+      return words.asking
+    case 'human':
+      return words.mine
+    case 'closed':
+      return state.reason === 'unavailable' ? words.asleep : words.cut
+    default:
+      return bot ? words.holds(bot) : words.watching
+  }
+}
+
+export function actionOf({ state }: RemoteState, bot?: string): string {
+  const words = copy().remote
+
+  if (state === 'closed') return words.again
+  if (state === 'human') return words.give(bot)
+
+  return state === 'asking' ? words.asking : words.take
 }

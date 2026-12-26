@@ -8,7 +8,7 @@ import type { ReviewFile } from './use-review'
 /** More files than this would leave slivers, so they share one bar. */
 const MOST = 20
 
-/** A segment for each file: white is open, green is read. */
+/** A segment for each file: the current file is highlighted, green is read. */
 export function Progress({
   changes,
   current,
@@ -40,10 +40,10 @@ export function Progress({
         className="flex-row gap-1.5 px-5 py-2"
       >
         {files > MOST ? (
-          <View className="h-1 flex-1 overflow-hidden rounded-full bg-white/25">
+          <View className="h-1 flex-1 overflow-hidden rounded-full bg-line-control">
             <View
               style={{ width: `${(100 * done) / files}%` }}
-              className="h-1 rounded-full bg-[#7ee2a8]"
+              className="h-1 rounded-full bg-status-success"
             />
           </View>
         ) : (
@@ -51,7 +51,11 @@ export function Progress({
             <View
               key={i}
               className={`h-1 flex-1 rounded-full ${
-                read[i] ? 'bg-[#7ee2a8]' : i === current ? 'bg-white' : 'bg-white/25'
+                read[i]
+                  ? 'bg-status-success'
+                  : i === current
+                    ? 'bg-action-primary'
+                    : 'bg-line-control'
               }`}
             />
           ))

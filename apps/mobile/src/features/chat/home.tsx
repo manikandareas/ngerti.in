@@ -1,14 +1,14 @@
 import { useRouter } from 'expo-router'
-import { Laptop, Plus } from 'lucide-react-native'
+import { Laptop, Plus, Settings2 } from 'lucide-react-native'
 import { View } from 'react-native'
 
 import { useConversations } from '../../api/hooks'
 import { useServer } from '../../api/use-server'
 import { copy } from '../../copy'
 import { TabHeader } from '../../kit/bars'
-import { BigButton } from '../../kit/buttons'
 import { Sprite } from '../../kit/face'
 import { useInsets } from '../../kit/insets'
+import { ActionRow } from '../../kit/rows'
 import { Failed, LoadingRows } from '../../kit/state'
 import { T } from '../../kit/text'
 import { Profile, WorkspaceMenu } from '../shell/workspace'
@@ -40,20 +40,26 @@ export function Home() {
         )
       ) : (
         <View className="flex-1 items-center justify-center gap-3 px-6">
-          <Sprite avatar="luna" size={104} />
+          <Sprite avatar="mochi" size={92} />
           <T className="text-center text-[23px] font-semibold">{words.mobile.welcome}</T>
           <T className="pb-3 text-center leading-relaxed text-secondary">{words.mobile.intro}</T>
-          <BigButton className="w-full" icon={Plus} onPress={() => router.push('/bot/new')}>
-            {words.newBot.title}
-          </BigButton>
-          <BigButton
-            className="w-full"
-            tone="quiet"
-            icon={Laptop}
-            onPress={() => router.push('/account/computers')}
-          >
-            {words.account.pages.computers[0]}
-          </BigButton>
+          <View className="w-full rounded-2xl bg-surface-sunken">
+            <ActionRow
+              icon={Plus}
+              title={words.newBot.title}
+              onPress={() => router.push('/bot/new')}
+            />
+            <ActionRow
+              icon={Laptop}
+              title={words.account.pages.computers[0]}
+              onPress={() => router.push('/account/computers')}
+            />
+            <ActionRow
+              icon={Settings2}
+              title={words.mobile.settings}
+              onPress={() => router.push('/account')}
+            />
+          </View>
         </View>
       )}
     </View>

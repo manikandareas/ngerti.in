@@ -1,11 +1,13 @@
 import { shareAsync } from 'expo-sharing'
-import { useState } from 'react'
-import { View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { Modal, Platform, ScrollView, View } from 'react-native'
 
 import { previewText } from '../../api/files'
 import { copy } from '../../copy'
+import { NavBar } from '../../kit/bars'
 import { BigButton } from '../../kit/buttons'
-import { BottomSheet } from '../../kit/sheet'
+import { useInsets } from '../../kit/insets'
+import { Markdown } from '../../kit/markdown'
 import { snack } from '../../kit/snack'
 import { T } from '../../kit/text'
 
@@ -13,7 +15,72 @@ type Document = {
   name: string
   text: string
   share: () => Promise<void>
-  closing?: 'dismiss' | 'share'
+}
+
+export function DocumentReader({
+  title,
+  note,
+  text,
+  markdown,
+  action,
+  onAction,
+  onClose,
+}: {
+  title: string
+  note?: string
+  text: string
+  markdown: boolean
+  action: string
+  onAction: () => void
+  onClose: () => void
+}) {
+  const { bottom } = useInsets()
+  const [visible, setVisible] = useState(true)
+  const next = useRef(onClose)
+
+  function dismiss() {
+    setVisible(false)
+  }
+  // The share sheet and decision deck can present only after the reader has left.
+  useEffect(() => {
+    if (!visible && Platform.OS !== 'ios') next.current()
+  }, [visible])
+
+  return (
+    <Modal
+      visible={visible}
+      animationType="slide"
+      onRequestClose={dismiss}
+      onDismiss={Platform.OS === 'ios' ? () => next.current() : undefined}
+    >
+      <View className="flex-1 bg-surface-canvas" onAccessibilityEscape={dismiss}>
+        <NavBar title={title} note={note} onBack={dismiss} />
+        <ScrollView className="grow-0 shrink" contentContainerClassName="px-4 pt-3 pb-1">
+          <View className="rounded-[22px] border border-line-control/70 bg-surface-sheet px-5 py-6 shadow-[0_4px_18px_rgba(0,0,0,0.05)]">
+            {markdown ? (
+              <Markdown selectable size={17}>
+                {text}
+              </Markdown>
+            ) : (
+              <T selectable className="text-[16px] leading-6">
+                {text}
+              </T>
+            )}
+          </View>
+        </ScrollView>
+        <View className="px-4 pt-3" style={{ paddingBottom: bottom + 8 }}>
+          <BigButton
+            onPress={() => {
+              next.current = onAction
+              dismiss()
+            }}
+          >
+            {action}
+          </BigButton>
+        </View>
+      </View>
+    </Modal>
+  )
 }
 
 export function useDocument() {
@@ -27,29 +94,18 @@ export function useDocument() {
     setDoc({ name, text, share })
   }
 
-  function closed() {
-    setDoc(undefined)
-    if (doc?.closing === 'share') {
-      void doc.share().catch(() => snack.show({ text: copy().chat.fileFailed(doc.name) }))
-    }
-  }
-
   const sheet = doc && (
-    <BottomSheet
-      open={!doc.closing}
+    <DocumentReader
       title={doc.name}
-      onClose={() => setDoc({ ...doc, closing: 'dismiss' })}
-      onGone={closed}
-    >
-      <View className="gap-4 px-5 pb-4">
-        <T selectable className="rounded-2xl bg-surface-sunken p-4 text-[16px] leading-6">
-          {doc.text}
-        </T>
-        <BigButton onPress={() => setDoc({ ...doc, closing: 'share' })}>
-          {copy().chat.share}
-        </BigButton>
-      </View>
-    </BottomSheet>
+      text={doc.text}
+      markdown={/\.(md|markdown)$/i.test(doc.name)}
+      action={copy().chat.share}
+      onClose={() => setDoc(undefined)}
+      onAction={() => {
+        setDoc(undefined)
+        void doc.share().catch(() => snack.show({ text: copy().chat.fileFailed(doc.name) }))
+      }}
+    />
   )
 
   return { open, sheet }

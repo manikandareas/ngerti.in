@@ -3,6 +3,7 @@ import { View } from 'react-native'
 
 import { copy } from '../../copy'
 import { IconButton } from '../../kit/buttons'
+import { snack } from '../../kit/snack'
 import { T } from '../../kit/text'
 
 /** What the Bot gets once its current reply is done. */
@@ -11,14 +12,14 @@ export function Queue({
   onCancel,
 }: {
   messages: readonly { id: string; text: string; mine: boolean }[]
-  onCancel: (id: string) => void
+  onCancel: (id: string) => Promise<void>
 }) {
   const words = copy().chat
 
   if (!messages.length) return null
 
   return (
-    <View className="mx-3 mb-2 rounded-[16px] bg-surface-sunken py-1.5 pl-4">
+    <View className="mx-[19px] my-2 rounded-2xl border border-line-control/70 bg-surface-raised py-1.5 pl-4">
       <T className="pt-1 text-[13px] font-medium text-secondary">{words.queued}</T>
       {messages.map(({ id, text, mine }) => (
         <View key={id} className="min-h-11 flex-row items-center">
@@ -30,7 +31,9 @@ export function Queue({
               icon={X}
               label={words.unqueue}
               tone="text-tertiary"
-              onPress={() => onCancel(id)}
+              onPress={() =>
+                void onCancel(id).catch(() => snack.show({ text: words.unqueueFailed }))
+              }
             />
           )}
         </View>

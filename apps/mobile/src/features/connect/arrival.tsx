@@ -1,4 +1,5 @@
 // The last two steps: is this you, and welcome.
+import { ShieldCheck } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import Animated, { useReducedMotion, ZoomIn } from 'react-native-reanimated'
@@ -22,6 +23,7 @@ export function Confirm({ state, problem }: StepProps) {
 
   return (
     <Frame
+      hero={ShieldCheck}
       title={words.confirm.title(name)}
       about={words.confirm.about(state.host)}
       problem={problem}
@@ -40,9 +42,9 @@ export function Confirm({ state, problem }: StepProps) {
         <View
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
-          className="size-[132px] items-center justify-center rounded-full bg-avatar-sky"
+          className="size-[90px] items-center justify-center rounded-full bg-avatar-sky"
         >
-          <T allowFontScaling={false} className="text-[56px] font-semibold text-[#1a1820]">
+          <T allowFontScaling={false} className="text-[36px] font-semibold text-[#1a1820]">
             {Array.from(name)[0]?.toLocaleUpperCase()}
           </T>
         </View>
@@ -68,14 +70,13 @@ export function Ready({ state, onDone }: StepProps & { onDone: () => void }) {
       }
     >
       <Pop>
-        <View className="flex-row items-center">
-          {shown.map((bot, i) => (
-            <View key={bot.id} className={i ? '-ml-5' : ''}>
-              <Face
-                of={faceFrom(bot.id, bot.avatar, bot.background)}
-                size={i === 1 ? 132 : 108}
-                state="idle"
-              />
+        <View className="flex-row items-center gap-3">
+          {shown.map((bot) => (
+            <View key={bot.id} className="w-[76px] items-center gap-2">
+              <Face of={faceFrom(bot.id, bot.avatar, bot.background)} size={60} state="idle" />
+              <T numberOfLines={1} className="text-[14px] font-medium">
+                {bot.name}
+              </T>
             </View>
           ))}
         </View>

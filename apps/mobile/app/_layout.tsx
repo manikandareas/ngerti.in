@@ -18,7 +18,10 @@ import { LockGate } from '../src/features/shell/lock-gate'
 import { newTask } from '../src/features/talk/new-task'
 import { TaskSheet } from '../src/features/talk/task-sheet'
 import { SnackHost } from '../src/kit/snack'
+import { restoreTheme } from '../src/kit/theme'
 import { useNotifications } from '../src/system/use-notifications'
+
+restoreTheme()
 
 const TABS = ['/', '/chats', '/code', '/work']
 const cover = { presentation: 'fullScreenModal' } as const

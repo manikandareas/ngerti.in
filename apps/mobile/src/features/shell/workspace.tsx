@@ -1,37 +1,37 @@
 import { useRouter } from 'expo-router'
+import { Menu } from 'lucide-react-native'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { BackHandler, Keyboard, useWindowDimensions, View } from 'react-native'
 import {
-  CircleHelp,
-  Laptop,
-  Menu,
-  MessageCircle,
-  Plus,
-  Search,
-  Server,
-  Settings2,
-  Users,
-  X,
-} from 'lucide-react-native'
-import { useRef, useState } from 'react'
-import { Modal, Platform, Pressable, ScrollView, View } from 'react-native'
+  GestureDetector,
+  usePanGesture,
+  useTapGesture,
+  useCompetingGestures,
+} from 'react-native-gesture-handler'
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  useReducedMotion,
+  withTiming,
+} from 'react-native-reanimated'
+import { scheduleOnRN } from 'react-native-worklets'
 
-import { useConversations } from '../../api/hooks'
 import { useServer } from '../../api/use-server'
 import { copy } from '../../copy'
 import { IconButton } from '../../kit/buttons'
-import { Faces } from '../../kit/face'
-import { Icon } from '../../kit/icon'
 import { useInsets } from '../../kit/insets'
+import { EASE_OUT } from '../../kit/motion'
+import { initials } from '../../kit/person'
 import { Press } from '../../kit/press'
-import { Heading, Row } from '../../kit/rows'
 import { BottomSheet } from '../../kit/sheet'
 import { T } from '../../kit/text'
-import { threads } from '../chat/threads'
 import { useDecisions } from '../deck/use-decisions'
 
 import { ServerSheet } from './server-sheet'
 import { GroupForm } from './start-sheet'
+import { WorkspaceRows } from './workspace-rows'
 
-export function Profile() {
+export function Profile({ embedded = false }: { embedded?: boolean }) {
   const server = useServer()?.server
   const router = useRouter()
 
@@ -39,150 +39,166 @@ export function Profile() {
     <Press
       accessibilityLabel={copy().mobile.settings}
       onPress={() => router.push('/account')}
-      className="size-11 items-center justify-center rounded-full border border-line-control bg-surface-raised"
+      className={`size-11 items-center justify-center rounded-full ${embedded ? '' : 'border border-line-control bg-surface-raised'}`}
     >
       <T className="text-[15px] font-semibold">
-        {(server?.user.name || server?.name || 'N')
-          .trim()
-          .split(/\s+/)
-          .slice(0, 2)
-          .map((word) => Array.from(word)[0])
-          .join('')
-          .toUpperCase()}
+        {initials(server?.user.name || server?.name || 'N')}
       </T>
     </Press>
   )
 }
 
-export function WorkspaceMenu() {
-  const { top, bottom } = useInsets()
+const OpenWorkspace = createContext<(() => void) | undefined>(undefined)
+
+export function WorkspaceMenu({
+  className = 'border border-line-control bg-surface-raised',
+}: {
+  className?: string
+}) {
+  const open = useContext(OpenWorkspace)
   const { waiting } = useDecisions()
-  const { data } = useConversations()
-  const server = useServer()?.server
+  const words = copy()
+
+  return (
+    <View>
+      <IconButton icon={Menu} label={words.mobile.menu} onPress={open} className={className} />
+      {!!waiting.length && (
+        <View
+          pointerEvents="none"
+          className="absolute right-0.5 top-0.5 size-2.5 rounded-full border-2 border-surface-raised bg-accent-primary"
+        />
+      )}
+    </View>
+  )
+}
+
+export function WorkspaceFrame({ children }: { children: React.ReactNode }) {
+  const { width: screenWidth, height } = useWindowDimensions()
+  const { top, bottom } = useInsets()
+  const verticalInset = Math.max(28, top - 8)
+  const width = Math.min(screenWidth * 0.82, 390)
+  const progress = useSharedValue(0)
+  const reduced = useReducedMotion()
+  const [mounted, setMounted] = useState(false)
+  const drawer = useAnimatedStyle(() => ({
+    transform: [{ translateX: (progress.get() - 1) * width }],
+  }))
+  const page = useAnimatedStyle(() => {
+    // Keep the left edge against the drawer without reflowing the conversation during a drag.
+    const offset = progress.get()
+    const inset = verticalInset * offset
+
+    return {
+      borderRadius: 34 * offset,
+      transformOrigin: 'left center',
+      transform: [{ translateX: offset * width }, { scale: 1 - (2 * inset) / height }],
+    }
+  })
+  const shade = useAnimatedStyle(() => ({
+    opacity: progress.get(),
+    borderRadius: 34 * progress.get(),
+  }))
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [sheet, setSheet] = useState<'servers' | 'group'>()
   const pending = useRef<() => void>(undefined)
   const words = copy()
-  const list = open ? threads(data ?? [], new Set(waiting.map((d) => d.sessionId))) : []
   const dismiss = () => {
     pending.current?.()
     pending.current = undefined
   }
-  const choose = (next: () => void) => {
-    setOpen(false)
-    if (Platform.OS === 'ios') pending.current = next
-    else next()
+
+  const show = () => {
+    Keyboard.dismiss()
+    setMounted(true)
+    setOpen(true)
+    progress.set(withTiming(1, { duration: reduced ? 0 : 260, easing: EASE_OUT }))
   }
-  const go = (path: `/${string}`) => choose(() => router.navigate(path))
+  const close = () => setOpen(false)
+  const start = useSharedValue(1)
+  const pan = usePanGesture({
+    activeOffsetX: [-8, 8],
+    failOffsetY: [-14, 14],
+    onActivate: () => {
+      start.set(progress.get())
+    },
+    onUpdate: ({ translationX }) => {
+      progress.set(Math.max(0, Math.min(1, start.get() + translationX / width)))
+    },
+    onDeactivate: ({ velocityX, canceled }) => {
+      if (!canceled && (velocityX < -600 || (velocityX < 600 && progress.get() < 0.65))) {
+        scheduleOnRN(close)
+      } else {
+        progress.set(withTiming(1, { duration: reduced ? 0 : 180, easing: EASE_OUT }))
+      }
+    },
+  })
+  const tap = useTapGesture({ onActivate: () => scheduleOnRN(close) })
+  const gesture = useCompetingGestures(pan, tap)
+
+  useEffect(() => {
+    if (!mounted) return
+    if (open) {
+      const back = BackHandler.addEventListener('hardwareBackPress', () => {
+        setOpen(false)
+
+        return true
+      })
+
+      return () => back.remove()
+    }
+    progress.set(
+      withTiming(0, { duration: reduced ? 0 : 220, easing: EASE_OUT }, (done) => {
+        if (done) scheduleOnRN(setMounted, false)
+      }),
+    )
+  }, [mounted, open, progress, reduced])
 
   return (
-    <>
-      <View>
-        <IconButton
-          icon={Menu}
-          label={words.mobile.menu}
-          onPress={() => setOpen(true)}
-          className="border border-line-control bg-surface-raised"
-        />
-        {!!waiting.length && (
-          <View
-            pointerEvents="none"
-            className="absolute right-0.5 top-0.5 size-2.5 rounded-full bg-accent-primary"
-          />
-        )}
-      </View>
-      <Modal
-        transparent
-        visible={open}
-        animationType="fade"
-        onRequestClose={() => setOpen(false)}
-        onDismiss={dismiss}
-      >
-        <View className="flex-1 flex-row bg-black/50">
-          <View
-            style={{ paddingTop: top, paddingBottom: bottom }}
-            className="w-[84%] max-w-[390px] border-r border-line-control bg-surface-canvas"
+    <OpenWorkspace.Provider value={show}>
+      <View className="flex-1 overflow-hidden bg-surface-canvas">
+        {mounted && (
+          <Animated.View
+            accessibilityViewIsModal
+            onAccessibilityEscape={close}
+            pointerEvents={open ? 'auto' : 'none'}
+            style={[{ width, paddingTop: top + 4, paddingBottom: bottom }, drawer]}
+            className="absolute inset-y-0 left-0 bg-surface-canvas px-4"
           >
-            <View className="flex-row items-center justify-between px-5">
-              <T className="text-[22px] font-semibold">Ngertiin</T>
-              <IconButton icon={X} label={words.common.close} onPress={() => setOpen(false)} />
-            </View>
-            <ScrollView>
-              <Row
-                lead={<Icon of={Server} />}
-                title={server?.name}
-                note={words.servers.change}
-                onPress={() => choose(() => setSheet('servers'))}
-              />
-              <View className="mx-2 rounded-full bg-state-selected">
-                <Row
-                  title={words.mobile.all}
-                  lead={<Icon of={MessageCircle} />}
-                  end={<Icon of={Search} size={19} />}
-                  onPress={() => go('/chats')}
-                />
-              </View>
-              {!!waiting.length && (
-                <Row
-                  title={words.tabs.waiting(waiting.length)}
-                  lead={<Icon of={CircleHelp} className="text-link" />}
-                  onPress={() => go('/deck')}
-                />
-              )}
-              {[false, true].map((group) => (
-                <View key={String(group)}>
-                  <Heading
-                    end={
-                      <IconButton
-                        icon={Plus}
-                        label={group ? words.mobile.newGroup : words.newBot.title}
-                        onPress={
-                          group ? () => choose(() => setSheet('group')) : () => go('/bot/new')
-                        }
-                      />
-                    }
-                  >
-                    {group ? words.mobile.groups : words.search.bots}
-                  </Heading>
-                  {list
-                    .filter((t) => t.group === group)
-                    .map((t) => (
-                      <Row
-                        key={t.id}
-                        title={t.title}
-                        lead={
-                          t.faces.length ? <Faces of={t.faces} size={33} /> : <Icon of={Users} />
-                        }
-                        end={
-                          t.unread || t.state === 'asks' ? (
-                            <View className="size-2 rounded-full bg-accent-primary" />
-                          ) : null
-                        }
-                        onPress={() => go(t.bot?.isChiefOfStaff ? '/' : `/chat/${t.id}`)}
-                      />
-                    ))}
-                </View>
-              ))}
-            </ScrollView>
-            <Row
-              lead={<Icon of={Laptop} />}
-              title={words.account.pages.computers[0]}
-              onPress={() => go('/account/computers')}
-            />
-            <Row
-              lead={<Icon of={Settings2} />}
-              title={words.mobile.settings}
-              onPress={() => go('/account')}
-            />
-          </View>
-          <Pressable
-            accessibilityLabel={words.common.close}
+            <WorkspaceRows close={close} setSheet={setSheet} />
+          </Animated.View>
+        )}
+        <Animated.View
+          style={page}
+          className={`flex-1 bg-surface-canvas ${mounted ? 'overflow-hidden shadow-[-4px_0_18px_rgba(0,0,0,0.09)]' : ''}`}
+        >
+          <View
             className="flex-1"
-            onPress={() => setOpen(false)}
-          />
-        </View>
-      </Modal>
+            pointerEvents={mounted ? 'none' : 'auto'}
+            accessibilityElementsHidden={mounted}
+            importantForAccessibility={mounted ? 'no-hide-descendants' : 'auto'}
+          >
+            {children}
+          </View>
+          {mounted && (
+            <GestureDetector gesture={gesture}>
+              <Animated.View
+                style={shade}
+                className="absolute inset-0 justify-center border border-line-control bg-surface-sunken/65"
+                accessible
+                accessibilityRole="button"
+                accessibilityLabel={words.common.close}
+                onAccessibilityTap={close}
+              >
+                <View
+                  pointerEvents="none"
+                  className="ml-2.5 h-10 w-1 rounded-full bg-tertiary/55"
+                />
+              </Animated.View>
+            </GestureDetector>
+          )}
+        </Animated.View>
+      </View>
       <ServerSheet open={sheet === 'servers'} onClose={() => setSheet(undefined)} />
       <BottomSheet
         open={sheet === 'group'}
@@ -199,6 +215,6 @@ export function WorkspaceMenu() {
           />
         )}
       </BottomSheet>
-    </>
+    </OpenWorkspace.Provider>
   )
 }

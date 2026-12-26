@@ -201,7 +201,7 @@ export function Composer({
           <IconButton icon={X} label={words.cancelReply} onPress={onClearReply} />
         </View>
       )}
-      <View className="flex-row items-end rounded-[27px] border border-line-control bg-surface-sunken p-1">
+      <View className="flex-row items-end rounded-[28px] border border-line-control/70 bg-surface-sunken p-1">
         <IconButton icon={Plus} disabled={dictating} label={words.add} onPress={onAdd} />
         <TextInput
           ref={input}
@@ -236,7 +236,8 @@ export function Composer({
             accessibilityLabel={busy ? words.queue : words.send}
             accessibilityActions={steer && [{ name: 'steer', label: words.steerNow }]}
             onAccessibilityAction={steer}
-            className="size-11 items-center justify-center rounded-full bg-action-primary"
+            hitSlop={3}
+            className="m-[3px] size-[38px] items-center justify-center rounded-full bg-action-primary"
           >
             <Icon of={busy ? ListPlus : ArrowUp} className="text-inverse" />
           </Press>

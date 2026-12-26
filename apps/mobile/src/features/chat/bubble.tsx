@@ -115,7 +115,7 @@ export const Bubble = memo(function Bubble({
   ]
 
   return (
-    <View className={`px-4 ${mine ? 'items-end' : 'items-start'}`}>
+    <View className={`px-[19px] ${mine ? 'items-end' : 'items-start'}`}>
       <Animated.View
         style={hint}
         accessibilityElementsHidden
@@ -127,7 +127,7 @@ export const Bubble = memo(function Bubble({
       <GestureDetector gesture={pan}>
         <Animated.View
           style={moved}
-          className={`flex-row items-end gap-2 ${mine ? 'max-w-[86%]' : 'max-w-full'}`}
+          className={`flex-row items-start gap-2 ${mine ? 'max-w-[84%]' : 'max-w-full'}`}
         >
           {group && !mine && sender?.face && <Face of={sender.face} size={32} />}
           <Press
@@ -142,11 +142,13 @@ export const Bubble = memo(function Bubble({
             }}
             onPress={failed ? () => onHold(post) : undefined}
             delayLongPress={350}
-            className={`shrink py-2.5 ${
-              mine ? 'rounded-[22px] bg-bubble-user px-4' : 'px-1'
+            className={`shrink ${
+              mine ? 'rounded-[20px] rounded-br-[5px] bg-surface-sunken px-[15px] py-[11px]' : ''
             } ${draft ? 'opacity-60' : ''}`}
           >
-            {group && !mine && sender && <T className="text-[15px] font-semibold">{sender.name}</T>}
+            {group && !mine && sender && (
+              <T className="mb-1 text-[13px] font-semibold">{sender.name}</T>
+            )}
             {quote && reply && (
               <View className="mb-1.5 rounded-[8px] bg-state-selected px-2.5 py-1">
                 <T numberOfLines={2} className="text-[15px] text-secondary">
@@ -162,7 +164,8 @@ export const Bubble = memo(function Bubble({
                 {progress}
               </T>
             ) : (
-              at > 0 && (
+              at > 0 &&
+              (!whole || group || !!post.state) && (
                 <T
                   {...(whole ? {} : actions)}
                   maxFontSizeMultiplier={1.4}

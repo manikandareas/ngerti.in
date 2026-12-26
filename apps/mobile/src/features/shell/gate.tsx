@@ -1,5 +1,6 @@
 import Constants from 'expo-constants'
 import { useRouter } from 'expo-router'
+import { Lock, Smartphone } from 'lucide-react-native'
 import { useState, useSyncExternalStore } from 'react'
 import { Linking } from 'react-native'
 
@@ -7,7 +8,6 @@ import { needsUpdate, useServerConfig } from '../../api/config'
 import { servers } from '../../api/servers'
 import { copy } from '../../copy'
 import { BigButton } from '../../kit/buttons'
-import { Sprite } from '../../kit/face'
 import { Frame } from '../connect/frame'
 
 import { ServerSheet } from './server-sheet'
@@ -40,7 +40,7 @@ export function Gate({ children }: { children: ReactNode }) {
     )
   if (data && needsUpdate(data))
     return (
-      <Stop title={words.update} note={words.updateNote(active.name)}>
+      <Stop update title={words.update} note={words.updateNote(active.name)}>
         {STORE && <BigButton onPress={() => void Linking.openURL(STORE)}>{words.store}</BigButton>}
       </Stop>
     )
@@ -48,12 +48,23 @@ export function Gate({ children }: { children: ReactNode }) {
   return <>{children}</>
 }
 
-function Stop({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+function Stop({
+  title,
+  note,
+  children,
+  update,
+}: {
+  update?: boolean
+  title: string
+  note: string
+  children: ReactNode
+}) {
   const [choosing, setChoosing] = useState(false)
 
   return (
     <>
       <Frame
+        hero={update ? Smartphone : Lock}
         title={title}
         about={note}
         actions={
@@ -64,9 +75,7 @@ function Stop({ title, note, children }: { title: string; note: string; children
             </BigButton>
           </>
         }
-      >
-        <Sprite avatar="luna" size={144} />
-      </Frame>
+      />
       <ServerSheet open={choosing} onClose={() => setChoosing(false)} />
     </>
   )

@@ -1,4 +1,4 @@
-// The dark page while someone talks: their words, whom they reach, and how loud they are.
+// The overlay while someone talks: their words, whom they reach, and how loud they are.
 import { X } from 'lucide-react-native'
 import { useEffect, useRef } from 'react'
 import { Linking, ScrollView, useWindowDimensions, View } from 'react-native'
@@ -14,13 +14,11 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated'
-import { ScopedTheme } from 'uniwind'
 
 import { copy } from '../../copy'
 import { BigButton, IconButton } from '../../kit/buttons'
 import { Face } from '../../kit/face'
 import { useInsets } from '../../kit/insets'
-import { LightStatusBar } from '../../kit/light-status-bar'
 import { T } from '../../kit/text'
 import { faceOf } from '../chat/bots'
 
@@ -71,26 +69,29 @@ export function Overlay({
   const hint = to ? words.send : words.aim
 
   return (
-    <ScopedTheme theme="stage">
-      <Animated.View
-        accessibilityViewIsModal
-        entering={FadeIn.duration(FADE_MS)}
-        exiting={FadeOut.duration(FADE_MS)}
-        className="absolute inset-0 bg-[#17131d]"
-        style={{ paddingTop: top }}
-      >
-        <LightStatusBar />
-        <View className="flex-row justify-end px-3">
-          <IconButton
-            icon={X}
-            label={copy().common.cancel}
-            onPress={onClose}
-            className={aimed === CROSS ? 'bg-white/25' : ''}
-          />
-        </View>
-        {state === 'refused' ? (
-          <View className="gap-6 px-7 pt-4">
-            <T className="text-[24px] font-medium leading-[32px]">{words.refused}</T>
+    <Animated.View
+      accessibilityViewIsModal
+      entering={FadeIn.duration(FADE_MS)}
+      exiting={FadeOut.duration(FADE_MS)}
+      className="absolute inset-0 bg-black/45"
+      style={{ paddingTop: top }}
+    >
+      <View className="flex-row justify-end px-3">
+        <IconButton
+          icon={X}
+          label={copy().common.cancel}
+          onPress={onClose}
+          className={aimed === CROSS ? 'bg-state-selected' : 'bg-surface-raised'}
+        />
+      </View>
+      {state === 'refused' ? (
+        <ScrollView
+          style={{ maxHeight: height - top - 60, marginTop: 'auto', flexGrow: 0 }}
+          contentContainerStyle={{ paddingBottom: bottom + 12 }}
+          className="rounded-t-[28px] bg-surface-sheet"
+        >
+          <View className="gap-5 px-5 pt-6">
+            <T className="text-[18px] font-medium leading-[25px]">{words.refused}</T>
             <View className="gap-2.5">
               <BigButton onPress={() => void Linking.openSettings()}>{words.settings}</BigButton>
               <BigButton tone="quiet" onPress={onWrite}>
@@ -98,53 +99,56 @@ export function Overlay({
               </BigButton>
             </View>
           </View>
-        ) : (
-          <>
-            {/* A long text shows its end: that is what is being said. */}
-            <ScrollView
-              ref={page}
-              scrollEnabled={false}
-              onContentSizeChange={() => page.current?.scrollToEnd()}
-              style={{ maxHeight: height - top - bottom - 44 - 400 }}
-              className="mt-4 px-7"
-            >
-              <T
-                accessibilityLiveRegion="polite"
-                maxFontSizeMultiplier={1.3}
-                className={`text-[31px] font-medium leading-[39px] tracking-[-0.47px] ${text ? '' : 'text-white/45'}`}
-              >
-                {text || start}
-                {text !== '' && <Caret />}
-              </T>
-            </ScrollView>
+        </ScrollView>
+      ) : (
+        <View
+          className="mt-auto overflow-hidden rounded-t-[28px] bg-surface-sheet"
+          style={{ height: Math.min(height - top - 52, bottom + 510) }}
+        >
+          {/* A long text shows its end: that is what is being said. */}
+          <ScrollView
+            ref={page}
+            scrollEnabled={false}
+            onContentSizeChange={() => page.current?.scrollToEnd()}
+            style={{ maxHeight: Math.max(48, Math.min(106, height - top - bottom - 452)) }}
+            className="mt-4 px-7"
+          >
             <T
-              style={{ bottom: bottom + 352 }}
-              className="absolute inset-x-5 text-center text-white/75"
+              accessibilityLiveRegion="polite"
+              maxFontSizeMultiplier={1.3}
+              className={`text-center text-[21px] font-semibold leading-[28px] tracking-[-0.47px] ${text ? '' : 'text-tertiary'}`}
             >
-              {aimed === CROSS ? words.drop : hint}
-              {aimed !== CROSS && <T className="font-semibold text-white">{(to ?? first).title}</T>}
+              {text || start}
+              {text !== '' && <Caret />}
             </T>
-            <View
-              pointerEvents="none"
-              style={{ bottom: bottom + 31 }}
-              className="absolute left-1/2 size-0"
-            >
-              {seats.map(
-                (bot, seat) =>
-                  bot && (
-                    <Seat key={bot.sessionId} bot={bot} seat={seat} aim={aim} on={aimed === seat} />
-                  ),
-              )}
-              <View className="absolute -left-[25px] bottom-12 h-[30px] flex-row items-center gap-[5px]">
-                {BARS.map((share, bar) => (
-                  <Bar key={bar} share={share} level={level} />
-                ))}
-              </View>
+          </ScrollView>
+          <T
+            style={{ bottom: bottom + 352 }}
+            className="absolute inset-x-5 text-center text-secondary"
+          >
+            {aimed === CROSS ? words.drop : hint}
+            {aimed !== CROSS && <T className="font-semibold text-primary">{(to ?? first).title}</T>}
+          </T>
+          <View
+            pointerEvents="none"
+            style={{ bottom: bottom + 31 }}
+            className="absolute left-1/2 size-0"
+          >
+            {seats.map(
+              (bot, seat) =>
+                bot && (
+                  <Seat key={bot.sessionId} bot={bot} seat={seat} aim={aim} on={aimed === seat} />
+                ),
+            )}
+            <View className="absolute -left-[25px] bottom-12 h-[30px] flex-row items-center gap-[5px]">
+              {BARS.map((share, bar) => (
+                <Bar key={bar} share={share} level={level} />
+              ))}
             </View>
-          </>
-        )}
-      </Animated.View>
-    </ScopedTheme>
+          </View>
+        </View>
+      )}
+    </Animated.View>
   )
 }
 

@@ -1,13 +1,13 @@
 // A picture in a message, and the same picture on its own over the whole screen.
-import { StatusBar } from 'expo-status-bar'
+
 import { Share, X } from 'lucide-react-native'
 import { useState } from 'react'
 import { Image, Modal, ScrollView, useWindowDimensions, View } from 'react-native'
 
 import { copy } from '../../copy'
 import { IconButton } from '../../kit/buttons'
-import { useInsets } from '../../kit/insets'
 import { Press } from '../../kit/press'
+import { T } from '../../kit/text'
 
 const MOST_BYTES = 10 * 1024 * 1024
 /** How far down a picture is pulled before it closes. */
@@ -79,48 +79,55 @@ function Viewer({
   onClose: () => void
 }) {
   const { width, height } = useWindowDimensions()
-  const { top } = useInsets()
 
   return (
-    <Modal animationType="fade" statusBarTranslucent onRequestClose={onClose}>
-      <StatusBar style="light" />
-      <View className="flex-1 bg-black">
-        {/* shortcut: Android cannot zoom a scroll view; give it a pinch gesture in wave 5. */}
-        <ScrollView
-          maximumZoomScale={5}
-          centerContent
-          alwaysBounceVertical
-          showsHorizontalScrollIndicator={false}
-          showsVerticalScrollIndicator={false}
-          onScrollEndDrag={({ nativeEvent: { contentOffset, zoomScale } }) => {
-            if ((zoomScale ?? 1) <= 1 && Math.abs(contentOffset.y) > PULL) onClose()
-          }}
+    <Modal animationType="fade" transparent statusBarTranslucent onRequestClose={onClose}>
+      <View className="flex-1 justify-end bg-black/45">
+        <View
+          className="overflow-hidden rounded-t-[28px] bg-surface-sheet"
+          style={{ height: height * 0.8 }}
         >
-          <Image
-            source={{ uri }}
-            accessibilityLabel={name}
-            accessibilityIgnoresInvertColors
-            resizeMode="contain"
-            style={{ width, height }}
-          />
-        </ScrollView>
-        <View style={{ top: top + 4 }} className="absolute inset-x-3 flex-row justify-between">
-          <IconButton
-            icon={X}
-            label={copy().common.close}
-            onPress={onClose}
-            tone="text-white"
-            className="bg-black/50"
-          />
-          {onShare && (
-            <IconButton
-              icon={Share}
-              label={copy().chat.share}
-              onPress={onShare}
-              tone="text-white"
-              className="bg-black/50"
+          {/* shortcut: Android cannot zoom a scroll view; give it a pinch gesture in wave 5. */}
+          <ScrollView
+            maximumZoomScale={5}
+            centerContent
+            alwaysBounceVertical
+            showsHorizontalScrollIndicator={false}
+            showsVerticalScrollIndicator={false}
+            onScrollEndDrag={({ nativeEvent: { contentOffset, zoomScale } }) => {
+              if ((zoomScale ?? 1) <= 1 && Math.abs(contentOffset.y) > PULL) onClose()
+            }}
+          >
+            <Image
+              source={{ uri }}
+              accessibilityLabel={name}
+              accessibilityIgnoresInvertColors
+              resizeMode="contain"
+              style={{ width, height: height * 0.8 }}
             />
-          )}
+          </ScrollView>
+          <View
+            style={{ top: 14 }}
+            className="absolute inset-x-4 flex-row items-center gap-3 rounded-full bg-surface-canvas px-3"
+          >
+            <T className="flex-1 font-semibold" numberOfLines={1}>
+              {name}
+            </T>
+            <IconButton
+              icon={X}
+              label={copy().common.close}
+              onPress={onClose}
+              className="bg-surface-sunken"
+            />
+            {onShare && (
+              <IconButton
+                icon={Share}
+                label={copy().chat.share}
+                onPress={onShare}
+                className="bg-surface-sunken"
+              />
+            )}
+          </View>
         </View>
       </View>
     </Modal>

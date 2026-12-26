@@ -1,5 +1,5 @@
 // What a card shows below its title, by the kind of decision.
-import { Check, KeyRound, Terminal } from 'lucide-react-native'
+import { Check, Square, ChevronRight, KeyRound, Terminal } from 'lucide-react-native'
 import { View } from 'react-native'
 
 import { copy } from '../../copy'
@@ -55,9 +55,10 @@ function Questions({ item, locked, draft, onDraft, onOption }: BodyProps) {
                 haptic
                 disabled={locked}
                 onPress={() => onOption(option)}
-                className="min-h-[54px] justify-center rounded-[16px] bg-surface-sunken px-4 py-2.5 disabled:opacity-50"
+                className="min-h-[52px] flex-row items-center gap-3 rounded-[16px] border border-line-control px-4 py-2.5 disabled:opacity-50"
               >
-                <T className="font-medium leading-snug">{option}</T>
+                <T className="flex-1 font-medium leading-snug">{option}</T>
+                <Icon of={ChevronRight} size={17} className="text-tertiary" />
               </Press>
             ) : (
               <Choice
@@ -65,7 +66,13 @@ function Questions({ item, locked, draft, onDraft, onOption }: BodyProps) {
                 role={multiSelect ? 'checkbox' : 'radio'}
                 title={option}
                 on={draft[i].picked.includes(option)}
-                end={draft[i].picked.includes(option) && <Icon of={Check} size={20} />}
+                end={
+                  draft[i].picked.includes(option) ? (
+                    <Icon of={Check} size={20} />
+                  ) : (
+                    multiSelect && <Icon of={Square} size={19} className="text-secondary" />
+                  )
+                }
                 onPress={() => onDraft(pick(draft, i, option, multiSelect))}
               />
             ),
@@ -90,7 +97,7 @@ function Questions({ item, locked, draft, onDraft, onOption }: BodyProps) {
   )
 }
 
-/** Commands stay on their own dark ground: this is what will really run. */
+/** Keep the exact command separate from the explanation. */
 function Command({ item }: BodyProps) {
   const { command, truncated } = item.permission!
   const words = copy().deck
@@ -98,11 +105,11 @@ function Command({ item }: BodyProps) {
   return (
     <View className="mt-6 gap-3">
       {command ? (
-        <View className="flex-row gap-3 rounded-[16px] bg-[#16151d] p-4">
+        <View className="flex-row gap-3 rounded-[16px] bg-surface-sunken p-4">
           <View className="mt-0.5 opacity-60">
-            <Icon of={Terminal} size={18} className="text-[#f3f1ff]" />
+            <Icon of={Terminal} size={18} className="text-primary" />
           </View>
-          <T selectable className="flex-1 font-mono text-[15px] leading-relaxed text-[#f3f1ff]">
+          <T selectable className="flex-1 font-mono text-[15px] leading-relaxed text-primary">
             {command}
           </T>
         </View>

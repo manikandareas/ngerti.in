@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router'
-import { ArrowLeft, ChevronLeft } from 'lucide-react-native'
-import { Platform, View } from 'react-native'
+import { ArrowLeft } from 'lucide-react-native'
+import { View } from 'react-native'
 
 import { copy } from '../copy'
 
@@ -10,8 +10,6 @@ import { Press } from './press'
 import { T } from './text'
 
 import type { ReactNode } from 'react'
-
-const ios = Platform.OS === 'ios'
 
 /** The bar of a pushed page. Both platforms use the same title hierarchy. */
 export function NavBar({
@@ -34,18 +32,15 @@ export function NavBar({
 }) {
   const router = useRouter()
   const { top } = useInsets()
-  const center = lead ? '' : 'text-center'
-  // Both ends as wide as each other keep the title centred, also beside two actions.
-  const side = right && !lead ? 'min-w-[88px]' : 'min-w-11'
   const words = (
-    <View className="flex-row items-center gap-2.5 ios:justify-center">
+    <View className="flex-row items-center gap-2.5">
       {lead}
       <View className={lead ? 'shrink' : 'flex-1'}>
-        <T numberOfLines={1} className={`text-[20px] font-semibold tracking-[-0.4px] ${center}`}>
+        <T numberOfLines={1} className={`text-[20px] font-semibold tracking-[-0.4px]`}>
           {title}
         </T>
         {note && (
-          <T numberOfLines={1} className={`text-[13px] text-tertiary ${center}`}>
+          <T numberOfLines={1} className={`text-[13px] text-tertiary`}>
             {note}
           </T>
         )}
@@ -56,26 +51,26 @@ export function NavBar({
   return (
     <View
       style={{ paddingTop: top }}
-      className={`kit-bar z-10 flex-row items-center px-4 pb-2 ${className}`}
+      className={`kit-bar z-10 flex-row items-center gap-3 px-4 pb-2 ${className}`}
     >
-      <View className={`flex-row ${side}`}>
+      <View className={`flex-row`}>
         <IconButton
           className="bg-surface-raised border border-line-control"
-          icon={ios ? ChevronLeft : ArrowLeft}
+          icon={ArrowLeft}
           label={copy().common.back}
           onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
         />
       </View>
       {onTitle ? (
-        <Press onPress={onTitle} className="min-h-11 min-w-0 flex-1 justify-center android:pl-1">
+        <Press onPress={onTitle} className="min-h-11 min-w-0 flex-1 justify-center">
           {words}
         </Press>
       ) : (
-        <View accessibilityRole="header" className="min-w-0 flex-1 android:pl-1">
+        <View accessibilityRole="header" className="min-w-0 flex-1">
           {words}
         </View>
       )}
-      <View className={`flex-row justify-end ${side}`}>{right}</View>
+      <View className={`flex-row justify-end`}>{right}</View>
     </View>
   )
 }

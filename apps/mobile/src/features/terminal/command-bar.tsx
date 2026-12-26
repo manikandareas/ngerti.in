@@ -85,7 +85,7 @@ export function CommandBar({
           keyboardAppearance="dark"
           returnKeyType="go"
           accessibilityLabel={words.command}
-          className="min-h-11 flex-1 font-mono text-[16px] text-white"
+          className="min-h-11 flex-1 font-mono text-[16px] text-primary"
         />
         <Press
           disabled={!enabled}
@@ -107,7 +107,7 @@ export function CommandBar({
               key={command}
               disabled={!enabled}
               onPress={() => run(command)}
-              className="min-h-11 max-w-[260px] justify-center rounded-full bg-white/10 px-4 disabled:opacity-40"
+              className="min-h-11 max-w-[260px] justify-center rounded-full bg-surface-sunken px-4 disabled:opacity-40"
             >
               <T numberOfLines={1} className="font-mono text-[14px]">
                 {command}

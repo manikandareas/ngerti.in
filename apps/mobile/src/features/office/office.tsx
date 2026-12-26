@@ -209,7 +209,12 @@ function NowLine({
         note={words.next(when(item.at, now), item.bot)}
       />
     )
-  const note = item.kind === 'run' ? item.note : words.ready
+  const note =
+    item.kind === 'run'
+      ? item.note
+      : item.kind === 'failed'
+        ? copy().code.states.failed
+        : words.ready
 
   return (
     <Row

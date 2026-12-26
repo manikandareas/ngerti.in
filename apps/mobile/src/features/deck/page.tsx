@@ -1,11 +1,14 @@
 // The Deck around its cards: the page, the head of a card, and the end of the pile.
-import { X } from 'lucide-react-native'
+import { ArrowLeft, CircleCheck } from 'lucide-react-native'
 import { View } from 'react-native'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 
+import { useServer } from '../../api/use-server'
 import { copy } from '../../copy'
+import { clock } from '../../copy/time'
 import { BigButton, IconButton } from '../../kit/buttons'
-import { Face, Sprite } from '../../kit/face'
+import { Face } from '../../kit/face'
+import { Icon } from '../../kit/icon'
 import { useInsets } from '../../kit/insets'
 import { Markdown } from '../../kit/markdown'
 import { T } from '../../kit/text'
@@ -36,11 +39,16 @@ export function Page({
       style={{ paddingTop: top }}
       className="flex-1 bg-surface-canvas px-4"
     >
-      <View className="flex-row items-center justify-between">
-        <T accessibilityRole="header" className="shrink pl-2 text-[22px] font-semibold">
+      <View className="flex-row items-center gap-3">
+        <IconButton
+          icon={ArrowLeft}
+          className="border border-line-control"
+          label={copy().common.close}
+          onPress={onClose}
+        />
+        <T accessibilityRole="header" className="shrink text-[20px] font-semibold">
           {title}
         </T>
-        <IconButton icon={X} label={copy().common.close} onPress={onClose} />
       </View>
       {children}
     </KeyboardAvoidingView>
@@ -64,6 +72,7 @@ export function Head({
   children: ReactNode
 }) {
   const words = copy().deck
+  const server = useServer()?.server
   const { bot, detail, expiresAt, swipe, source } = item
   const over = failure === 'expired' || failure === 'elsewhere'
   const names: Record<Way, string> = {
@@ -77,12 +86,17 @@ export function Head({
       <View className="flex-row items-center gap-3">
         <Face
           of={faceFrom(item.sessionId, bot.avatar, bot.background)}
-          size={56}
+          size={48}
           state={moving ? 'idle' : 'still'}
         />
-        <T numberOfLines={1} className="min-w-0 flex-1 font-semibold">
-          {bot.name}
-        </T>
+        <View className="min-w-0 flex-1 gap-0.5">
+          <T numberOfLines={1} className="font-semibold">
+            {bot.name}
+          </T>
+          <T className="text-[14px] text-tertiary">
+            {[server?.name, clock(item.askedAt)].filter(Boolean).join(' · ')}
+          </T>
+        </View>
         {expiresAt && !over && <Countdown until={expiresAt} />}
       </View>
       <T
@@ -93,7 +107,7 @@ export function Head({
             : undefined
         }
         onAccessibilityAction={({ nativeEvent }) => onWay?.(nativeEvent.actionName as Way)}
-        className={`mt-6 text-[27px] font-semibold leading-[1.18] tracking-[-0.4px] ${over ? 'text-secondary' : ''}`}
+        className={`mt-5 text-[29px] font-semibold leading-[1.18] tracking-[-0.4px] ${over ? 'text-secondary' : ''}`}
       >
         {over
           ? failure === 'expired'
@@ -121,7 +135,7 @@ export function Done({ onClose, missing }: { onClose: () => void; missing?: bool
 
   return (
     <View className="flex-1 items-center justify-center gap-5">
-      <Sprite avatar="mochi" size={128} state="idle" />
+      {!missing && <Icon of={CircleCheck} size={56} className="text-status-success" />}
       {!missing && (
         <T className="max-w-[260px] text-center leading-relaxed text-secondary">{words.doneNote}</T>
       )}

@@ -25,6 +25,8 @@ export type GoalRow = {
   sessionId: string
   revision: number
   title: string
+  progress?: string
+  fraction?: number
   bot?: BotRef
   state: 'running' | 'waiting' | 'blocked' | 'checking' | 'paused' | 'stopped' | 'done'
   nextCheckAt?: number
@@ -43,6 +45,17 @@ function stateOf({ state, workState }: Goal): GoalRow['state'] {
   if (state === 'active') return WORK[workState]
 
   return state === 'completed' ? 'done' : state
+}
+
+// Only an explicit count can supply a meter. Other progress stays plain text.
+function fractionOf(progress: string) {
+  const match = /^(\d+) (?:dari|of) (\d+)(?: [^\d]+)?$/i.exec(progress.trim())
+
+  if (!match) return undefined
+  const done = Number(match[1])
+  const total = Number(match[2])
+
+  return Number.isSafeInteger(total) && total > 0 && done <= total ? done / total : undefined
 }
 
 export function goalRows(
@@ -69,6 +82,8 @@ export function goalRows(
       sessionId: goal.sessionId,
       revision: goal.revision,
       title: goal.title,
+      progress: goal.progress,
+      fraction: fractionOf(goal.progress ?? ''),
       bot: botRef(rows, at),
       state,
       nextCheckAt: goal.nextRunAt ? Date.parse(goal.nextRunAt) : undefined,

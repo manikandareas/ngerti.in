@@ -5,6 +5,7 @@ import { useRef, useState } from 'react'
 import { Share } from 'react-native'
 
 import { copy } from '../../copy'
+import { clock } from '../../copy/time'
 import { ActionRow } from '../../kit/rows'
 import { BottomSheet } from '../../kit/sheet'
 import { snack } from '../../kit/snack'
@@ -51,7 +52,9 @@ export function HoldSheet({
   return (
     <BottomSheet
       open={post !== undefined}
-      title={shown.sender?.name ?? words.you}
+      title={[shown.sender?.name ?? words.you, shown.at > 0 && clock(shown.at)]
+        .filter(Boolean)
+        .join(' · ')}
       onClose={onClose}
       onGone={() => {
         next.current?.()

@@ -3,6 +3,8 @@ import { replaceEqualDeep } from '@tanstack/react-query'
 
 import { copy } from '../../copy'
 
+import { faceFrom } from './bots'
+
 import type { Draft } from './outbox'
 import type { Message, Part } from './transcript'
 import type { Post } from './types'
@@ -77,14 +79,23 @@ function noticeOf(event: AgentTimelineEvent, bots: People['bots']): Omit<Notice,
     return null
   }
   if (code === 'agents_paused') return { code, count: turns, at }
-  if (code === 'delegated')
+  if (code === 'delegated') {
+    const face = (person: NonNullable<typeof delegation>['from']) =>
+      bots.get(person.sessionId)?.face ??
+      (person.avatar
+        ? faceFrom(person.sessionId, person.avatar, person.avatarBackground)
+        : undefined)
+
     return {
+      fromFace: delegation && face(delegation.from),
+      toFace: delegation && face(delegation.to),
       code,
       name: delegation?.from.title,
       target: delegation?.to.title,
       sessionId: delegation?.to.sessionId,
       at,
     }
+  }
   if (code === 'runtime_moved' && event.to?.label) return { code, target: event.to.label, at }
   if (code === 'runtime_fallback_stopped') return { code, at }
   if (code === 'settings_changed' && event.settings?.length) {

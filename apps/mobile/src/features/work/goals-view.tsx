@@ -1,15 +1,16 @@
 import { useIsFocused, useRouter } from 'expo-router'
-import { CircleStop, Ellipsis, MessageCircle, Pause, Play } from 'lucide-react-native'
+import { CircleStop, Ellipsis, MessageCircle, Pause, Play, Plus } from 'lucide-react-native'
 import { useState } from 'react'
 import { Alert, RefreshControl, ScrollView, View } from 'react-native'
 
 import { useConversations } from '../../api/hooks'
 import { copy } from '../../copy'
 import { when } from '../../copy/time'
-import { BigButton, IconButton } from '../../kit/buttons'
+import { IconButton } from '../../kit/buttons'
 import { Face } from '../../kit/face'
 import { haptics } from '../../kit/haptics'
 import { useInsets } from '../../kit/insets'
+import { Meter } from '../../kit/meter'
 import { usePull } from '../../kit/pull'
 import { ActionRow, Heading, Row } from '../../kit/rows'
 import { BottomSheet } from '../../kit/sheet'
@@ -84,13 +85,19 @@ export function GoalsView() {
         refreshControl={<RefreshControl {...pull} />}
         contentContainerStyle={{ paddingTop: 16, paddingBottom: clear }}
       >
-        {open.map(line)}
-        {!goals.length && <Empty>{words.noGoal}</Empty>}
-        <View className="px-5 pt-5">
-          <BigButton tone="quiet" onPress={() => newTask.write()}>
-            {words.newGoal}
-          </BigButton>
+        <View className="flex-row items-center justify-between px-5">
+          <T accessibilityRole="header" className="text-[26px] font-semibold">
+            {words.views.goals}
+          </T>
+          <IconButton icon={Plus} label={words.newGoal} onPress={() => newTask.write()} />
         </View>
+        {[...new Set(open.map((goal) => goal.state))].map((state) => (
+          <View key={state}>
+            <Heading>{words.goal[state]}</Heading>
+            {open.filter((goal) => goal.state === state).map(line)}
+          </View>
+        ))}
+        {!goals.length && <Empty>{words.noGoal}</Empty>}
         {done.length > 0 && <Heading>{words.over}</Heading>}
         {done.map(line)}
       </ScrollView>
@@ -114,23 +121,36 @@ function GoalLine({
   const { title, bot, state, nextCheckAt } = goal
   const checks = nextCheckAt !== undefined && nextCheckAt > now && !over(goal) && state !== 'paused'
   const row = (
-    <Row
-      lead={<Face of={bot?.face ?? { avatar: goal.sessionId }} size={34} />}
-      title={<T className="font-semibold">{title}</T>}
-      note={
-        checks
-          ? `${words.goal[state]}. ${words.nextCheck(when(nextCheckAt, now))}`
-          : words.goal[state]
-      }
-      noteClass={state === 'blocked' ? 'text-status-attention' : 'text-tertiary'}
-      end={
-        over(goal) ? undefined : (
-          <IconButton icon={Ellipsis} label={copy().chat.more} onPress={onHold} />
-        )
-      }
-      onPress={onOpen}
-      onLongPress={over(goal) ? undefined : onHold}
-    />
+    <View>
+      <Row
+        lead={<Face of={bot?.face ?? { avatar: goal.sessionId }} size={34} />}
+        title={<T className="font-semibold">{title}</T>}
+        note={[
+          bot?.name,
+          goal.progress,
+          checks
+            ? words.nextCheck(when(nextCheckAt, now))
+            : over(goal)
+              ? words.goal[state]
+              : undefined,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
+        noteClass={state === 'blocked' ? 'text-status-attention' : 'text-tertiary'}
+        end={
+          over(goal) ? undefined : (
+            <IconButton icon={Ellipsis} label={copy().chat.more} onPress={onHold} />
+          )
+        }
+        onPress={onOpen}
+        onLongPress={over(goal) ? undefined : onHold}
+      />
+      {goal.fraction !== undefined && (
+        <View className="mx-5 mb-3">
+          <Meter value={goal.fraction} label={goal.progress || title} />
+        </View>
+      )}
+    </View>
   )
 
   if (over(goal)) return row

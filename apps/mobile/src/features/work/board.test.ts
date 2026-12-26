@@ -290,6 +290,19 @@ const goal: Goal = {
   updatedAt: '2026-12-26T01:00:00Z',
 }
 
+test('only a measured goal gets a progress meter', () => {
+  const rows = goalRows(
+    ['128 dari 200 pelanggan', '128 pesanan', '1 of 0', '3 of 2'].map((progress) => ({
+      ...goal,
+      progress,
+    })),
+    [],
+    [],
+  )
+
+  expect(rows.map((row) => row.fraction)).toEqual([0.64, undefined, undefined, undefined])
+})
+
 test('a group Goal does not open the same coordinator’s question for another channel', () => {
   const question = (channelId: string) =>
     ({ key: channelId, sessionId: 'bot', request: { channelId } }) as Decision

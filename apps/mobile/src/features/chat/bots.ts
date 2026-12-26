@@ -36,6 +36,9 @@ export function botOf(row: Row, rows: ReadonlyMap<string, Row>): Row | undefined
 export const chatWith = (bot: string, rows: readonly Row[]): string =>
   rows.find((row) => botOfChat(row) === bot)?.sessionId ?? bot
 
+export const isInterrupted = (row: Row): boolean =>
+  row.runtimeState?.state === 'interrupted' || row.workspace?.state === 'failed'
+
 export const isRunning = ({ activeRun, runtimeState }: Row): boolean =>
   Boolean(activeRun) ||
   (runtimeState?.state === 'active' && runtimeState.phase !== 'resume_disconnected')

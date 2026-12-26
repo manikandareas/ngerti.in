@@ -106,16 +106,17 @@ export function NewBot() {
           still
           accessibilityLabel={words.shuffle}
           onPress={roll}
-          className="min-h-[212px] items-center justify-center pb-10"
+          className="min-h-[154px] items-center justify-center pb-10"
         >
           <Animated.View style={hop}>
-            <Sprite avatar={avatar} size={150} state="idle" />
+            <Sprite avatar={avatar} size={96} state="idle" />
           </Animated.View>
           <View className="absolute bottom-1 min-h-11 flex-row items-center gap-2 rounded-full bg-surface-sunken px-5">
             <Icon of={Dices} size={19} />
             <T className="text-[15px] font-medium">{words.shuffle}</T>
           </View>
         </Press>
+        <T className="mx-5 mb-2 mt-5 text-[14px] font-medium text-secondary">{words.name}</T>
         <TextInput
           value={name}
           onChangeText={setName}
@@ -126,9 +127,12 @@ export function NewBot() {
           accessibilityLabel={words.name}
           placeholder={words.name}
           placeholderTextColor={hint}
-          className="mt-6 px-5 text-center text-[25px] font-semibold tracking-[-0.6px] text-primary"
+          className="mx-5 min-h-[52px] rounded-2xl bg-surface-sunken px-4 text-[17px] text-primary"
         />
-        <T accessibilityRole="header" className="mb-3 mt-7 px-5 font-semibold">
+        <T
+          accessibilityRole="header"
+          className="mb-3 mt-5 px-5 text-[14px] font-medium text-secondary"
+        >
           {words.where}
         </T>
         <Ready status={status} onRetry={() => void refetch()}>

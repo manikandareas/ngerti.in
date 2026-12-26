@@ -1,5 +1,6 @@
 import { useRouter } from 'expo-router'
 import {
+  AlertCircle,
   CalendarDays,
   CircleDashed,
   CircleHelp,
@@ -14,9 +15,10 @@ import { FlatList, View } from 'react-native'
 
 import { useConversations } from '../../api/hooks'
 import { copy } from '../../copy'
-import { clock } from '../../copy/time'
+import { ago, clock } from '../../copy/time'
 import { TabHeader } from '../../kit/bars'
 import { IconButton } from '../../kit/buttons'
+import { Face } from '../../kit/face'
 import { Icon } from '../../kit/icon'
 import { useInsets } from '../../kit/insets'
 import { Press } from '../../kit/press'
@@ -88,35 +90,48 @@ function Overview({ onRoutines }: { onRoutines: () => void }) {
   const matches = (text: string) =>
     !query || text.toLowerCase().includes(query.trim().toLowerCase())
   const asked = new Set(waiting.map((d) => d.sessionId))
-  const tasks = nowRows(data ?? [], [], now, Infinity)
+  const tasks = nowRows(data ?? [], [], now, Infinity).sort(
+    (a, b) => Number(a.kind === 'run') - Number(b.kind === 'run'),
+  )
   const list = [
     ...waiting.map((d) => ({
       key: d.key,
+      at: d.askedAt,
       title: titleOf(d),
-      note: [copy().chat.asks, d.bot.name].filter(Boolean).join(' · '),
+      note: [copy().chat.needsDecision, d.bot.name].filter(Boolean).join(' · '),
       icon: CircleHelp,
       tone: 'text-status-warning',
       onPress: () => router.push({ pathname: '/deck', params: { key: d.key } }),
     })),
-    ...tasks.flatMap((t) =>
-      t.kind === 'routine' || asked.has(t.sessionId) || (only && t.kind !== 'review')
-        ? []
-        : [
-            {
-              key: t.key,
-              title: t.title,
-              note: [t.kind === 'review' ? words.ready : t.note, t.bot].filter(Boolean).join(' · '),
-              icon: t.kind === 'review' ? GitPullRequest : CircleDashed,
-              tone: t.kind === 'review' ? 'text-status-success' : 'text-secondary',
-              onPress: () =>
-                router.push(
-                  t.kind === 'review'
-                    ? `/review/${t.sessionId}`
-                    : `/chat/${chatWith(t.sessionId, data ?? [])}`,
-                ),
-            },
-          ],
-    ),
+    ...tasks.flatMap((t) => {
+      if (t.kind === 'routine' || asked.has(t.sessionId) || (only && t.kind === 'run')) return []
+      const status = {
+        review: { icon: GitPullRequest, tone: 'text-status-success', label: words.ready },
+        failed: {
+          icon: AlertCircle,
+          tone: 'text-status-warning',
+          label: copy().code.states.failed,
+        },
+        run: { icon: CircleDashed, tone: 'text-secondary', label: t.kind === 'run' ? t.note : '' },
+      }[t.kind]
+
+      return [
+        {
+          key: t.key,
+          at: t.kind === 'run' ? t.startedAt : t.at,
+          title: t.title,
+          icon: status.icon,
+          tone: status.tone,
+          note: [status.label, t.bot].filter(Boolean).join(' · '),
+          onPress: () =>
+            router.push(
+              t.kind === 'review'
+                ? `/review/${t.sessionId}`
+                : `/chat/${chatWith(t.sessionId, data ?? [])}`,
+            ),
+        },
+      ]
+    }),
   ].filter((t) => matches(`${t.title} ${t.note}`))
 
   return (
@@ -146,12 +161,16 @@ function Overview({ onRoutines }: { onRoutines: () => void }) {
         {...pull}
         keyboardShouldPersistTaps="handled"
         keyExtractor={(t) => t.key}
+        ListHeaderComponent={list.length ? <Heading>{words.recentWork}</Heading> : undefined}
         renderItem={({ item: t }) => (
           <Row
             title={t.title}
             note={t.note}
+            noteClass={t.tone}
             lead={<Icon of={t.icon} className={t.tone} size={20} />}
-            end={null}
+            end={
+              t.at ? <T className="self-start text-[13px] text-tertiary">{ago(t.at, now)}</T> : null
+            }
             onPress={t.onPress}
           />
         )}
@@ -181,7 +200,13 @@ function Overview({ onRoutines }: { onRoutines: () => void }) {
               {coming.slice(0, 2).map((r) => (
                 <Row
                   key={r.routineId}
-                  lead={<Icon of={CalendarDays} size={20} />}
+                  lead={
+                    r.bot ? (
+                      <Face of={r.bot.face} size={36} />
+                    ) : (
+                      <Icon of={CalendarDays} size={20} />
+                    )
+                  }
                   title={r.title}
                   note={[r.paused ? copy().work.paused : r.at && clock(r.at), r.bot?.name]
                     .filter(Boolean)
@@ -194,7 +219,7 @@ function Overview({ onRoutines }: { onRoutines: () => void }) {
         }
       />
       <Press
-        className="mx-4 my-2 min-h-[52px] flex-row items-center justify-between rounded-full bg-surface-sunken px-5"
+        className="mx-4 my-2 min-h-12 flex-row items-center justify-between rounded-full bg-surface-sunken px-5"
         onPress={() => newTask.write()}
       >
         <T className="text-secondary">{words.quick}</T>

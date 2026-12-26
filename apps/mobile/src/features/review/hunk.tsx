@@ -21,8 +21,12 @@ import type { Hunk } from './patch'
 
 /** Longer than this is a new or generated file; the web is the place to read it. */
 const MAX_LINES = 300
-const fills = { add: 'bg-[#12372a]', del: 'bg-[#43202a]', same: '' } as const
-const inks = { add: 'text-[#b6f5d0]', del: 'text-[#ffc4c8]', same: 'text-[#cfcbe0]' } as const
+const fills = { add: 'bg-status-success/10', del: 'bg-status-danger/10', same: '' } as const
+const inks = {
+  add: 'text-status-success',
+  del: 'text-status-danger',
+  same: 'text-secondary',
+} as const
 
 export type Line = Hunk['lines'][number]
 export const lineKey = ({ kind, line }: Line): string =>

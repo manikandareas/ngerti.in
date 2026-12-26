@@ -1,14 +1,25 @@
-import { BellOff, Play } from 'lucide-react-native'
+import {
+  BellOff,
+  Play,
+  CircleHelp,
+  CircleCheck,
+  CircleAlert,
+  CircleDashed,
+  GitBranch,
+  Monitor,
+} from 'lucide-react-native'
 import { View } from 'react-native'
 
 import { copy } from '../../copy'
 import { ago, when } from '../../copy/time'
 import { haptics } from '../../kit/haptics'
+import { Icon } from '../../kit/icon'
 import { Press } from '../../kit/press'
 import { ProviderIcon } from '../../kit/provider-icon'
 import { snack } from '../../kit/snack'
 import { SwipeRow } from '../../kit/swipe-row'
 import { T } from '../../kit/text'
+import { useReview } from '../review/use-review'
 
 import { organize } from './groups'
 
@@ -35,12 +46,14 @@ function change(task: Task, until: number | null, said: string, undo?: () => voi
 
 export function TaskRow({
   device,
+  preview,
   task,
   snoozed,
   settled,
   now,
   onOpen,
 }: {
+  preview?: boolean
   device?: string
   task: Task
   snoozed: boolean
@@ -57,6 +70,23 @@ export function TaskRow({
       ? words.done
       : words.states[state]
   const time = ago(at, now)
+  const tone =
+    snoozed || settled
+      ? 'text-tertiary'
+      : {
+          asks: 'text-status-warning',
+          failed: 'text-status-danger',
+          ready: 'text-status-success',
+          working: 'text-secondary',
+          idle: 'text-tertiary',
+        }[state]
+  const marker = {
+    asks: CircleHelp,
+    failed: CircleAlert,
+    ready: CircleCheck,
+    working: CircleDashed,
+    idle: CircleDashed,
+  }[state]
   const row = (
     <Press
       onPress={onOpen}
@@ -67,23 +97,23 @@ export function TaskRow({
       className="mx-4 gap-1.5 border-b border-line-control/60 py-3.5"
     >
       <View className="flex-row items-center gap-2">
-        <T numberOfLines={1} className="min-w-0 flex-1 text-[16px] font-medium">
+        <T numberOfLines={2} className="min-w-0 flex-1 text-[16px] font-semibold tracking-[-0.3px]">
           {title}
         </T>
-        <T
-          numberOfLines={1}
-          className={`max-w-[43%] text-[13px] font-medium ${snoozed || settled ? 'text-tertiary' : state === 'asks' || state === 'failed' ? 'text-status-warning' : state === 'ready' ? 'text-status-success' : 'text-secondary'}`}
-        >
+        {!settled && !snoozed && <Icon of={marker} size={15} className={tone} />}
+        <T numberOfLines={1} className={`max-w-[43%] text-[13px] font-medium ${tone}`}>
           {note}
         </T>
       </View>
       <View className="flex-row items-center gap-2">
-        {conversation.agentRuntime && <ProviderIcon of={conversation.agentRuntime} size={16} />}
+        <Icon of={Monitor} size={15} className="text-tertiary" />
         <T numberOfLines={1} className="min-w-0 flex-1 text-[14px] text-tertiary">
-          {[project, device ?? bot?.name].filter(Boolean).join(' · ')}
+          {[device ?? bot?.name, project].filter(Boolean).join(' · ')}
         </T>
         <T className="text-[13px] tabular-nums text-tertiary">{time}</T>
+        {conversation.agentRuntime && <ProviderIcon of={conversation.agentRuntime} size={15} />}
       </View>
+      {preview && <Branch id={task.id} />}
     </Press>
   )
 
@@ -109,5 +139,30 @@ export function TaskRow({
     >
       {row}
     </SwipeRow>
+  )
+}
+
+function Branch({ id }: { id: string }) {
+  const { branch, status, files, truncated } = useReview(id)
+
+  if (status !== 'ready' || !branch) return null
+
+  return (
+    <View className="flex-row items-center gap-2">
+      <Icon of={GitBranch} size={15} className="text-tertiary" />
+      <T numberOfLines={1} className="flex-1 font-mono text-[12px] text-tertiary">
+        {branch}
+      </T>
+      {!truncated && files.length > 0 && (
+        <>
+          <T className="text-[13px] tabular-nums text-status-success">
+            +{files.reduce((n, f) => n + f.added, 0)}
+          </T>
+          <T className="text-[13px] tabular-nums text-status-danger">
+            −{files.reduce((n, f) => n + f.removed, 0)}
+          </T>
+        </>
+      )}
+    </View>
   )
 }

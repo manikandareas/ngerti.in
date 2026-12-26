@@ -89,13 +89,18 @@ export const useTeamQuery = ({ key }) => {
         ? [{ name: 'report.tsx', kind: 'file' }]
         : [
             { name: 'src', kind: 'directory' },
+            { name: 'package.json', kind: 'file' },
             { name: 'README.md', kind: 'file' },
           ],
       truncated: false,
     })
   if (kind === 'workspace-file')
     return data({
-      text: path.endsWith('.md') ? '# Studio Web' : 'export const title = "Ringkasan penjualan"',
+      text: path.endsWith('.md')
+        ? '# Studio Web'
+        : path.endsWith('.json')
+          ? '{"name":"studio-web"}'
+          : 'export const title = "Ringkasan penjualan"',
       binary: false,
     })
   return data([
@@ -107,6 +112,18 @@ export const useTeamQuery = ({ key }) => {
       computer: { deviceId: 'mac', ownerId: 'demo' },
       settings: { defaultRuntimeId: 'codex' },
     },
+    ...(isCodeList()
+      ? [
+          {
+            id: 'api',
+            name: 'Studio API',
+            revision: 1,
+            rootPath: '/studio/api',
+            computer: { deviceId: 'cloud', ownerId: 'demo' },
+            settings: { defaultRuntimeId: 'opencode' },
+          },
+        ]
+      : []),
   ])
 }
 export const needsUpdate = () => screen === 'update'
@@ -122,7 +139,7 @@ const bots = [
   title: name,
   avatar: id,
   avatarBackground: background,
-  runtimeId: 'codex',
+  runtimeId: ['remote', 'control'].includes(screen) ? 'local_demo_mac_codex_default' : 'codex',
   isOwner: true,
   lastActiveAt: iso(-2 - i * 4),
   lastMessage: { text },
@@ -211,7 +228,7 @@ export const useConversations = () =>
     ? {}
     : screen === 'error'
       ? { isError: true, refetch: done }
-      : data(screen === 'empty' ? [] : rows)
+      : data(['empty', 'welcome'].includes(screen) ? [] : isCodeList() ? codeRows : rows)
 export const useRoutines = () => data([])
 export const useWake = () => ({ waking: new Set(), wake: done })
 export const useArchive = () => {
@@ -244,12 +261,51 @@ const permission = {
   detail: 'Periksa perubahan sebelum ditinjau.',
   request: undefined,
   permission: { kind: 'execute', command: 'bun run check', title: 'Periksa perubahan' },
-  swipe: { approve: true, deny: true, snooze: true },
+  swipe: { approve: true, deny: true, snooze: false },
 }
+const isCodeList = () =>
+  ['code', 'code-search', 'code-filter', 'code-swipe', 'new-code'].includes(screen)
+const codePermission = {
+  ...permission,
+  sessionId: 'verify',
+  bot: { name: kiko.name, ...kiko.face },
+}
+const codeRows = [
+  ...rows,
+  {
+    ...task,
+    sessionId: 'verify',
+    title: 'Verifikasi angka pendapatan',
+    lastActiveAt: iso(-2),
+    runtimeState: { requests: [{ kind: 'execute' }] },
+  },
+  ...['Perbaiki tes ekspor CSV', 'Sinkronkan skema pesanan'].map((title, i) => ({
+    ...task,
+    sessionId: 'snoozed-' + i,
+    title,
+    workspace: {
+      ...workspace,
+      projectId: 'api',
+      path: '/studio/api',
+      computer: { ownerId: 'demo', deviceId: 'cloud' },
+    },
+    projectOrganization: { snoozedUntil: iso(360) },
+    lastActiveAt: iso(-60 * (i + 1)),
+  })),
+  {
+    ...task,
+    sessionId: 'speed',
+    title: 'Percepat halaman pelanggan',
+    projectOrganization: { settledAt: iso(-120) },
+    lastActiveAt: iso(-120),
+  },
+]
 const signin = {
   ...decision,
   key: 'signin:1',
   source: 'signin',
+  detail: 'Mochi perlu membaca laporan bulanan. Izin hanya berlaku untuk permintaan ini.',
+  swipe: { approve: false, deny: true, snooze: false },
   request: undefined,
   signIn: {
     origin: 'https://studio.example.test',
@@ -261,8 +317,27 @@ const signin = {
 }
 export function useDecisions() {
   const [decisions, set] = useState(() => {
-    if (['empty', 'cleared', 'result'].includes(screen)) return []
-    if (screen === 'permission') return [permission]
+    if (
+      [
+        'welcome',
+        'empty',
+        'cleared',
+        'result',
+        'setup',
+        'read-only',
+        'picture',
+        'viewer',
+        'failed',
+        'attached',
+        'reply',
+        'hold',
+        'add',
+        'access',
+      ].includes(screen)
+    )
+      return []
+    if (isCodeList()) return [codePermission]
+    if (screen === 'permission') return [codePermission]
     if (screen === 'plan')
       return [
         {
@@ -288,11 +363,21 @@ export function useDecisions() {
         {
           ...decision,
           title: 'Kanal mana yang akan dipakai?',
+          detail: 'Pilih satu atau beberapa kanal.',
           request: { multiSelect: true, options: ['Email', 'Blog', 'Media sosial'] },
         },
       ]
     if (screen === 'signin') return [signin]
-    if (['home', 'servers', 'offline'].includes(screen)) return [decision, permission]
+    if (
+      ['home', 'document', 'servers', 'offline', 'drawer', 'new-chat', 'compose'].includes(screen)
+    )
+      return [
+        {
+          ...decision,
+          detail:
+            '# Draf pengumuman Studio\n\nHai, kini kamu bisa langsung melihat penjualan dan jumlah pesanan setiap minggu di Studio.\n\n## 128 pelanggan aktif\n\nBuka Laporan, lalu pilih periode yang ingin kamu lihat. Semua angka tersedia dalam satu tampilan.',
+        },
+      ]
     return [decision]
   })
   return {
@@ -347,9 +432,34 @@ export function useChat(id) {
     archived: false,
     needsSetup: screen === 'setup',
     code,
+    progress: screen === 'task' ? 'Siap ditinjau' : undefined,
     device: { name: 'MacBook Pro', online: true },
   }
   const [messages, set] = useState(() => {
+    if (
+      ['home', 'document', 'servers', 'offline', 'drawer', 'new-chat', 'compose'].includes(screen)
+    )
+      return [
+        message(
+          '# Pagi, Nara.\n\nDraf pengumuman Studio sudah siap. Aku juga minta Kiko memperbarui tampilan laporan mingguan.',
+          false,
+          1,
+        ),
+        {
+          ...message('', false, 2),
+          parts: [
+            {
+              type: 'notice',
+              code: 'delegated',
+              name: mochi.name,
+              fromFace: mochi.face,
+              toFace: kiko.face,
+              target: kiko.name,
+              sessionId: task.sessionId,
+            },
+          ],
+        },
+      ]
     if (screen === 'events')
       return [
         message('Bagaimana progresnya?', true, 1),
@@ -410,7 +520,7 @@ export function useChat(id) {
         message('@Aria, berapa pelanggan yang sudah mencoba Studio?', true, 1),
         message('Ada 128 pelanggan aktif minggu ini.', false, 2, aria),
         message('Kita siap untuk hari Jumat.', false, 3, mochi),
-        ...(screen === 'delegation'
+        ...(['delegation', 'team', 'group-status'].includes(screen)
           ? [
               {
                 ...message('', false, 4),
@@ -419,7 +529,9 @@ export function useChat(id) {
                     type: 'notice',
                     code: 'delegated',
                     name: mochi.name,
-                    target: task.title,
+                    target: kiko.name,
+                    fromFace: mochi.face,
+                    toFace: kiko.face,
                     sessionId: task.sessionId,
                   },
                 ],
@@ -427,16 +539,24 @@ export function useChat(id) {
             ]
           : []),
       ]
-    if (code)
-      return [
-        message('Perbarui ringkasan penjualan di halaman laporan.', true, 1),
-        message(
-          'Perubahan sudah siap ditinjau. Total pesanan sekarang tampil di samping pendapatan.',
-          false,
-          2,
-          kiko,
-        ),
-      ]
+    if (code) {
+      const answer = message(
+        'Perubahan sudah siap ditinjau. Total pesanan sekarang tampil di samping pendapatan.',
+        false,
+        2,
+        kiko,
+      )
+      if (screen === 'task')
+        answer.parts.unshift(
+          ...['read', 'edit', 'test'].map((toolName, i) => ({
+            type: 'tool',
+            toolCallId: String(i),
+            toolName,
+            state: 'output-available',
+          })),
+        )
+      return [message('Perbarui ringkasan penjualan di halaman laporan.', true, 1), answer]
+    }
     return bot === mochi
       ? posts
       : [
@@ -445,7 +565,7 @@ export function useChat(id) {
         ]
   })
   const [busy, run] = useState(
-    ['aria', 'run', 'queue', 'bot-status', 'group-status', 'code-status'].includes(screen),
+    ['aria', 'run', 'queue', 'group-status', 'code-status'].includes(screen),
   )
   const [queue, enqueue] = useState(
     screen === 'queue' ? [{ id: 'q', text: 'Sertakan ringkasan per kota.', mine: true }] : [],
@@ -501,7 +621,7 @@ export function useConnect() {
     clear: noop,
     fail: noop,
     granted: { user: person },
-    welcome: { bots: crew.map((b) => ({ id: b.id, ...b.face })), computers: 2 },
+    welcome: { bots: crew.map((b) => ({ id: b.id, name: b.name, ...b.face })), computers: 2 },
     open: () => go('email'),
     scan: () => go('confirm'),
     social: () => go('confirm'),
@@ -551,6 +671,8 @@ const routine = {
 const goals = [
   {
     id: 'growth',
+    progress: '128 dari 200 pelanggan',
+    fraction: 128 / 200,
     title: 'Capai 200 pelanggan aktif',
     state: 'running',
     bot: mochi,
@@ -559,6 +681,7 @@ const goals = [
   },
   {
     id: 'speed',
+    progress: 'Optimalkan ringkasan penjualan',
     title: 'Kurangi waktu muat laporan',
     state: 'paused',
     bot: kiko,
@@ -670,6 +793,8 @@ export const useComputers = () => ({
       ...home,
       id: 'cloud',
       name: 'Studio Cloud',
+      tasks: 0,
+      screen: undefined,
       kind: 'cloud',
       awake: false,
       canWake: true,
@@ -729,7 +854,7 @@ export const useLogins = () => ({
 })
 export const previewText = async (_, name) =>
   name.endsWith('.md')
-    ? 'Ringkasan minggu ini\n\nLaporan mingguan kini tersedia untuk 128 pelanggan aktif.\n\nBuka Laporan, lalu pilih periode untuk melihat penjualan dan jumlah pesanan di Studio.'
+    ? '# Ringkasan minggu ini\n\nLaporan mingguan kini tersedia untuk 128 pelanggan aktif.\n\nBuka Laporan, lalu pilih periode untuk melihat penjualan dan jumlah pesanan di Studio.'
     : undefined
 export const useFiles = () => ({
   ...ready,

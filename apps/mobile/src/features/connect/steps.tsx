@@ -1,9 +1,11 @@
 import { useCameraPermissions } from 'expo-camera'
+import { QrCode } from 'lucide-react-native'
 import { useState } from 'react'
 import { Linking, View } from 'react-native'
 
 import { copy } from '../../copy'
 import { BigButton } from '../../kit/buttons'
+import { T } from '../../kit/text'
 
 import { Field } from './fields'
 import { Frame, TextLink } from './frame'
@@ -20,6 +22,7 @@ export function Scan({ state, problem, onClose }: StepProps) {
 
   return (
     <Frame
+      hero={QrCode}
       title={words.scan.title}
       about={state.busy ? words.checking : words.scan.about}
       problem={problem ?? (refused ? words.problems.camera : undefined)}
@@ -64,6 +67,9 @@ export function Address({ state, problem, onClose }: StepProps) {
         </BigButton>
       }
     >
+      <T className="mb-1.5 self-start text-[14px] font-medium text-secondary">
+        {words.address.label}
+      </T>
       <Field
         label={words.address.label}
         placeholder="ngertiin.kantormu.id"
@@ -113,6 +119,9 @@ export function Email({ state, problem, onClose }: StepProps) {
         </>
       }
     >
+      <T className="mb-1.5 self-start text-[14px] font-medium text-secondary">
+        {words.email.label}
+      </T>
       <Field
         label={words.email.label}
         placeholder={words.email.example}
@@ -152,6 +161,9 @@ export function Password({ state, problem, onClose }: StepProps) {
       }
     >
       <View className="w-full gap-2.5">
+        <T className="mb-1.5 self-start text-[14px] font-medium text-secondary">
+          {words.email.label}
+        </T>
         <Field
           label={words.email.label}
           placeholder={words.email.example}
@@ -162,6 +174,9 @@ export function Password({ state, problem, onClose }: StepProps) {
           autoComplete="email"
           autoFocus={!state.email}
         />
+        <T className="mb-1.5 self-start text-[14px] font-medium text-secondary">
+          {words.password.label}
+        </T>
         <Field
           label={words.password.label}
           placeholder={words.password.label}

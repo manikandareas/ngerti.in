@@ -24,18 +24,18 @@ import { botOf, byId } from '../chat/bots'
 import { deviceOf } from '../office/rooms'
 
 import { Pad } from './pad'
-import { PadWords } from './pad-words'
+import { PadWords, noteOf, actionOf } from './pad-words'
 import { keyEvent, keysym, pointerEvent, straight, typed } from './rfb-input'
 import { Stage } from './stage'
 import { createTrackpad, LEFT, RIGHT } from './trackpad'
 import { useRemote } from './use-remote'
 
-import type { RemoteOwner, RemoteState } from './socket'
+import type { RemoteOwner } from './socket'
 import type { Size } from './stage'
 import type { TextInputInstance } from 'react-native'
 
 const CLICKS = [LEFT, RIGHT]
-const PICTURE = 300
+const MAX_PICTURE = 320
 /** What the picture gives to the pad while the keyboard is up. */
 const GIVEN = 90
 
@@ -54,32 +54,6 @@ function useOwner(owner: RemoteOwner) {
   return { row, bot, name: device?.label ?? copy().remote.title }
 }
 
-function noteOf(state: RemoteState, bot?: string): string {
-  const words = copy().remote
-
-  switch (state.state) {
-    case 'opening':
-      return words.opening
-    case 'asking':
-      return words.asking
-    case 'human':
-      return words.mine
-    case 'closed':
-      return state.reason === 'unavailable' ? words.asleep : words.cut
-    default:
-      return bot ? words.holds(bot) : words.watching
-  }
-}
-
-function actionOf({ state }: RemoteState, bot?: string): string {
-  const words = copy().remote
-
-  if (state === 'closed') return words.again
-  if (state === 'human') return words.give(bot)
-
-  return state === 'asking' ? words.asking : words.take
-}
-
 export function RemoteScreen({ owner }: { owner: RemoteOwner }) {
   const router = useRouter()
   const { remote, state, round, again } = useRemote(owner)
@@ -90,7 +64,7 @@ export function RemoteScreen({ owner }: { owner: RemoteOwner }) {
   const [seen, setSeen] = useState<{ round: number; size: Size }>()
   // Another connection says its size again. Until then it is not ready for a click.
   const desk = seen?.round === round ? seen.size : undefined
-  const [near, setNear] = useState(true)
+  const [near, setNear] = useState(false)
   const [clicks, setClicks] = useState(0)
   const x = useSharedValue(0)
   const y = useSharedValue(0)
@@ -102,8 +76,15 @@ export function RemoteScreen({ owner }: { owner: RemoteOwner }) {
   const mine = state.state === 'human'
   const held = useRef(false)
   const keys = useReanimatedKeyboardAnimation()
+  const height = Math.min(
+    MAX_PICTURE,
+    window.height * 0.4,
+    (window.width - 32) * (desk ? desk.height / desk.width : 0.625),
+  )
   const picture = useAnimatedStyle(() => ({
-    height: wide ? window.height + keys.height.get() : PICTURE - GIVEN * keys.progress.get(),
+    height: wide
+      ? window.height + keys.height.get()
+      : height - Math.min(GIVEN, height * 0.35) * keys.progress.get(),
   }))
   const hint = useAnimatedStyle(() => ({ opacity: 1 - keys.progress.get() }))
   const buttons = useAnimatedStyle(() => ({
@@ -186,46 +167,55 @@ export function RemoteScreen({ owner }: { owner: RemoteOwner }) {
   }
 
   return (
-    <ScopedTheme theme="stage">
-      <LightStatusBar />
-      <KeyboardAvoidingView behavior="padding" className="flex-1 bg-surface-canvas">
-        {!wide && (
-          <NavBar
-            title={name}
-            note={note}
-            className="bg-surface-canvas"
-            right={<IconButton {...zoom} />}
-          />
-        )}
-        <Animated.View style={picture}>
-          {/* Another connection needs another decoder, and Expo ties a ref to its first web view. */}
-          <Stage
-            key={round}
-            remote={remote}
-            desk={desk}
-            spot={{ x, y }}
-            near={near}
-            mine={mine}
-            clicks={clicks}
-            label={`${words.title} ${name}. ${note}`}
-            onDesk={(size) => {
-              x.set(size.width / 2)
-              y.set(size.height / 2)
-              setSeen({ round, size })
-            }}
-          />
+    <KeyboardAvoidingView behavior="padding" className="flex-1 bg-surface-canvas">
+      {!wide && (
+        <NavBar
+          title={name}
+          note={note}
+          className="bg-surface-canvas"
+          right={<IconButton {...zoom} className="border border-line-control bg-surface-raised" />}
+        />
+      )}
+      {!wide && !mine && <View className="flex-1" />}
+      <Animated.View
+        style={picture}
+        className={wide ? '' : 'mx-4 mt-4 overflow-hidden rounded-2xl'}
+      >
+        {/* Another connection needs another decoder, and Expo ties a ref to its first web view. */}
+        <Stage
+          key={round}
+          remote={remote}
+          desk={desk}
+          spot={{ x, y }}
+          near={near}
+          mine={mine}
+          clicks={clicks}
+          label={`${words.title} ${name}. ${note}`}
+          onDesk={(size) => {
+            x.set(size.width / 2)
+            y.set(size.height / 2)
+            setSeen({ round, size })
+          }}
+        />
+      </Animated.View>
+      {!wide && desk && (
+        <T numberOfLines={1} className="mx-5 mt-2 text-center text-[13px] text-tertiary">
+          {words.preview} · {name}
+        </T>
+      )}
+      <Pad
+        enabled={mine}
+        over={wide}
+        onTouch={(touches) => pad.current?.touch(touches)}
+        onCancel={() => pad.current?.cancel()}
+      >
+        <Animated.View style={hint}>
+          <PadWords state={state} bot={bot} row={row} over={wide} />
         </Animated.View>
-        <Pad
-          enabled={mine}
-          over={wide}
-          onTouch={(touches) => pad.current?.touch(touches)}
-          onCancel={() => pad.current?.cancel()}
-        >
-          <Animated.View style={hint}>
-            <PadWords state={state} bot={bot} row={row} over={wide} />
-          </Animated.View>
-        </Pad>
-        {wide ? (
+      </Pad>
+      {wide ? (
+        <ScopedTheme theme="stage">
+          <LightStatusBar />
           <View
             pointerEvents="box-none"
             style={{ paddingLeft: edges.left + 8, paddingRight: edges.right + 8, paddingTop: 12 }}
@@ -248,49 +238,49 @@ export function RemoteScreen({ owner }: { owner: RemoteOwner }) {
             {!watchOnly && !closed && <IconButton {...keyboard} className="bg-black/60" />}
             {!watchOnly && <IconButton {...act} filled className={mine ? 'opacity-80' : ''} />}
           </View>
-        ) : (
-          !watchOnly && (
-            <Animated.View style={buttons} className="flex-row gap-2.5 px-3 pt-3">
-              <BigButton
-                className="flex-1"
-                tone={mine ? 'quiet' : 'primary'}
-                icon={act.icon}
-                onPress={act.onPress}
-                disabled={act.disabled}
-              >
-                {act.label}
-              </BigButton>
-              {!closed && <IconButton {...keyboard} className="size-[52px] bg-surface-sunken" />}
-            </Animated.View>
-          )
-        )}
-        {/* What the system keyboard types into. It is never seen: the Computer shows the text. */}
-        <TextInput
-          ref={input}
-          accessible={false}
-          importantForAccessibility="no-hide-descendants"
-          onChangeText={(written) => {
-            const next = straight(written)
+        </ScopedTheme>
+      ) : (
+        !watchOnly && (
+          <Animated.View style={buttons} className="flex-row gap-2.5 px-3 pt-3">
+            <BigButton
+              className="flex-1"
+              tone={mine ? 'quiet' : 'primary'}
+              icon={act.icon}
+              onPress={act.onPress}
+              disabled={act.disabled}
+            >
+              {act.label}
+            </BigButton>
+            {mine && <IconButton {...keyboard} className="size-[52px] bg-surface-sunken" />}
+          </Animated.View>
+        )
+      )}
+      {/* What the system keyboard types into. It is never seen: the Computer shows the text. */}
+      <TextInput
+        ref={input}
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
+        onChangeText={(written) => {
+          const next = straight(written)
 
-            type(typed(text.current, next))
-            text.current = next
-          }}
-          onKeyPress={({ nativeEvent: { key } }) => {
-            // Nothing here to delete, but there may be on the Computer.
-            if (key === 'Backspace' && !text.current) type(['\b'])
-          }}
-          onSubmitEditing={() => type(['\n'])}
-          submitBehavior="submit"
-          autoCapitalize="none"
-          autoCorrect={false}
-          autoComplete="off"
-          spellCheck={false}
-          smartInsertDelete={false}
-          keyboardAppearance="dark"
-          caretHidden
-          className="absolute bottom-0 left-0 size-px opacity-0"
-        />
-      </KeyboardAvoidingView>
-    </ScopedTheme>
+          type(typed(text.current, next))
+          text.current = next
+        }}
+        onKeyPress={({ nativeEvent: { key } }) => {
+          // Nothing here to delete, but there may be on the Computer.
+          if (key === 'Backspace' && !text.current) type(['\b'])
+        }}
+        onSubmitEditing={() => type(['\n'])}
+        submitBehavior="submit"
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete="off"
+        spellCheck={false}
+        smartInsertDelete={false}
+        keyboardAppearance="dark"
+        caretHidden
+        className="absolute bottom-0 left-0 size-px opacity-0"
+      />
+    </KeyboardAvoidingView>
   )
 }

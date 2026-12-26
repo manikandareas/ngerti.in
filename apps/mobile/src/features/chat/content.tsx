@@ -16,7 +16,7 @@ import { isPicture, Picture } from './picture'
 import type { Block } from './blocks'
 import type { Post } from './types'
 
-const LINE = 'text-[17px] leading-[24px]'
+const LINE = 'text-[16px] leading-[23px]'
 const QUIET = 'my-1 text-[15px] text-tertiary'
 
 export function Content({
@@ -35,6 +35,17 @@ export function Content({
 
   return (
     <>
+      {steps.length > 0 && (
+        <Press
+          still
+          hitSlop={10}
+          onPress={() => onSteps(post)}
+          className="mb-2 min-h-11 flex-row items-center gap-2 self-stretch rounded-2xl bg-surface-sunken px-4"
+        >
+          <Icon of={ListChecks} size={16} className="text-tertiary" />
+          <T className="text-[14px] font-medium text-secondary">{words.steps(steps.length)}</T>
+        </Press>
+      )}
       {blocks.map((block, i) => (
         <Piece
           key={i}
@@ -59,17 +70,6 @@ export function Content({
           </T>
         ),
       )}
-      {steps.length > 0 && (
-        <Press
-          still
-          hitSlop={10}
-          onPress={() => onSteps(post)}
-          className="mt-2 min-h-10 flex-row items-center gap-2 self-start rounded-full border border-line-control bg-surface-sunken px-3"
-        >
-          <Icon of={ListChecks} size={16} className="text-tertiary" />
-          <T className="text-[15px] text-tertiary">{words.steps(steps.length)}</T>
-        </Press>
-      )}
     </>
   )
 }
@@ -92,7 +92,9 @@ function Piece({
       return plain ? (
         <T className={LINE}>{block.text}</T>
       ) : (
-        <Markdown live={live}>{block.text}</Markdown>
+        <Markdown size={16} live={live}>
+          {block.text}
+        </Markdown>
       )
     case 'file':
       return <FileTile file={block} sessionId={sessionId} />

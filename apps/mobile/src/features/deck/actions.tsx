@@ -100,24 +100,18 @@ export function Actions({
     )
   else if (source === 'question')
     return (
-      <View className="flex-row gap-2.5">
-        <BigButton
-          tone="quiet"
-          icon={Clock}
-          className="flex-1"
-          disabled={busy}
-          onPress={() => onWay('snooze')}
-        >
+      <View className="gap-2.5">
+        {(ready || request?.multiSelect) && <View className="flex-row">{send(words.send)}</View>}
+        <BigButton tone="quiet" icon={Clock} disabled={busy} onPress={() => onWay('snooze')}>
           {words.snooze}
         </BigButton>
-        {ready && send(words.send)}
       </View>
     )
 
   return (
-    <View className="flex-row gap-2.5">
-      {deny}
-      {main}
+    <View className="gap-2.5">
+      <View className="flex-row">{main}</View>
+      {deny && <View className="flex-row">{deny}</View>}
     </View>
   )
 }

@@ -68,12 +68,14 @@ export function Pad({
           for (const fingers of [...ACTS[actionName as Act], []]) onTouch(fingers)
         }}
         className={
-          over
-            ? 'absolute inset-0 items-center justify-center'
-            : 'mx-3 mt-3 flex-1 items-center justify-center overflow-hidden rounded-[26px] bg-[#24222f]'
+          !over && !enabled
+            ? 'flex-1 items-center justify-center px-4'
+            : over
+              ? 'absolute inset-0 items-center justify-center'
+              : 'mx-4 mt-3 flex-1 items-center justify-center overflow-hidden rounded-[20px] border border-line-control/60 bg-surface-sunken'
         }
       >
-        {!over && (
+        {!over && enabled && (
           <Svg style={{ position: 'absolute' }} width="100%" height="100%">
             <Defs>
               <Pattern id="dots" width={20} height={20} patternUnits="userSpaceOnUse">

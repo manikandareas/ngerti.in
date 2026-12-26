@@ -18,15 +18,10 @@ export type TerminalView = {
   blur: () => void
 } & DOMImperativeFactory
 
-const theme = {
-  background: '#0f0e14',
-  foreground: '#e9e6f7',
-  cursor: '#ff826d',
-  selectionBackground: 'rgba(255,130,109,0.35)',
-}
 const bytes = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
 
 type Props = {
+  theme: { background: string; foreground: string; cursor: string; selectionBackground: string }
   ref: Ref<TerminalView>
   /** Also says that it can draw. */
   onSize: (cols: number, rows: number) => Promise<void>
@@ -35,9 +30,10 @@ type Props = {
   dom?: DOMProps
 }
 
-export default function TerminalEmulator({ ref, onSize, onKeys, onFocus }: Props) {
+export default function TerminalEmulator({ ref, onSize, onKeys, onFocus, theme }: Props) {
   const box = useRef<HTMLDivElement>(null)
   const terminal = useRef<Terminal>(null)
+  const initialTheme = useRef(theme)
   const calls = useRef({ onSize, onKeys, onFocus })
 
   useEffect(() => {
@@ -45,7 +41,7 @@ export default function TerminalEmulator({ ref, onSize, onKeys, onFocus }: Props
   })
   useEffect(() => {
     const term = new Terminal({
-      theme,
+      theme: initialTheme.current,
       fontFamily: 'ui-monospace, Menlo, monospace',
       fontSize: 14,
       lineHeight: 1.35,
@@ -79,6 +75,9 @@ export default function TerminalEmulator({ ref, onSize, onKeys, onFocus }: Props
       term.dispose()
     }
   }, [])
+  useEffect(() => {
+    if (terminal.current) terminal.current.options.theme = theme
+  }, [theme])
   useDOMImperativeHandle(
     ref,
     () => ({

@@ -3,14 +3,12 @@ import { useRouter } from 'expo-router'
 import { Folder, MessageCircle, SquareTerminal } from 'lucide-react-native'
 import { useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { FlatList, useWindowDimensions, View } from 'react-native'
-import { ScopedTheme } from 'uniwind'
 
 import { useConversations, useSession } from '../../api/hooks'
 import { copy } from '../../copy'
 import { NavBar } from '../../kit/bars'
 import { BigButton, IconButton } from '../../kit/buttons'
 import { haptics } from '../../kit/haptics'
-import { LightStatusBar } from '../../kit/light-status-bar'
 import { snack } from '../../kit/snack'
 import { Empty } from '../../kit/state'
 import { T } from '../../kit/text'
@@ -52,62 +50,59 @@ export function Review({ id }: { id: string }) {
   const stale = open && revision !== undefined && revision !== open.revision
 
   return (
-    <ScopedTheme theme="stage">
-      <LightStatusBar />
-      <View className="flex-1 bg-surface-canvas">
-        <NavBar
-          title={words.title}
-          note={[open?.branch, open?.base].filter(Boolean).join(' → ')}
-          right={
-            <>
-              <IconButton
-                icon={SquareTerminal}
-                label={copy().code.terminal}
-                onPress={() => router.push(`/terminal/${id}`)}
-              />
-              <IconButton
-                icon={Folder}
-                label={copy().mobile.files}
-                onPress={() => router.navigate(`/project/${id}`)}
-              />
-              <IconButton
-                icon={MessageCircle}
-                label={words.chat}
-                onPress={() => router.navigate(`/chat/${id}`)}
-              />
-            </>
-          }
-        />
-        {stale && (
-          <View className="flex-row items-center gap-3 px-5 py-1">
-            <T className="flex-1 text-[15px] text-status-warning">{words.stale}</T>
-            <BigButton
-              tone="quiet"
-              className="min-h-11 px-4"
-              onPress={() => setOpen({ ...review, revision })}
-            >
-              {words.reload}
-            </BigButton>
-          </View>
-        )}
-        {open?.files.length ? (
-          <Reader key={open.revision} id={id} title={task?.title ?? ''} review={open} />
-        ) : (
-          <View className="flex-1 justify-center">
-            {open ? (
-              <Empty>{words.nothing}</Empty>
-            ) : (
-              status !== 'loading' &&
-              status !== 'ready' && (
-                <Empty action={copy().common.retry} onAction={review.refresh}>
-                  {status === 'failed' ? copy().common.failed : words[status]}
-                </Empty>
-              )
-            )}
-          </View>
-        )}
-      </View>
-    </ScopedTheme>
+    <View className="flex-1 bg-surface-canvas">
+      <NavBar
+        title={words.title}
+        note={[open?.branch, open?.base].filter(Boolean).join(' → ')}
+        right={
+          <>
+            <IconButton
+              icon={SquareTerminal}
+              label={copy().code.terminal}
+              onPress={() => router.push(`/terminal/${id}`)}
+            />
+            <IconButton
+              icon={Folder}
+              label={copy().mobile.files}
+              onPress={() => router.navigate(`/project/${id}`)}
+            />
+            <IconButton
+              icon={MessageCircle}
+              label={words.chat}
+              onPress={() => router.navigate(`/chat/${id}`)}
+            />
+          </>
+        }
+      />
+      {stale && (
+        <View className="flex-row items-center gap-3 px-5 py-1">
+          <T className="flex-1 text-[15px] text-status-warning">{words.stale}</T>
+          <BigButton
+            tone="quiet"
+            className="min-h-11 px-4"
+            onPress={() => setOpen({ ...review, revision })}
+          >
+            {words.reload}
+          </BigButton>
+        </View>
+      )}
+      {open?.files.length ? (
+        <Reader key={open.revision} id={id} title={task?.title ?? ''} review={open} />
+      ) : (
+        <View className="flex-1 justify-center">
+          {open ? (
+            <Empty>{words.nothing}</Empty>
+          ) : (
+            status !== 'loading' &&
+            status !== 'ready' && (
+              <Empty action={copy().common.retry} onAction={review.refresh}>
+                {status === 'failed' ? copy().common.failed : words[status]}
+              </Empty>
+            )
+          )}
+        </View>
+      )}
+    </View>
   )
 }
 
@@ -134,6 +129,7 @@ function Reader({ id, title, review }: { id: string; title: string; review: Load
   const items = useMemo<Item[]>(() => [...pages, { key: 'done' }], [pages])
   const page = pages.at(at)
   const words = copy().review
+  const canPrepare = !url && !review.truncated && review.hasRemote && !comments.length
   const { hunk } = page ?? {}
   // Without a chosen line a comment is about the part as a whole, which its first line stands for.
   const target = line ?? hunk?.lines[0]
@@ -268,6 +264,12 @@ function Reader({ id, title, review }: { id: string; title: string; review: Load
           setLine(undefined)
         }}
         onOkay={okay}
+        summaryLabel={canPrepare ? copy().ship.title : words.summary}
+        onSummary={() =>
+          canPrepare
+            ? setShipping(true)
+            : list.current?.scrollToOffset({ offset: pages.length * height, animated: true })
+        }
       />
       <ShipSheet
         open={shipping}
@@ -285,6 +287,7 @@ function Reader({ id, title, review }: { id: string; title: string; review: Load
         onShipped={(made) => {
           setShipping(false)
           setUrl(made)
+          list.current?.scrollToOffset({ offset: pages.length * height, animated: false })
           haptics.success()
           snack.show({ text: copy().ship.done })
         }}

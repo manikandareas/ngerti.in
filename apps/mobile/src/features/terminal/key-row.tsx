@@ -18,7 +18,7 @@ export function KeyRow({ ctrl, onKey }: { ctrl: boolean; onKey: (key: string) =>
   return (
     <View
       style={{ paddingBottom: typing ? 8 : bottom }}
-      className="flex-row gap-1.5 bg-[#1f1d29] px-2 pt-2"
+      className="flex-row gap-1.5 bg-surface-canvas px-2 pt-2"
     >
       {KEYS.map((key) => {
         const held = key === 'ctrl' && ctrl
@@ -30,7 +30,7 @@ export function KeyRow({ ctrl, onKey }: { ctrl: boolean; onKey: (key: string) =>
             accessibilityLabel={key === 'up' ? copy().terminal.previous : key}
             accessibilityState={key === 'ctrl' ? { selected: ctrl } : undefined}
             onPress={() => onKey(key)}
-            className={`min-h-11 flex-1 items-center justify-center rounded-[10px] ${held ? 'bg-action-primary' : 'bg-white/10'}`}
+            className={`min-h-11 flex-1 items-center justify-center rounded-[10px] ${held ? 'bg-action-primary' : 'bg-surface-sunken'}`}
           >
             {key === 'up' ? (
               <Icon of={ArrowBigUp} size={18} />

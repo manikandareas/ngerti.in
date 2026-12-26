@@ -1,9 +1,28 @@
-import { botOfChat, botStates, byId, faceOf, facesOf, isBot } from './bots'
+import { botOf, botOfChat, botStates, byId, faceOf, facesOf, isBot } from './bots'
 import { plain } from './plain'
 
 import type { BotState } from './bots'
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
 import type { FaceOf } from '../../kit/face'
+
+export function waitingCounts(
+  conversations: readonly AgentConversation[],
+  waiting: readonly { sessionId: string }[],
+) {
+  const rows = byId(conversations)
+  const counts = new Map<string, number>()
+
+  for (const { sessionId } of waiting) {
+    const row = rows.get(sessionId)
+
+    if (!row || row.archivedAt) continue
+    const id = botOf(row, rows)?.sessionId ?? sessionId
+
+    counts.set(id, (counts.get(id) ?? 0) + 1)
+  }
+
+  return counts
+}
 
 export type Thread = {
   id: string

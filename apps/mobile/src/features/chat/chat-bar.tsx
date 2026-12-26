@@ -10,8 +10,9 @@ import {
   Users,
 } from 'lucide-react-native'
 import { useState } from 'react'
-import { View } from 'react-native'
+import { ActivityIndicator, View } from 'react-native'
 
+import { useConversations } from '../../api/hooks'
 import { copy } from '../../copy'
 import { IconButton } from '../../kit/buttons'
 import { Faces } from '../../kit/face'
@@ -20,6 +21,7 @@ import { useInsets } from '../../kit/insets'
 import { Press } from '../../kit/press'
 import { T } from '../../kit/text'
 import { useOnline } from '../../kit/use-now'
+import { useProjects } from '../code/groups'
 import { Profile, WorkspaceMenu } from '../shell/workspace'
 
 import { doing, stopRun } from './run-bar'
@@ -35,6 +37,7 @@ export function ChatBar({
   queued,
   onOpen,
   onStop,
+  onHeight,
 }: {
   id: string
   chat?: Chat
@@ -44,6 +47,7 @@ export function ChatBar({
   queued: number
   onOpen: () => void
   onStop: () => Promise<void>
+  onHeight: (height: number) => void
 }) {
   const router = useRouter()
   const { top } = useInsets()
@@ -56,20 +60,26 @@ export function ChatBar({
   const status = !online
     ? words.chat.offline
     : asked
-      ? words.chat.asks
+      ? words.chat.pending
       : run
         ? [doing(run), queued && words.mobile.queueCount(queued)].filter(Boolean).join(' · ')
         : queued
           ? words.mobile.queued
           : chat?.progress
   const attention = asked || run?.asks
-  const button = 'rounded-full border border-line-control bg-surface-raised'
+  const button =
+    'rounded-full border border-line-control/70 bg-surface-raised shadow-[0_1px_4px_rgba(0,0,0,0.055)]'
 
   return (
-    <View style={{ paddingTop: top }} className="px-4 pb-2">
-      <View className="h-11 flex-row items-center justify-between">
+    <View
+      pointerEvents="box-none"
+      style={{ top }}
+      onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
+      className="absolute inset-x-0 z-10 bg-transparent pb-2"
+    >
+      <View pointerEvents="box-none" className="mx-4 h-11 flex-row items-center justify-between">
         {home ? (
-          <WorkspaceMenu />
+          <WorkspaceMenu className={button} />
         ) : (
           <IconButton
             className={button}
@@ -80,7 +90,45 @@ export function ChatBar({
             }
           />
         )}
-        <View className={`flex-row items-center ${button}`}>
+        {chat && (
+          <View
+            pointerEvents="box-none"
+            className="mx-2 min-w-0 flex-1 flex-row items-center justify-center"
+          >
+            {!chat.code && (home || run?.canStop) && <View className="w-11 shrink" />}
+            <Press
+              onPress={onOpen}
+              accessibilityLabel={[name, status].filter(Boolean).join(', ')}
+              accessibilityLiveRegion="polite"
+              className={`h-11 max-w-full flex-row items-center gap-1.5 pl-1 pr-3 ${button}`}
+            >
+              <View className="size-7 shrink-0 items-center justify-center">
+                {faces.length ? (
+                  <Faces of={faces} size={28} />
+                ) : (
+                  <Icon of={chat.code ? CodeXml : Users} size={18} />
+                )}
+              </View>
+              <T
+                numberOfLines={1}
+                className={`text-[15px] font-semibold ${status ? 'max-w-[45%] shrink-0' : 'shrink'}`}
+              >
+                {name}
+              </T>
+              {!!status && (
+                <>
+                  <View
+                    className={`size-1.5 shrink-0 rounded-full ${!online ? 'bg-state-selected' : attention ? 'bg-status-warning' : 'bg-status-success'}`}
+                  />
+                  <T numberOfLines={1} className="shrink text-[13px] text-secondary">
+                    {status}
+                  </T>
+                </>
+              )}
+            </Press>
+          </View>
+        )}
+        <View className={`h-11 flex-row items-center ${button}`}>
           {run?.canStop && (
             <IconButton
               icon={Square}
@@ -119,62 +167,54 @@ export function ChatBar({
                 label={words.search.title}
                 onPress={() => router.push('/search')}
               />
-              {home && !run?.canStop && <Profile />}
+              {home && !run?.canStop && <Profile embedded />}
             </>
           )}
         </View>
       </View>
-      {chat && (
-        <View
-          pointerEvents="box-none"
-          className={`max-w-full items-center self-center ${chat.code ? 'mt-1' : '-mt-11'}`}
-        >
-          <Press onPress={onOpen} accessible={false}>
-            {faces.length ? (
-              <Faces of={faces} size={home ? 56 : 44} />
-            ) : (
-              <View className="size-11 items-center justify-center rounded-full bg-surface-sunken">
-                <Icon of={chat.code ? CodeXml : Users} />
-              </View>
-            )}
-          </Press>
-          <Press
-            onPress={onOpen}
-            accessibilityLabel={[name, status].filter(Boolean).join(', ')}
-            hitSlop={{ bottom: 6, left: 4, right: 4 }}
-            accessibilityLiveRegion="polite"
-            className="-mt-0.5 max-w-full flex-row items-center gap-1.5 rounded-full border border-line-control bg-surface-raised px-3 py-1.5"
-          >
-            {!!status && (
-              <View
-                className={`size-2 rounded-full ${!online ? 'bg-state-selected' : attention ? 'bg-accent-primary' : 'bg-status-success'}`}
-              />
-            )}
-            <T numberOfLines={1} className="shrink text-[16px] font-semibold">
-              {name}
-            </T>
-            {!!status && (
-              <T
-                numberOfLines={1}
-                className={`shrink text-[15px] ${attention ? 'text-link' : 'text-secondary'}`}
-              >
-                {status}
-              </T>
-            )}
-          </Press>
+    </View>
+  )
+}
+
+export function ChatIntro({
+  chat,
+  header,
+  loading,
+  spinner,
+}: {
+  chat: Chat
+  header: number
+  loading: boolean
+  spinner: string
+}) {
+  return (
+    <View style={{ paddingTop: header + 12 }}>
+      {loading && <ActivityIndicator color={spinner} className="py-4" />}
+      {chat.kind === 'task' && (
+        <View className="items-center gap-1 px-6 pb-4">
+          <T numberOfLines={2} className="text-center text-[20px] font-semibold tracking-[-0.5px]">
+            {chat.title}
+          </T>
+          {chat.code ? (
+            <ProjectNote chat={chat} />
+          ) : (
+            chat.device && <T className="text-[14px] text-secondary">{chat.device.name}</T>
+          )}
         </View>
       )}
     </View>
   )
 }
 
-export function TaskTitle({ chat }: { chat: Chat }) {
-  return (
-    <View className="mx-4 mb-1 rounded-[16px] bg-surface-sunken px-4 py-2.5">
-      <T numberOfLines={2} className="font-semibold">
-        {chat.title}
-      </T>
-      {chat.device && <T className="text-[13px] text-secondary">{chat.device.name}</T>}
-    </View>
-  )
+function ProjectNote({ chat }: { chat: Chat }) {
+  const projectId = useConversations().data?.find((row) => row.sessionId === chat.id)?.workspace
+    ?.projectId
+  const project = useProjects().data?.find((row) => row.id === projectId)
+  const note = [project?.name, chat.device?.name].filter(Boolean).join(' · ')
+
+  return note ? (
+    <T numberOfLines={1} className="text-[14px] text-secondary">
+      {note}
+    </T>
+  ) : null
 }

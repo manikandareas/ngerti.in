@@ -1,5 +1,5 @@
 import { activityOf } from '../chat/activity'
-import { botOf, byId, faceOf, isRunning } from '../chat/bots'
+import { botOf, byId, faceOf, isInterrupted, isRunning } from '../chat/bots'
 import { routineBot } from '../work/timeline'
 
 import type { AgentTrigger } from '../../../../web/src/api/agent-trigger-types'
@@ -10,7 +10,7 @@ const ROWS = 3
 
 export type NowRow = { key: string; title: string; bot?: string } & (
   | { kind: 'run'; sessionId: string; face?: FaceOf; note: string; startedAt?: number }
-  | { kind: 'review'; sessionId: string; face?: FaceOf }
+  | { kind: 'review' | 'failed'; at?: number; sessionId: string; face?: FaceOf }
   | { kind: 'routine'; at: number }
 )
 
@@ -54,7 +54,12 @@ export function nowRows(
     }))
   const reviews = open
     .filter((row) => isReady(row, now))
-    .map((row) => ({ kind: 'review' as const, key: `review:${row.sessionId}`, ...about(row) }))
+    .map((row) => ({
+      kind: isInterrupted(row) ? ('failed' as const) : ('review' as const),
+      key: `review:${row.sessionId}`,
+      at: Date.parse(row.lastActiveAt ?? '') || undefined,
+      ...about(row),
+    }))
   const next = routines
     .filter(({ enabled, nextRunAt }) => enabled && Date.parse(nextRunAt ?? '') > now)
     .map((routine) => ({

@@ -6,7 +6,7 @@ import { keys, queryClient } from '../../api/queries'
 import { servers } from '../../api/servers'
 import { apiFor } from '../../api/use-server'
 import { useNow } from '../../kit/use-now'
-import { botOf, byId, faceOf, isBot, isRunning } from '../chat/bots'
+import { botOf, byId, faceOf, isBot, isInterrupted, isRunning } from '../chat/bots'
 
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
 import type { FaceOf } from '../../kit/face'
@@ -38,8 +38,7 @@ const unread = ({ activitySeq, readSeq }: AgentConversation): boolean =>
 export function stateOf(row: AgentConversation): Task['state'] {
   if (asks(row)) return 'asks'
   if (isRunning(row)) return 'working'
-  if (row.runtimeState?.state === 'interrupted' || row.workspace?.state === 'failed')
-    return 'failed'
+  if (isInterrupted(row)) return 'failed'
 
   return unread(row) ? 'ready' : 'idle'
 }

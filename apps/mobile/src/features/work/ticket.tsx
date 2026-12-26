@@ -92,9 +92,11 @@ export function Ticket({
 export function TicketSheet({
   card,
   columns,
+  moving,
   canMove,
   onClose,
 }: {
+  moving?: boolean
   card?: Card
   columns: Column[]
   canMove: boolean
@@ -115,22 +117,27 @@ export function TicketSheet({
   const place = columns.find(({ id }) => id === shown.column)
 
   return (
-    <BottomSheet open={card !== undefined} title={shown.title} onClose={onClose}>
+    <BottomSheet
+      open={card !== undefined}
+      title={moving ? [copy().mobile.moveTicket, shown.key].join(' ') : shown.key}
+      onClose={onClose}
+    >
       <View className="px-6 pb-2">
-        <View className="mb-5 flex-row items-center gap-2.5">
-          {bot?.face && <Face of={bot.face} size={36} />}
-          <T className="flex-1 text-secondary">
-            {[shown.key, bot?.name ?? words.nobody, said].filter(Boolean).join(' · ')}
-          </T>
-        </View>
+        {!moving && (
+          <>
+            <T className="mb-3 text-[21px] font-semibold">{shown.title}</T>
+            <View className="mb-5 flex-row items-center gap-2.5">
+              {bot?.face && <Face of={bot.face} size={36} />}
+              <T className="flex-1 text-secondary">
+                {[bot?.name ?? words.nobody, said].filter(Boolean).join(' · ')}
+              </T>
+            </View>
+          </>
+        )}
         {canMove ? (
-          <View
-            accessibilityRole="radiogroup"
-            accessibilityLabel={words.column}
-            className="flex-row flex-wrap gap-2.5"
-          >
+          <View accessibilityRole="radiogroup" accessibilityLabel={words.column} className="gap-2">
             {columns.map((column) => (
-              <View key={column.id} className="min-w-[45%] flex-1">
+              <View key={column.id} className="w-full">
                 <Choice
                   on={column.id === shown.column}
                   title={column.name}
@@ -146,7 +153,7 @@ export function TicketSheet({
         ) : (
           <T className="text-secondary">{place?.name}</T>
         )}
-        {chat && (
+        {!moving && chat && (
           <BigButton
             className="mt-5"
             onPress={() => {

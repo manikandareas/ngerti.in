@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react-native'
+import { ChevronDown, CircleDashed, CircleCheck } from 'lucide-react-native'
 import { useState } from 'react'
 import { SectionList, View } from 'react-native'
 
@@ -30,13 +30,15 @@ export function BoardView() {
 
   return (
     <View className="flex-1">
-      {boards.length > 1 && (
+      {boards.length === 1 ? (
+        <T className="mx-5 mt-4 text-[21px] font-semibold">{name}</T>
+      ) : (
         <Press
           onPress={() => setChoosing(true)}
           accessibilityLabel={`${name}. ${words.changeBoard}`}
           className="mx-5 mt-2 min-h-11 flex-row items-center gap-1.5 self-start"
         >
-          <T numberOfLines={1} className="shrink text-[15px] font-medium text-secondary">
+          <T numberOfLines={1} className="shrink text-[21px] font-semibold">
             {name}
           </T>
           <Icon of={ChevronDown} size={16} className="text-tertiary" />
@@ -74,8 +76,8 @@ function Columns({
 }) {
   const { clear } = useInsets()
   const pull = usePull(refresh)
-  const [openId, setOpenId] = useState<string>()
-  const open = columns.flatMap((c) => c.cards).find((card) => card.id === openId)
+  const [selected, select] = useState<{ id: string; moving: boolean }>()
+  const open = columns.flatMap((c) => c.cards).find((card) => card.id === selected?.id)
 
   return (
     <>
@@ -86,9 +88,20 @@ function Columns({
         {...pull}
         contentContainerStyle={{ paddingHorizontal: 18, paddingBottom: clear }}
         renderSectionHeader={({ section }) => (
-          <T className="mb-1 mt-5 text-[16px] font-semibold text-secondary">
-            {section.name} · {section.cards.length}
-          </T>
+          <View className="mb-1 mt-5 flex-row items-center gap-2">
+            <Icon
+              of={
+                section.cards.length && section.cards.every((c) => c.state === 'done')
+                  ? CircleCheck
+                  : CircleDashed
+              }
+              size={16}
+              className="text-secondary"
+            />
+            <T className="text-[14px] font-medium text-secondary">
+              {section.name} · {section.cards.length}
+            </T>
+          </View>
         )}
         renderSectionFooter={({ section }) =>
           !section.cards.length ? (
@@ -98,12 +111,12 @@ function Columns({
         renderItem={({ item }) => (
           <Ticket
             card={item}
-            onOpen={() => setOpenId(item.id)}
+            onOpen={() => select({ id: item.id, moving: false })}
             onHold={
               canMove
                 ? () => {
                     haptics.threshold()
-                    setOpenId(item.id)
+                    select({ id: item.id, moving: true })
                   }
                 : undefined
             }
@@ -112,9 +125,10 @@ function Columns({
       />
       <TicketSheet
         card={open}
+        moving={selected?.moving}
         columns={columns}
         canMove={canMove}
-        onClose={() => setOpenId(undefined)}
+        onClose={() => select(undefined)}
       />
     </>
   )

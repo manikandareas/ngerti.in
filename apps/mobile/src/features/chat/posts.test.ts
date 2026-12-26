@@ -136,7 +136,7 @@ test('the lines of the chat itself stand between the posts by their time', () =>
       delegation: {
         via: 'create_thread',
         from: { sessionId: 'bot', title: 'Mochi' },
-        to: { sessionId: 'task', title: 'Laporan' },
+        to: { sessionId: 'task', title: 'Laporan', avatar: 'kiko', avatarBackground: 'mint' },
       },
     }),
     event('runtime_moved', 1600),
@@ -150,6 +150,8 @@ test('the lines of the chat itself stand between the posts by their time', () =>
     {
       type: 'notice',
       code: 'delegated',
+      fromFace: mochi.face,
+      toFace: { avatar: 'kiko', background: 'mint' },
       name: 'Mochi',
       target: 'Laporan',
       sessionId: 'task',

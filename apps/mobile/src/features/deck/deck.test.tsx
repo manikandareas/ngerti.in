@@ -1,11 +1,14 @@
 import { act, fireEvent, render, screen } from '@testing-library/react-native'
 
+import { DecisionCard } from '../chat/decision-card'
+
 import { mergeDecisions } from './decisions'
 import { Deck } from './deck'
 
 import type { Decision, SignIn } from './decisions'
 import type { Failure } from './use-decisions'
 
+const mockPush = jest.fn()
 const mockAnswer = jest.fn()
 const mockProve = jest.fn<Promise<boolean>, []>()
 const mockNow: { list: Decision[]; failed: Record<string, Failure>; online: boolean } = {
@@ -21,11 +24,18 @@ jest.mock('expo-localization', () => ({
 jest.mock('expo-sqlite/kv-store', () => ({ getItemSync: () => null, setItemSync: () => undefined }))
 jest.mock('expo-router', () => ({
   useIsFocused: () => true,
-  useRouter: () => ({ push: jest.fn() }),
+  useRouter: () => ({ push: mockPush }),
 }))
 jest.mock('expo-web-browser', () => ({ openBrowserAsync: jest.fn() }))
 jest.mock('../../api/config', () => ({ useServerConfig: () => ({}) }))
 jest.mock('../../api/use-server', () => ({ useServer: () => null }))
+jest.mock('../../kit/markdown', () => ({
+  Markdown: ({ children }: { children: string }) => {
+    const { Text } = jest.requireActual<typeof import('react-native')>('react-native')
+
+    return <Text>{children}</Text>
+  },
+}))
 jest.mock('../../kit/haptics', () => ({
   haptics: { success: jest.fn(), warning: jest.fn(), select: jest.fn(), threshold: jest.fn() },
 }))
@@ -100,6 +110,7 @@ const press = (name: string) =>
 
 beforeEach(() => {
   mockAnswer.mockClear()
+  mockPush.mockClear()
   mockProve.mockReset()
   mockNow.failed = {}
   mockNow.online = true
@@ -195,4 +206,25 @@ test('a website sign-in goes out only when its owner proves it', async () => {
   mockProve.mockResolvedValue(true)
   await press('Allow')
   expect(mockAnswer).toHaveBeenCalledTimes(1)
+})
+
+test('home previews a draft without answering and opens the matching question', async () => {
+  const [decision] = of({
+    requests: [
+      question({
+        body: '# Draft launch',
+        options: ['Hari ini, pukul 16.00', 'Besok, pukul 09.00'],
+      }),
+    ],
+  })
+
+  await render(<DecisionCard decision={decision} home />)
+  await press('Read draft')
+  expect(screen.getByText('# Draft launch')).toBeTruthy()
+  await press('Back')
+  expect(screen.queryByText('# Draft launch')).toBeNull()
+  expect(mockAnswer).not.toHaveBeenCalled()
+  expect(mockPush).not.toHaveBeenCalled()
+  await press('Pick a time')
+  expect(mockPush).toHaveBeenCalledWith({ pathname: '/deck', params: { key: decision.key } })
 })

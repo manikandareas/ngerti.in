@@ -1,13 +1,11 @@
-import { Bell, MessageSquareText } from 'lucide-react-native'
 import { useState, useSyncExternalStore } from 'react'
 import { Linking } from 'react-native'
 
 import { useServerConfig } from '../../src/api/config'
 import { useServer } from '../../src/api/use-server'
 import { copy } from '../../src/copy'
-import { Icon } from '../../src/kit/icon'
 import { Page, Ready } from '../../src/kit/page'
-import { Row } from '../../src/kit/rows'
+import { Heading, Row } from '../../src/kit/rows'
 import { snack } from '../../src/kit/snack'
 import { Switch } from '../../src/kit/switch'
 import { prove } from '../../src/system/lock'
@@ -61,9 +59,9 @@ export default function NotificationsPage() {
         status={config.data ? 'ready' : config.isError ? 'failed' : 'loading'}
         onRetry={() => void config.refetch()}
       >
+        <Heading>{words.delivery}</Heading>
         <Row
           title={words.updates}
-          lead={<Icon of={Bell} size={23} className="text-secondary" />}
           note={note}
           lines={4}
           end={
@@ -84,7 +82,6 @@ export default function NotificationsPage() {
         {enabled && available && (
           <Row
             title={words.answers}
-            lead={<Icon of={MessageSquareText} size={23} className="text-secondary" />}
             note={words.answersNote}
             lines={4}
             end={

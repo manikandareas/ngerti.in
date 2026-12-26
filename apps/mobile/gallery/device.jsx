@@ -46,10 +46,13 @@ function navigate(target) {
     .replace(/^\/(\(tabs\)\/)?/, '')
     .split('?')[0]
     .split('/')
+  if (route === 'deck' && target.params?.key?.startsWith('permission:')) return go('permission')
   if (route === 'project') return go('code-files')
   if (route === 'work') return go(target.params?.view || 'work')
   if (route === 'account') return go(id || 'account')
   if (route === 'bot') return go(id === 'new' ? 'new-bot' : 'bot')
+  if (route === 'chat' && (id?.startsWith('snoozed-') || ['speed', 'chart', 'export'].includes(id)))
+    return go('task')
   if (route === 'chat')
     return go(
       ['team', 'task', 'mochi', 'aria', 'kiko', 'analysis', 'chart', 'export'].includes(id)
@@ -271,7 +274,22 @@ export const SvgUri = ({ uri, width, height }) => (
 )
 export { Image }
 export const EnrichedMarkdownText = ({ markdown, markdownStyle }) => (
-  <Text style={{ ...markdownStyle.paragraph, marginBottom: 0 }}>{markdown}</Text>
+  <View>
+    {markdown.split(/\n{2,}/).map((line, i) => (
+      <Text
+        key={i}
+        style={
+          line.startsWith('# ')
+            ? markdownStyle.h1
+            : line.startsWith('## ')
+              ? markdownStyle.h2
+              : markdownStyle.paragraph
+        }
+      >
+        {line.replace(/^#{1,2} /, '')}
+      </Text>
+    ))}
+  </View>
 )
 
 export function StatusBar({ style }) {
@@ -336,7 +354,12 @@ export default {
   expoConfig: { version: '1.0' },
 }
 export const Redirect = nothing,
-  Uniwind = { setTheme: (value) => send({ theme: value }) }
+  Uniwind = {
+    setTheme: (value) => {
+      const system = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+      send({ theme: value === 'system' ? system : value })
+    },
+  }
 export const fetch = (...args) => window.fetch(...args)
 export const current = () => true,
   supported = () => true,

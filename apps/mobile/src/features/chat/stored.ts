@@ -1,5 +1,6 @@
 // One message model for stored history and live events. What a step read, ran or returned stays out.
 import type { AgentPersistedMessage } from '../../../../web/src/api/agent-types'
+import type { FaceOf } from '../../kit/face'
 
 const STATES = ['input-streaming', 'input-available', 'output-available', 'output-error'] as const
 
@@ -40,6 +41,8 @@ export type Part =
       type: 'notice'
       code: string
       target?: string
+      fromFace?: FaceOf
+      toFace?: FaceOf
       name?: string
       sessionId?: string
       count?: number

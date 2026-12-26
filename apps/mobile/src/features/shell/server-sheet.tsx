@@ -1,6 +1,6 @@
 import { useQueries } from '@tanstack/react-query'
 import { useRouter } from 'expo-router'
-import { Check, LogOut, Plus } from 'lucide-react-native'
+import { Check, LogOut, Plus, Server as ServerIcon } from 'lucide-react-native'
 import { useSyncExternalStore } from 'react'
 import { Alert } from 'react-native'
 
@@ -56,11 +56,12 @@ export function ServerSheet({ open, onClose }: { open: boolean; onClose: () => v
     ])
 
   return (
-    <BottomSheet open={open} title={words.title} onClose={onClose}>
+    <BottomSheet open={open} title={words.change} onClose={onClose}>
       {list.map((server, i) => (
         <Row
           key={server.id}
-          title={<T className="font-semibold">{server.name}</T>}
+          lead={<Icon of={ServerIcon} className="text-secondary" />}
+          title={<T className="font-medium">{server.name}</T>}
           note={noteOf(server, i)}
           end={server.id === active?.id ? <Icon of={Check} /> : null}
           label={[

@@ -20,12 +20,12 @@
  */
 @layer components {
   .kit-text {
-    font-size: 17px;
+    font-size: 16px;
     color: var(--color-primary);
   }
   .kit-button {
-    min-height: 52px;
-    padding-inline: 20px;
+    min-height: 48px;
+    padding-inline: 17px;
   }
   .kit-bar {
     background-color: var(--color-surface-canvas);

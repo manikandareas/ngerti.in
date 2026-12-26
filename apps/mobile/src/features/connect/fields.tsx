@@ -15,7 +15,7 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
       autoCapitalize="none"
       autoCorrect={false}
       placeholderTextColor={hint}
-      className="min-h-16 w-full rounded-[18px] bg-surface-sunken px-5 text-[21px] text-primary"
+      className="min-h-[52px] w-full rounded-[16px] bg-surface-sunken px-4 text-[17px] text-primary"
       {...props}
     />
   )
@@ -44,11 +44,11 @@ export function CodeBoxes({
           <View
             key={i}
             accessibilityElementsHidden
-            className={`h-16 flex-1 items-center justify-center rounded-[14px] border-2 bg-surface-sunken ${
+            className={`h-[56px] flex-1 items-center justify-center rounded-[12px] border bg-surface-sunken ${
               i === value.length && !disabled ? 'border-line-focus' : 'border-surface-sunken'
             }`}
           >
-            <T allowFontScaling={false} className="text-[27px] font-semibold tabular-nums">
+            <T allowFontScaling={false} className="text-[23px] font-semibold tabular-nums">
               {value[i]}
             </T>
           </View>

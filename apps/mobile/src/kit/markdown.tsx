@@ -21,6 +21,7 @@ export function Markdown({
   size = 17,
   quiet = false,
   live = false,
+  selectable = false,
 }: {
   children: string
   size?: number
@@ -28,6 +29,7 @@ export function Markdown({
   quiet?: boolean
   /** Still being written: an unfinished table or code block does not flicker. */
   live?: boolean
+  selectable?: boolean
 }) {
   const inks = useCSSVariable(INKS) as string[]
   const [primary, secondary, link, sunken, line] = inks
@@ -45,7 +47,7 @@ export function Markdown({
 
     return {
       paragraph: { fontSize: size, lineHeight, color, marginTop: 0, marginBottom: 8 },
-      h1: head(5),
+      h1: head(10),
       h2: head(3),
       h3: head(1),
       h4: head(0),
@@ -82,7 +84,7 @@ export function Markdown({
       streamingAnimation={live}
       allowTrailingMargin={false}
       // Holding a message opens its own sheet, which copies all of it.
-      selectable={false}
+      selectable={selectable}
       onLinkPress={({ url }) => {
         if (/^https?:/.test(url)) void openBrowserAsync(url)
       }}

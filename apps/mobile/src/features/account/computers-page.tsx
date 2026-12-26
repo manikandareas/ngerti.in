@@ -1,12 +1,13 @@
 import { useRouter } from 'expo-router'
-import { Monitor, Power } from 'lucide-react-native'
+import { Cloud, Laptop, Monitor, Power, Plus, HardDrive } from 'lucide-react-native'
 import { View } from 'react-native'
 
 import { copy } from '../../copy'
 import { BigButton } from '../../kit/buttons'
-import { Meter } from '../../kit/meter'
+import { Icon } from '../../kit/icon'
 import { Page, Ready } from '../../kit/page'
 import { ProviderIcon } from '../../kit/provider-icon'
+import { Heading, Row } from '../../kit/rows'
 import { Empty } from '../../kit/state'
 import { T } from '../../kit/text'
 import { useWake } from '../office/use-wake'
@@ -17,115 +18,110 @@ import type { ComputerRow } from './computers'
 
 export function Computers() {
   const { status, rows, refetch } = useComputers()
+  const router = useRouter()
   const { waking, wake } = useWake()
   const words = copy().computers
 
   return (
     <Page title={words.title} refresh={refetch}>
       <Ready status={status} onRetry={() => void refetch()}>
+        {!!rows.length && <Heading>{words.available}</Heading>}
+        {rows.map((row) => {
+          const screen = row.screen
+          const busy = waking.has(row.id)
+          const state = busy
+            ? copy().office.waking
+            : row.awake
+              ? words.on
+              : row.canWake
+                ? words.wake
+                : words.off
+          const onPress =
+            row.awake && screen
+              ? () => router.push({ pathname: '/remote', params: { runtime: screen.runtimeId } })
+              : !row.awake && row.canWake && !busy
+                ? () => void wake(row).then(() => refetch())
+                : undefined
+
+          return (
+            <Row
+              key={row.id}
+              lead={
+                <Icon
+                  of={row.kind === 'cloud' ? Cloud : row.kind === 'box' ? Monitor : Laptop}
+                  className="text-secondary"
+                />
+              }
+              title={row.name}
+              note={[
+                state,
+                row.tasks
+                  ? words.busy(words.kind[row.kind], row.tasks)
+                  : row.kind === 'cloud'
+                    ? undefined
+                    : words.kind[row.kind],
+              ]
+                .filter(Boolean)
+                .join(' · ')}
+              label={[row.name, state, row.awake && screen && words.screen]
+                .filter(Boolean)
+                .join(', ')}
+              end={
+                !row.awake && row.canWake ? (
+                  <Icon of={Power} size={18} className="text-tertiary" />
+                ) : undefined
+              }
+              onPress={onPress}
+            />
+          )
+        })}
         {rows.map((row) => (
-          <Computer
-            key={row.id}
-            row={row}
-            waking={waking.has(row.id)}
-            onWake={() => void wake(row).then(() => refetch())}
-          />
+          <Computer key={row.id} row={row} />
         ))}
         {!rows.length && <Empty>{words.empty}</Empty>}
+        <BigButton
+          tone="quiet"
+          className="mx-5 my-5"
+          icon={Plus}
+          onPress={() => router.push('/connect')}
+        >
+          {copy().account.connect}
+        </BigButton>
       </Ready>
     </Page>
   )
 }
 
-function Computer({
-  row,
-  waking,
-  onWake,
-}: {
-  row: ComputerRow
-  waking: boolean
-  onWake: () => void
-}) {
-  const router = useRouter()
+function Computer({ row }: { row: ComputerRow }) {
   const words = copy().computers
-  const { screen } = row
+  const metrics = [
+    row.cpu !== undefined && `${words.cpu} ${Math.round(row.cpu * 100)}%`,
+    row.memory !== undefined && `${words.memory} ${Math.round(row.memory * 100)}%`,
+  ].filter(Boolean)
+  const needsMac = !row.awake && !row.canWake && row.kind === 'mac'
+
+  if (!(row.awake && metrics.length) && !row.runtimes.length && !needsMac) return null
 
   return (
-    <View className="px-5 pb-8 pt-3">
-      <View className="flex-row items-baseline justify-between gap-3">
-        <T accessibilityRole="header" className="shrink text-[21px] font-semibold">
-          {row.name}
-        </T>
-        <T className={`text-[15px] ${row.awake ? 'text-status-success' : 'text-tertiary'}`}>
-          {row.awake ? words.on : words.off}
-        </T>
-      </View>
-      <T className="text-[15px] text-tertiary">
-        {row.tasks ? words.busy(words.kind[row.kind], row.tasks) : words.kind[row.kind]}
-      </T>
-      {row.awake && row.cpu !== undefined && (
-        <View className="mt-4 flex-row gap-5">
-          <Load name={words.cpu} value={row.cpu} />
-          {row.memory === undefined ? (
-            <View className="flex-1" />
-          ) : (
-            <Load name={words.memory} value={row.memory} />
-          )}
-        </View>
+    <View className="mt-2">
+      <Heading>{row.name}</Heading>
+      {row.awake && !!metrics.length && (
+        <Row
+          lead={<Icon of={HardDrive} className="text-secondary" />}
+          title={metrics.join(' · ')}
+          note={row.platform || words.kind[row.kind]}
+        />
       )}
-      {row.runtimes.length > 0 && (
-        <View className="mt-4 gap-3">
-          {row.runtimes.map((runtime) => (
-            <View key={runtime.id} className="flex-row items-center gap-3">
-              <ProviderIcon of={runtime.provider} />
-              <View className="flex-1">
-                <T>{runtime.name}</T>
-                {runtime.signIn !== 'unknown' && (
-                  <T
-                    className={`text-[15px] ${
-                      runtime.signIn === 'signedOut' ? 'text-status-attention' : 'text-tertiary'
-                    }`}
-                  >
-                    {words[runtime.signIn]}
-                  </T>
-                )}
-              </View>
-            </View>
-          ))}
-        </View>
-      )}
-      {row.awake ? (
-        screen && (
-          <BigButton
-            tone="quiet"
-            icon={Monitor}
-            onPress={() =>
-              router.push({ pathname: '/remote', params: { runtime: screen.runtimeId } })
-            }
-            className="mt-5"
-          >
-            {words.screen}
-          </BigButton>
-        )
-      ) : row.canWake ? (
-        <BigButton icon={Power} disabled={waking} onPress={onWake} className="mt-5">
-          {waking ? copy().office.waking : words.wake}
-        </BigButton>
-      ) : (
-        row.kind === 'mac' && <T className="mt-3 text-[15px] text-secondary">{words.openMac}</T>
-      )}
-    </View>
-  )
-}
-
-function Load({ name, value }: { name: string; value: number }) {
-  return (
-    <View className="flex-1 gap-2">
-      <View className="flex-row justify-between">
-        <T className="text-[15px] text-secondary">{name}</T>
-        <T className="text-[15px] tabular-nums">{Math.round(value * 100)}%</T>
-      </View>
-      <Meter value={value} label={name} warn={value > 0.9} />
+      {row.runtimes.map((runtime) => (
+        <Row
+          key={runtime.id}
+          lead={<ProviderIcon of={runtime.provider} size={22} />}
+          title={runtime.name}
+          note={runtime.signIn === 'unknown' ? copy().mobile.runtime : words[runtime.signIn]}
+          noteClass={runtime.signIn === 'signedOut' ? 'text-status-attention' : 'text-tertiary'}
+        />
+      ))}
+      {needsMac && <T className="px-5 py-3 text-[15px] text-secondary">{words.openMac}</T>}
     </View>
   )
 }

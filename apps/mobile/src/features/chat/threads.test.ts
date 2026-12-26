@@ -1,4 +1,4 @@
-import { threads } from './threads'
+import { threads, waitingCounts } from './threads'
 
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
 
@@ -51,4 +51,17 @@ test("a question in a Bot's Task shows on the Bot's chat", () => {
   const task = row('task', { parentSessionId: 'mochi' })
 
   expect(threads([mochi, chat, task], new Set(['task']))).toMatchObject([{ state: 'asks' }])
+})
+
+test('drawer counts each decision under its Bot and keeps group requests separate', () => {
+  const task = row('task', { parentSessionId: 'mochi' })
+  const group = row('group', { kind: 'channel', group: true })
+  const waiting = [chat, task, task, group]
+
+  expect(waitingCounts([mochi, chat, task, group], waiting)).toEqual(
+    new Map([
+      ['mochi', 3],
+      ['group', 1],
+    ]),
+  )
 })

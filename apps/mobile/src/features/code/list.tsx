@@ -12,8 +12,9 @@ import { Icon } from '../../kit/icon'
 import { useInsets } from '../../kit/insets'
 import { Press } from '../../kit/press'
 import { usePull } from '../../kit/pull'
-import { Heading, Row } from '../../kit/rows'
+import { Row } from '../../kit/rows'
 import { SearchField } from '../../kit/search-field'
+import { Segmented } from '../../kit/segmented'
 import { BottomSheet } from '../../kit/sheet'
 import { Empty, Failed, LoadingRows } from '../../kit/state'
 import { T } from '../../kit/text'
@@ -62,6 +63,7 @@ export function CodeTasks() {
   const [project, setProject] = useState('')
   const [filter, setFilter] = useState<'computer' | 'project' | 'all'>()
   const [expanded, setExpanded] = useState<Partial<Record<Group, boolean>>>({})
+  const [tab, setTab] = useState<'computer' | 'project'>('computer')
   const headings = {
     ready: labels.attention,
     running: labels.run,
@@ -102,6 +104,13 @@ export function CodeTasks() {
     }
   }
 
+  // Only the first visible review needs a Git summary.
+  const preview =
+    focused &&
+    entries.find(
+      ({ group, task }) =>
+        group === 'ready' && task?.state === 'ready' && task.conversation.isOwner,
+    )?.task?.id
   const filters = [
     {
       key: 'computer',
@@ -161,7 +170,10 @@ export function CodeTasks() {
           icon={SlidersHorizontal}
           className="ml-auto"
           label={labels.filter}
-          onPress={() => setFilter('all')}
+          onPress={() => {
+            setTab('computer')
+            setFilter('all')
+          }}
         />
       </View>
       {!tasks ? (
@@ -200,6 +212,7 @@ export function CodeTasks() {
               return (
                 <TaskRow
                   task={task}
+                  preview={task.id === preview}
                   device={computers.get(device(task))}
                   snoozed={group === 'snoozed'}
                   settled={group === 'done'}
@@ -222,7 +235,9 @@ export function CodeTasks() {
               >
                 <T
                   className={
-                    group === 'ready' ? 'flex-1 font-semibold' : 'flex-1 text-[16px] text-secondary'
+                    group === 'ready'
+                      ? 'flex-1 text-[14px] font-medium text-secondary'
+                      : 'flex-1 text-[16px] font-semibold'
                   }
                 >
                   {headings[group]}
@@ -234,16 +249,27 @@ export function CodeTasks() {
           }}
         />
       )}
-      <BottomSheet open={!!filter} title={labels.filter} onClose={() => setFilter(undefined)}>
+      <BottomSheet
+        menu
+        open={!!filter}
+        title={filter === 'all' ? labels.codeFilter : labels.filter}
+        onClose={() => setFilter(undefined)}
+      >
+        {filter === 'all' && (
+          <Segmented
+            label={labels.codeFilter}
+            options={[
+              ['computer', copy().account.pages.computers[0]],
+              ['project', labels.project],
+            ]}
+            value={tab}
+            onChange={setTab}
+          />
+        )}
         {filters
-          .filter((f) => filter === 'all' || filter === f.key)
+          .filter((f) => (filter === 'all' ? tab : filter) === f.key)
           .map((f) => (
             <View key={f.key}>
-              {filter === 'all' && (
-                <Heading>
-                  {f.key === 'computer' ? copy().account.pages.computers[0] : labels.project}
-                </Heading>
-              )}
               {Array.from(new Map([['', f.label], ...f.options])).map(([id, title]) => (
                 <Row
                   key={id}

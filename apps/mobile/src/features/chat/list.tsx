@@ -12,7 +12,7 @@ import { IconButton } from '../../kit/buttons'
 import { Face, Faces } from '../../kit/face'
 import { useInsets } from '../../kit/insets'
 import { usePull } from '../../kit/pull'
-import { Row } from '../../kit/rows'
+import { Heading, Row } from '../../kit/rows'
 import { SearchField } from '../../kit/search-field'
 import { Empty, Failed, LoadingRows } from '../../kit/state'
 import { SwipeRow } from '../../kit/swipe-row'
@@ -78,6 +78,9 @@ export function Chats() {
               .includes(query.trim().toLowerCase()),
           )}
           extraData={now}
+          ListHeaderComponent={
+            list.length && !query ? <Heading>{copy().mobile.recent}</Heading> : undefined
+          }
           keyExtractor={({ id }) => id}
           contentContainerStyle={{ paddingBottom: clear }}
           {...pull}

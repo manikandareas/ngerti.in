@@ -1,7 +1,7 @@
 import { Redesign } from './redesign/App'
 import { QueryClientProvider } from '@tanstack/react-query'
 import { BatteryFull, Signal, Wifi } from 'lucide-react-native'
-import { useEffect } from 'react'
+import { Fragment, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Dialog, back, go, send, params } from './rn'
 import { queryClient, review, screen, useConversations } from './fixtures'
@@ -14,6 +14,7 @@ import { seated } from '../src/features/talk/who'
 import Share from '../app/share'
 import { Home } from '../src/features/chat/home'
 import { ProjectFiles } from '../src/features/code/project-files'
+import { WorkspaceFrame } from '../src/features/shell/workspace'
 import { Dock, Tab } from '../src/features/shell/tab-bar'
 import { Chats } from '../src/features/chat/list'
 import { ChatScreen } from '../src/features/chat/screen'
@@ -71,7 +72,7 @@ const pages = {
 }
 const page =
   {
-    document: 'files',
+    document: 'home',
     drawer: 'home',
     'new-chat': 'home',
     'new-group': 'home',
@@ -80,6 +81,7 @@ const page =
     'code-filter': 'code',
     routines: 'work',
     runtime: 'new-bot',
+    welcome: 'home',
     empty: 'home',
     locked: 'home',
     voice: 'home',
@@ -116,7 +118,7 @@ if (screen === 'compose')
   newTask.write({ text: 'Tolong buat pengumuman peluncuran Studio untuk pelanggan kita.' })
 // A leading ! holds a control, ~ reveals its swipe action. Other steps are taps.
 const opens = {
-  document: ['Catatan peluncuran.md'],
+  document: [words.chat.readDraft],
   'kit-sheet': ['Buka sheet'],
   'code-comment': [words.review.comment],
   access: [words.chat.add, 'Full Access'],
@@ -136,7 +138,7 @@ const opens = {
   drawer: [words.mobile.menu],
   'new-chat': [words.mobile.start],
   'new-group': [words.mobile.menu, words.mobile.newGroup],
-  'new-code': [words.mobile.newCode],
+  'new-code': [words.mobile.newCode, words.mobile.project, 'Studio Web'],
   'code-filter': [words.mobile.filter],
   'code-search': [words.search.title],
   runtime: [words.mobile.runtime],
@@ -255,7 +257,7 @@ function Page() {
   if (['remote', 'control'].includes(screen)) return <RemoteScreen owner={{ sessionId: 'mochi' }} />
   const chat = ['team', 'team-add', 'mention', 'group-status', 'delegation'].includes(screen)
     ? 'team'
-    : ['aria', 'run', 'queue', 'bot-status', 'events'].includes(screen)
+    : ['aria', 'run', 'queue', 'events'].includes(screen)
       ? 'aria'
       : screen === 'code-status'
         ? 'task'
@@ -265,11 +267,12 @@ function Page() {
   return (
     <ChatScreen
       id={chat}
-      showRun={['run', 'queue', 'bot-status', 'code-status', 'group-status'].includes(screen)}
+      showRun={['run', 'bot-status', 'code-status', 'group-status'].includes(screen)}
     />
   )
 }
 function Preview() {
+  const Frame = tabbed || page === 'chats' ? WorkspaceFrame : Fragment
   useEffect(() => {
     const stop = newTask.subscribe(() => {
       if (newTask.now().open && screen !== 'compose' && params.get('journey') === 'task')
@@ -282,20 +285,22 @@ function Preview() {
   }, [])
   return (
     <QueryClientProvider client={queryClient}>
-      <Page />
-      {tabbed && (
-        <Dock active={page === 'home' ? 'chats' : page}>
-          {tabs.map((name) => (
-            <Tab
-              key={name}
-              name={name === 'home' ? 'chats' : name}
-              badge={name === 'home' && screen !== 'empty' ? 1 : 0}
-              isFocused={name === page}
-              onPress={() => go(name)}
-            />
-          ))}
-        </Dock>
-      )}
+      <Frame>
+        <Page />
+        {tabbed && (
+          <Dock active={page === 'home' ? 'chats' : page}>
+            {tabs.map((name) => (
+              <Tab
+                key={name}
+                name={name === 'home' ? 'chats' : name}
+                badge={name === 'work' && !['empty', 'welcome', 'cleared'].includes(screen) ? 1 : 0}
+                isFocused={name === page}
+                onPress={() => go(name)}
+              />
+            ))}
+          </Dock>
+        )}
+      </Frame>
       <TaskSheet />
       {screen === 'locked' && <LockGate />}
       {['voice', 'microphone'].includes(screen) && <Voice />}

@@ -125,7 +125,7 @@ export function Card({
         style={[moved, { zIndex: 5 - depth }]}
         accessibilityElementsHidden={depth > 0}
         importantForAccessibility={depth > 0 ? 'no-hide-descendants' : 'auto'}
-        className="absolute inset-0 rounded-[28px] border border-line-control/70 bg-surface-raised shadow-[0_18px_40px_-20px_rgba(20,14,30,0.35)]"
+        className="absolute inset-0 bg-surface-canvas"
       >
         <ScrollView
           scrollEnabled={scrolls}
@@ -133,8 +133,7 @@ export function Card({
           showsVerticalScrollIndicator={false}
           onLayout={({ nativeEvent }) => setRoom(nativeEvent.layout.height)}
           onContentSizeChange={(_, height) => setSize(height)}
-          contentContainerClassName="p-6"
-          className="rounded-[28px]"
+          contentContainerClassName="px-1 py-3"
         >
           {children}
         </ScrollView>

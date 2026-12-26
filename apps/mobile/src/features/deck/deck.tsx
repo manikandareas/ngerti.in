@@ -150,8 +150,11 @@ export function Deck({
   }
 
   return (
-    <Page title={words.title(decisions.length)} onClose={onClose}>
-      <View className="mb-[62px] mt-3 flex-1">
+    <Page
+      title={decisions.length === 1 ? copy().chat.decisionNeeded : words.title(decisions.length)}
+      onClose={onClose}
+    >
+      <View className="mt-3 flex-1 overflow-hidden">
         {pile.map((entry, depth) => (
           <Card
             key={entry.key}
@@ -193,28 +196,30 @@ export function Deck({
                 onAccount={(next) => setAccounts((now) => ({ ...now, [entry.key]: next }))}
               />
             </Head>
+            {depth === 0 && (
+              <View className="mt-5" style={{ paddingBottom: bottom + 8 }}>
+                <Actions
+                  item={item}
+                  failure={failure}
+                  online={online}
+                  busy={leaving}
+                  ready={ready}
+                  onWay={(way) => void decide(way)}
+                  onSend={() => {
+                    if (item.source === 'secret') void save()
+                    else if (reply) leave('approve', reply, words.verdict.answered)
+                  }}
+                  onChat={() => {
+                    onClose()
+                    router.push(`/chat/${item.sessionId}`)
+                  }}
+                  onWeb={() => web && void openBrowserAsync(web)}
+                  onClear={() => answer(item, { kind: 'deny' })}
+                />
+              </View>
+            )}
           </Card>
         ))}
-      </View>
-      <View style={{ paddingBottom: bottom + 8 }}>
-        <Actions
-          item={item}
-          failure={failure}
-          online={online}
-          busy={leaving}
-          ready={ready}
-          onWay={(way) => void decide(way)}
-          onSend={() => {
-            if (item.source === 'secret') void save()
-            else if (reply) leave('approve', reply, words.verdict.answered)
-          }}
-          onChat={() => {
-            onClose()
-            router.push(`/chat/${item.sessionId}`)
-          }}
-          onWeb={() => web && void openBrowserAsync(web)}
-          onClear={() => answer(item, { kind: 'deny' })}
-        />
       </View>
     </Page>
   )

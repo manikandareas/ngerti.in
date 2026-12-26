@@ -15,7 +15,7 @@ import { useUsage } from './usage'
 
 import type { DayUse, Meter as Quota } from './usage'
 
-const BARS = 110
+const BARS = 116
 
 export function Usage() {
   const { status, meters, week, refetch } = useUsage()
@@ -24,12 +24,19 @@ export function Usage() {
   return (
     <Page title={words.title} refresh={refetch}>
       <Ready status={status} onRetry={() => void refetch()}>
+        <Heading>{words.week}</Heading>
+        {!!week.length && (
+          <T className="px-5 pt-1 text-[28px] font-semibold tabular-nums">
+            {words.total(week.reduce((n, d) => n + d.tokens, 0))}
+          </T>
+        )}
+        <View className="pb-6">
+          <Week days={week} />
+        </View>
         {meters.map((meter) => (
           <Left key={meter.id} meter={meter} />
         ))}
         {!meters.length && <Empty>{words.none}</Empty>}
-        <Heading>{words.week}</Heading>
-        <Week days={week} />
       </Ready>
     </Page>
   )
@@ -101,8 +108,8 @@ function Week({ days }: { days: DayUse[] }) {
             </T>
             <View
               style={{ height: Math.max(3, (tokens / most) * BARS) }}
-              className={`w-full rounded-t-[6px] ${
-                i === days.length - 1 ? 'bg-accent-primary' : 'bg-line-control'
+              className={`w-[58%] rounded-full ${
+                i === days.length - 1 ? 'bg-accent-primary' : 'bg-action-primary/80'
               }`}
             />
             <T maxFontSizeMultiplier={1.2} className="text-[13px] text-tertiary">

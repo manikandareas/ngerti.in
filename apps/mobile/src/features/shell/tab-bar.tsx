@@ -26,8 +26,8 @@ export function ChatDock() {
 
   return (
     <Dock active="chats">
-      <Tab name="chats" isFocused badge={waiting.length} onPress={() => router.dismissTo('/')} />
-      <Tab name="work" onPress={() => router.dismissTo('/work')} />
+      <Tab name="chats" isFocused onPress={() => router.dismissTo('/')} />
+      <Tab name="work" badge={waiting.length} onPress={() => router.dismissTo('/work')} />
       <Tab name="code" onPress={() => router.dismissTo('/code')} />
     </Dock>
   )
@@ -102,7 +102,7 @@ export function Tab({
       accessibilityRole="tab"
       accessibilityState={{ selected: isFocused }}
       accessibilityLabel={badge ? `${words[name]}, ${words.waiting(badge)}` : words[name]}
-      className={`flex-1 items-center justify-center rounded-full border ${isFocused ? 'border-line-active/50 bg-state-selected' : 'border-transparent'}`}
+      className={`flex-1 items-center justify-center rounded-full border ${isFocused ? 'border-transparent bg-state-selected' : 'border-transparent'}`}
     >
       <View>
         <Icon

@@ -9,7 +9,11 @@ import { useFilePatch, useReview } from '../review/use-review'
 import type { Task } from './groups'
 
 const LINES = 4
-const inks = { add: 'text-[#7ee2a8]', del: 'text-[#ff9a9f]', same: 'text-[#a5a1b8]' } as const
+const inks = {
+  add: 'text-status-success',
+  del: 'text-status-danger',
+  same: 'text-secondary',
+} as const
 const signs = { add: '+', del: '−', same: ' ' } as const
 
 export function Ready({ task, onPress }: { task: Task; onPress: () => void }) {
@@ -35,10 +39,10 @@ export function Ready({ task, onPress }: { task: Task; onPress: () => void }) {
     <Press
       onPress={onPress}
       accessibilityLabel={[task.title, task.project, note].filter(Boolean).join(', ')}
-      className="mx-4 mt-2 rounded-[24px] bg-surface-raised shadow-[0_10px_30px_rgba(0,0,0,0.12)]"
+      className="mx-4 mt-2 rounded-[20px] border border-line-control bg-surface-raised"
     >
       {lines.length > 0 && (
-        <View className="rounded-t-[24px] bg-[#16151d] px-5 py-4">
+        <View className="rounded-t-[20px] bg-surface-sunken px-5 py-4">
           {lines.map(({ kind, line, text }) => (
             <T
               key={`${kind}${String(line)}`}

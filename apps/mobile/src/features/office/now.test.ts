@@ -47,6 +47,19 @@ test('a command awaiting permission is not described as running', () => {
   ])
 })
 
+test('an unread failure needs attention but is not ready for review', () => {
+  expect(
+    nowRows(
+      [
+        row('checkout', { ...ready, workspace: { state: 'failed' } }),
+        row('turn', { ...ready, runtimeState: { state: 'interrupted' } }),
+      ],
+      [],
+      now,
+    ).map((item) => item.kind),
+  ).toEqual(['failed', 'failed'])
+})
+
 test('three rows at most', () => {
   expect(nowRows([run('a'), run('b'), run('c'), run('d')], [routine('r', 1)], now)).toHaveLength(3)
 })

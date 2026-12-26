@@ -1,11 +1,14 @@
 import { sendAndroidAlert } from './badge'
+import { collapseId, pushCategory } from './decision'
+import { botIdentity } from './fcm'
 import { sendIos } from './ios'
 import { notificationIdentity } from './notification-identity'
 
 import type { SESSION_ALERT_APS } from './apns'
+import type { PushDecision } from './decision'
 import type { PushDevice } from './devices'
 import type { PushConversation } from './notification-identity'
-import type { TurnNotifierDeps } from './notify'
+import type { TurnNotifierDeps } from './turn-notifier'
 
 export type Alert = {
   deliveryId?: string
@@ -15,12 +18,15 @@ export type Alert = {
   sessionId?: string
   teamId?: string
   aps?: Partial<typeof SESSION_ALERT_APS>
+  decision?: PushDecision
+  withdrawal?: string
+  reply?: boolean
   speaker?: ReturnType<typeof notificationIdentity> // Not the conversation it opens: a Bot in a channel.
 }
 
 export function createPushSender(deps: TurnNotifierDeps) {
-  const send = (devices: PushDevice[], payload: Record<string, unknown>, collapseId: string) =>
-    sendIos(deps, devices, payload, collapseId)
+  const send = (devices: PushDevice[], payload: Record<string, unknown>, id: string) =>
+    sendIos(deps, devices, payload, id)
 
   /** This user's devices that what is configured can reach. */
   async function reachable(userId: string): Promise<PushDevice[]> {
@@ -41,13 +47,18 @@ export function createPushSender(deps: TurnNotifierDeps) {
     conversation?: PushConversation | null,
     badgeCount?: number,
   ): Promise<PushDevice[]> {
-    const { sessionId, teamId, aps, speaker, deliveryId, ...content } = push
-    const alert = conversation?.workspace?.projectId
-      ? { title: 'Ngertiin · Code', body: 'A Code task has an update.' }
-      : content
+    const { sessionId, teamId, aps, speaker, deliveryId, decision, withdrawal, reply, ...content } =
+      push
+    const alert =
+      !withdrawal && conversation?.workspace?.projectId
+        ? { title: 'Ngertiin · Code', body: 'A Code task has an update.' }
+        : content
     const projectId = deps.fcmProject?.()
     const badge = badgeCount ?? (await deps.unreadCount(userId))
     const agentIdentity = conversation ? (speaker ?? notificationIdentity(conversation)) : undefined
+    const server = deps.server
+    const category =
+      (decision ? decision.answerToken : reply) && !withdrawal ? pushCategory(decision) : undefined
 
     const android =
       sessionId && teamId && deps.sendFcm && projectId
@@ -58,30 +69,50 @@ export function createPushSender(deps: TurnNotifierDeps) {
               userId,
               teamId,
               sessionId,
+              server,
+              decision,
+              withdrawal,
+              reply: Boolean(reply),
               ...alert,
               badge,
               ...(agentIdentity ? { agentIdentity } : {}),
             },
             deps.sendFcm,
-            (token) => deps.devices.removeToken(token),
+            (token) =>
+              deps.devices.removeToken(
+                token,
+                devices.find((d) => d.token === token)?.registrationId,
+              ),
           )
         : devices.filter((d) => d.platform === 'android')
-    const ios = await send(
+    const ios = await sendIos(
+      deps,
       devices,
       {
         aps: {
           alert,
           badge,
-          sound: 'default',
+          ...(withdrawal ? { 'interruption-level': 'passive' } : { sound: 'default', ...aps }),
           ...(sessionId ? { 'thread-id': sessionId } : {}),
-          ...aps,
+          ...(category ? { category } : {}),
+          ...(decision ? { 'interruption-level': 'time-sensitive' } : {}),
         },
+        server,
         accountId: userId,
-        ...(agentIdentity ? { agentIdentity } : {}),
+        ...(decision ? { decision } : {}),
+        ...(agentIdentity ? { agentIdentity, ...botIdentity(agentIdentity) } : {}),
         ...(sessionId ? { sessionId } : {}),
         ...(teamId ? { teamId } : {}),
       },
-      deliveryId ?? sessionId ?? `nudge:${userId}`,
+      collapseId(
+        deliveryId ?? sessionId ?? `nudge:${userId}`,
+        withdrawal ? { id: withdrawal } : decision,
+      ),
+      withdrawal
+        ? { priority: 5 }
+        : decision?.expiresAt
+          ? { expiresAt: Date.parse(decision.expiresAt) }
+          : undefined,
     )
 
     return [...android, ...ios]

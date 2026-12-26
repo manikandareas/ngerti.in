@@ -5,15 +5,12 @@ export function conversationTitle(
 ): string {
   const title = conversation?.title?.trim()
 
-  if (title) return title
-
-  return truncate(conversation?.firstMessage?.trim() ?? '', 60) || 'Ngertiin'
+  // An untitled conversation may mirror a private prompt. Never promote it to a lock-screen title.
+  return title && title !== conversation?.firstMessage?.trim() ? truncate(title, 80) : 'Ngertiin'
 }
 
 export type TurnOutcome =
-  | { kind: 'finished'; text: string }
-  | { kind: 'approval'; toolName?: string }
-  | { kind: 'failed'; cause: string }
+  { kind: 'finished'; text: string } | { kind: 'approval' } | { kind: 'failed'; cause: string }
 
 export type NotifiableRun = {
   userId: string
@@ -27,6 +24,7 @@ export type NotifiableRun = {
   activityRecorded?: Promise<unknown>
   trace?: { userId: string; teamId?: string }
   channelWoken?: boolean // see AgentRun.channelWoken
+  channelIds?: readonly string[]
 }
 
 export type TurnFacts = {
@@ -48,7 +46,7 @@ const NOTIFICATION_MAX_CHARS = 200
 
 type Payload = Record<string, unknown> & { type: string }
 
-function parseFrame(frame: string): Payload | null {
+export function parseFrame(frame: string): Payload | null {
   if (!frame.startsWith('data: ')) return null
   try {
     const payload = JSON.parse(frame.slice('data: '.length).trimEnd()) as unknown
@@ -71,7 +69,6 @@ function stringField(payload: Payload, key: string): string | undefined {
 
 type FrameScan = {
   finalText: string
-  approvalTool?: string
   sawApproval: boolean
   errorText?: string
   terminal?: { type: string; reason?: string }
@@ -82,7 +79,6 @@ function isStepBoundary(type: string): boolean {
 }
 
 function scanFrames(frames: readonly string[]): FrameScan {
-  const toolNames = new Map<string, string>()
   const scan: FrameScan = { finalText: '', sawApproval: false }
   let textClosed = false
 
@@ -91,10 +87,6 @@ function scanFrames(frames: readonly string[]): FrameScan {
 
     if (!payload) continue
     const { type } = payload
-    const toolCallId = stringField(payload, 'toolCallId')
-    const toolName = stringField(payload, 'toolName')
-
-    if (toolCallId && toolName) toolNames.set(toolCallId, toolName)
     if (type === 'text-start') {
       scan.finalText = ''
       textClosed = false
@@ -104,7 +96,6 @@ function scanFrames(frames: readonly string[]): FrameScan {
       scan.finalText += stringField(payload, 'delta') ?? ''
     } else if (type === 'tool-approval-request') {
       scan.sawApproval = true
-      scan.approvalTool = toolCallId ? toolNames.get(toolCallId) : undefined
     } else if (type === 'error') {
       scan.errorText = stringField(payload, 'errorText') ?? 'The agent stopped with an error.'
     } else if (type === 'atlas-turn-complete' || type === 'atlas-turn-paused') {
@@ -114,10 +105,6 @@ function scanFrames(frames: readonly string[]): FrameScan {
   }
 
   return scan
-}
-
-export function approvalToolName(frames: readonly string[]): string | undefined {
-  return scanFrames(frames).approvalTool
 }
 
 function pausedOutcome(reason: string | undefined, aborted: boolean): TurnOutcome | null {
@@ -142,7 +129,7 @@ export function classifyTurn(facts: TurnFacts): TurnOutcome | null {
   }
   if (facts.awaitingDecision === 'client-tool') return null
   if (facts.awaitingDecision || facts.awaitingAuthorization || scan.sawApproval) {
-    return { kind: 'approval', ...(scan.approvalTool ? { toolName: scan.approvalTool } : {}) }
+    return { kind: 'approval' }
   }
 
   return { kind: 'finished', text: isEmptyTurnText(scan.finalText) ? '' : scan.finalText }
@@ -179,9 +166,7 @@ export function outcomeBody(outcome: TurnOutcome, planNumber: number | null): st
     case 'finished':
       return truncate(plainText(outcome.text)) || 'The agent finished without a text response.'
     case 'approval':
-      return outcome.toolName
-        ? truncate(`Waiting for your approval: ${outcome.toolName}`)
-        : 'Waiting for your approval'
+      return 'Waiting for your approval'
     case 'failed':
       return truncate(outcome.cause)
   }

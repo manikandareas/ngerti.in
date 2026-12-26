@@ -6,8 +6,9 @@ import {
   listPendingPreviewWaits,
   resolvePreviewDecision,
 } from '@/lib/claude-code-preview/decision-waiter'
-import { OPENAB_PERMISSION_DECISION_TIMEOUT_MS } from '@/lib/claude-code-preview/openab-permission-bridge'
+import { OPENAB_PERMISSION_DECISION_TIMEOUT_MS } from '@/lib/claude-code-preview/permission-timeout'
 import { AppError } from '@/lib/errors'
+import { notifyPermissionClosed } from '@/lib/push/notify'
 
 import { requireTeam } from './channel-route-helpers'
 
@@ -98,6 +99,8 @@ export async function answerPermission(args: {
   })
 
   if (!resolved) return false
+  // Retire the alert immediately, even when the runtime has not resumed the waiting turn yet.
+  notifyPermissionClosed(sessionId, waitId, 'Already answered')
   recordAgentEvent({
     conversationId: sessionId,
     userId,

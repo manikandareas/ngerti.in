@@ -8,12 +8,10 @@ import {
   resolveInputRequest,
   updateInputRequest,
 } from '@/lib/agent/db/pending-decision'
-import { botFace } from '@/lib/agent/mentions'
 import { parseMessageMetadata } from '@/lib/agent/message-metadata'
 import { queuedAnswers } from '@/lib/agent/pending-queue'
 import { toolError, toolResult } from '@/lib/mcp/protocol'
-import { notifyNudge } from '@/lib/push/notify'
-import { plainText, truncate } from '@/lib/push/turn-outcome'
+import { notifyQuestionClosed } from '@/lib/push/notify'
 
 import type { PreviewToolContext } from '../preview-tool-context'
 import type { AiSdkToolLike } from './ai-sdk-adapter'
@@ -46,14 +44,17 @@ const requestFollowUps = {
     if (Object.keys(patch).length === 0)
       return toolError('Pass question, body, options, multiSelect or questions to change.')
 
-    return (await updateInputRequest(ctx.sessionId, requestOwner(ctx), requestId, patch))
-      ? toolResult({ ok: true, requestId, status: 'updated' })
-      : toolError(NOT_OPEN)
+    if (!(await updateInputRequest(ctx.sessionId, requestOwner(ctx), requestId, patch)))
+      return toolError(NOT_OPEN)
+    notifyQuestionClosed(ctx.sessionId, requestId, 'This question changed')
+    return toolResult({ ok: true, requestId, status: 'updated' })
   },
-  withdraw_user_decision: async (ctx: PreviewToolContext, { requestId }: RequestFollowUp) =>
-    (await resolveInputRequest(ctx.sessionId, requestOwner(ctx), requestId))
-      ? toolResult({ ok: true, requestId, status: 'withdrawn' })
-      : toolError(NOT_OPEN),
+  withdraw_user_decision: async (ctx: PreviewToolContext, { requestId }: RequestFollowUp) => {
+    if (!(await resolveInputRequest(ctx.sessionId, requestOwner(ctx), requestId)))
+      return toolError(NOT_OPEN)
+    notifyQuestionClosed(ctx.sessionId, requestId, 'This request is closed')
+    return toolResult({ ok: true, requestId, status: 'withdrawn' })
+  },
   list_user_decisions: async (ctx: PreviewToolContext) => {
     const owner = requestOwner(ctx)
     // An answer waiting behind a running turn already settles its question.
@@ -144,11 +145,12 @@ export async function aboutRefs(
  * they talk to it, when it has exactly one open. Otherwise none is guessed,
  * nor for the questions a card answers by itself.
  */
-async function askedInChannel(
+export async function askInChannel(
   ctx: PreviewToolContext,
   category: unknown,
 ): Promise<{ channelId?: string }> {
   if (category === 'credential' || category === 'integration') return {}
+  if (ctx.activeChannelId) return { channelId: ctx.activeChannelId }
   const owner = requestOwner(ctx)
   const latest = await agentMessages().findOne(
     { sessionId: ctx.sessionId, userId: owner, role: 'user' },
@@ -160,39 +162,6 @@ async function askedInChannel(
     (await botChat(ctx.sessionId, owner))
 
   return channelId ? { channelId } : {}
-}
-
-/**
- * Where the question is asked, telling its owner there: the turn does not stop
- * for a question, so its end says nothing of it.
- */
-export async function askInChannel(
-  ctx: PreviewToolContext,
-  category: unknown,
-  question: string,
-): Promise<{ channelId?: string }> {
-  const asked = await askedInChannel(ctx, category)
-
-  if (asked.channelId) {
-    // The card is already out: an unread title falls back to the generic name.
-    const bot = await getConversationBySessionId(ctx.sessionId).catch(() => null)
-
-    if (
-      category === 'preference' &&
-      (bot?.botOnboarding === 'pending' || bot?.botOnboarding === 'active')
-    )
-      return asked
-    notifyNudge([requestOwner(ctx)], {
-      sessionId: asked.channelId,
-      teamId: ctx.teamId,
-      title: bot?.title || 'Ngertiin agent',
-      subtitle: 'Has a question for you',
-      body: truncate(plainText(question)),
-      ...botFace(bot),
-    })
-  }
-
-  return asked
 }
 
 /** The owner's one open 1:1 chat with this Bot: a channel whose only members are the two. */

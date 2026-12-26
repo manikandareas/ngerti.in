@@ -38,6 +38,7 @@ import { mcp } from '@/routes/mcp'
 import { mobileConfigRoute } from '@/routes/mobile-config'
 import { oauthRoutes } from '@/routes/oauth'
 import { personalCredentialRoutes } from '@/routes/personal-credentials'
+import { pushAnswerRoutes } from '@/routes/push-answers'
 import { pushRoutes } from '@/routes/push-devices'
 import { teamsRoutes } from '@/routes/teams'
 import { waitlistRoutes } from '@/routes/waitlist'
@@ -128,6 +129,7 @@ app.route('/cli', cliRoutes)
 app.route('/desktop', desktopRoutes)
 app.route('/feedback', feedbackRoutes)
 app.route('/waitlist', waitlistRoutes)
+app.route('/push', pushAnswerRoutes)
 app.route('/push', pushRoutes)
 app.route('/mobile', mobileConfigRoute)
 app.route('/teams', teamsRoutes)

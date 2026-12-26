@@ -2,6 +2,7 @@ import { ObjectId } from 'mongodb'
 
 import { db } from '@/lib/db'
 import { generateOpaqueToken, hashToken } from '@/lib/oauth/tokens'
+import { logEvent } from '@/lib/observability'
 
 /**
  * Sign-in sessions. Each sign-in stores one row and hands the client an opaque
@@ -125,9 +126,20 @@ export async function listUserSessions(userId: string, currentId?: string) {
   }))
 }
 
+async function removePhones(userId: string, scope?: { only: string } | { except: string }) {
+  try {
+    const { forgetSignedOutPhones } = await import('@/lib/push/devices')
+    await forgetSignedOutPhones(userId, scope)
+  } catch {
+    // Revocation already succeeded. Delivery always checks the session again.
+    logEvent('warn', 'push.session_cleanup_failed', {})
+  }
+}
+
 export async function revokeUserSession(userId: string, id: string): Promise<boolean> {
   if (!ObjectId.isValid(id)) return false
   const { deletedCount } = await userSessions().deleteOne({ _id: new ObjectId(id), userId })
+  if (deletedCount) await removePhones(userId, { only: id })
 
   return deletedCount === 1
 }
@@ -139,10 +151,12 @@ export async function revokeOtherUserSessions(userId: string, keepId: string): P
     userId,
     _id: { $ne: new ObjectId(keepId) },
   })
+  await removePhones(userId, { except: keepId })
 
   return deletedCount
 }
 
 export async function revokeAllUserSessions(userId: string): Promise<void> {
   await userSessions().deleteMany({ userId })
+  await removePhones(userId)
 }

@@ -454,6 +454,7 @@
   "POST /oauth/token": "public",
   "POST /personal-credentials/:provider/complete": "user",
   "POST /personal-credentials/:provider/start": "user",
+  "POST /push/answers": "public",
   "POST /teams": "user",
   "POST /teams/:teamId/agent-runtimes": "admin",
   "POST /teams/:teamId/agent-runtimes/:runtimeId/files/transfer": "member",

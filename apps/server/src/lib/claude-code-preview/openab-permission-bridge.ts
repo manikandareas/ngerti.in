@@ -2,12 +2,14 @@ import { getSessionBypass } from '@/lib/agent/auto-mode/store'
 import { hasWaitingMessageFrom } from '@/lib/agent/pending-queue'
 import { logEvent } from '@/lib/observability'
 import { capture } from '@/lib/posthog'
+import { notifyPermissionClosed } from '@/lib/push/notify'
 
 import {
   awaitPreviewDecision,
   registerPreviewWait,
   supersedePendingAgentPermissions,
 } from './decision-waiter'
+import { OPENAB_PERMISSION_DECISION_TIMEOUT_MS } from './permission-timeout'
 
 import type { PreviewDecision, PreviewWait } from './decision-waiter'
 import type {
@@ -18,12 +20,8 @@ import type {
 import type { PreviewAgentUpdate } from './preview-agent-update'
 import type { UnapprovedPermission } from '@/lib/agent/db/timeline-events'
 
-// An older runtime ends a quiet turn after three minutes, even while a person
-// decides. Two minutes keep the decision inside that envelope, so a missed
-// approval fails closed and returns control to the model instead of surfacing
-// the misleading "Timed out waiting for agent backend" transport error first.
-// A runtime that keeps such a turn alive says how long it will wait.
-export const OPENAB_PERMISSION_DECISION_TIMEOUT_MS = 2 * 60_000
+export { OPENAB_PERMISSION_DECISION_TIMEOUT_MS } from './permission-timeout'
+
 const LONGEST_WAIT_MS = 8 * 60_000 // below the 10 minutes after which a turn reads as stalled
 
 export const PERMISSION_TIMED_OUT_TEXT = 'Permission request timed out'
@@ -225,6 +223,7 @@ export async function handleOpenAbPermissionRequest(
     type: 'tool-approval-request',
     toolCallId,
     approvalId: `openab:${wait.waitId}`,
+    expiresAt: wait.expiresAt,
     source: 'openab',
     options: request.options,
   })
@@ -237,6 +236,20 @@ export async function handleOpenAbPermissionRequest(
     ...(args.signal ? { signal: args.signal } : {}),
   })
 
+  const closed =
+    args.signal?.aborted ||
+    (resolved.timedOut
+      ? resolved.reason !== 'timeout'
+      : resolved.decision.payload.reason !== undefined)
+  notifyPermissionClosed(
+    args.conversationId,
+    wait.waitId,
+    closed
+      ? 'This request is closed'
+      : resolved.timedOut
+        ? 'This request timed out'
+        : 'Already answered',
+  )
   if (args.signal?.aborted) return settleDenied(PERMISSION_CANCELLED_TEXT)
   if (resolved.timedOut) {
     if (resolved.reason !== 'timeout') return settleDenied(PERMISSION_CANCELLED_TEXT)

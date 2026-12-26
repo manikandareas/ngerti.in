@@ -25,6 +25,11 @@ function contextValue(context: Context | undefined, key: string): string | undef
   return typeof value === 'string' && value.length > 0 ? value : undefined
 }
 
+/** The device removal URL contains a private APNs or FCM registration. */
+export function safeRequestPath(path: string) {
+  return path.startsWith('/push/devices/') ? '/push/devices/:token' : path
+}
+
 function requestContext(context: Context | undefined): Record<string, Primitive | Primitive[]> {
   if (!context) return {}
 
@@ -33,7 +38,7 @@ function requestContext(context: Context | undefined): Record<string, Primitive 
     user_id: contextValue(context, 'userId'),
     team_id: contextValue(context, 'teamId'),
     method: context.req.method,
-    path: context.req.path,
+    path: safeRequestPath(context.req.path),
   })
 }
 

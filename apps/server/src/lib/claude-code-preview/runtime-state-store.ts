@@ -1,4 +1,5 @@
 import { notifyLiveActivities } from '@/lib/push/live-activities'
+import { notifyRuntimeDecisions } from '@/lib/push/notify'
 import { redisEnabled, withRedis } from '@/lib/redis'
 
 import { parseSessionExecutionState } from './runtime-execution-snapshot'
@@ -66,7 +67,10 @@ export function rememberRuntimeState(
     const verdict = live ? compare(live.snapshot, snapshot) : 'write'
 
     if (verdict === 'skip') return
-    if (verdict === 'write') notifyLiveActivities(conversationId, snapshot)
+    if (verdict === 'write') {
+      notifyLiveActivities(conversationId, snapshot)
+      notifyRuntimeDecisions(conversationId, snapshot)
+    }
     local.delete(id)
     local.set(id, {
       snapshot: verdict === 'refresh' && live ? live.snapshot : snapshot,
@@ -91,7 +95,10 @@ export function rememberRuntimeState(
       String(TTL_SECONDS),
     ),
   ).then((written) => {
-    if (written === 1) notifyLiveActivities(conversationId, snapshot)
+    if (written === 1) {
+      notifyLiveActivities(conversationId, snapshot)
+      notifyRuntimeDecisions(conversationId, snapshot)
+    }
   })
 }
 

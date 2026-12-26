@@ -1,10 +1,13 @@
 import { GoogleAuth } from 'google-auth-library'
 
 import { config } from '@/config'
+import { collapseId, pushCategory } from './decision'
 
+import type { PushDecision } from './decision'
 import type { notificationIdentity } from './notification-identity'
 
 export type FcmRequest = {
+  server?: string
   token: string
   userId: string
   badge?: number
@@ -13,6 +16,9 @@ export type FcmRequest = {
   title: string
   subtitle?: string // Android shows one title line: it follows the title.
   body: string
+  decision?: PushDecision
+  withdrawal?: string
+  reply?: boolean
   agentIdentity?: ReturnType<typeof notificationIdentity>
 }
 export type FcmResponse = { status: number; deadToken: boolean }
@@ -23,7 +29,7 @@ export function fcmProjectId(): string | null {
 }
 
 /** FCM data values are strings: a Bot's face, as the iOS push carries in `agentIdentity`. */
-function botIdentity(identity: FcmRequest['agentIdentity']): Record<string, string> {
+export function botIdentity(identity: FcmRequest['agentIdentity']): Record<string, string> {
   if (!identity?.isBot || !identity.avatar) return {}
 
   return {
@@ -33,19 +39,36 @@ function botIdentity(identity: FcmRequest['agentIdentity']): Record<string, stri
 }
 
 export function fcmMessage(request: FcmRequest) {
+  const { decision, withdrawal } = request
+  const tag = collapseId(request.sessionId, withdrawal ? { id: withdrawal } : decision)
+  const categoryId =
+    withdrawal || (decision ? !decision.answerToken : request.reply === false)
+      ? undefined
+      : pushCategory(decision)
+  const ttl = decision?.expiresAt
+    ? Math.max(0, Math.min(3600, Math.floor((Date.parse(decision.expiresAt) - Date.now()) / 1000)))
+    : 3600
+
   return {
     message: {
       token: request.token,
       data: {
-        accountId: request.userId,
-        teamId: request.teamId,
-        sessionId: request.sessionId,
         title: request.subtitle ? `${request.title} · ${request.subtitle}` : request.title,
-        body: request.body,
+        message: request.body,
+        tag,
+        channelId: withdrawal ? 'running' : decision ? 'decisions' : 'updates',
+        ...(categoryId ? { categoryId } : {}),
+        body: JSON.stringify({
+          server: request.server ?? config.auth.publicBaseUrl,
+          accountId: request.userId,
+          teamId: request.teamId,
+          sessionId: request.sessionId,
+          ...(decision && !withdrawal ? { decision } : {}),
+          ...botIdentity(request.agentIdentity),
+        }),
         ...(request.badge !== undefined ? { badge: String(request.badge) } : {}),
-        ...botIdentity(request.agentIdentity),
       },
-      android: { priority: 'HIGH', ttl: '3600s', collapse_key: request.sessionId },
+      android: { priority: 'HIGH', ttl: String(ttl) + 's', collapse_key: tag },
     },
   }
 }
@@ -59,7 +82,12 @@ export async function sendFcmBadge(
   return sendMessage(projectId, {
     message: {
       token,
-      data: { accountId: userId, kind: 'badge', badge: String(badge) },
+      data: {
+        server: config.auth.publicBaseUrl,
+        accountId: userId,
+        kind: 'badge',
+        badge: String(badge),
+      },
       android: { priority: 'NORMAL', ttl: '3600s', collapse_key: 'badge' },
     },
   })
@@ -67,6 +95,20 @@ export async function sendFcmBadge(
 
 export async function sendFcm(projectId: string, request: FcmRequest): Promise<FcmResponse> {
   return sendMessage(projectId, fcmMessage(request))
+}
+
+export async function sendFcmActivity(
+  projectId: string,
+  token: string,
+  card: string,
+): Promise<FcmResponse> {
+  return sendMessage(projectId, {
+    message: {
+      token,
+      data: { kind: 'activity', card },
+      android: { priority: 'NORMAL', ttl: '3600s', collapse_key: 'activity' },
+    },
+  })
 }
 
 async function sendMessage(projectId: string, message: unknown): Promise<FcmResponse> {

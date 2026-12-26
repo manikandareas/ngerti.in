@@ -9,6 +9,7 @@ import { getTeamMembership } from '@/lib/identity'
 import { computerSubscriptions } from '@/lib/push/computer-subscriptions'
 import { pushDeviceStore } from '@/lib/push/devices'
 import { liveActivityDeps, registerLiveActivityToken } from '@/lib/push/live-activities'
+import { activityTitle } from '@/lib/push/live-activity-card'
 import { zv } from '@/lib/validate'
 import { requireAuth } from '@/middleware/auth'
 
@@ -36,6 +37,7 @@ const registrationSchema = z.preprocess(
       bundleId: z.string().trim().max(200).optional(),
       liveActivityStartToken: apnsToken.optional(),
       computerAlerts: z.boolean().optional(),
+      lockScreenAnswers: z.boolean().optional(),
     }),
     z.object({
       token: fcmToken,
@@ -44,6 +46,7 @@ const registrationSchema = z.preprocess(
       environment: z.literal('production'),
       bundleId: z.literal('ai.ngertiin.android'),
       projectId: z.string().regex(/^[a-z][a-z0-9-]{4,62}$/),
+      lockScreenAnswers: z.boolean().optional(),
     }),
   ]),
 )
@@ -53,18 +56,24 @@ export function createPushDeviceRoutes(store: PushDeviceStore) {
 
   routes.put('/devices', zv('json', registrationSchema), async (c) => {
     const body = c.req.valid('json')
+    const sessionId = c.get('sessionId')
+    if (!sessionId) throw new AppError(403, 'session_required', 'Sign in to register a phone.')
 
-    await store.register(c.get('userId'), {
-      ...body,
-      ...(body.platform === 'ios'
-        ? {
-            token: body.token.toLowerCase(),
-            ...(body.liveActivityStartToken
-              ? { liveActivityStartToken: body.liveActivityStartToken.toLowerCase() }
-              : {}),
-          }
-        : {}),
-    })
+    await store.register(
+      c.get('userId'),
+      {
+        ...body,
+        ...(body.platform === 'ios'
+          ? {
+              token: body.token.toLowerCase(),
+              ...(body.liveActivityStartToken
+                ? { liveActivityStartToken: body.liveActivityStartToken.toLowerCase() }
+                : {}),
+            }
+          : {}),
+      },
+      sessionId,
+    )
 
     return c.json({ ok: true })
   })
@@ -74,12 +83,18 @@ export function createPushDeviceRoutes(store: PushDeviceStore) {
     zv('param', z.object({ token: fcmToken })),
     zv('query', z.object({ platform: z.enum(['ios', 'android']).default('ios') })),
     async (c) => {
+      const sessionId = c.get('sessionId')
+      if (!sessionId) throw new AppError(403, 'session_required', 'Sign in to remove a phone.')
       const token = c.req.valid('param').token
       const platform = c.req.valid('query').platform
 
       if (platform === 'ios' && !apnsToken.safeParse(token).success)
         return c.json({ error: 'Invalid token' }, 400)
-      await store.unregister(c.get('userId'), platform === 'ios' ? token.toLowerCase() : token)
+      await store.unregister(
+        c.get('userId'),
+        platform === 'ios' ? token.toLowerCase() : token,
+        sessionId,
+      )
 
       return c.json({ ok: true })
     },
@@ -93,7 +108,7 @@ const liveActivitySchema = z.object({
   teamId: z.string().trim().min(1).max(64),
   sessionId: z.string().trim().min(1).max(128),
   environment: z.enum(['sandbox', 'production']),
-  deviceId: deviceId.optional(),
+  deviceId,
 })
 
 /** The conversation, for its title on the card's row and its runtime's current
@@ -113,18 +128,36 @@ export function createLiveActivityRoutes(
     state: SessionExecutionState | null,
   ) => Promise<void>,
   readConversation: ReadConversation,
+  devices: Pick<PushDeviceStore, 'listForUser'>,
 ) {
   const routes = new Hono<{ Variables: AuthVariables }>()
 
   routes.put('/live-activities', zv('json', liveActivitySchema), async (c) => {
     const { token, teamId, sessionId, environment, deviceId } = c.req.valid('json')
     const userId = c.get('userId')
+    const authSessionId = c.get('sessionId')
+    const phone =
+      authSessionId &&
+      (await devices.listForUser(userId)).some(
+        (device) =>
+          device.platform === 'ios' &&
+          device.authSessionId === authSessionId &&
+          device.deviceId === deviceId &&
+          device.environment === environment,
+      )
+
+    if (!authSessionId || !phone)
+      throw new AppError(
+        403,
+        'device_required',
+        'Register this phone before starting a Live Activity.',
+      )
     const conversation = await readConversation(userId, teamId, sessionId)
 
     if (!conversation) throw new AppError(404, 'not_found', 'Conversation not found')
     await register(
       sessionId,
-      { token: token.toLowerCase(), userId, environment, ...(deviceId ? { deviceId } : {}) },
+      { token: token.toLowerCase(), userId, environment, deviceId, authSessionId },
       // Older conversations may have no title; their row still shows.
       { teamId, title: conversation.title ?? '' },
       conversation.runtimeState ?? null,
@@ -144,7 +177,7 @@ async function readConversation(userId: string, teamId: string, sessionId: strin
   const openabSessionId = liveAttachment(conversation)?.openabSessionId
   const [runtimeState] = await readRuntimeStates(teamId, [openabSessionId])
 
-  return { title: conversation.title, runtimeState }
+  return { title: activityTitle(conversation), runtimeState }
 }
 
 export function createComputerSubscriptionRoutes(
@@ -181,5 +214,6 @@ pushRoutes.route(
     (sessionId, token, row, state) =>
       registerLiveActivityToken(liveActivityDeps, sessionId, token, row, state),
     readConversation,
+    pushDeviceStore,
   ),
 )

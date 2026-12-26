@@ -1,9 +1,10 @@
-import { expect, test } from 'bun:test'
+import { expect, spyOn, test } from 'bun:test'
 import { Hono } from 'hono'
 
 import { requestLog } from './request-log'
 
 import { AppError, errorHandler, notFoundHandler } from '@/lib/errors'
+import { logError } from '@/lib/observability'
 
 import type { MiddlewareHandler } from 'hono'
 
@@ -86,4 +87,32 @@ test('an MCP tool call logs which tool it was', async () => {
   await app.request('/ok')
   expect(lines[0]).toMatchObject({ path: '/mcp-tools', tool_name: 'meeting_join' })
   expect(lines[1]?.tool_name).toBeUndefined()
+})
+
+test('deleting a phone never exposes its registration token in the request log', async () => {
+  const lines: Record<string, unknown>[] = []
+  const app = buildApp(lines)
+  app.delete('/push/devices/:token', (c) => c.json({ ok: true }))
+
+  await app.request('/push/devices/opaque%3Aregistration?platform=android', { method: 'DELETE' })
+  await app.request('/push/devices/opaque%3Aregistration/malformed', { method: 'DELETE' })
+  expect(lines.map((line) => line.path)).toEqual(['/push/devices/:token', '/push/devices/:token'])
+  expect(JSON.stringify(lines)).not.toContain('opaque')
+})
+
+test('a failure during phone removal keeps only the route in error telemetry', async () => {
+  const app = new Hono()
+  const logged = spyOn(console, 'error').mockImplementation(() => {})
+  app.delete('/push/devices/:token', (c) => {
+    logError('http.request.error', new Error('Unexpected backend response'), { context: c })
+    return c.json({ ok: false }, 503)
+  })
+  try {
+    await app.request('/push/devices/opaque%3Aregistration?platform=android', { method: 'DELETE' })
+    const line = JSON.stringify(logged.mock.calls)
+    expect(line).toContain('/push/devices/:token')
+    expect(line).not.toContain('opaque')
+  } finally {
+    logged.mockRestore()
+  }
 })

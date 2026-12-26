@@ -1,7 +1,7 @@
 import { PostHog } from 'posthog-node'
 
 import { config } from '@/config'
-import { logError, sanitizeProperties } from '@/lib/observability'
+import { logError, safeRequestPath, sanitizeProperties } from '@/lib/observability'
 
 import type { ObservabilityProperties } from '@/lib/observability'
 import type { Context } from 'hono'
@@ -53,7 +53,7 @@ export function captureException(error: unknown, options: CaptureExceptionOption
       ...(options.context
         ? {
             method: options.context.req.method,
-            path: options.context.req.path,
+            path: safeRequestPath(options.context.req.path),
           }
         : {}),
       ...(requestId ? { request_id: requestId } : {}),
@@ -95,7 +95,7 @@ export function capture(event: string, options: CaptureEventOptions = {}): void 
         ...(options.context
           ? {
               method: options.context.req.method,
-              path: options.context.req.path,
+              path: safeRequestPath(options.context.req.path),
             }
           : {}),
         ...(requestId ? { request_id: requestId } : {}),

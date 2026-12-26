@@ -67,13 +67,20 @@ describe('sendApns', () => {
     }
 
     await sendApns(credentials, request, 0)
-    await sendApns(credentials, { ...request, environment: 'production' }, 60_000)
+    await sendApns(
+      credentials,
+      { ...request, environment: 'production', priority: 5, expiresAt: 121_000 },
+      60_000,
+    )
 
     expect(calls[0]?.host).toBe('https://api.sandbox.push.apple.com')
     expect(calls[1]?.host).toBe('https://api.push.apple.com')
     expect(calls[0]?.headers[':path']).toBe(`/3/device/${'ab'.repeat(32)}`)
     expect(calls[0]?.headers['apns-topic']).toBe('ai.ngertiin.ios')
     expect(calls[0]?.headers['apns-push-type']).toBe('alert')
+    expect(calls[0]?.headers['apns-priority']).toBe('10')
+    expect(calls[1]?.headers['apns-priority']).toBe('5')
+    expect(calls[1]?.headers['apns-expiration']).toBe('121')
     expect(calls[0]?.headers['apns-collapse-id']).toBe('session-1')
     expect(calls[0]?.headers.authorization).toStartWith('bearer ')
     expect(calls[1]?.headers.authorization).toBe(calls[0]?.headers.authorization ?? '')

@@ -110,17 +110,21 @@ export async function noteMentions(
   const name = chatName(conversation)
   const where = name ? ` in ${name}` : ''
 
-  notifyNudge(mentioned, {
-    sessionId: conversation.sessionId,
-    teamId: conversation.teamId,
-    title: `${senderLabel(sender)} mentioned you${where}`,
-    body: message.text.slice(0, PUSH_BODY_CHARS),
-  })
+  notifyNudge(
+    mentioned,
+    {
+      sessionId: conversation.sessionId,
+      teamId: conversation.teamId,
+      title: `${senderLabel(sender)} mentioned you${where}`,
+      body: message.text.slice(0, PUSH_BODY_CHARS),
+    },
+    'reader',
+  )
 }
 
-/** The poster's face on an alert that opens a channel: mutable-content wakes the iOS extension that draws it. */
+/** The poster's face on an alert that opens a channel. */
 export const botFace = (bot: Parameters<typeof notificationIdentity>[0] | null) =>
-  bot ? { speaker: notificationIdentity(bot), aps: { 'mutable-content': 1 } } : {}
+  bot ? { speaker: notificationIdentity(bot) } : {}
 
 /**
  * A channel post's pushes: the people it @mentions, and for an agent's post the
@@ -138,15 +142,19 @@ export async function notePost(
     if (!byAgent) return
     const bot = await agentConversations().findOne({ sessionId: post.metadata.sender.id })
 
-    // A nudge still alerts someone who cannot read the conversation, so they are left out here.
-    notifyNudge(await readingWatchers(channel), {
-      sessionId: channel.sessionId,
-      teamId: channel.teamId,
-      title: senderLabel(post.metadata.sender),
-      ...(chatName(channel) ? { subtitle: chatName(channel) } : {}),
-      body: truncate(plainText(post.text)) || 'File',
-      ...botFace(bot),
-    })
+    notifyNudge(
+      await readingWatchers(channel),
+      {
+        sessionId: channel.sessionId,
+        teamId: channel.teamId,
+        title: senderLabel(post.metadata.sender),
+        ...(chatName(channel) ? { subtitle: chatName(channel) } : {}),
+        body: truncate(plainText(post.text)) || 'File',
+        ...botFace(bot),
+        reply: true,
+      },
+      'watcher',
+    )
   } catch (error) {
     logError('agent.channel.post_notify_failed', error, { channel_id: channel.sessionId })
   }

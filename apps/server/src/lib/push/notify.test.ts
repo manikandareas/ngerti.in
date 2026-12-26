@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { SESSION_COALESCE_MS, USER_PUSHES_PER_MINUTE } from './admit'
 import { sendApns, setApnsTransportForTests } from './apns'
 import { BADGE_DEBOUNCE_MS, createTurnNotifier } from './notify'
+import { localAlerts } from './open-decisions'
 
 import type { ApnsCredentials, ApnsRequest, ApnsResponse } from './apns'
 import type { PushDevice, PushDeviceStore } from './devices'
@@ -78,6 +79,7 @@ function notifier(overrides: Partial<TurnNotifierDeps> = {}) {
   }
 
   return createTurnNotifier({
+    server: 'https://ngertiin.example',
     credentials: () => (configured ? credentials : null),
     devices: store,
     send: async (_credentials, request) => {
@@ -88,7 +90,7 @@ function notifier(overrides: Partial<TurnNotifierDeps> = {}) {
     conversation: async (sessionId) => ({
       userId: 'owner-1',
       title: 'Clear the cache',
-      teamId: 'team-from-doc',
+      teamId: 'team-1',
       watcherIds: watchers[sessionId] ?? ['user-1'],
     }),
     proposedPlanNumber: async () => planNumber,
@@ -215,7 +217,6 @@ describe('turn notifier', () => {
           sound: 'default',
           'thread-id': 'session-1',
           category: 'REPLY',
-          'mutable-content': 1,
         },
         sessionId: 'session-1',
         teamId: 'team-1',
@@ -310,7 +311,7 @@ describe('turn notifier', () => {
 
     expect(sent).toHaveLength(2)
     expect(sent[0]?.payload).toMatchObject({
-      aps: { alert: { body: 'Waiting for your approval: kubectl delete pod' } },
+      aps: { alert: { body: 'Waiting for your approval' } },
     })
   })
 
@@ -335,7 +336,7 @@ describe('turn notifier', () => {
     expect(removed).toEqual(['aa'])
   })
 
-  test('falls back to the conversation team and first message', async () => {
+  test('falls back to the conversation team without exposing the first message', async () => {
     await notifier({
       conversation: async () => ({
         userId: 'owner-1',
@@ -347,7 +348,7 @@ describe('turn notifier', () => {
     }).runEnded(run({ trace: { userId: 'user-1' } }))
 
     expect(sent[0]?.payload).toMatchObject({
-      aps: { alert: { title: 'why is prod slow' } },
+      aps: { alert: { title: 'Ngertiin' } },
       teamId: 'team-2',
     })
   })
@@ -393,8 +394,13 @@ describe('turn notifier', () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
 
     expect(sent.map((r) => r.payload)).toEqual([
-      { accountId: 'user-1', aps: { badge: 0 } },
-      { accountId: 'user-1', aps: { badge: 0 } },
+      ...Array(2).fill({
+        server: 'https://ngertiin.example',
+        accountId: 'user-1',
+        kind: 'badge',
+        badge: 0,
+        aps: { badge: 0, 'content-available': 1 },
+      }),
     ])
     expect(sent[0]?.collapseId).toBe('badge')
     n.badgeChanged('user-1')
@@ -647,7 +653,7 @@ test('placeholder text never suppresses a real permission approval', async () =>
     }),
   )
   expect(sent[0]?.payload).toMatchObject({
-    aps: { alert: { body: 'Waiting for your approval: Terminal' } },
+    aps: { alert: { body: 'Waiting for your approval' } },
   })
 })
 
@@ -659,7 +665,7 @@ describe('nudge', () => {
     body: 'Shant asked you',
   }
 
-  test("a Bot's channel post carries its own face, not the channel's, and wakes the extension", async () => {
+  test("a Bot's channel post carries its own face without requiring a notification extension", async () => {
     await notifier({ conversation: async () => ({ userId: 'owner-1', kind: 'channel' }) }).nudge(
       'user-1',
       {
@@ -669,19 +675,18 @@ describe('nudge', () => {
         subtitle: 'Release',
         body: 'The build is green.',
         speaker: { isBot: true, avatar: '07-ada' },
-        aps: { 'mutable-content': 1 },
       },
     )
 
     expect(sent[0]?.payload).toMatchObject({
       aps: {
         alert: { title: 'Ada', subtitle: 'Release', body: 'The build is green.' },
-        'mutable-content': 1,
       },
       agentIdentity: { isBot: true, avatar: '07-ada' },
       sessionId: 'chan-1',
     })
     expect(sent[0]?.payload.aps).not.toHaveProperty('category')
+    expect(sent[0]?.payload.aps).not.toHaveProperty('mutable-content')
   })
 
   test('someone who can read the conversation gets a push that opens it', async () => {
@@ -705,6 +710,18 @@ describe('nudge', () => {
     expect(sent[0]?.collapseId).toBe('nudge:user-1')
   })
 
+  test('channel previews require current access and only a current watcher gets a Bot reply', async () => {
+    watchers['session-9'] = []
+    await notifier().nudge('user-1', push, 'watcher')
+    lostAccess = ['user-1']
+    await notifier().nudge('user-1', push, 'reader')
+    expect(sent).toHaveLength(0)
+    lostAccess = []
+    watchers['session-9'] = ['user-1']
+    await notifier().nudge('user-1', { ...push, reply: true }, 'watcher')
+    expect(sent[0]?.payload.aps).toMatchObject({ category: 'REPLY' })
+  })
+
   test('a repeat inside the coalescing window sends nothing', async () => {
     const n = notifier()
 
@@ -712,5 +729,268 @@ describe('nudge', () => {
     await n.nudge('user-1', push)
 
     expect(sent).toHaveLength(2)
+  })
+})
+
+describe('phone decision lifecycle', () => {
+  const source = {
+    userId: 'user-1',
+    sessionId: 'session-1',
+    teamId: 'team-1',
+    title: 'Review',
+    firstMessage: 'private prompt',
+    createdAt: new Date(),
+    lastActiveAt: new Date(),
+    messageCount: 1,
+    watcherIds: ['user-1'],
+  }
+  const ask = (id = 'wait-1') =>
+    run({
+      userId: source.userId,
+      frames: [
+        frame({ type: 'tool-input-start', toolName: 'private command', toolCallId: 'tool' }),
+        frame({
+          type: 'tool-approval-request',
+          approvalId: 'openab:' + id,
+          toolCallId: 'tool',
+          expiresAt: now + 480_000,
+        }),
+      ],
+    })
+  const phone = (key: string, enabled = true) => ({
+    ...device(key),
+    registrationId: key,
+    authSessionId: 'auth-' + key,
+    lockScreenAnswers: enabled,
+  })
+  function setup(options: Partial<TurnNotifierDeps> = {}) {
+    devices = [phone('a'), phone('b'), phone('c', false)]
+    const grants: unknown[] = []
+    let open = true
+    let watched = true
+    const service = notifier({
+      conversation: async () => source,
+      decisions: {
+        open: localAlerts(() => now),
+        current: async () =>
+          open && watched
+            ? { source, actionable: true, expected: { category: 'preference', version: 'version' } }
+            : null,
+        watched: async () => (watched ? source : null),
+        mint: async (grant, ttl) => {
+          grants.push({ grant, ttl })
+          return 'button-' + grant.registrationId
+        },
+      },
+      ...options,
+    })
+    return {
+      service,
+      grants,
+      unwatch: () => {
+        watched = false
+      },
+      answer: () => {
+        open = false
+      },
+    }
+  }
+
+  test('grants belong to one phone, honor opt-out and withdraw once even on concurrent close', async () => {
+    const { service, grants, answer } = setup()
+    await service.approvalRequested(ask())
+    expect(sent).toHaveLength(3)
+    expect(grants).toHaveLength(2)
+    expect(grants[0]).toMatchObject({
+      ttl: 480,
+      grant: {
+        kind: 'permission',
+        id: 'wait-1',
+        deviceId: 'device-a',
+        authSessionId: 'auth-a',
+        registrationId: 'a',
+      },
+    })
+    const forPhone = (id: string) => sent.find((entry) => entry.deviceToken === id)!
+    expect(forPhone('a')).toMatchObject({
+      collapseId: 'decision:wait-1',
+      payload: {
+        server: 'https://ngertiin.example',
+        accountId: 'user-1',
+        teamId: 'team-1',
+        sessionId: 'session-1',
+        decision: {
+          kind: 'permission',
+          id: 'wait-1',
+          expiresAt: new Date(now + 480_000).toISOString(),
+          answerToken: 'button-a',
+        },
+        aps: {
+          'interruption-level': 'time-sensitive',
+          category: 'NGERTIIN_PERMISSION',
+          sound: 'default',
+        },
+      },
+    })
+    expect(forPhone('b').payload.decision).toMatchObject({ answerToken: 'button-b' })
+    expect(forPhone('c').payload.decision).not.toHaveProperty('answerToken')
+    expect(forPhone('c').payload.aps).not.toHaveProperty('category')
+    expect(JSON.stringify(sent)).not.toContain('private')
+    await service.decisionsClosed('session-1', ['wait-1'])
+    expect(sent).toHaveLength(3)
+    answer()
+    devices.push(phone('new-phone'))
+    await Promise.all([
+      service.decisionsClosed('session-1', []),
+      service.decisionClosed('session-1', 'permission', 'wait-1'),
+    ])
+    expect(sent).toHaveLength(6)
+    for (const item of sent.slice(3)) {
+      expect(item.collapseId).toBe('decision:wait-1')
+      expect(item.payload.aps).toMatchObject({
+        'interruption-level': 'passive',
+        alert: { body: 'Already answered' },
+      })
+      expect(item.payload.aps).not.toHaveProperty('category')
+      expect(item.payload.aps).not.toHaveProperty('sound')
+      expect(item.payload).not.toHaveProperty('decision')
+    }
+    await service.decisionsClosed('session-1', [])
+    expect(sent).toHaveLength(6)
+  })
+
+  test('a stale wait never falls through to the generic approval notification', async () => {
+    const { service, grants } = setup()
+    const pending = ask()
+    now += 480_000
+    await service.approvalRequested(pending)
+    expect(sent).toEqual([])
+    expect(grants).toEqual([])
+  })
+
+  test('a deadline alone passively replaces the approval once, before a later runtime snapshot', async () => {
+    const { service } = setup()
+    await service.approvalRequested(ask())
+    expect(scheduled[0]?.delayMs).toBe(480_000)
+    now += 480_000
+    scheduled[0]!.work()
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(sent).toHaveLength(6)
+    expect(sent.at(-1)?.payload.aps).toMatchObject({ alert: { body: 'This request timed out' } })
+    await service.decisionsClosed('session-1', [])
+    expect(sent).toHaveLength(6)
+  })
+
+  test('each wait has a separate action and expiry, with no subsequent pushes to a lost watcher', async () => {
+    const { service, unwatch } = setup()
+    await service.approvalRequested(ask())
+    await service.approvalRequested(ask('wait-2'))
+    expect(sent).toHaveLength(6)
+    now += 480_000
+    await service.decisionsClosed('session-1', ['wait-2'])
+    expect(sent).toHaveLength(9)
+    expect(sent.at(-1)?.payload.aps).toMatchObject({ alert: { body: 'This request timed out' } })
+    unwatch()
+    await service.decisionsClosed('session-1', [])
+    await service.approvalRequested(ask('wait-3'))
+    expect(sent).toHaveLength(9)
+  })
+
+  test('a question survives runtime snapshots and opens its DM, while the grant names its Bot', async () => {
+    const { service, grants } = setup()
+    await service.questionRequested({
+      kind: 'question',
+      sessionId: 'session-1',
+      id: 'q',
+      teamId: 'team-1',
+      channelId: 'dm',
+      userId: 'user-1',
+    })
+    expect(grants[0]).toMatchObject({
+      ttl: 3600,
+      grant: { id: 'q', sessionId: 'session-1', channelId: 'dm', expected: { version: 'version' } },
+    })
+    expect(sent.find((entry) => entry.deviceToken === 'a')?.payload).toMatchObject({
+      sessionId: 'dm',
+      aps: { category: 'NGERTIIN_QUESTION' },
+    })
+    await service.decisionsClosed('session-1', [])
+    expect(sent).toHaveLength(3)
+    await service.decisionClosed('session-1', 'question', 'q')
+    expect(sent).toHaveLength(6)
+  })
+
+  test('a question already answered during delivery gets its immediate replacement', async () => {
+    const { service, answer } = setup({
+      send: async (_credentials, request) => {
+        sent.push(request)
+        answer()
+        return { status: 200 }
+      },
+    })
+    await service.questionRequested({
+      kind: 'question',
+      sessionId: 'session-1',
+      id: 'q',
+      teamId: 'team-1',
+      userId: 'user-1',
+    })
+    expect(sent).toHaveLength(6)
+    expect(sent.at(-1)?.payload.aps).toMatchObject({ alert: { body: 'Already answered' } })
+  })
+
+  test('a question edited during dispatch loses the outdated button', async () => {
+    let version = 'initial'
+    const { service } = setup({
+      decisions: {
+        open: localAlerts(),
+        watched: async () => source,
+        mint: async () => 'button',
+        current: async () => ({
+          source,
+          actionable: true,
+          expected: { category: 'preference', version },
+        }),
+      },
+      send: async (_credentials, request) => {
+        sent.push(request)
+        version = 'changed'
+        return { status: 200 }
+      },
+    })
+    await service.questionRequested({
+      kind: 'question',
+      sessionId: 'session-1',
+      id: 'q',
+      teamId: 'team-1',
+      userId: 'user-1',
+    })
+    expect(sent).toHaveLength(6)
+    expect(sent.at(-1)?.payload.aps).toMatchObject({ alert: { body: 'This question changed' } })
+    expect(sent.at(-1)?.payload).not.toHaveProperty('decision')
+  })
+
+  test('Code task notifications do not use a title, prompt or command from the project', async () => {
+    const { service } = setup({
+      decisions: {
+        open: localAlerts(),
+        watched: async () => source,
+        mint: async () => null,
+        current: async () => ({
+          source: {
+            ...source,
+            title: 'private task',
+            workspace: { projectId: 'private-id' } as never,
+          },
+          actionable: true,
+        }),
+      },
+    })
+    await service.approvalRequested(ask())
+    expect(sent[0]?.payload.aps).toMatchObject({
+      alert: { title: 'Ngertiin · Code', body: 'A Code task has an update.' },
+    })
+    expect(sent[0]?.payload.aps).not.toHaveProperty('category')
+    expect(JSON.stringify(sent)).not.toContain('private')
   })
 })

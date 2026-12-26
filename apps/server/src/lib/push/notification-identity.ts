@@ -2,6 +2,7 @@ import { botAvatarSchema } from '../agent/bot-avatars.ts'
 import { isOpenAbProvider } from '../claude-code-preview/runtime-provider.ts'
 
 import type { watcherCanRead } from './watchers'
+import type { InputRequest } from '../agent/db/pending-decision'
 
 export type PushConversation = Parameters<typeof watcherCanRead>[0] & {
   kind?: 'channel'
@@ -11,6 +12,9 @@ export type PushConversation = Parameters<typeof watcherCanRead>[0] & {
   firstMessage?: string
   workspace?: { projectId?: string }
   watcherIds?: string[]
+  inputRequests?: InputRequest[]
+  archivedAt?: Date
+  memberArchivedAt?: Record<string, Date>
 }
 
 /** Canonical Bot identity is a non-channel session with an avatar, as in /:sessionId/bot.

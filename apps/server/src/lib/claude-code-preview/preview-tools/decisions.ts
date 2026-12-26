@@ -18,6 +18,7 @@ import { secretFieldsOf, withoutSecretCard } from '@/lib/agent/tools-skilled/dec
 import { createLocalTools } from '@/lib/agent/tools-skilled/local-tools'
 import { toolError, toolResult } from '@/lib/mcp/protocol'
 import { logError, logEvent } from '@/lib/observability'
+import { notifyChannelQuestion } from '@/lib/push/notify'
 
 import { registerPreviewWait } from '../decision-waiter'
 import { previewRunStreamId, publishPreviewFrame } from '../run-frame-bridge'
@@ -165,7 +166,7 @@ function requestHandler(
       })) as ExplicitUserDecision & Record<string, unknown>
       const { category, question, body, options: choices, multiSelect, questions } = output
 
-      const destination = await askInChannel(ctx, category, question)
+      const destination = await askInChannel(ctx, category)
 
       if (destination.channelId && category === 'preference' && !multiSelect && choices?.length) {
         const { rememberBriefingQuestion } = await import('@/lib/agent/proactive-replies')
@@ -200,10 +201,22 @@ function requestHandler(
           askedAt: new Date(),
         },
         ctx.streamId,
-      ).catch((err: unknown) => {
-        // The card is already in the transcript; only the Inbox misses it.
-        logError('agent.pending_decision.persist_failed', err, { session_id: ctx.sessionId })
-      })
+      )
+        .then(() => {
+          // Channel turns do not publish a final message. Alert only after the exact card exists.
+          if (destination.channelId)
+            notifyChannelQuestion({
+              sessionId: ctx.sessionId,
+              channelId: destination.channelId,
+              teamId: ctx.teamId,
+              userId: requestOwner(ctx),
+              id: toolCallId,
+            })
+        })
+        .catch((err: unknown) => {
+          // The card is already in the transcript; only the Inbox misses it.
+          logError('agent.pending_decision.persist_failed', err, { session_id: ctx.sessionId })
+        })
 
       return { ...output, requestId: toolCallId }
     })

@@ -2,11 +2,13 @@ import { z } from 'zod'
 
 import { getReadableConversation, resolveInputRequest } from '@/lib/agent/db'
 import { snoozeInputRequest } from '@/lib/agent/db/pending-decision'
-import { answerDecision, dismissDecision } from '@/lib/agent/decision-answer'
+import { answerInputRequest } from '@/lib/agent/answer-input-request'
+import { dismissDecision } from '@/lib/agent/decision-answer'
 import { canReplyIn } from '@/lib/agent/devices/conversation-computer'
 import { createMessageMetadata } from '@/lib/agent/message-attribution'
 import { AppError } from '@/lib/errors'
 import { logEvent } from '@/lib/observability'
+import { notifyQuestionClosed } from '@/lib/push/notify'
 
 import { agent } from './router'
 import { readTeamIdCandidate, resolveVerifiedTeamId } from './team-scope'
@@ -83,13 +85,19 @@ agent.post('/conversations/:sessionId/decisions/:toolCallId/resolve', async (c) 
       ? await dismiss(conversation, toolCallId, userId, reason)
       : await resolveInputRequest(sessionId, conversation.userId, toolCallId)
 
-  if (resolved)
+  if (resolved) {
+    notifyQuestionClosed(
+      sessionId,
+      toolCallId,
+      resolution === 'dismissed' ? 'This request is closed' : undefined,
+    )
     logEvent('info', 'agent.pending_decision.resolved', {
       user_id: userId,
       session_id: sessionId,
       tool_call_id: toolCallId,
       resolution,
     })
+  }
 
   return c.json({ ok: true, resolved })
 })
@@ -150,63 +158,16 @@ agent.post('/conversations/:sessionId/decisions/:requestId/answer', async (c) =>
   const conversation = await getReadableConversation(sessionId, userId, teamId)
 
   if (!conversation?.teamId) throw new AppError(404, 'not_found', 'Conversation not found')
-  if (!(await canReplyIn(conversation, userId)))
-    throw new AppError(403, 'conversation_read_only', 'You can only view this conversation')
   const answer = answerBody.safeParse(await c.req.json().catch(() => null))
 
   if (!answer.success || requestId.length > 200)
     throw new AppError(400, 'invalid_request', 'An answer needs choices, text or questions')
-  const current = conversation.inputRequests?.find((item) => item.id === requestId)
-  const { expected, ...value } = answer.data
-
-  if (current?.skillImport && !c.get('sessionId'))
-    throw new AppError(403, 'forbidden', 'Approve this installation in your signed-in account.')
-
-  if (!current || current.status !== 'open')
-    throw new AppError(409, 'decision_already_answered', 'This question is no longer open.')
-  if (
-    (!expected && current.updatedAt) ||
-    (expected &&
-      (current.category !== expected.category ||
-        (current.updatedAt ?? current.askedAt).toISOString() !== expected.version))
-  )
-    throw new AppError(
-      409,
-      'decision_changed',
-      'This question changed. Refresh it before answering.',
-    )
-  if (expected?.originId) {
-    const origin = await getReadableConversation(expected.originId, userId, teamId)
-    const { canAnswerLinkedQuestion } = await import('@/lib/agent/work-feed')
-
-    if (!origin || !(await canAnswerLinkedQuestion(origin, userId, sessionId, requestId)))
-      throw new AppError(403, 'decision_access_changed', 'Open this question in your Inbox.')
-  }
-  if (conversation.archivedAt || conversation.memberArchivedAt?.[userId])
-    throw new AppError(409, 'task_archived', 'Restore this task first.')
-  if (conversation.workspace?.projectId) {
-    const { requireProject } = await import('@/lib/agent/projects/store')
-    const { resolveProjectComputer } = await import('@/lib/agent/projects/host')
-    const scope = { ownerId: conversation.userId, teamId: conversation.teamId }
-    const project = await requireProject(scope, conversation.workspace.projectId)
-
-    if (project.archivedAt || project.unregisteredAt)
-      throw new AppError(403, 'project_unavailable', 'Restore access to this Project first.')
-    await resolveProjectComputer(scope, project.computer.deviceId, project.computer.ownerId)
-  }
-  const { sender } = await createMessageMetadata(userId, 'ngertiin')
-
-  await answerDecision({
+  await answerInputRequest({
     conversation,
+    userId,
     requestId,
-    answer: value,
-    actor: { id: userId, displayName: sender.displayName, avatarURL: sender.avatarURL },
-    teamId: conversation.teamId,
-  })
-  logEvent('info', 'agent.pending_decision.answered', {
-    user_id: userId,
-    session_id: sessionId,
-    tool_call_id: requestId,
+    signedIn: Boolean(c.get('sessionId')),
+    answer: answer.data,
   })
 
   return c.json({ ok: true })

@@ -155,7 +155,10 @@ export async function answerInputRequest(args: {
     )
   // A plan's question stays open until the plan itself is decided.
   if (request?.planId) await applyPlanAnswer(request.planId, args)
-  else await resolveInputRequest(args.sessionId, args.userId, args.requestId)
+  else if (await resolveInputRequest(args.sessionId, args.userId, args.requestId)) {
+    const { notifyQuestionClosed } = await import('@/lib/push/notify')
+    notifyQuestionClosed(args.sessionId, args.requestId)
+  }
 }
 
 async function applyPlanAnswer(

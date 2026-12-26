@@ -13,7 +13,8 @@ const shared = {
 
 describe('watcherCanRead', () => {
   test('the owner and a current participant still in the team may be notified', async () => {
-    expect(await watcherCanRead(shared, 'owner', removed)).toBe(true)
+    expect(await watcherCanRead(shared, 'owner', member)).toBe(true)
+    expect(await watcherCanRead(shared, 'owner', removed)).toBe(false)
     expect(await watcherCanRead(shared, 'b', member)).toBe(true)
   })
 
@@ -38,8 +39,7 @@ describe('readingWatchers', () => {
     const channel = { ...shared, watcherIds: ['owner', 'b', 'gone'] }
 
     expect(await readingWatchers(channel, member)).toEqual(['owner', 'b'])
-    // Out of the team, only the owner is left.
-    expect(await readingWatchers(channel, removed)).toEqual(['owner'])
+    expect(await readingWatchers(channel, removed)).toEqual([])
     expect(await readingWatchers(shared, member)).toEqual([])
   })
 })

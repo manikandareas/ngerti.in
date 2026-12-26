@@ -26,7 +26,7 @@ describe('classifyTurn', () => {
     expect(outcomeBody(outcome!, null)).toBe('The cache is 1.2 GB.')
   })
 
-  test('an approval gate names the tool it waits on', () => {
+  test('an approval never exposes a tool title or command', () => {
     const frames = [
       frame({ type: 'tool-input-start', toolCallId: 'c9', toolName: 'rm -rf /tmp/cache' }),
       frame({ type: 'tool-approval-request', toolCallId: 'c9', approvalId: 'a1' }),
@@ -36,8 +36,8 @@ describe('classifyTurn', () => {
 
     const outcome = classifyTurn({ frames, aborted: false, awaitingAuthorization: true })
 
-    expect(outcome).toEqual({ kind: 'approval', toolName: 'rm -rf /tmp/cache' })
-    expect(outcomeBody(outcome!, null)).toBe('Waiting for your approval: rm -rf /tmp/cache')
+    expect(outcome).toEqual({ kind: 'approval' })
+    expect(outcomeBody(outcome!, null)).toBe('Waiting for your approval')
   })
 
   test('a runtime parked on a plan is an approval, and the plan number wins the body', () => {

@@ -14,8 +14,8 @@ export async function watcherCanRead(
   userId: string,
   isMember: (userId: string, teamId: string) => Promise<unknown> = getTeamMembership,
 ): Promise<boolean> {
-  if (conversation.userId === userId) return true
-  if (!conversation.teamId || !readsConversation(conversation, userId)) return false
+  if (!conversation.teamId) return conversation.userId === userId
+  if (!readsConversation(conversation, userId)) return false
 
   return Boolean(await isMember(userId, conversation.teamId))
 }

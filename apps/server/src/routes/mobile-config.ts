@@ -1,6 +1,8 @@
 import { Hono } from 'hono'
 
 import { config } from '@/config'
+import { apnsCredentials } from '@/lib/push/apns'
+import { fcmProjectId } from '@/lib/push/fcm'
 import { redisEnabled } from '@/lib/redis'
 
 /** Raise only when an app already in the stores would misbehave. */
@@ -35,5 +37,8 @@ export const mobileConfigRoute = createMobileConfigRoute(() => ({
   webUrl: config.auth.workspaceOrigin ?? config.auth.publicBaseUrl,
   // A pairing code lives in Redis, which a small deployment may not have.
   pairing: redisEnabled(),
-  push: { ios: false, android: false },
+  push: {
+    ios: apnsCredentials()?.bundleId === 'ai.ngertiin.ios',
+    android: Boolean(fcmProjectId()),
+  },
 }))

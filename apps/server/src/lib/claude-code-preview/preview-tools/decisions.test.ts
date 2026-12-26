@@ -460,7 +460,7 @@ describe('decision tool module', () => {
       {
         sessionId: 'conv-1',
         userId: 'u1',
-        'inputRequests.id': 'ngertiin-1',
+        inputRequests: { $elemMatch: { id: 'ngertiin-1', skillImport: { $exists: false } } },
       },
       {
         $set: {

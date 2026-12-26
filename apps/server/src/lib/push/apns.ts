@@ -21,6 +21,8 @@ export type ApnsRequest = {
   environment: ApnsEnvironment
   payload: Record<string, unknown>
   collapseId?: string
+  priority?: 5 | 10
+  expiresAt?: number
   /** Live Activity updates go to the activity's own token under their own topic. */
   pushType?: 'alert' | 'liveactivity'
 }
@@ -43,8 +45,7 @@ const HOSTS: Record<ApnsEnvironment, string> = {
 const JWT_TTL_MS = 45 * 60 * 1000
 const REQUEST_TIMEOUT_MS = 10_000
 
-// mutable-content hands the alert to the iOS extension that shows the Agent's avatar.
-export const SESSION_ALERT_APS = { sound: 'default', category: 'REPLY', 'mutable-content': 1 }
+export const SESSION_ALERT_APS = { sound: 'default' }
 
 export function apnsCredentials(): ApnsCredentials | null {
   const { keyId, teamId, bundleId, privateKey, environment } = config.apns
@@ -233,11 +234,12 @@ export async function sendApns(
         ? `${credentials.bundleId}.push-type.liveactivity`
         : credentials.bundleId,
     'apns-push-type': pushType,
-    'apns-priority': '10',
+    'apns-priority': String(request.priority ?? 10),
     'content-type': 'application/json',
   }
 
   if (request.collapseId) headers['apns-collapse-id'] = request.collapseId.slice(0, 64)
+  if (request.expiresAt) headers['apns-expiration'] = String(Math.floor(request.expiresAt / 1000))
   const body = JSON.stringify(request.payload)
 
   for (let attempt = 1; ; attempt++) {

@@ -17,6 +17,7 @@ export async function sendIos(
   devices: PushDevice[],
   payload: Record<string, unknown>,
   collapseId: string,
+  options?: Pick<ApnsRequest, 'priority' | 'expiresAt'>,
 ): Promise<PushDevice[]> {
   const credentials = deps.credentials()
   const failed: PushDevice[] = []
@@ -32,10 +33,11 @@ export async function sendIos(
             environment: device.environment,
             payload,
             collapseId,
+            ...options,
           })
 
           if (isDeadToken(response)) {
-            await deps.devices.removeToken(device.token)
+            await deps.devices.removeToken(device.token, device.registrationId)
           } else if (response.status !== 200) {
             failed.push(device)
             logEvent('warn', 'push.apns.rejected', {

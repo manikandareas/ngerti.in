@@ -1,10 +1,20 @@
+import { randomUUID } from 'node:crypto'
+import { ObjectId } from 'mongodb'
+
 import { db } from '@/lib/db'
+import { getNgertiinUserForCredential } from '@/lib/identity/auth'
+import { userSessions } from '@/lib/identity/sessions'
 
 import type { ApnsEnvironment } from './apns'
 import type { Collection } from 'mongodb'
 
 export type PushDevice = {
   userId: string
+  /** Sign-in session, distinct from a Bot's conversation id. Never supplied by the phone. */
+  authSessionId?: string
+  /** Rotates when the device, its owner, sign-in or answer preference changes. */
+  registrationId?: string
+  lockScreenAnswers?: boolean
   token: string
   deviceId: string
   platform: 'ios' | 'android'
@@ -35,16 +45,28 @@ export type PushDeviceRegistration = Pick<
   | 'projectId'
   | 'liveActivityStartToken'
   | 'computerAlerts'
+  | 'lockScreenAnswers'
 >
 
 export type PushDeviceStore = {
-  register: (userId: string, device: PushDeviceRegistration) => Promise<void>
-  unregister: (userId: string, token: string) => Promise<void>
+  register: (userId: string, device: PushDeviceRegistration, authSessionId: string) => Promise<void>
+  unregister: (userId: string, token: string, authSessionId: string) => Promise<void>
   listForUser: (userId: string) => Promise<PushDevice[]>
-  removeToken: (token: string) => Promise<void>
+  removeToken: (token: string, registrationId?: string) => Promise<void>
 }
 
 const pushDevices = (): Collection<PushDevice> => db().collection<PushDevice>('push_devices')
+
+/** The live session check also covers TTL expiry and any cleanup missed during a restart. */
+export async function forgetSignedOutPhones(
+  userId: string,
+  scope?: { only: string } | { except: string },
+) {
+  await pushDevices().deleteMany({
+    userId,
+    ...(scope ? { authSessionId: 'only' in scope ? scope.only : { $ne: scope.except } } : {}),
+  })
+}
 
 export async function setupPushDeviceIndexes(): Promise<void> {
   const collection = pushDevices()
@@ -53,11 +75,54 @@ export async function setupPushDeviceIndexes(): Promise<void> {
   await collection.createIndex({ userId: 1, deviceId: 1 }, { name: 'push_device_user_device' })
 }
 
-export const pushDeviceStore: PushDeviceStore = {
+/** Reading a push destination never extends the idle life of a sign-in. */
+async function liveDevice(device: PushDevice) {
+  const { userId, authSessionId } = device
+
+  if (!authSessionId || !ObjectId.isValid(authSessionId)) return false
+  const session = await userSessions().findOne(
+    { _id: new ObjectId(authSessionId), userId, expiresAt: { $gt: new Date() } },
+    { projection: { createdAt: 1 } },
+  )
+  return !!session && !!(await getNgertiinUserForCredential(userId, session.createdAt))
+}
+
+export const pushDeviceStore: PushDeviceStore & {
+  clearLiveActivityStartToken: (
+    userId: string,
+    deviceId: string,
+    expectedToken: string,
+  ) => Promise<void>
+} = {
+  // APNs may reject an old start token after the phone has already uploaded a new one.
+  async clearLiveActivityStartToken(userId, deviceId, expectedToken) {
+    await pushDevices().updateOne(
+      { userId, deviceId, liveActivityStartToken: expectedToken },
+      {
+        $unset: { liveActivityStartToken: '', liveActivityStartedAt: '', liveActivityPending: '' },
+      },
+    )
+  },
   // Keyed by the APNs token, so a phone that changes hands between accounts
   // moves to the new user; a device's rotated token replaces its old one.
-  async register(userId, device) {
+  async register(userId, device, authSessionId) {
     const now = new Date()
+    const previous = await pushDevices().findOne({
+      userId,
+      authSessionId,
+      token: device.token,
+      deviceId: device.deviceId,
+      platform: device.platform,
+      environment: device.environment,
+    })
+    const lockScreenAnswers = device.lockScreenAnswers === true
+    const registrationId =
+      previous?.registrationId &&
+      previous.lockScreenAnswers === lockScreenAnswers &&
+      previous.projectId === device.projectId &&
+      previous.bundleId === device.bundleId
+        ? previous.registrationId
+        : randomUUID()
 
     await pushDevices().deleteMany({
       userId,
@@ -66,18 +131,54 @@ export const pushDeviceStore: PushDeviceStore = {
     })
     await pushDevices().updateOne(
       { token: device.token },
-      { $set: { ...device, userId, updatedAt: now }, $setOnInsert: { createdAt: now } },
+      {
+        $set: {
+          ...device,
+          userId,
+          authSessionId,
+          registrationId,
+          lockScreenAnswers,
+          updatedAt: now,
+        },
+        $setOnInsert: { createdAt: now },
+        ...(!previous
+          ? {
+              $unset: {
+                liveActivityPending: '' as const,
+                liveActivityStartedAt: '' as const,
+                ...(!device.liveActivityStartToken ? { liveActivityStartToken: '' as const } : {}),
+                ...(!device.projectId ? { projectId: '' as const } : {}),
+                ...(!device.bundleId ? { bundleId: '' as const } : {}),
+                ...(device.computerAlerts === undefined ? { computerAlerts: '' as const } : {}),
+              },
+            }
+          : {}),
+      },
       { upsert: true },
     )
   },
-  async unregister(userId, token) {
-    await pushDevices().deleteOne({ userId, token })
+  async unregister(userId, token, authSessionId) {
+    await pushDevices().deleteOne({ userId, token, authSessionId })
   },
   async listForUser(userId) {
-    return pushDevices().find({ userId }).toArray()
+    const rows = await pushDevices().find({ userId }).toArray()
+    const valid = await Promise.all(rows.map(liveDevice))
+    // Reap expired or pre-session registrations without deleting a concurrent re-registration.
+    await Promise.all(
+      rows
+        .filter((_, index) => !valid[index])
+        .map((device) =>
+          pushDevices().deleteOne({
+            userId,
+            token: device.token,
+            registrationId: device.registrationId ?? { $exists: false },
+          }),
+        ),
+    )
+    return rows.filter((_, index) => valid[index])
   },
-  async removeToken(token) {
-    await pushDevices().deleteOne({ token })
+  async removeToken(token, registrationId) {
+    await pushDevices().deleteOne({ token, ...(registrationId ? { registrationId } : {}) })
   },
 }
 

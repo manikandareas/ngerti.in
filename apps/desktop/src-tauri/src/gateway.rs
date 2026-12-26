@@ -34,6 +34,10 @@ use tokio::{io::AsyncReadExt, net::TcpListener, sync::Mutex};
 use tokio_util::{io::ReaderStream, sync::CancellationToken};
 
 #[cfg(target_os = "macos")]
+#[path = "cloud_export.rs"]
+mod cloud_export;
+
+#[cfg(target_os = "macos")]
 #[path = "website/mod.rs"]
 mod website;
 
@@ -356,6 +360,16 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             Ok(icon) => axum::Json(icon).into_response(),
             Err(_) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
         };
+    }
+    #[cfg(target_os = "macos")]
+    if path == "/_workspace/desktop-cloud-export" {
+        if request.method() != Method::POST
+            || origin != Some(&state.origin)
+            || !has_desktop_token(&state, headers)
+        {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        return cloud_export::handle(&state, request).await.into_response();
     }
     #[cfg(target_os = "macos")]
     if path == "/_workspace/desktop-website-credentials" {

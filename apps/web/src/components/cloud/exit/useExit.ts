@@ -5,7 +5,8 @@ import { parseAtlasError } from '../../../api/errors'
 import { useCurrentUser } from '../../../hooks/useCurrentUser'
 import { needsStepUp, withStepUp } from '../../../lib/stepUp'
 import { downloadWorkspaceZip } from '../../../workspace-download'
-import { workspaceError, workspaceFetch } from '../../../workspace-request'
+import { workspaceDesktopBridge } from '../../../workspace-oauth'
+import { workspaceDocumentSignal, workspaceError, workspaceFetch } from '../../../workspace-request'
 
 import { say } from './copy'
 
@@ -62,8 +63,18 @@ export function useExportDownload(teamId: string) {
   return useMutation({
     networkMode: 'always',
     retry: false,
-    mutationFn: async (id: string) => {
-      const signal = AbortSignal.timeout(600_000)
+    mutationFn: async (id: string): Promise<'saved' | 'started' | undefined> => {
+      const signal = AbortSignal.any([AbortSignal.timeout(600_000), workspaceDocumentSignal()])
+      const desktop = workspaceDesktopBridge()
+
+      if (desktop?.saveCloudExport) {
+        const result = await desktop.saveCloudExport(teamId, id, signal)
+
+        if (result.status === 204) return
+        if (result.status === 201) return 'saved'
+        if (result.status === 507) throw new ExportSaveError()
+        throw await workspaceError(result)
+      }
       const response = await workspaceFetch(
         path(teamId, `exports/${encodeURIComponent(id)}/download`),
         'GET',
@@ -72,16 +83,23 @@ export function useExportDownload(teamId: string) {
       )
 
       if (!response.ok) throw await workspaceError(response)
-      await downloadWorkspaceZip(response, 'ngertiin-private-export.zip', signal)
+      await downloadWorkspaceZip(response, 'ngertiin-private-export.zip', signal, {
+        verifyExport: true,
+      })
+
+      return 'started'
     },
   })
 }
 
 const GONE = new Set(['not_found', 'export_expired'])
 
+class ExportSaveError extends Error {}
+
 export const exportGone = (error: unknown) => GONE.has(parseAtlasError(error).code ?? '')
 
 export function exitError(error: unknown) {
+  if (error instanceof ExportSaveError) return say('saveFailed')
   const { code } = parseAtlasError(error)
 
   if (needsStepUp(error)) return say('verify')

@@ -66,6 +66,7 @@ type WorkspaceDesktopBridge = {
     signal: AbortSignal,
   ): Promise<WebsiteDevice>
   appVersion?: string
+  saveCloudExport?(teamId: string, exportId: string, signal: AbortSignal): Promise<Response>
   appIcon?(this: void, icon?: string): Promise<string>
   trayScope?(teamId: string | null): Promise<void>
   notificationPermission?(this: void, ask: boolean): Promise<NotificationPermission | 'unsupported'>

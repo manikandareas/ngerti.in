@@ -82,7 +82,7 @@ export function ExportDialog({
           <Button variant="ghost" disabled={busy} onClick={close}>
             {say('close')}
           </Button>
-          <Button disabled={busy || changed} onClick={start}>
+          <Button focusableWhenDisabled={busy} disabled={busy || changed} onClick={start}>
             {label()}
           </Button>
         </div>
@@ -99,7 +99,7 @@ export function ExportDialog({
           </>
         )}
         {changed && <p role="alert">{say('changed')}</p>}
-        {download.isSuccess && <p role="status">{say('downloaded')}</p>}
+        {download.data && <p role="status">{say(download.data)}</p>}
         {error && !busy && <p role="alert">{gone ? say('gone') : exitError(error)}</p>}
       </div>
     </Modal>

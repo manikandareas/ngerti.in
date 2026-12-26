@@ -151,6 +151,7 @@ function ConfirmComputer({
             {t('Cancel')}
           </Button>
           <Button
+            focusableWhenDisabled={isPending}
             disabled={isPending || changed}
             onClick={() =>
               mutation.mutate({ action: request.action, body: request.body }, { onSuccess: onDone })
@@ -227,6 +228,7 @@ export function ComputerControls({
   return (
     <section
       ref={section}
+      aria-label={t('Private Computer')}
       tabIndex={-1}
       className="flex flex-wrap items-start justify-between gap-3 border-t border-line-control/60 pt-4 text-[13px] leading-5 outline-none"
     >

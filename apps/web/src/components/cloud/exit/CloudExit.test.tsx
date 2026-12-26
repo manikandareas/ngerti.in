@@ -26,7 +26,7 @@ for (const [key, value] of Object.entries({
 
 type Sent = { path: string; body: unknown; key?: string }
 let sent: Sent[]
-let answers: (() => Response)[]
+let answers: (() => Response | Promise<Response>)[]
 let saved: string[]
 
 const refusal = (code: string, details?: unknown) => () =>
@@ -36,6 +36,7 @@ mock.module('../../../hooks/useCurrentUser', () => ({
   useCurrentUser: () => ({ id: 'user', cloudEnabled: true }),
 }))
 mock.module('../../../workspace-request', () => ({
+  workspaceDocumentSignal: () => new AbortController().signal,
   workspaceError: async (response: Response) =>
     new Error(`__ATLAS_API_ERROR__${await response.text()}`),
   workspaceFetch: (
@@ -150,6 +151,7 @@ beforeEach(() => {
   root = createRoot(box as unknown as HTMLElement)
 })
 afterEach(async () => {
+  Reflect.deleteProperty(dom, 'ngertiinDesktop')
   onStepUp(null)
   await act(() => root.unmount())
   box.remove()
@@ -167,10 +169,74 @@ test('an export shows its scope, size and deadline before downloading', async ()
   expect(box.textContent).toContain('Left out: 0 conversations and 1 attachments')
   await press(en.download)
   expect(saved).toEqual(['ngertiin-private-export.zip'])
+  expect(box.textContent).toContain(en.started)
+  expect(box.textContent).not.toContain(en.saved)
   expect(sent.map((row) => row.path)).toEqual([
     '/teams/team/cloud/exports',
     '/teams/team/cloud/exports/export/download',
   ])
+})
+
+test('a pending export keeps keyboard focus without accepting a second request', async () => {
+  const pending = Promise.withResolvers<Response>()
+
+  await draw(base)
+  await press(en.export)
+  answers = [() => pending.promise]
+  button(en.prepare)?.focus()
+  await press(en.prepare)
+  expect(button(en.preparing)?.getAttribute('aria-disabled')).toBe('true')
+  await press(en.preparing)
+  expect(sent).toHaveLength(1)
+  await act(async () => {
+    pending.resolve(prepared())
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  })
+  expect(dom.document.activeElement).toBe(button(en.download))
+})
+
+test('desktop keeps the prepared ZIP after cancellation and confirms only a completed save', async () => {
+  const requests: [string, string][] = []
+  const statuses = [204, 507, 201]
+
+  Object.assign(dom, {
+    ngertiinDesktop: {
+      saveCloudExport(team: string, id: string, signal: AbortSignal) {
+        expect(signal.aborted).toBe(false)
+        requests.push([team, id])
+
+        return Promise.resolve(new Response(null, { status: statuses.shift() }))
+      },
+    },
+  })
+  await draw(base)
+  await press(en.export)
+  answers = [prepared]
+  await press(en.prepare)
+  await press(en.download)
+  expect(box.querySelector('[role=alert]')).toBeNull()
+  expect(box.textContent).not.toContain(en.saved)
+  expect(box.textContent).not.toContain(en.started)
+  await press(en.download)
+  expect(box.querySelector('[role=alert]')?.textContent).toBe(en.saveFailed)
+  await press(en.download)
+  expect(box.querySelector('[role=alert]')).toBeNull()
+  expect(box.textContent).toContain(en.saved)
+  expect(requests).toEqual(Array(3).fill(['team', 'export']))
+  expect(sent).toHaveLength(1)
+  expect(saved).toEqual([])
+})
+
+test('desktop handles revocation while the save dialog is open', async () => {
+  Object.assign(dom, { ngertiinDesktop: { saveCloudExport: refusal('not_found') } })
+  await draw({ ...base, computer: { ...computer, state: 'ready' } })
+  await press(en.diskExport)
+  answers = [prepared]
+  await press(en.prepare)
+  await press(en.download)
+  expect(box.querySelector('[role=alert]')?.textContent).toBe(en.gone)
+  expect(button(en.prepare)).toBeDefined()
+  expect(saved).toEqual([])
 })
 
 test('a revoked export offers a new one', async () => {
@@ -186,7 +252,9 @@ test('a revoked export offers a new one', async () => {
 test('a deletion needs the typed word and names the exact Computer', async () => {
   await draw(base)
   await press(en.delete)
-  expect(box.textContent).toContain(en.lost)
+  const description = box.querySelector('input')?.getAttribute('aria-describedby')
+
+  expect(dom.document.getElementById(description ?? '')?.textContent).toBe(en.lost)
   expect(box.textContent).toContain(en.routines)
   expect(button(en.delete)?.disabled).toBe(true)
   await type('delete')

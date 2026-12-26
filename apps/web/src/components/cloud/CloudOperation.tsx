@@ -89,6 +89,7 @@ export function OperationRow({
             variant="secondary"
             size="sm"
             aria-describedby={label}
+            focusableWhenDisabled
             disabled={cancel.isPending}
             onClick={() =>
               cancel.mutate(

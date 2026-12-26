@@ -53,6 +53,15 @@
       platform: "darwin",
       appVersion: desktopAppVersion,
       websiteHeartbeat: true,
+      async saveCloudExport(teamId, exportId, signal) {
+        await trayScopeUpdate;
+        return fetch("/_workspace/desktop-cloud-export", {
+          method: "POST", cache: "no-store", redirect: "error",
+          headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
+          body: JSON.stringify({ teamId, exportId }),
+          signal,
+        });
+      },
       async websiteCredentials({ teamId, userId, indonesian, entry, action }, signal) {
         await trayScopeUpdate;
         const response = await fetch("/_workspace/desktop-website-credentials", {

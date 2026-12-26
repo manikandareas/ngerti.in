@@ -15,12 +15,14 @@ export type DeletionTarget = { computerId: string; generation: number }
 
 const WORD = 'DELETE'
 
-function Impact({ summary }: { summary: CloudSummary }) {
+function Impact({ summary, id }: { summary: CloudSummary; id: string }) {
   const busy = Boolean(summary.activeRun) || summary.operations?.some(operationLive)
 
   return (
     <>
-      <p className="font-medium text-main">{say('lost')}</p>
+      <p id={id} className="font-medium text-main">
+        {say('lost')}
+      </p>
       <p>{say('exportFirst')}</p>
       <p className={busy ? 'font-medium text-main' : undefined}>{say(busy ? 'busy' : 'stops')}</p>
       <p>{say('kept')}</p>
@@ -60,6 +62,7 @@ export function DeleteDialog({
       }}
       width={448}
       closeOnBackdrop={false}
+      focusFirstControl={false}
       title={say('deleteTitle')}
       footer={
         <div className="flex flex-wrap justify-end gap-2 px-5 py-3">
@@ -68,6 +71,7 @@ export function DeleteDialog({
           </Button>
           <Button
             variant="destructive"
+            focusableWhenDisabled={isPending}
             disabled={blocked}
             onClick={() =>
               mutate({ resource: 'computer', ...target, confirmation: WORD }, { onSuccess: onDone })
@@ -79,7 +83,7 @@ export function DeleteDialog({
       }
     >
       <div className="space-y-2 px-4 py-3 text-[13px] leading-5 text-secondary sm:space-y-4 sm:px-5 sm:py-4">
-        <Impact summary={summary} />
+        <Impact summary={summary} id={`${field}-impact`} />
         <dl className="rounded-xl bg-surface-sunken px-3 py-2">
           <Detail label={say('workspace')}>{team}</Detail>
           <Detail label={say('generation')}>{target.generation}</Detail>
@@ -90,6 +94,7 @@ export function DeleteDialog({
           </label>
           <Input
             id={field}
+            aria-describedby={`${field}-impact`}
             className="w-full scroll-my-3"
             onFocus={(event) => event.currentTarget.scrollIntoView({ block: 'nearest' })}
             value={typed}

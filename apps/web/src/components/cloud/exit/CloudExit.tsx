@@ -38,6 +38,7 @@ export function CloudExit({
   return (
     <section
       ref={section}
+      aria-label={say('title')}
       tabIndex={-1}
       className="space-y-4 border-t border-line-control/60 pt-4 text-[13px] leading-5 outline-none"
     >

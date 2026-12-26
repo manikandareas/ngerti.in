@@ -86,6 +86,14 @@ async function* archive(plan: Plan, record: ExportRecord, signal: AbortSignal) {
     return entry
   }
 
+  async function finish() {
+    // A short export can finish inside the periodic access check window.
+    // Recheck before publishing the directory that completes the ZIP.
+    if (!(await exportIsLive(record))) throw unavailable()
+    signal.throwIfAborted()
+    zip.end()
+  }
+
   if ('workspace' in plan) {
     const metadata = {
       version: 1,
@@ -112,7 +120,7 @@ async function* archive(plan: Plan, record: ExportRecord, signal: AbortSignal) {
       entry.push(new Uint8Array(), true)
       yield* output.splice(0)
     }
-    zip.end()
+    await finish()
     yield* output.splice(0)
 
     return
@@ -135,7 +143,7 @@ async function* archive(plan: Plan, record: ExportRecord, signal: AbortSignal) {
     entry.push(new Uint8Array(), true)
     yield* output.splice(0)
   }
-  zip.end()
+  await finish()
   yield* output.splice(0)
 }
 
@@ -167,6 +175,7 @@ export async function openExport(record: ExportRecord, requestSignal: AbortSigna
 
   return new ReadableStream<Uint8Array>({
     async pull(controller) {
+      signal.throwIfAborted()
       const { done, value } = await chunks.next()
 
       if (done) {

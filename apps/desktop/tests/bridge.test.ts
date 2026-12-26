@@ -8,6 +8,7 @@ test("native bridge tokens stay on fixed workspace and project routes", async ()
     workspaceServer(action: string, origin?: string): Promise<Response>;
     selectProjectFolders(): Promise<string[]>;
     projectDeviceId(): Promise<string | null>;
+    saveCloudExport(teamId: string, exportId: string, signal: AbortSignal): Promise<Response>;
     localRuntime(action: string | Record<string, unknown>): Promise<{ phase: string }>;
     panicStopCua(): Promise<void>;
     localSetup(action: Record<string, unknown>): Promise<{ autoSync: boolean }>;
@@ -45,6 +46,9 @@ test("native bridge tokens stay on fixed workspace and project routes", async ()
   await desktop.workspaceServer("restart");
   expect(await desktop.selectProjectFolders()).toEqual(["/Users/fixture/release"]);
   expect(await desktop.projectDeviceId()).toBe("fixture-device");
+  const signal = new AbortController().signal;
+  await desktop.saveCloudExport("team", "export", signal);
+  expect(sent.at(-1)?.request.signal).toBe(signal);
   await expect(desktop.localRuntime("/other")).rejects.toThrow();
   expect(await desktop.localRuntime("start")).toEqual({ phase: "stopped" });
   expect(
@@ -82,6 +86,16 @@ test("native bridge tokens stay on fixed workspace and project routes", async ()
     {
       path: "/_desktop/project-device",
       request: { method: "POST", headers: { "x-ngertiin-desktop": "local-only" } },
+    },
+    {
+      path: "/_workspace/desktop-cloud-export",
+      request: {
+        method: "POST",
+        cache: "no-store",
+        redirect: "error",
+        body: '{"teamId":"team","exportId":"export"}',
+        headers: { "x-ngertiin-desktop": "local-only" },
+      },
     },
     {
       path: "/_workspace/desktop-local-runtime",

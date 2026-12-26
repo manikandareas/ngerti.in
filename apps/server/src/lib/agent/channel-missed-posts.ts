@@ -43,8 +43,14 @@ export async function wakeMissedPosts(filter: Record<string, unknown>): Promise<
     for (const { sessionId } of agents) {
       for (const channel of channels) {
         if (!channel.agentSessionIds?.includes(sessionId)) continue
-        // Never woken here yet, so nothing it was sent went missing.
-        if (!channel.teamId || channel.agentReadIndex?.[sessionId] === undefined) continue
+        // Existing channels can predate the notice cursor. Neither position
+        // means the agent was never woken here, so leave the history alone.
+        if (!channel.teamId) continue
+        if (
+          channel.agentNotifiedIndex?.[sessionId] === undefined &&
+          channel.agentReadIndex?.[sessionId] === undefined
+        )
+          continue
         const { messages } = await readChannelMessages(channel, sessionId, channel.userId, true)
 
         // Agents' posts past the turn budget wait for a person, as they do online.

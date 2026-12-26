@@ -32,6 +32,8 @@ export function serializeConversationDoc(
     timelineEvents: _timelineEvents,
     // Sent per viewer as `watching` (conversation-view.ts).
     watcherIds: _watcherIds,
+    // Delivery bookkeeping, not a read receipt.
+    agentNotifiedIndex: _agentNotifiedIndex,
     // Sent per viewer as `archivedAt` (conversation-view.ts).
     memberArchivedAt: _memberArchivedAt,
     // Sent as the open requests only. pendingDecision is the field documents

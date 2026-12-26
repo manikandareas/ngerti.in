@@ -1,4 +1,4 @@
-// An agent's place in each channel it reads: the index of the last post it read.
+// Per-agent channel positions. A wake delivers text, channel_read also fetches files.
 import { agentConversations } from './shared'
 
 /** Moves the agent's place in a channel forward to `index`. */
@@ -10,17 +10,43 @@ export async function markChannelRead(channelId: string, agentSessionId: string,
   )
 }
 
-/** Puts the agent's place back to `from`, unless it has read past `to` since. */
-export async function unmarkChannelRead(
+/** Record both positions together and return the rollback for a failed turn. */
+export async function markChannelNotice(
   channelId: string,
   agentSessionId: string,
-  from: number | undefined,
-  to: number,
+  readThrough: number,
+  notifiedThrough: number,
 ) {
-  const field = `agentReadIndex.${agentSessionId}`
-
-  await agentConversations().updateOne(
-    { sessionId: channelId, [field]: to },
-    from === undefined ? { $unset: { [field]: '' } } : { $set: { [field]: from } },
+  const read = `agentReadIndex.${agentSessionId}`
+  const notified = `agentNotifiedIndex.${agentSessionId}`
+  const before = await agentConversations().findOneAndUpdate(
+    { sessionId: channelId },
+    { $max: { [read]: readThrough, [notified]: notifiedThrough } },
+    { returnDocument: 'before', projection: { [read]: 1, [notified]: 1 } },
   )
+
+  return async () => {
+    if (!before) return
+    const previousNotice = before.agentNotifiedIndex?.[agentSessionId]
+    const previousRead = before.agentReadIndex?.[agentSessionId]
+
+    if (previousNotice !== undefined && previousNotice >= notifiedThrough) return
+    const guard = { sessionId: channelId, [notified]: notifiedThrough }
+
+    // Keep an explicit channel_read that moved on in the meantime. A newer
+    // notice owns both positions, even when it left an older file unread.
+    if (previousRead === undefined || previousRead < readThrough)
+      await agentConversations().updateOne(
+        { ...guard, [read]: readThrough },
+        previousRead === undefined
+          ? { $unset: { [read]: '' } }
+          : { $set: { [read]: previousRead } },
+      )
+    await agentConversations().updateOne(
+      guard,
+      previousNotice === undefined
+        ? { $unset: { [notified]: '' } }
+        : { $set: { [notified]: previousNotice } },
+    )
+  }
 }

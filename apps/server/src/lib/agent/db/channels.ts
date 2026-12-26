@@ -33,6 +33,8 @@ export type ChannelFields = {
   leadAgentSessionId?: string
   /** The index of the last channel message each agent has read, by session id. */
   agentReadIndex?: Record<string, number>
+  /** The last post shown in a wake, even when channel_read still owes the agent a file. */
+  agentNotifiedIndex?: Record<string, number>
   /** Each other member's read marker, by user id, like the owner's `readSeq`. */
   memberReadSeq?: Record<string, number>
   /** Turns agents have woken each other for since the last person spoke. */
@@ -127,12 +129,8 @@ function channelUploadIds(parts: readonly unknown[] | undefined): string[] {
 // A turn's worth of reading. An agent new to the channel starts at its latest page.
 const READ_PAGE = 50
 
-/**
- * What the agent has not read yet, oldest first, and moves its cursor past it.
- * `peek` leaves the cursor for the caller to move to `upTo` once the posts are
- * delivered; `upTo` stops before the first message with files, so channel_read
- * still places them on the agent's runtime.
- */
+// A wake skips posts already shown. On delivery its caller records the last
+// post shown and advances channel_read only to `upTo`, before any pending files.
 export async function readChannelMessages(
   channel: Pick<
     AgentConversation,
@@ -142,6 +140,7 @@ export async function readChannelMessages(
     | 'group'
     | 'external'
     | 'agentReadIndex'
+    | 'agentNotifiedIndex'
     | 'agentSessionIds'
     | 'instructions'
     | 'leadAgentSessionId'
@@ -161,7 +160,9 @@ export async function readChannelMessages(
       channel.agentSessionIds[0] !== agentSessionId)
   )
     throw new AppError(404, 'not_found', 'Channel not found')
-  const after = channel.agentReadIndex?.[agentSessionId] ?? channel.messageCount - READ_PAGE - 1
+  const read =
+    channel.agentReadIndex?.[agentSessionId] ?? Math.max(-1, channel.messageCount - READ_PAGE - 1)
+  const after = peek ? Math.max(read, channel.agentNotifiedIndex?.[agentSessionId] ?? read) : read
   const docs = await agentMessages()
     .find({
       sessionId: channel.sessionId,
@@ -181,10 +182,15 @@ export async function readChannelMessages(
     .limit(READ_PAGE + 1)
     .toArray()
   const page = docs.slice(0, READ_PAGE)
-  const held = peek ? page.findIndex((doc) => channelUploadIds(doc.parts).length > 0) : -1
-  const last = held < 0 ? page.at(-1) : page[held - 1]
+  let upTo = page.at(-1)?.index
 
-  if (last && !peek) await markChannelRead(channel.sessionId, agentSessionId, last.index)
+  if (peek && page.length > 0) {
+    // A later text-only wake must not jump over a file held by an earlier wake.
+    const held = after > read ? 0 : page.findIndex((doc) => channelUploadIds(doc.parts).length > 0)
+
+    if (held >= 0) upTo = page[held - 1]?.index ?? read
+  }
+  if (!peek && upTo !== undefined) await markChannelRead(channel.sessionId, agentSessionId, upTo)
 
   return {
     messages: page.map((doc) => {
@@ -222,7 +228,7 @@ export async function readChannelMessages(
         ...(uploads.length > 0 ? { uploads } : {}),
       }
     }),
-    upTo: last?.index,
+    upTo,
     more: docs.length > READ_PAGE,
     ...(channel.instructions
       ? { sharedInstructions: fenceUntrusted('channel-setup', channel.instructions, '') }

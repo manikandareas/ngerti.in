@@ -4,7 +4,7 @@ import { AppError } from '@/lib/errors'
 import { logError } from '@/lib/observability'
 
 import { canReply, conversationAccess } from './db/access'
-import { markChannelRead, unmarkChannelRead } from './db/channel-cursor'
+import { markChannelNotice } from './db/channel-cursor'
 import { newestPost } from './channel-newest-post'
 import { CHANNEL_SENDER_PREFIX, readChannelMessages } from './db/channels'
 import { agentConversations } from './db/shared'
@@ -161,12 +161,9 @@ export function channelIdOf(message: { source?: string; metadata?: MessageMetada
 }
 
 /**
- * Puts what a channel notice is about into it: the posts the agent has not read,
- * so it answers what was said rather than relying on it to call channel_read.
- * Nothing is marked read until `markRead`, as the turn is handed over, so
- * channel_read in that turn goes on from the posts it was shown. A refused or
- * failed turn takes that back, and delivers the same posts again. A notice with nothing to show (the agent caught up during the
- * turn it waited behind) is dropped.
+ * Put newly delivered posts in the notice, once per channel. At handoff
+ * `markRead` records what the agent saw, keeping files available to channel_read.
+ * A refused or failed turn takes that back so the next turn gets the same posts.
  */
 export async function withChannelPosts<
   M extends { source?: string; metadata?: MessageMetadata; renderedText: string },
@@ -176,8 +173,7 @@ export async function withChannelPosts<
   const channelActors = new Set<string>()
   let privateChat = false
   let firstPostIndex: number | undefined
-  // Each channel's place before the notice, and the place it was shown up to.
-  const read: [string, number | undefined, number][] = []
+  const notices = new Map<string, { readThrough: number; notifiedThrough: number }>()
 
   for (const message of messages) {
     const channelId = channelIdOf(message)
@@ -186,6 +182,7 @@ export async function withChannelPosts<
       kept.push(message)
       continue
     }
+    if (notices.has(channelId)) continue
     const channel = await agentConversations().findOne({ sessionId: channelId })
 
     if (
@@ -200,7 +197,9 @@ export async function withChannelPosts<
       )
     const page = await readChannelMessages(channel, agentSessionId, ownerId, true)
 
-    if (page.messages.length === 0) continue
+    const last = page.messages.at(-1)
+
+    if (!last || page.upTo === undefined) continue
     firstPostIndex ??= page.messages[0]?.index
     if (!channel.group && !channel.external) privateChat = true
     for (const post of page.messages) {
@@ -227,8 +226,7 @@ export async function withChannelPosts<
         channelActors.add(author.userId)
       }
     }
-    if (page.upTo !== undefined)
-      read.push([channelId, channel.agentReadIndex?.[agentSessionId], page.upTo])
+    notices.set(channelId, { readThrough: page.upTo, notifiedThrough: last.index })
     const channelPost = message.metadata && (await newestPost(channel, page))
 
     kept.push({
@@ -248,12 +246,22 @@ export async function withChannelPosts<
     firstPostIndex,
     /** Marks the posts read; what it returns takes that back. */
     markRead: async () => {
-      for (const [channelId, , upTo] of read) await markChannelRead(channelId, agentSessionId, upTo)
-
-      return async () => {
-        for (const [channelId, from, upTo] of read)
-          await unmarkChannelRead(channelId, agentSessionId, from, upTo)
+      const undo: (() => Promise<void>)[] = []
+      const rollback = async () => {
+        for (const restore of undo) await restore()
       }
+
+      try {
+        for (const [channelId, { readThrough, notifiedThrough }] of notices)
+          undo.push(
+            await markChannelNotice(channelId, agentSessionId, readThrough, notifiedThrough),
+          )
+      } catch (error) {
+        await rollback()
+        throw error
+      }
+
+      return rollback
     },
   }
 }

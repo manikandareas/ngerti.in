@@ -661,6 +661,13 @@ describe('waking a channel’s agents', () => {
   const firstNotice = () => wakes[0]!.message as never as Notice
   const deliver = async (agentId: string, notices: Notice[]) =>
     await withChannelPosts(agentId, `${agentId}-owner`, notices)
+  const postPicture = async () =>
+    postChannelMessage(await channel(), {
+      id: 'picture',
+      text: 'No need to open this picture.',
+      metadata: person,
+      files: [{ type: 'transfer-upload', groupId: 'photo' }],
+    })
 
   test('a notice carries the posts its agent has not read, or is dropped', async () => {
     await say('first')
@@ -718,10 +725,98 @@ describe('waking a channel’s agents', () => {
     expect(messages[0]!.renderedText).toContain('the picture')
     expect(messages[0]!.renderedText).toContain('Call channel_read to get the files')
     await markRead()
+    expect((await deliver('agent-b', [firstNotice()])).messages).toEqual([])
     // The cursor stops before the post with files, so channel_read returns it with them.
     expect(
       (await readChannelMessages(await channel(), 'agent-b', 'agent-b-owner')).messages,
     ).toMatchObject([{ uploads: ['g1'] }])
+  })
+
+  test('reconnect only wakes for new posts while a delivered file is still unread', async () => {
+    await agentConversations().updateOne(
+      { sessionId: 'channel' },
+      { $set: { agentSessionIds: ['agent-a'], 'agentReadIndex.agent-a': -1 } },
+    )
+    await postPicture()
+    const notice = firstNotice()
+    const delivery = await deliver('agent-a', [notice, { ...notice, id: 'duplicate' }])
+
+    expect(delivery.messages).toHaveLength(1)
+    await delivery.markRead()
+    await catchUp()
+    wakes = []
+    await wakeMissedPosts({ sessionId: 'agent-a' })
+    await wakeMissedPosts({ sessionId: 'agent-a' })
+    expect(wakes).toEqual([])
+    expect((await deliver('agent-a', [notice])).messages).toEqual([])
+
+    // The following notice was lost while offline, then recovered on reconnect.
+    await say('What time is it?')
+    await catchUp()
+    wakes = []
+    await wakeMissedPosts({ sessionId: 'agent-a' })
+    expect(wokenSessions()).toEqual(['agent-a'])
+    const next = await deliver('agent-a', [firstNotice()])
+
+    expect(next.messages[0]!.renderedText).toContain('What time is it?')
+    expect(next.messages[0]!.renderedText).not.toContain('open this picture')
+    await next.markRead()
+    await catchUp()
+    wakes = []
+    await wakeMissedPosts({ sessionId: 'agent-a' })
+    expect(wakes).toEqual([])
+    const read = await readChannelMessages(await channel(), 'agent-a', 'agent-a-owner')
+
+    expect(read.messages).toMatchObject([{ index: 0, uploads: ['photo'] }, { index: 1 }])
+    expect(
+      (await readChannelMessages(await channel(), 'agent-a', 'agent-a-owner')).messages,
+    ).toEqual([])
+  })
+
+  test('a failed file notice rolls back, and a later failed notice leaves the first one delivered', async () => {
+    await postPicture()
+    const retry = () => deliver('agent-a', [firstNotice()])
+    const first = await retry()
+    const undoFirst = await first.markRead()
+
+    await undoFirst()
+    expect((await retry()).messages).toEqual(first.messages)
+    await (await retry()).markRead()
+    await say('Second message')
+    const second = await retry()
+    const undoSecond = await second.markRead()
+
+    await undoSecond()
+    expect((await retry()).messages).toEqual(second.messages)
+    expect(second.messages[0]!.renderedText).not.toContain('open this picture')
+    const read = await readChannelMessages(await channel(), 'agent-a', 'agent-a-owner')
+
+    expect(read.messages[0]).toMatchObject({ index: 0, uploads: ['photo'] })
+    expect((await retry()).messages).toEqual([])
+  })
+
+  test('a newer delivery keeps the first file available past a full page and an older rollback', async () => {
+    // No previous read position. The file must not slide out of the initial 50-post window.
+    await postPicture()
+    const wake = () => deliver('agent-a', [firstNotice()])
+    const rollback = await (await wake()).markRead()
+
+    for (let n = 0; n < 51; n++) await say(`follow-up ${String(n)}`)
+    await (await wake()).markRead()
+    await rollback()
+    const last = await wake()
+
+    expect(last.firstPostIndex).toBe(51)
+    await last.markRead()
+    expect((await wake()).messages).toEqual([])
+    const page = await readChannelMessages(await channel(), 'agent-a', 'agent-a-owner')
+
+    expect(page.messages[0]).toMatchObject({ index: 0, uploads: ['photo'] })
+    expect(page.more).toBe(true)
+    expect((await wake()).messages).toEqual([])
+    const rest = await readChannelMessages(await channel(), 'agent-a', 'agent-a-owner')
+
+    expect(rest.messages.map(({ index }) => index)).toEqual([50, 51])
   })
 
   test('a resent message is neither stored, announced nor unread again', async () => {

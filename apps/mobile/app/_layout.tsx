@@ -19,17 +19,18 @@ import { SnackHost } from '../src/kit/snack'
 
 const TABS = ['/', '/chats', '/code', '/work']
 const cover = { presentation: 'fullScreenModal' } as const
+const stage = { statusBarStyle: 'light' } as const
 
 export default function RootLayout() {
   return (
     <GestureHandlerRootView className="flex-1">
       <KeyboardProvider>
         <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+          <StatusBar style="auto" />
           <Pages />
           <TaskSheet />
           <Snacks />
           <LockGate />
-          <StatusBar style="auto" />
         </PersistQueryClientProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
@@ -48,6 +49,9 @@ function Pages() {
       <Stack.Protected guard={connected}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="deck" options={cover} />
+        <Stack.Screen name="review/[id]" options={stage} />
+        <Stack.Screen name="terminal/[id]" options={stage} />
+        <Stack.Screen name="remote" options={stage} />
         {/* A pull to the right answers a message, so only the edge goes back. */}
         <Stack.Screen name="chat/[id]" options={{ fullScreenGestureEnabled: false }} />
         <Stack.Protected guard={__DEV__}>

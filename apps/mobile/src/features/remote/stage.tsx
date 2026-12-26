@@ -1,6 +1,6 @@
 // A Computer's screen under a magnifier that follows the pointer.
 import { useEffect, useRef, useState } from 'react'
-import { LogBox, View } from 'react-native'
+import { View } from 'react-native'
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -18,9 +18,6 @@ import type { Point } from './trackpad'
 import type { Remote } from './use-remote'
 import type { RefObject } from 'react'
 import type { SharedValue } from 'react-native-reanimated'
-
-// Expo sends the props a second time before its web view is there. It has them from the start.
-LogBox.ignoreLogs([/Unable to find the 'DomWebView' view/])
 
 export type Size = { width: number; height: number }
 export type Spot = { x: SharedValue<number>; y: SharedValue<number> }
@@ -140,6 +137,7 @@ export function Stage({
           onOwnPointer={async () => setOwn(true)}
           onBroken={async () => remote.current?.close('lost')}
           dom={{
+            useExpoDOMWebView: false,
             scrollEnabled: false,
             contentInsetAdjustmentBehavior: 'never',
             style: { flex: 1, backgroundColor: '#000' },

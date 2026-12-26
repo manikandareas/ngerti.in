@@ -2,7 +2,7 @@
 import { useRouter } from 'expo-router'
 import { Power } from 'lucide-react-native'
 import { useEffect, useRef, useState } from 'react'
-import { LogBox, ScrollView, TextInput, View } from 'react-native'
+import { View } from 'react-native'
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller'
 import { ScopedTheme } from 'uniwind'
 
@@ -11,46 +11,35 @@ import { copy } from '../../copy'
 import { NavBar } from '../../kit/bars'
 import { BigButton, IconButton } from '../../kit/buttons'
 import { LightStatusBar } from '../../kit/light-status-bar'
-import { Press } from '../../kit/press'
 import { T } from '../../kit/text'
 import { expectedWorkspace } from '../code/groups'
+import { taskMemory } from '../code/task-memory'
 
+import { CommandBar } from './command-bar'
 import { connectTerminal } from './connect'
-import { KeyRow } from './key-row'
 import { encodeKey } from './keys'
 import TerminalEmulator from './view.dom'
 
 import type { TerminalState } from './connect'
 import type { TerminalView } from './view.dom'
-import type { TextInputInstance } from 'react-native'
 
-// Expo sends the props a second time before its web view is there. It has them from the start.
-LogBox.ignoreLogs([/Unable to find the 'DomWebView' view/])
-
-const FIRST = ['git status', 'ls']
-const MOST = 6
 const FRAME_MS = 16
-// What a person left running and typed, while the app runs. Commands can hold secrets, so they
-// are never stored.
-const shells = new Map<string, string>()
-const typed = new Map<string, string[]>()
+// Keep reattachment in memory only.
+const shells = taskMemory<string>()
 
 export function TerminalScreen({ id }: { id: string }) {
   const router = useRouter()
   const session = useSession()
   const task = useConversations().data?.find(({ sessionId }) => sessionId === id)
   const view = useRef<TerminalView>(null)
-  const input = useRef<TextInputInstance>(null)
   const shell = useRef<ReturnType<typeof connectTerminal>>(null)
   const size = useRef<[number, number]>([80, 24])
   const [drawn, setDrawn] = useState(false)
   const [round, setRound] = useState(0)
   const [state, setState] = useState<TerminalState>({ state: 'connecting' })
-  const [draft, setDraft] = useState('')
   const [ctrl, setCtrl] = useState(false)
   // The emulator has the keyboard: a program such as vim is being typed into.
   const [raw, setRaw] = useState(false)
-  const [recent, setRecent] = useState(() => typed.get(id) ?? FIRST)
   const leaving = useRef(false)
   const words = copy().terminal
   const workspace = task && expectedWorkspace(task)
@@ -72,12 +61,12 @@ export function TerminalScreen({ id }: { id: string }) {
         expectedWorkspace: latest.current,
         cols,
         rows,
-        terminalId: shells.get(id),
+        terminalId: shells.get(session.server, id),
       },
       {
         state: (next) => {
-          if (next.state === 'open') shells.set(id, connection.terminalId())
-          if (next.state === 'ended') shells.delete(id)
+          if (next.state === 'open') shells.set(session.server, id, connection.terminalId())
+          if (next.state === 'ended') shells.delete(session.server, id)
           if (next.state === 'ended' && leaving.current) router.back()
           else setState(next)
         },
@@ -105,25 +94,6 @@ export function TerminalScreen({ id }: { id: string }) {
 
   function send(text: string) {
     shell.current?.input(text)
-  }
-
-  function run(command: string) {
-    send(`${command}\r`)
-    setDraft('')
-    if (!command.trim()) return
-    const next = [command, ...recent.filter((one) => one !== command)].slice(0, MOST)
-
-    typed.set(id, next)
-    setRecent(next)
-  }
-
-  function press(key: string) {
-    if (key === 'ctrl') return setCtrl(!ctrl)
-    if (/^[/|~-]$/.test(key) && !ctrl && !raw) return setDraft(draft + key)
-    // What is written so far goes first: the shell completes it, or drops it.
-    send(draft + encodeKey(key, ctrl))
-    setDraft('')
-    setCtrl(false)
   }
 
   const ended = state.state === 'ended' ? state : undefined
@@ -163,6 +133,8 @@ export function TerminalScreen({ id }: { id: string }) {
             }}
             onFocus={async (focused) => setRaw(focused)}
             dom={{
+              // Use the installed WebView bridge, which queues the first update until mounted.
+              useExpoDOMWebView: false,
               scrollEnabled: false,
               hideKeyboardAccessoryView: true,
               contentInsetAdjustmentBehavior: 'never',
@@ -170,7 +142,7 @@ export function TerminalScreen({ id }: { id: string }) {
             }}
           />
         </View>
-        {ended ? (
+        {ended && (
           <View className="gap-4 px-5 pb-8 pt-3">
             <T accessibilityLiveRegion="polite" className="leading-relaxed text-secondary">
               {ended.reason === 'exit' ? words.exit(ended.code ?? 0) : words.ended[ended.reason]}
@@ -186,62 +158,17 @@ export function TerminalScreen({ id }: { id: string }) {
               </BigButton>
             )}
           </View>
-        ) : (
-          <>
-            <View className="flex-row items-center gap-2 px-4 pb-2">
-              <T className="font-mono text-[16px] text-accent-primary">$</T>
-              <TextInput
-                ref={input}
-                value={draft}
-                onChangeText={(next) => {
-                  // With ctrl held, the next letter goes straight to the shell.
-                  if (ctrl && next.length === draft.length + 1) press(next.slice(-1))
-                  else setDraft(next)
-                }}
-                onSubmitEditing={() => run(draft)}
-                submitBehavior="submit"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="off"
-                spellCheck={false}
-                smartInsertDelete={false}
-                keyboardAppearance="dark"
-                returnKeyType="go"
-                accessibilityLabel={words.command}
-                className="min-h-11 flex-1 font-mono text-[16px] text-white"
-              />
-              <Press
-                disabled={state.state !== 'open'}
-                onPress={() => run(draft)}
-                className="min-h-11 justify-center rounded-[12px] bg-accent-primary px-4 disabled:opacity-40"
-              >
-                <T className="text-[15px] font-semibold text-onattention">{words.run}</T>
-              </Press>
-            </View>
-            <View>
-              <ScrollView
-                horizontal
-                keyboardShouldPersistTaps="always"
-                showsHorizontalScrollIndicator={false}
-                contentContainerClassName="gap-2 px-4 pb-2"
-              >
-                {recent.map((command) => (
-                  <Press
-                    key={command}
-                    disabled={state.state !== 'open'}
-                    onPress={() => run(command)}
-                    className="min-h-11 max-w-[260px] justify-center rounded-full bg-white/10 px-4 disabled:opacity-40"
-                  >
-                    <T numberOfLines={1} className="font-mono text-[14px]">
-                      {command}
-                    </T>
-                  </Press>
-                ))}
-              </ScrollView>
-            </View>
-            <KeyRow ctrl={ctrl} onKey={press} />
-          </>
         )}
+        <CommandBar
+          id={id}
+          server={session?.server}
+          ctrl={ctrl}
+          setCtrl={setCtrl}
+          hidden={Boolean(ended)}
+          enabled={state.state === 'open'}
+          raw={raw}
+          send={send}
+        />
       </KeyboardAvoidingView>
     </ScopedTheme>
   )

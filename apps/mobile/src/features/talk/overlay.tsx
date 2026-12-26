@@ -20,7 +20,7 @@ import { copy } from '../../copy'
 import { BigButton, IconButton } from '../../kit/buttons'
 import { Face } from '../../kit/face'
 import { useInsets } from '../../kit/insets'
-import { LightTabStatusBar } from '../../kit/light-status-bar'
+import { LightStatusBar } from '../../kit/light-status-bar'
 import { T } from '../../kit/text'
 import { faceOf } from '../chat/bots'
 
@@ -79,7 +79,7 @@ export function Overlay({
         className="absolute inset-0 bg-[#17131d]"
         style={{ paddingTop: top }}
       >
-        <LightTabStatusBar />
+        <LightStatusBar />
         <View className="flex-row justify-end px-3">
           <IconButton
             icon={X}

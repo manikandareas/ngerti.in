@@ -203,6 +203,11 @@ integration(
     const first = await current()
 
     if (!first?.machineId) throw new Error('Expected machine')
+    const remote = machines.get(first.machineId)
+
+    if (!remote) throw new Error('Missing supplier machine')
+    // A successful pause can precede the upload of the latest disk changes.
+    remote.storage.synced = false
     const past = new Date(Date.now() - 10_000)
 
     await cloudStore().allocations.updateOne({ _id: first._id }, { $set: { idleUntil: past } })
@@ -219,6 +224,8 @@ integration(
     if (!second) throw new Error('Expected resumed machine')
     expect(second.generation).toBeGreaterThan(first.generation)
     expect(second.state).toBe('ready')
+    expect(second.machineId).toBe(first.machineId)
+    expect(actions.filter((action) => action === 'create')).toHaveLength(1)
     expect(second.diskId).toBe(first.diskId)
     expect(second.deviceId).toBe(first.deviceId)
     await expect(pauseComputer(member, randomUUID(), first._id, first.generation)).rejects.toThrow()

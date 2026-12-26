@@ -98,7 +98,9 @@ async function prepareResume({ fleet, machine, command }: Job, maxMinutes: numbe
   if (!id) throw stale()
   const previous = await api.read(id)
 
-  if (!sleeping(previous) || !qualified(fleet, machine, previous) || !previous.storage.synced) {
+  // An unsynced disk pins this machine to its last host. Only checkpoint
+  // restore needs a completed storage upload, not a same-machine wake.
+  if (!sleeping(previous) || !qualified(fleet, machine, previous)) {
     await contain(machine, 'state_mismatch')
 
     return

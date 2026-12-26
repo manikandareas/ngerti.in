@@ -103,7 +103,7 @@ export async function pauseHost(job: Job) {
   const remote = await verifiedRemote(job)
 
   if (sleeping(remote)) {
-    if (!remote.storage.synced) throw stale()
+    // InstaBox uploads disk changes in the background after compute has stopped.
     await confirmPaused(
       command,
       proof(machine, remote, event.providerOperationId ?? digest(event._id, 'stopped')),

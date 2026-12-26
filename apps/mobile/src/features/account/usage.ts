@@ -14,6 +14,7 @@ type Quota = {
   runtimeId: string
   provider: string
   available: boolean
+  reason?: string
   offline?: true
   accountKey?: string
   windows: { id: string; label: string; usedPercent: number; resetsAt: string | null }[]
@@ -34,6 +35,7 @@ export type Meter = {
   share?: number
   resetsAt?: string
   offline?: true
+  unavailable?: 'signedOut' | 'unsupported' | 'unknown'
 }
 /** `at` is the day's midnight on this phone. */
 export type DayUse = { at: number; tokens: number }
@@ -44,16 +46,31 @@ export function meters(
   cloud: Cloud | null,
 ): Meter[] {
   const names = new Map(runtimes.map(({ id, label }) => [id, label]))
-  const accounts = new Set<string>()
+  const read = ({ available, windows }: Quota) => available && windows.length > 0
+  const accounts = new Map<string, Quota>()
+
+  // Agents on one account run out together. One that could be read speaks for the others.
+  for (const quota of quotas) {
+    const known = quota.accountKey && accounts.get(quota.accountKey)
+
+    if (quota.accountKey && (!known || (!read(known) && read(quota))))
+      accounts.set(quota.accountKey, quota)
+  }
   const own = quotas.flatMap((quota): Meter[] => {
     const { runtimeId, provider, accountKey, offline, windows } = quota
 
-    // Agents on one account run out together.
-    if (accountKey && accounts.has(accountKey)) return []
-    if (accountKey) accounts.add(accountKey)
+    if (accountKey && accounts.get(accountKey) !== quota) return []
     const base = { provider, name: names.get(runtimeId), ...(offline ? { offline } : {}) }
 
-    if (!quota.available || !windows.length) return [{ ...base, id: runtimeId }]
+    if (!read(quota)) {
+      const unavailable = quota.reason?.startsWith('Sign in to ')
+        ? 'signedOut'
+        : quota.reason?.endsWith('does not report usage')
+          ? 'unsupported'
+          : 'unknown'
+
+      return [{ ...base, id: runtimeId, unavailable }]
+    }
 
     return windows.map((window) => ({
       ...base,

@@ -39,9 +39,10 @@ export function usePages<P>(
   return useInfiniteQuery({
     queryKey: active ? key(active.server.id, active.server.teamId) : ['no-server'],
     queryFn: session
-      ? ({ pageParam }) => read(session.api, session.server.teamId, pageParam)
+      ? ({ pageParam }) => read(session.api, session.server.teamId, pageParam ?? undefined)
       : skipToken,
-    initialPageParam: undefined as string | undefined,
+    // The first page must survive a JSON round trip without sending "cursor=null".
+    initialPageParam: null as string | null,
     getNextPageParam: (page: P) => next(page) ?? undefined,
   })
 }
@@ -52,10 +53,11 @@ export function useAct() {
 
   return async <T>(kind: string, work: (api: Api, teamId: string) => Promise<T>): Promise<T> => {
     if (!session) throw new Error('There is no session to write with.')
-    const result = await work(session.api, session.server.teamId)
-
-    await queryClient.invalidateQueries({ queryKey: [session.server.id, kind] })
-
-    return result
+    try {
+      return await work(session.api, session.server.teamId)
+    } finally {
+      // A refused write can mean someone has already changed this list.
+      await queryClient.invalidateQueries({ queryKey: [session.server.id, kind] })
+    }
   }
 }

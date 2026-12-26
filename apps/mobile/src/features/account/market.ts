@@ -8,11 +8,26 @@ import { keyOf, statusOf, teamPath, useAct } from './query'
 import { may, useTeam } from './roles'
 
 import type { Role } from './roles'
+import type { Api } from '../../api/client'
 
 // The server reads the whole directory on its first call, which can outlast a normal request.
 const CATALOG_MS = 90_000
 
 type Toolkit = { slug: string; name: string; description: string; logo: string }
+/** A featured app comes back whatever is searched for, so it is matched here as the server does. */
+export const matches = (
+  { name, slug, description, categories = [] }: Toolkit & { categories?: { name: string }[] },
+  search: string,
+): boolean => {
+  const text = [name, slug, description, ...categories.map((one) => one.name)]
+    .join(' ')
+    .toLowerCase()
+
+  return search
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => text.includes(word))
+}
 type Connection = {
   id: string
   toolkit: string
@@ -20,6 +35,7 @@ type Connection = {
   logo: string
   scope: 'personal' | 'team'
   status: 'pending' | 'active'
+  canManage?: boolean
 }
 type Skill = { name: string; description: string | null }
 type Scope = 'personal' | 'team'
@@ -31,6 +47,7 @@ export type AppRow = {
   logo: string
   state: 'connected' | 'signIn' | 'off'
   connectionId?: string
+  canManage?: boolean
   scope?: Scope
 }
 export type SkillRow = Skill & { id: string; scope: Scope; canRemove: boolean }
@@ -55,7 +72,9 @@ export function appRows(
       summary,
       logo,
       state: !connection ? 'off' : connection.status === 'active' ? 'connected' : 'signIn',
-      ...(connection ? { connectionId: connection.id, scope: connection.scope } : {}),
+      ...(connection
+        ? { connectionId: connection.id, scope: connection.scope, canManage: connection.canManage }
+        : {}),
     }
   }
   const listed = new Map(
@@ -90,6 +109,16 @@ export function skillRows(
   return [...of('personal', personal), ...of('team', team)]
 }
 
+/** The provider may already have completed the original sign-in. Never start another one here. */
+export async function checkConnection(api: Pick<Api, 'send'>, teamId: string, id: string) {
+  const row = await api.send<Connection>(
+    'POST',
+    `${teamPath(teamId)}/composio-connectors/${encodeURIComponent(id)}/refresh`,
+  )
+
+  return row.status === 'active'
+}
+
 export function useMarket(search = '') {
   const q = search.trim()
   const catalog = useTeamQuery({
@@ -105,10 +134,7 @@ export function useMarket(search = '') {
         featured?: Toolkit[]
       }
 
-      // The featured ones come back whatever is searched for.
-      const wanted = featured.filter(({ name, description }) =>
-        `${name} ${description}`.toLowerCase().includes(q.toLowerCase()),
-      )
+      const wanted = featured.filter((toolkit) => matches(toolkit, q))
 
       return [...wanted, ...items].map(({ slug, name, description, logo }) => ({
         slug,
@@ -157,6 +183,8 @@ export function useMarket(search = '') {
     refetch: (): Promise<unknown> =>
       Promise.all([catalog.refetch(), connections.refetch(), skills.refetch()]),
 
+    checkApp: (id: string) => act('connections', (api, teamId) => checkConnection(api, teamId, id)),
+
     /** Open `url` in an auth session, then call `refresh`. No `url` means nothing to sign in to. */
     async connectApp(id: string): Promise<{ url?: string; refresh: () => Promise<void> }> {
       const { connection, authorizeUrl } = await act('connections', (api, teamId) =>
@@ -172,11 +200,7 @@ export function useMarket(search = '') {
         // The provider calls nothing back: the server asks it when told to.
         refresh: () =>
           act('connections', async (api, teamId) => {
-            if (authorizeUrl)
-              await api.send(
-                'POST',
-                `${teamPath(teamId)}/composio-connectors/${encodeURIComponent(connection.id)}/refresh`,
-              )
+            if (authorizeUrl) await checkConnection(api, teamId, connection.id)
           }),
       }
     },

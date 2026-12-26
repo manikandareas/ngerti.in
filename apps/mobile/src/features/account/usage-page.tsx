@@ -42,13 +42,13 @@ function Left({ meter }: { meter: Quota }) {
   const now = useNow(60_000)
   const words = copy().usage
   const { provider, name, window, unit, share, resetsAt, offline } = meter
-  const title = name ?? (unit ? words.team[unit] : words.credit)
+  const title = name ?? (unit ? words.team[unit] : provider === 'cloud' ? words.credit : provider)
   const left = share === undefined ? undefined : 1 - share
   const resets = resetsAt ? Date.parse(resetsAt) : undefined
   // Without a figure there is nothing that fills up again.
   const notes =
     left === undefined
-      ? [offline ? words.asleep : words.noLimit]
+      ? [offline ? words.asleep : meter.unavailable ? words[meter.unavailable] : words.noLimit]
       : [
           window && words.window(window),
           resets !== undefined && resets > now ? words.resets(when(resets, now)) : undefined,

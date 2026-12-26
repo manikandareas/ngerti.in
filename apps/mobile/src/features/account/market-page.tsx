@@ -31,9 +31,14 @@ export function Market() {
   const [busy, setBusy] = useState<string | null>(null)
   const { status, rows, canConnect } = market.apps
 
-  async function connect({ id, name }: AppRow) {
+  async function connect({ id, name, connectionId }: AppRow) {
     setBusy(id)
     try {
+      if (connectionId) {
+        if (!(await market.checkApp(connectionId))) snack.show({ text: words.pending(name) })
+
+        return
+      }
       const { url, refresh } = await market.connectApp(id)
 
       // The provider ends on a page of its own, so the person closes the sheet when done.
@@ -73,10 +78,10 @@ export function Market() {
                 end={
                   row.state === 'connected' ? (
                     <T className="text-[15px] text-tertiary">{words.connected}</T>
-                  ) : canConnect ? (
+                  ) : canConnect && row.canManage !== false ? (
                     <Press
                       disabled={busy !== null}
-                      accessibilityLabel={`${words.connect} ${row.name}`}
+                      accessibilityLabel={`${row.state === 'signIn' ? words.check : words.connect} ${row.name}`}
                       onPress={() => void connect(row)}
                       className="min-h-11 justify-center rounded-full bg-surface-sunken px-4 disabled:opacity-40"
                     >
@@ -84,7 +89,7 @@ export function Market() {
                         {busy === row.id
                           ? words.connecting
                           : row.state === 'signIn'
-                            ? words.finish
+                            ? words.check
                             : words.connect}
                       </T>
                     </Press>

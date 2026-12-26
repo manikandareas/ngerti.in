@@ -33,6 +33,8 @@ function Steps({ account, onClose }: Props) {
   const [busy, setBusy] = useState(false)
   const [wrong, setWrong] = useState('')
   const words = copy().account.deletion
+  const ready =
+    step === 'code' ? /^\d{6}$/.test(code.trim()) : step === 'second' && second.trim().length >= 6
 
   async function run(work: () => Promise<void>) {
     setBusy(true)
@@ -110,7 +112,7 @@ function Steps({ account, onClose }: Props) {
           {wrong}
         </T>
       )}
-      {step !== 'about' && (step === 'code' ? code : second).trim().length >= 6 && !busy && (
+      {ready && !busy && (
         <HoldButton className="" onDone={() => void request()}>
           {words.hold}
         </HoldButton>

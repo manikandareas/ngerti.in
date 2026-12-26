@@ -48,6 +48,38 @@ test('a meter without a limit has no share, and one account is counted once', ()
   expect(rows[0]).toMatchObject({ name: 'Codex', window: '5-hour', resetsAt: window.resetsAt })
 })
 
+test('an agent that could be read speaks for its account, wherever it is listed', () => {
+  const unread = { ...quota, accountKey: 'k', available: false, windows: [] }
+
+  expect(
+    meters(
+      [
+        { ...unread, offline: true },
+        { ...quota, runtimeId: 'b', accountKey: 'k' },
+      ],
+      [],
+      null,
+    ).map(({ id, share }) => [id, share]),
+  ).toEqual([['b/5h', 0.4]])
+  expect(meters([unread, { ...unread, runtimeId: 'b' }], [], null)).toHaveLength(1)
+})
+
+test('an agent without a reading explains whether it can report usage', () => {
+  const quota = { provider: 'a', available: false, windows: [] }
+
+  expect(
+    meters(
+      [
+        { ...quota, runtimeId: 'r1', reason: 'Sign in to Claude' },
+        { ...quota, runtimeId: 'r2', reason: 'OpenCode does not report usage' },
+        { ...quota, runtimeId: 'r3', reason: 'Connection failed' },
+      ],
+      [],
+      null,
+    ).map((row) => row.unavailable),
+  ).toEqual(['signedOut', 'unsupported', 'unknown'])
+})
+
 test('seven days end today on this phone and a quiet day is zero', () => {
   const today = new Date(2026, 11, 25)
   // Early in the morning, when it can still be yesterday in UTC.

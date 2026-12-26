@@ -2,7 +2,8 @@ import { encodePixelAvatar, parsePixelAvatar } from '../../../../../packages/pix
 import { servers } from '../../api/servers'
 import { faceFrom } from '../chat/bots'
 
-import { botMaker, botPage } from './bots'
+import { botPage } from './bots'
+import { botMaker } from './create'
 import { shuffle } from './recipe'
 
 const mockFetch = jest.fn<Promise<Response>, [string, RequestInit]>()
@@ -80,6 +81,89 @@ test('a double tap creates one Bot, on an agent of the chosen computer', async (
     avatar: 'face',
     runtimeId: 'r',
   })
+})
+
+test('a Bot never starts on an agent the server would refuse to chat with', async () => {
+  const agent = (id: string, chat?: object) => ({
+    id,
+    label: id,
+    provider: 'claude-code',
+    status: 'active',
+    local: { deviceId: 'd', signedIn: true },
+    chat,
+  })
+  const blocked = agent('blocked', { blocked: 'private_computer_required' })
+  const answer = (runtimes: object[]) => {
+    mockFetch.mockReset()
+    mockFetch.mockImplementation((url) =>
+      Promise.resolve(
+        new Response(
+          JSON.stringify(url.includes('agent-runtimes') ? { runtimes } : { sessionId: 'bot' }),
+        ),
+      ),
+    )
+  }
+  const input = { name: 'Biji', avatar: 'face', deviceId: 'd' }
+
+  answer([blocked, agent('free', {})])
+  await botMaker()(input)
+  const made = mockFetch.mock.calls.find(([url]) => url.includes('/agent/bots'))
+
+  expect(JSON.parse(made?.[1].body as string)).toMatchObject({ runtimeId: 'free' })
+
+  answer([blocked, { ...agent('signed-out'), local: { deviceId: 'd', signedIn: false } }])
+  await expect(botMaker()(input)).rejects.toMatchObject({ code: 'no_runtime' })
+  expect(mockFetch.mock.calls.some(([, init]) => init.method === 'POST')).toBe(false)
+})
+
+test('an uncertain retry repeats the same Bot request, but editing starts a new one', async () => {
+  mockFetch.mockReset()
+  let lookups = 0
+
+  mockFetch.mockImplementation((url) => {
+    if (url.includes('agent-runtimes')) {
+      const runtime = {
+        id: String(++lookups),
+        label: 'Agent',
+        provider: 'codex',
+        status: 'active',
+        local: { deviceId: 'd', signedIn: true },
+      }
+
+      return Promise.resolve(new Response(JSON.stringify({ runtimes: [runtime] })))
+    }
+
+    return Promise.reject(new Error('Lost reply'))
+  })
+  const create = botMaker()
+  const input = { name: 'Biji', avatar: 'face', deviceId: 'd' }
+
+  await expect(create(input)).rejects.toThrow('Lost reply')
+  await expect(create({ ...input })).rejects.toThrow('Lost reply')
+  await expect(create({ ...input, name: 'Kopi' })).rejects.toThrow('Lost reply')
+
+  const posts = mockFetch.mock.calls.filter(([, init]) => init.method === 'POST')
+  const keys = posts.map(([, init]) => new Headers(init.headers).get('Idempotency-Key'))
+
+  expect(lookups).toBe(2)
+  expect(posts[1][1].body).toBe(posts[0][1].body)
+  expect(keys[0]).toBeTruthy()
+  expect(keys[1]).toBe(keys[0])
+  expect(keys[2]).not.toBe(keys[0])
+  expect(JSON.parse(posts[2][1].body as string)).toMatchObject({ title: 'Kopi', runtimeId: '2' })
+})
+
+test('a form cannot create its Bot on a different workspace after a switch', async () => {
+  const create = botMaker()
+  const current = servers.active()!
+
+  mockFetch.mockReset()
+  await servers.add({ ...current, teamId: 'another' }, 'nus_1')
+  await expect(create({ name: 'Tea', avatar: 'face', deviceId: 'd' })).rejects.toMatchObject({
+    code: 'offline',
+  })
+  expect(mockFetch).not.toHaveBeenCalled()
+  await servers.add(current, 'nus_1')
 })
 
 test('the screen shows for the owner of a Bot whose computer can show a desktop', () => {

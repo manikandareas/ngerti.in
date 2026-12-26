@@ -504,7 +504,7 @@ export const id = {
     join: 'Ajak bergabung',
     joining: 'Menyiapkan meja…',
     failed: 'Bot belum bergabung. Coba lagi.',
-    noAgent: 'Komputer ini belum punya agen. Pilih komputer lain, atau pasang agennya dari web.',
+    noAgent: 'Belum ada agen yang siap. Periksa akun agen atau pilih komputer lain.',
   },
   computers: {
     title: 'Komputer',
@@ -517,6 +517,7 @@ export const id = {
     memory: 'Memori',
     signedIn: 'Siap dipakai',
     signedOut: 'Perlu masuk di komputernya',
+    blocked: 'Belum bisa dipakai untuk chat',
     screen: 'Lihat layar',
     wake: 'Bangunkan',
     openMac: 'Nyalakan Mac ini dan buka Ngertiin di sana.',

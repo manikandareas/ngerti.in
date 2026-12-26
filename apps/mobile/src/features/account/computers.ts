@@ -20,6 +20,8 @@ export type Runtime = {
   provider: string
   status: 'active' | 'disabled'
   local?: { deviceId: string; agentLabel?: string; signedIn: boolean | null }
+  /** `blocked` says why a chat cannot run on it. An older server sends no `chat`. */
+  chat?: { blocked?: string }
 }
 
 export type ComputerRow = {
@@ -37,15 +39,22 @@ export type ComputerRow = {
     id: string
     name: string
     provider: string
-    signIn: 'signedIn' | 'signedOut' | 'unknown'
+    signIn: 'signedIn' | 'signedOut' | 'unknown' | 'blocked'
   }[]
   /** Code Tasks running there now. */
   tasks: number
   screen?: { runtimeId: string }
 }
 
-const signIn = (value: boolean | null | undefined) =>
-  value === true ? 'signedIn' : value === false ? 'signedOut' : 'unknown'
+export function runtimeStatus({ chat, local }: Runtime) {
+  if (chat?.blocked === 'sign_in_required' || local?.signedIn === false) return 'signedOut'
+  if (chat?.blocked) return 'blocked'
+
+  return local?.signedIn ? 'signedIn' : 'unknown'
+}
+
+export const canStartBot = (status: ComputerRow['runtimes'][number]['signIn']) =>
+  status === 'signedIn' || status === 'unknown'
 
 export function computerRows(
   devices: readonly AgentDevice[],
@@ -85,11 +94,11 @@ export function computerRows(
         : {}),
       runtimes: runtimes
         .filter(({ local, status }) => status === 'active' && local?.deviceId === deviceId)
-        .map(({ id, label, provider, local }) => ({
-          id,
-          name: local?.agentLabel ?? label,
-          provider,
-          signIn: signIn(local?.signedIn),
+        .map((runtime) => ({
+          id: runtime.id,
+          name: runtime.local?.agentLabel ?? runtime.label,
+          provider: runtime.provider,
+          signIn: runtimeStatus(runtime),
         })),
       tasks: running.filter((at) => at === deviceId).length,
       ...(desktopRuntimeId && (access === 'owner' || access === 'manage')
@@ -120,7 +129,7 @@ export function useComputers() {
   )
 
   return {
-    status: statusOf(devices),
+    status: statusOf(devices, runtimes),
     rows,
     refetch: (): Promise<unknown> =>
       Promise.all([devices.refetch(), runtimes.refetch(), conversations.refetch()]),

@@ -12,7 +12,6 @@ import Animated, {
 import { useCSSVariable } from 'uniwind'
 
 import { ApiError } from '../../api/client'
-import { useDevices } from '../../api/hooks'
 import { copy } from '../../copy'
 import { BigButton } from '../../kit/buttons'
 import { Choice } from '../../kit/choice'
@@ -20,14 +19,14 @@ import { Sprite } from '../../kit/face'
 import { haptics } from '../../kit/haptics'
 import { Icon } from '../../kit/icon'
 import { useInsets } from '../../kit/insets'
-import { Page } from '../../kit/page'
+import { Page, Ready } from '../../kit/page'
 import { Press } from '../../kit/press'
 import { snack } from '../../kit/snack'
 import { T } from '../../kit/text'
 import { useOnline } from '../../kit/use-now'
-import { useComputers } from '../account/computers'
+import { canStartBot, useComputers } from '../account/computers'
 
-import { useCreateBot } from './bots'
+import { useCreateBot } from './create'
 import { shuffle } from './recipe'
 
 const HOP = { stiffness: 420, damping: 13 }
@@ -38,8 +37,8 @@ export function NewBot() {
   const reduced = useReducedMotion()
   const { bottom } = useInsets()
   const hint = useCSSVariable('--color-tertiary') as string
-  const awake = (useDevices().data ?? []).filter(({ online: on }) => on)
-  const { rows: computers } = useComputers()
+  const { rows: computers, status, refetch } = useComputers()
+  const awake = computers.filter((row) => row.awake)
   const create = useCreateBot()
   const [avatar, setAvatar] = useState(shuffle)
   const [name, setName] = useState('')
@@ -50,11 +49,9 @@ export function NewBot() {
   const hop = useAnimatedStyle(() => ({
     transform: [{ rotate: `${turn.get()}deg` }, { scale: size.get() }],
   }))
-  // One that has an agent, which is what a Bot runs on.
-  const ready = awake.find(({ deviceId }) =>
-    computers.some(({ id, runtimes }) => id === deviceId && runtimes.length > 0),
-  )
-  const home = chosen ?? (ready ?? awake[0])?.deviceId
+  const ready = awake.filter(({ runtimes }) => runtimes.some(({ signIn }) => canStartBot(signIn)))
+  // A computer disappearing must not silently move a person's choice to another one.
+  const home = chosen ? ready.find(({ id }) => id === chosen)?.id : ready[0]?.id
   const words = copy().newBot
 
   function roll() {
@@ -87,7 +84,7 @@ export function NewBot() {
 
   return (
     <View className="flex-1 bg-surface-canvas">
-      <Page title={words.title}>
+      <Page title={words.title} refresh={refetch}>
         <Press
           still
           accessibilityLabel={words.shuffle}
@@ -117,17 +114,24 @@ export function NewBot() {
         <T accessibilityRole="header" className="mb-3 mt-7 px-5 font-semibold">
           {words.where}
         </T>
-        <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2.5 px-5">
-          {awake.map(({ deviceId, label }) => (
-            <View key={deviceId} className="min-w-[45%] flex-1">
-              <Choice on={deviceId === home} title={label} onPress={() => setChosen(deviceId)} />
-            </View>
-          ))}
-        </View>
-        {!awake.length && <T className="px-5 text-secondary">{words.noComputer}</T>}
+        <Ready status={status} onRetry={() => void refetch()}>
+          <View accessibilityRole="radiogroup" className="flex-row flex-wrap gap-2.5 px-5">
+            {ready.map(({ id, name: label }) => (
+              <View key={id} className="min-w-[45%] flex-1">
+                <Choice on={id === home} title={label} onPress={() => setChosen(id)} />
+              </View>
+            ))}
+          </View>
+          {!ready.length && (
+            <T className="px-5 text-secondary">{awake.length ? words.noAgent : words.noComputer}</T>
+          )}
+        </Ready>
       </Page>
       <View style={{ paddingBottom: bottom + 8 }} className="px-5 pt-2">
-        <BigButton disabled={busy || !online || !home || !name.trim()} onPress={() => void join()}>
+        <BigButton
+          disabled={busy || !online || !home || status !== 'ready' || !name.trim()}
+          onPress={() => void join()}
+        >
           {busy ? words.joining : words.join}
         </BigButton>
       </View>

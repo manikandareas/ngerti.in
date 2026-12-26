@@ -495,7 +495,7 @@ export const en: typeof id = {
     join: 'Ask it to join',
     joining: 'Setting up a desk…',
     failed: 'The Bot has not joined yet. Try again.',
-    noAgent: 'This computer has no agent yet. Choose another one, or add an agent on the web.',
+    noAgent: 'No agent is ready. Check the agent’s sign-in or choose another computer.',
   },
   computers: {
     title: 'Computers',
@@ -508,6 +508,7 @@ export const en: typeof id = {
     memory: 'Memory',
     signedIn: 'Ready to use',
     signedOut: 'Needs a sign-in on the computer',
+    blocked: 'Unavailable for chat',
     screen: 'See the screen',
     wake: 'Wake it',
     openMac: 'Turn this Mac on and open Ngertiin there.',

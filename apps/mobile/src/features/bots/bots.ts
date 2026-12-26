@@ -1,25 +1,17 @@
-// A Bot's page, making a Bot, and the changes its owner may make.
-import { randomUUID } from 'expo-crypto'
-import { getLocales } from 'expo-localization'
-import { useState } from 'react'
-
-import { ApiError } from '../../api/client'
+// A Bot's page and the changes its owner may make.
 import { useConversations, useDevices, useRoutines, useTeamQuery } from '../../api/hooks'
-import { keys, queryClient } from '../../api/queries'
-import { servers } from '../../api/servers'
-import { apiFor } from '../../api/use-server'
+import { keys } from '../../api/queries'
 import { keyOf, teamPath } from '../account/query'
 import { botStates, byId, faceOf, isBot } from '../chat/bots'
 import { useDecisions } from '../deck/use-decisions'
 import { deviceOf, rooms } from '../office/rooms'
 import { useGoalRows } from '../work/goals'
 import { statusOf, write } from '../work/routines'
-import { botRef } from '../work/timeline'
+import { routineBot } from '../work/timeline'
 
 import type { AgentTrigger } from '../../../../web/src/api/agent-trigger-types'
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
 import type { AgentDevice } from '../../../../web/src/api/device-types'
-import type { Api } from '../../api/client'
 import type { Server } from '../../api/servers'
 import type { FaceOf } from '../../kit/face'
 import type { Runtime } from '../account/computers'
@@ -90,7 +82,7 @@ export function botPage(botId: string, from: Sources): BotPage | undefined {
     instructions: row.instructions,
     goals: from.goals.filter(({ bot }) => bot?.id === botId),
     routines: from.routines
-      .filter(({ targetSessionId }) => botRef(rows, targetSessionId)?.id === botId)
+      .filter((routine) => routineBot(rows, routine)?.id === botId)
       .map(({ id, name, enabled, canManage }) => ({
         id,
         title: name,
@@ -133,9 +125,10 @@ export function useBotPage(botId: string) {
       api.get<ModelConfig>(`/agent/conversations/${encodeURIComponent(botId)}/model-config`, {
         teamId,
       }),
-    enabled: conversations.data?.some(({ sessionId, runtimeId }) =>
-      Boolean(sessionId === botId && runtimeId),
-    ),
+    enabled:
+      conversations.data?.some(({ sessionId, runtimeId }) =>
+        Boolean(sessionId === botId && runtimeId),
+      ) ?? false,
   })
   const bot = botPage(botId, {
     conversations: conversations.data ?? [],
@@ -177,97 +170,3 @@ export const setFace = (id: string, avatar: string) => change(id, 'avatar', { av
 export const setInstructions = (id: string, instructions: string) =>
   change(id, 'bot-instructions', { instructions })
 export const archiveBot = (id: string) => change(id, 'archive', { archived: true })
-
-export type NewBotInput = { name: string; avatar: string; deviceId: string; runtimeId?: string }
-
-/** The agent the Bot starts on: the named one, else a signed-in one of that computer. */
-async function runtimeFor(api: Api, teamId: string, { deviceId, runtimeId }: NewBotInput) {
-  const { runtimes } = await api.get<{ runtimes: Runtime[] }>(`${teamPath(teamId)}/agent-runtimes`)
-  const here = runtimes.filter(
-    ({ status, local }) => status === 'active' && local?.deviceId === deviceId,
-  )
-  const found = runtimeId
-    ? here.find(({ id }) => id === runtimeId)
-    : (here.find(({ local }) => local?.signedIn === true) ?? here[0])
-
-  // Without one the server would put the Bot on another computer.
-  if (!found) throw new ApiError(0, 'no_runtime', 'This computer has no agent to run a Bot')
-
-  return found
-}
-
-async function send(input: NewBotInput, key: string): Promise<string> {
-  const server = servers.active()
-
-  if (!server) throw new ApiError(0, 'offline', 'There is no server to write to')
-  const api = apiFor(server)
-  const runtime = await runtimeFor(api, server.teamId, input)
-  const { sessionId } = await api.send<{ sessionId: string }>(
-    'POST',
-    `/agent/bots?teamId=${encodeURIComponent(server.teamId)}`,
-    {
-      onboarding: true,
-      locale: getLocales()[0]?.languageTag,
-      title: input.name,
-      avatar: input.avatar,
-      runtimeId: runtime.id,
-      agentRuntime: runtime.provider,
-      runtimeLabel: runtime.label,
-      timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
-    },
-    key,
-  )
-
-  // The Bot exists from here on. Without a chat of its own it is talked to directly.
-  const chat = await introduce(api, server.teamId, sessionId).catch(() => sessionId)
-
-  await queryClient.invalidateQueries({ queryKey: list(server) })
-
-  return chat
-}
-
-/** The Bot's own chat, where it says hello first, as on the web. */
-async function introduce(api: Api, teamId: string, bot: string): Promise<string> {
-  const team = `teamId=${encodeURIComponent(teamId)}`
-  const { sessionId: chat } = await api.send<{ sessionId: string }>(
-    'POST',
-    `/agent/channels?${team}`,
-    {},
-  )
-
-  try {
-    await api.send('POST', `/agent/conversations/${chat}/agents?${team}`, { sessionId: bot })
-  } catch (error) {
-    // The Bot could not join, so nothing is left to talk to in there.
-    await api
-      .send('PATCH', `/agent/conversations/${chat}/archive?${team}`, { archived: true })
-      .catch(() => undefined)
-    throw error
-  }
-  await api
-    .send('POST', `/agent/conversations/${encodeURIComponent(bot)}/bot-onboarding?${team}`, {
-      channelId: chat,
-    })
-    .catch(() => undefined)
-
-  return chat
-}
-
-/** One form makes one Bot: a second tap gets the first one's answer. Gives the chat to open. */
-export function botMaker(): (input: NewBotInput) => Promise<string> {
-  // shortcut: this server does not read the key on `/agent/bots`, so a retry after a lost
-  // reply can make a second Bot; it needs a server-side request id.
-  const key = randomUUID()
-  let made: Promise<string> | undefined
-
-  return (input) => {
-    made ??= send(input, key).catch((error: unknown) => {
-      made = undefined
-      throw error
-    })
-
-    return made
-  }
-}
-
-export const useCreateBot = () => useState(botMaker)[0]

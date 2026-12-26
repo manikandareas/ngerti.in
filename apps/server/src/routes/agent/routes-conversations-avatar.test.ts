@@ -71,7 +71,16 @@ useAgentDb({
           ...(parentSessionId ? { parentSessionId } : {}),
         }
       : null,
+  getConversationBySessionId: async (id) => {
+    const made = shells.find(({ sessionId }) => sessionId === id)
+    const bot = made?.bot as { avatar: string; background?: string } | undefined
+
+    return made && bot
+      ? ({ ...made, avatar: bot.avatar, avatarBackground: bot.background } as never)
+      : null
+  },
   upsertConversationShell: async (data) => {
+    if (shells.some(({ sessionId }) => sessionId === data.sessionId)) return { isNew: false }
     shells.push(data)
 
     return { isNew: true }
@@ -277,10 +286,14 @@ test('a photo is only for a Bot, from its owner, and must be an image', async ()
   expect(saved).toEqual([])
 })
 
-const createBot = (body: Record<string, unknown> = {}, team = teamId) =>
+const createBot = (body: Record<string, unknown> = {}, team = teamId, key?: string) =>
   app.request(`/agent/bots?teamId=${team}`, {
     method: 'POST',
-    headers: { authorization: 'Bearer test-token', 'content-type': 'application/json' },
+    headers: {
+      authorization: 'Bearer test-token',
+      'content-type': 'application/json',
+      ...(key === undefined ? {} : { 'idempotency-key': key }),
+    },
     body: JSON.stringify(body),
   })
 
@@ -325,6 +338,39 @@ test('"+" on Bots may start a Bot on a picked background', async () => {
   expect(shells[1]?.bot).not.toHaveProperty('background')
   expect((await createBot({ background: 'teal' })).status).toBe(400)
   expect(shells).toHaveLength(2)
+})
+
+test('"+" on Bots with a key gives a retry the first Bot, and refuses another payload', async () => {
+  const first = await createBot({ title: 'Biji', background: 'peach' }, teamId, 'k1')
+  const made = (await first.json()) as { sessionId: string }
+  // The same payload, whatever the order of its fields and wherever the team is named.
+  const again = await createBot({ teamId, background: 'peach', title: 'Biji' }, teamId, 'k1')
+
+  expect(first.status).toBe(201)
+  expect(again.status).toBe(201)
+  expect(await again.json()).toEqual(made)
+  expect(shells).toHaveLength(1)
+
+  const other = await createBot({ title: 'Other', background: 'peach' }, teamId, 'k1')
+
+  expect(other.status).toBe(409)
+  expect(await other.json()).toMatchObject({ error: { code: 'idempotency_conflict' } })
+  expect(shells).toHaveLength(1)
+})
+
+test('a "+" key belongs to one team and must be well formed; without one every request is a new Bot', async () => {
+  await createBot({}, teamId, 'k1')
+  await createBot({}, otherTeam, 'k1')
+  await createBot({}, teamId, 'k2')
+  await createBot()
+  await createBot()
+  expect(new Set(shells.map(({ sessionId }) => sessionId)).size).toBe(5)
+  expect(shells[4]).not.toHaveProperty('botCreation')
+  expect((await createBot({}, teamId, 'not a key')).status).toBe(400)
+  // A replay is checked for membership too.
+  member = false
+  expect((await createBot({}, teamId, 'k1')).status).toBe(403)
+  expect(shells).toHaveLength(5)
 })
 
 const makeBot = () =>

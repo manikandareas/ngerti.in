@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
+import { AppError } from '@/lib/errors'
+
 import { initializeSessionBypass } from './auto-mode/store'
 import { derivedAvatar } from './bot-avatars'
 import { BOT_DISCOVERY_INSTRUCTIONS } from './bot-starters'
@@ -26,6 +28,8 @@ export type NewBot = {
   /** IANA zone for the proactive check-in's active hours; UTC when absent. */
   timeZone?: string
 }
+
+const isDuplicateKey = (error: unknown) => (error as { code?: number }).code === 11000
 
 /**
  * A Bot exists, with the name and face its maker chose, before anyone types:
@@ -67,10 +71,20 @@ export async function createBot(
       ...(runtimeId ? { runtimeId, ...(runtimeLabel ? { runtimeLabel } : {}) } : {}),
     },
     session,
-  )
+  ).catch((error: unknown) => {
+    // The same request, running at the same time, made the Bot first.
+    if (bot.botCreation && !session && isDuplicateKey(error)) return { isNew: false }
+    throw error
+  })
   // Account setup initializes local scheduling only after its transaction commits.
 
   if (session) return { sessionId, title, avatar }
+  const startBypass = () =>
+    initializeSessionBypass(sessionId, userId, bypass).catch((error: unknown) => {
+      // The same request, running at the same time, saved the mode first.
+      if (!bot.botCreation || !isDuplicateKey(error)) throw error
+    })
+
   if (bot.botCreation && !isNew) {
     const { getConversationBySessionId } = await import('./db')
     const current = await getConversationBySessionId(sessionId)
@@ -82,12 +96,21 @@ export async function createBot(
       !current.avatar ||
       current.botCreation?.payloadHash !== bot.botCreation.payloadHash
     )
-      throw new Error('This requestId is already bound to a different Bot creation.')
-    await initializeSessionBypass(sessionId, userId, bypass)
+      throw new AppError(
+        409,
+        'idempotency_conflict',
+        'This requestId is already bound to a different Bot creation.',
+      )
+    await startBypass()
 
-    return { sessionId, title: current.title, avatar: current.avatar }
+    return {
+      sessionId,
+      title: current.title,
+      avatar: current.avatar,
+      ...(current.avatarBackground ? { avatarBackground: current.avatarBackground } : {}),
+    }
   }
-  await initializeSessionBypass(sessionId, userId, bypass)
+  await startBypass()
   if (isNew) await ensureProactiveRoutine({ userId, teamId, sessionId, timeZone: bot.timeZone })
 
   return {

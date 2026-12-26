@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 
 import { z } from 'zod'
 
@@ -21,6 +21,7 @@ import {
 } from '@/lib/agent/db'
 import { leaveChats } from '@/lib/agent/db/bot-membership'
 import { systemSender } from '@/lib/agent/message-metadata'
+import { delegationThreadId } from '@/lib/agent/thread-delegation'
 import {
   validateRequestedAgentRuntime,
   validateRequestedRuntimeId,
@@ -115,6 +116,28 @@ const createBotBody = z
   })
   .strict()
 
+/** An Idempotency-Key names one Bot of this person in this team, so a retry finds that Bot. */
+function botRequest(
+  key: string | undefined,
+  userId: string,
+  teamId: string,
+  body: z.infer<typeof createBotBody>,
+) {
+  if (key === undefined) return undefined
+  if (!/^[a-zA-Z0-9._:-]{1,128}$/.test(key))
+    throw new AppError(400, 'invalid_request', 'Invalid Idempotency-Key')
+  // The team is part of the id, wherever the request named it.
+  const payload = JSON.stringify({ ...body, teamId: undefined })
+
+  return {
+    sessionId: delegationThreadId({ userId, teamId, sessionId: 'new_bot', locale: 'en' }, key),
+    botCreation: {
+      requestId: key,
+      payloadHash: createHash('sha256').update(payload).digest('hex'),
+    },
+  }
+}
+
 agent.post('/bots', async (c) => {
   const body = createBotBody.safeParse(await c.req.json().catch(() => ({})))
 
@@ -126,21 +149,30 @@ agent.post('/bots', async (c) => {
   const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c, body.data.teamId))
 
   if (!teamId) throw new AppError(403, 'forbidden', 'Workspace membership is required')
+  const userId = c.get('userId')
+  const request = botRequest(c.req.header('Idempotency-Key'), userId, teamId, body.data)
 
   return c.json(
     // A Bot works on its own, so it starts in full access, as a new chat would set it.
-    await createBot(c.get('userId'), teamId, true, {
-      source: { via: 'new_bot' },
-      onboarding: body.data.onboarding,
-      locale: body.data.locale,
-      title: body.data.title,
-      avatar: body.data.avatar,
-      background: body.data.background,
-      agentRuntime,
-      runtimeId,
-      runtimeLabel,
-      timeZone: body.data.timeZone,
-    }),
+    await createBot(
+      userId,
+      teamId,
+      true,
+      {
+        source: { via: 'new_bot' },
+        onboarding: body.data.onboarding,
+        locale: body.data.locale,
+        title: body.data.title,
+        avatar: body.data.avatar,
+        background: body.data.background,
+        botCreation: request?.botCreation,
+        agentRuntime,
+        runtimeId,
+        runtimeLabel,
+        timeZone: body.data.timeZone,
+      },
+      request?.sessionId,
+    ),
     201,
   )
 })

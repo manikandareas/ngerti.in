@@ -85,7 +85,7 @@ describe('API-key provider dispatch and offboarding', () => {
       'http://backend:3000/internal/llm-proxy/anthropic-api',
     )
     expect(isProviderTurnActive(connection.connectionId, 'run-user-b')).toBe(true)
-    prepared.release()
+    await prepared.release()
     expect(isProviderTurnActive(connection.connectionId, 'run-user-b')).toBe(false)
   })
 
@@ -121,7 +121,7 @@ describe('API-key provider dispatch and offboarding', () => {
       'http://backend:3000/internal/llm-proxy/muse-code',
     )
     expect(turn.adapterEnv.META_API_KEY).toBeUndefined()
-    turn.release()
+    await turn.release()
     expect(isProviderTurnActive(connection.connectionId, 'run-user-b')).toBe(false)
   })
 
@@ -137,7 +137,7 @@ describe('API-key provider dispatch and offboarding', () => {
     )
 
     expect(prepared.adapterEnv.NGERTIIN_LLM_PROXY_MODELS).toBe('qwen-coder,llama-4')
-    prepared.release()
+    await prepared.release()
   })
 
   test('a personal connection runs only for its owner', async () => {

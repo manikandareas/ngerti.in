@@ -1,3 +1,4 @@
+import { updateConversationSettings } from '@/lib/agent/db/settings-history'
 import { agentConversations, agentMessages } from '@/lib/agent/db/shared'
 import { parseLocalRuntimeId } from '@/lib/agent/devices/local-runtime/address'
 import { digest } from '@/lib/billing/mutation'
@@ -99,7 +100,7 @@ async function moveEmptyTask(
     (await agentMessages().findOne({ sessionId }, opts))
   )
     throw unavailable()
-  const moved = await agentConversations().updateOne(
+  const moved = await updateConversationSettings(
     {
       sessionId,
       userId,
@@ -109,10 +110,11 @@ async function moveEmptyTask(
       providerConnectionId: connectionId,
     },
     { $set: { runtimeId: runtime } },
-    opts,
+    { actorId: userId, via: 'placement' },
+    tx.session,
   )
 
-  if (!moved.modifiedCount) throw stale()
+  if (!moved.matchedCount) throw stale()
 }
 
 async function checkTask(

@@ -129,8 +129,8 @@ async function thread(
     ...scope,
     ...(id ? { sessionId: id } : { title }),
   })
+  if (existing?.messageCount) return existing.sessionId
   const sessionId = existing?.sessionId ?? randomUUID()
-  if (existing?.messageCount) return sessionId
   const channel = existing?.kind === 'channel' || fields.kind === 'channel'
   const lastActiveAt = ago(minutes)
   await agentConversations().updateOne(

@@ -299,6 +299,8 @@ integration(
     expect(await taken.json()).toMatchObject({ ok: true, text: 'Make a report.' })
     expect(await parked().countDocuments(member)).toBe(0)
     expect(await cloudStore().allocations.countDocuments({ ...member, live: true })).toBe(0)
+    const taskFilter = { ...member, sessionId: input.id }
+    const original = await agentConversations().findOne(taskFilter)
     const edited = {
       ...input,
       streamId: randomUUID(),
@@ -307,6 +309,16 @@ integration(
     const response = await caller('/agent/chat', edited)
 
     expect(response.status).toBe(202)
+    const moved = await agentConversations().findOne(taskFilter)
+
+    expect(moved?.runtimeId).not.toBe(original?.runtimeId)
+    expect(moved?.settingsHistory).toMatchObject([
+      {
+        actorId: member.userId,
+        via: 'placement',
+        runtime: { from: { id: original?.runtimeId }, to: { id: moved?.runtimeId } },
+      },
+    ])
     const { received, errors } = wire(member, fleet)
 
     await step(3)

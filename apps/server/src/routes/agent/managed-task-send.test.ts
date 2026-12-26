@@ -1,7 +1,10 @@
-import { afterAll, beforeEach, expect, mock, test } from 'bun:test'
+import { afterAll, beforeEach, expect, test } from 'bun:test'
 
 import '@/routes/agent'
 import { config } from '@/config'
+import { useCloudComputeTasks } from '@/lib/test/doubles/cloud-compute-tasks'
+
+import { queueManagedSend } from './managed-task-send'
 
 import type { queueManagedTask } from '@/lib/cloud-compute/tasks'
 
@@ -9,14 +12,13 @@ type Queued = Parameters<typeof queueManagedTask>[0]
 
 const queued: Queued[] = []
 
-await mock.module('@/lib/cloud-compute/tasks', () => ({
+useCloudComputeTasks({
   queueManagedTask: (input: Queued): ReturnType<typeof queueManagedTask> => {
     queued.push(input)
 
     return Promise.resolve({ id: 'operation-1', revision: 1, streamId: 'stream-1' })
   },
-}))
-const { queueManagedSend } = await import('./managed-task-send')
+})
 
 const USER = '64b5f1c2e4b0a1d2c3e4f5a6'
 const PLAN = 'c10d0000-0000-5000-a000-000000000000'

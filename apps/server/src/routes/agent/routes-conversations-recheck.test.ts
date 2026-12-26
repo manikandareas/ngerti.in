@@ -28,6 +28,7 @@ useAgentDb({
       expect(options.teamId).toBe(teamId)
       expect(options.archived).toBe('exclude')
       expect(options.limit).toBe(100)
+      if (!options.scope) throw new Error('Expected a sidebar scope')
       const key = options.scope + (options.channels ? '-channel' : '')
 
       return {

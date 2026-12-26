@@ -1,20 +1,21 @@
-import { expect, mock, test } from 'bun:test'
+import { expect, test } from 'bun:test'
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { useGitCheckout } from '@/lib/test/doubles/git-checkout'
+
+import { projectGitDiff } from './git-read'
+
 const dir = mkdtempSync(join(tmpdir(), 'git-read-'))
 const git = (...args: string[]) => execFileSync('/usr/bin/git', args, { cwd: dir }).toString()
-const actual = await import('./git-checkout')
 
-await mock.module('./git-checkout', () => ({
-  ...actual,
+useGitCheckout({
   requireGitCheckout: () => Promise.resolve({ checkout: { path: dir } }),
-  runGit: (_scope: unknown, _checkout: unknown, args: string[]) =>
+  runGit: (_scope, _checkout, args) =>
     Promise.resolve({ exitCode: 0, stdout: git(...args), stderr: '' }),
-}))
-const { projectGitDiff } = await import('./git-read')
+})
 
 test('a Task shows its commits and what is not committed yet; without a base only the latter', async () => {
   git('init', '-q', '-b', 'main')

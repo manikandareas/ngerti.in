@@ -302,7 +302,8 @@ test('a person leaving hands the team’s cloud computers they own to its owner,
   expect(calls[0]?.filter).toEqual({
     'box.teamId': 'team',
     'box.createdBy': 'owner',
-    // A member's own cloud computer (`docker`) keeps their sign-ins and is never handed on.
+    // A member's own cloud computer keeps their sign-ins and is never handed on.
+    'box.managed': { $exists: false },
     'box.provider': { $nin: ['k8s', 'docker'] },
   })
   expect(calls[0]?.update).toMatchObject({ $set: { 'box.createdBy': 'boss' } })

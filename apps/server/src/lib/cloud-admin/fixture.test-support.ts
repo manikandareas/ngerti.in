@@ -5,6 +5,7 @@ import { ObjectId } from 'mongodb'
 import { config } from '@/config'
 import { agentConversations } from '@/lib/agent/db/shared'
 import { agentTriggers } from '@/lib/agent/trigger-db'
+import { changedBy, writeTrigger } from '@/lib/agent/trigger-history'
 import { grantPersonal, openAccount } from '@/lib/billing/grants'
 import { cloudStore } from '@/lib/billing/records'
 import { prepareCloudStorage } from '@/lib/billing/storage'
@@ -204,7 +205,11 @@ export async function computer(s: Sample) {
       enabled: true,
     }
 
-    await agentTriggers().insertOne(trigger)
+    await writeTrigger({ after: trigger, by: changedBy(userId) }, async (session) => {
+      await agentTriggers().insertOne(trigger, { session })
+
+      return true
+    })
 
     return trigger
   }

@@ -97,6 +97,8 @@ const BYPASS_ALLOWLIST = new Set([
 // reads process.env trips this test and has to justify itself here.
 const SCRIPTS_BYPASS_ALLOWLIST = new Set([
   // Standalone development probes configure their isolated processes before server imports.
+  // The mobile demo checks loopback endpoints and selects its own database before boot.
+  'scripts/mobile-demo.ts',
   // Offline Cloud exercises use disposable Docker inputs or a separate probe key.
   // The qualification command must never boot the live server configuration.
   'scripts/cloud-pilot-linux.ts',

@@ -1,4 +1,4 @@
-"""Run from apps/server with sandbox config and a complete Income CSV including Order ID.
+"""Run from apps/server with the matching billing config and a complete Income CSV including Order ID.
 bun scripts/polar-orders.ts | python3 scripts/reconcile-polar.py income.csv payout.csv
 
 Read-only. Match the original transaction time and net including fee lines, since
@@ -70,7 +70,7 @@ def reconcile(orders, income, payout):
         dates.add(instant(row["Paid Out At"]))
         order = orders.get(row["Order ID"])
         require(order and order.get("delivery") in {"granted", "expired", "reversed"},
-                "Missing or unresolved sandbox order")
+                "Missing or unresolved order")
         if order["currency"] == currency and row["Gross"] and amount(row["Gross"]) > 0:
             require(amount(row["Gross"]) * 100 == order["total"] and
                     amount(row["Tax"]) * -100 == order["tax"], "Order amount mismatch")

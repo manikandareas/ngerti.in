@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 
 import { expect, test } from 'bun:test'
 
-import { billingView } from './billing'
 import { order, personal, subscription } from './provider'
+import { billingView } from './view'
 
 const seat = { teamId: 'team', userId: 'payer', joinedAt: new Date() }
 const base = {
@@ -91,4 +91,32 @@ test('scheduled cancellation and a full tax-inclusive refund remain independent'
   expect(view.orders[0]?.refunded).toBe(paid.total_amount)
   expect(billingView(null, true).canCheckout).toBe(false)
   expect(subscription.safeParse({ ...plan, amount: 149000 }).success).toBe(false)
+})
+
+test('an active subscription alone never confirms the new month', () => {
+  const line = {
+    amount: 14900000,
+    proration: false,
+    start_timestamp: plan.current_period_start,
+    end_timestamp: plan.current_period_end,
+  }
+  const delivered = {
+    ...row,
+    orders: [{ ...paid, items: [line] }],
+    delivery: { [paid.id]: 'granted' as const },
+  }
+
+  expect(billingView(delivered, false).pending).toBe(false)
+  const waiting = {
+    ...delivered,
+    subscriptions: [
+      {
+        ...plan,
+        current_period_start: plan.current_period_end!,
+        current_period_end: '2027-02-26T00:00:00Z',
+      },
+    ],
+  }
+
+  expect(billingView(waiting, false)).toMatchObject({ pending: true, canCheckout: false })
 })

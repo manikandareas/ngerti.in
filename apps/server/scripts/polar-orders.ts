@@ -3,8 +3,7 @@ import { config } from '../src/config'
 import { closeDb, connectDb } from '../src/lib/db'
 import { accounts } from '../src/lib/polar/billing'
 
-if (!config.cloud.payments || !config.cloud.fixtures)
-  throw new Error('Polar sandbox billing is disabled')
+if (!config.cloud.payments) throw new Error('Polar billing is disabled')
 await connectDb()
 try {
   for await (const row of accounts().find()) {

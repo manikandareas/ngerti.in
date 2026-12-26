@@ -8,7 +8,7 @@ import { stripTrailingSlashes } from '@/lib/agent/text-scan'
 
 import { computerProfile } from './cloud-compute'
 import { optional } from './env'
-import { polarSandbox } from './polar'
+import { polarConfig } from './polar'
 
 import type { InstanceMode } from './platform'
 
@@ -164,9 +164,18 @@ export function cloudConfig(mode: InstanceMode) {
   if (enabled && mode !== 'multi_tenant') throw new Error('Cloud requires multi_tenant mode')
   if (!enabled && Object.values(flags).some(Boolean))
     throw new Error('Cloud switches require NGERTIIN_CLOUD_ENABLED=1')
-  if (flags.loginInvite && (!flags.budget || flags.fixtures || flags.provisioning || flags.managedAI))
+  if (
+    flags.loginInvite &&
+    (!flags.budget || flags.fixtures || flags.provisioning || flags.managedAI)
+  )
     throw new Error('Cloud login invitations require a bounded window and disabled suppliers')
-  if (flags.payments && (!polarSandbox.enabled || !polarSandbox.secret || !flags.fixtures))
+  if (
+    flags.payments &&
+    (!polarConfig.enabled ||
+      !polarConfig.secret ||
+      flags.fixtures !== polarConfig.sandbox ||
+      flags.loginInvite)
+  )
     throw new Error('Cloud checkout requires a qualified payment adapter and catalog')
 
   return { enabled, ...flags, ...cloudProviders(enabled, flags) }

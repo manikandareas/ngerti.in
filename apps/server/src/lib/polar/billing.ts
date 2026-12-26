@@ -2,13 +2,14 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 
 import { config } from '@/config'
-import { polarSandbox } from '@/config/polar'
+import { polarConfig } from '@/config/polar'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
 import { db } from '@/lib/db'
 import { currentMember, isContact, sameSeat, stale, unavailable } from '@/lib/entitlements/scope'
 import { AppError } from '@/lib/errors'
 
+import { eligible } from './eligibility'
 import { fulfill } from './fulfillment'
 import {
   createCheckout,
@@ -19,9 +20,11 @@ import {
   recoverCheckout,
   subscription,
 } from './provider'
+import { active, awaitingOrder, billingView, unfinishedCheckout } from './view'
 
 import type { Delivery } from './fulfillment'
 import type { Member, Seat } from '@/lib/billing/records'
+import type { UpdateFilter } from 'mongodb'
 import type { z } from 'zod'
 
 export type Billing = {
@@ -34,18 +37,17 @@ export type Billing = {
   external: string
   revision: number
   checkout?: string
+  processing?: boolean
   creating?: string
   failed?: boolean
   subscriptions: z.infer<typeof subscription>[]
   orders: z.infer<typeof order>[]
 }
 
-export const accounts = () => db().collection<Billing>('polarSandboxAccounts')
-const closed = new Set(['canceled', 'incomplete_expired', 'trial_ended'])
-const active = (row: Billing) => row.subscriptions.find((item) => !closed.has(item.status))
+export const accounts = () => db().collection<Billing>(polarConfig.accounts)
 
-async function scope(member: Member, create = false) {
-  if (!config.cloud.payments || !polarSandbox.enabled) return null
+async function scope(member: Member, create = false, expires?: Date) {
+  if (!config.cloud.payments || !polarConfig.enabled) return null
 
   return cloudTransaction(async (tx) => {
     const { teamId } = member
@@ -69,7 +71,7 @@ async function scope(member: Member, create = false) {
       return null
     const funded = await cloudStore().periods.findOne({ teamId, end: { $gt: tx.now } }, { session })
     const suspended =
-      account.suspended || config.cloud.stopped || !config.cloud.enrollment || Boolean(funded)
+      account.suspended || Boolean(funded) || !(await eligible(tx, recipient.seat, expires))
 
     if (create && suspended)
       throw new AppError(409, 'period_conflict', 'Checkout requires an unfunded period')
@@ -91,6 +93,36 @@ async function scope(member: Member, create = false) {
 
     return { row, suspended }
   })
+}
+
+// Recover a missed checkout webhook, including a create response lost during restart.
+async function syncCheckout(
+  row: Billing,
+  subscriptions: Billing['subscriptions'],
+): Promise<UpdateFilter<Billing> | undefined> {
+  const id = unfinishedCheckout({ ...row, subscriptions })
+  let page
+
+  if (row.creating) page = await recoverCheckout(row.external, row.creating)
+  else if (id) page = await readCheckout(id)
+
+  if (!page) return
+  if (page.external_customer_id !== row.external || (!row.creating && page.id !== row.checkout))
+    throw stale()
+  const terminal = page.status === 'expired' || page.status === 'failed'
+  const processing = page.status !== 'open'
+
+  if (!terminal && !row.creating && Boolean(row.processing) === processing) return
+
+  return terminal
+    ? {
+        $set: { failed: page.status === 'failed' },
+        $unset: { checkout: '', creating: '', processing: '' },
+      }
+    : {
+        $set: { checkout: page.id, processing },
+        $unset: { creating: '', failed: '' },
+      }
 }
 
 // Fetch current provider state instead of applying potentially reordered event payloads.
@@ -119,14 +151,21 @@ export async function reconcile(row: Billing, retries = 3): Promise<Billing> {
     )
       throw stale()
   }
+  const checkout = await syncCheckout(row, subscriptions)
   const current = await cloudTransaction(async (tx) => {
     const filter = { _id: row._id, external: row.external, revision: row.revision }
-    const latest = await accounts().findOne(filter, { session: tx.session })
+    const latest = checkout
+      ? await accounts().findOneAndUpdate(filter, checkout, {
+          session: tx.session,
+          returnDocument: 'after',
+        })
+      : await accounts().findOne(filter, { session: tx.session })
 
     if (!latest) return null
     const delivery = await fulfill(tx, { ...latest, subscriptions, orders })
 
     if (
+      !checkout &&
       isDeepStrictEqual(latest.orders, orders) &&
       isDeepStrictEqual(latest.subscriptions, subscriptions) &&
       isDeepStrictEqual(latest.delivery, delivery)
@@ -141,11 +180,15 @@ export async function reconcile(row: Billing, retries = 3): Promise<Billing> {
   })
 
   if (current) {
-    const held = Object.values(current.delivery ?? {}).includes('held')
+    const retrySoon =
+      current.creating ||
+      (current.processing && unfinishedCheckout(current)) ||
+      awaitingOrder(current) ||
+      Object.values(current.delivery ?? {}).includes('held')
 
     await accounts().updateOne(
       { _id: current._id, revision: current.revision },
-      { $set: { nextSync: new Date(Date.now() + (held ? 30_000 : 15 * 60_000)) } },
+      { $set: { nextSync: new Date(Date.now() + (retrySoon ? 30_000 : 15 * 60_000)) } },
     )
 
     return current
@@ -172,37 +215,6 @@ export async function summary(member: Member, refresh = false) {
   return billingView(row, context.suspended || config.cloud.stopped)
 }
 
-export function billingView(row: Billing | null, suspended: boolean) {
-  const current = row && active(row)
-  const sub = current ?? row?.subscriptions[0]
-
-  return {
-    canCheckout:
-      !suspended &&
-      !current &&
-      !row?.disputed?.length &&
-      !Object.values(row?.delivery ?? {}).includes('review'),
-    pending: Boolean((row?.checkout ?? row?.creating) && !sub),
-    failed: Boolean(row?.failed && !sub),
-    portal: Boolean(sub ?? row?.orders.length),
-    status: sub?.status ?? null,
-    cancelAtEnd: sub?.cancel_at_period_end ?? false,
-    periodEnd: sub?.ends_at ?? sub?.current_period_end ?? null,
-    orders:
-      row?.orders.map((item) => ({
-        id: item.id,
-        delivery: row.delivery?.[item.id],
-        date: item.created_at,
-        status: item.status,
-        total: item.total_amount,
-        tax: item.tax_amount,
-        refunded: item.refunded_amount + item.refunded_tax_amount,
-        receipt: item.receipt_number,
-        retry: item.next_payment_attempt_at,
-      })) ?? [],
-  }
-}
-
 export async function openPage(member: Member, action: 'checkout' | 'portal') {
   const current = await scope(member, action === 'checkout')
 
@@ -226,32 +238,24 @@ export async function openPage(member: Member, action: 'checkout' | 'portal') {
 }
 
 async function checkoutPage(member: Member, row: Billing) {
-  if (row.creating) {
-    const found = await recoverCheckout(row.external, row.creating)
-
-    if (!found)
-      throw new AppError(409, 'checkout_pending', 'Waiting for Polar checkout confirmation')
-    const recovered = await accounts().findOneAndUpdate(
-      { _id: row._id, creating: row.creating },
-      { $set: { checkout: found.id }, $unset: { creating: '' }, $inc: { revision: 1 } },
-      { returnDocument: 'after' },
-    )
-
-    if (!recovered || active(recovered)) throw stale()
-    row = recovered
-  }
+  if (row.creating)
+    throw new AppError(409, 'checkout_pending', 'Waiting for Polar checkout confirmation')
   if (row.checkout) {
     const existing = await readCheckout(row.checkout)
 
     if (existing.external_customer_id !== row.external) throw stale()
     if (existing.status === 'open' && Date.parse(existing.expires_at) > Date.now()) {
-      if ((await scope(member, true))?.row?.external !== row.external) throw unavailable()
+      if (
+        (await scope(member, true, new Date(existing.expires_at)))?.row?.external !== row.external
+      )
+        throw unavailable()
 
       return { url: existing.url }
     }
     if (
       !['expired', 'failed', 'succeeded'].includes(existing.status) ||
-      (existing.status === 'succeeded' && !row.subscriptions.length)
+      (existing.status === 'succeeded' &&
+        !row.subscriptions.some((s) => s.checkout_id === existing.id))
     )
       throw stale()
   }
@@ -263,7 +267,7 @@ async function startCheckout(member: Member, row: Billing) {
   const creating = randomUUID()
   const claimed = await accounts().updateOne(
     { _id: row._id, revision: row.revision, creating: { $exists: false } },
-    { $set: { creating }, $unset: { failed: '' } },
+    { $set: { creating }, $unset: { failed: '', processing: '' }, $inc: { revision: 1 } },
   )
 
   if (!claimed.matchedCount)
@@ -280,7 +284,7 @@ async function startCheckout(member: Member, row: Billing) {
       $inc: { revision: 1 },
     },
   )
-  const fresh = await scope(member, true)
+  const fresh = await scope(member, true, new Date(result.expires_at))
 
   if (fresh?.row?.checkout !== result.id || active(fresh.row)) throw stale()
 

@@ -1,9 +1,11 @@
 import { config } from '@/config'
+import { polarConfig } from '@/config/polar'
 import { grantPersonal } from '@/lib/billing/grants'
 import { cloudStore } from '@/lib/billing/records'
 import { currentMember, isContact, sameSeat } from '@/lib/entitlements/scope'
 import { freezePeriod, reverseUnused } from '@/lib/metering/corrections'
 
+import { eligible, personalAllowance } from './eligibility'
 import { price } from './provider'
 
 import type { Billing } from './billing'
@@ -56,18 +58,21 @@ function paidInterval(row: Billing, order: Order, now: Date) {
 
 async function deliver(tx: Transaction, row: Billing, order: Order): Promise<Delivery> {
   const teamId = row._id
-  const sourceId = `polar-sandbox:${order.id}`
+  const sourceId = `${polarConfig.actor}:${order.id}`
   const change = {
     transaction: tx,
     teamId,
-    actorId: 'polar-sandbox',
+    actorId: polarConfig.actor,
     key: sourceId,
     reason: 'polar_order',
   }
   const { accounts, periods, buckets } = cloudStore()
   const opts = { session: tx.session }
   const account = await accounts.findOne({ _id: teamId, authority: 'cloud' }, opts)
-  const period = await periods.findOne({ teamId, source: 'manual', sourceId }, opts)
+  const period = await periods.findOne(
+    { teamId, source: polarConfig.sandbox ? 'manual' : 'pilot', sourceId },
+    opts,
+  )
 
   if (!account) return 'review'
   if (period?.refundId || row.delivery?.[order.id] === 'reversed') return 'reversed'
@@ -103,8 +108,7 @@ async function deliver(tx: Transaction, row: Billing, order: Order): Promise<Del
     !interval ||
     !sameSeat(account.seat, row.beneficiary) ||
     account.suspended ||
-    !config.cloud.enrollment ||
-    config.cloud.stopped
+    !(await eligible(tx, row.beneficiary, interval.start, interval.end))
   )
     return 'review'
   const payer = await currentMember(tx, row.payer, true)
@@ -127,17 +131,19 @@ async function deliver(tx: Transaction, row: Billing, order: Order): Promise<Del
     revision: account.revision,
     sourceId,
     ...interval,
-    credits: 150,
-    seconds: 60 * 3600,
+    ...personalAllowance,
   })
 
   return 'granted'
 }
 
-// Only the isolated sandbox can translate a verified provider snapshot into fixture allowances.
 export async function fulfill(tx: Transaction, row: Billing) {
-  if (!config.cloud.payments || !config.cloud.fixtures)
-    throw new Error('Sandbox payments are disabled')
+  if (
+    !config.cloud.payments ||
+    !polarConfig.enabled ||
+    config.cloud.fixtures !== polarConfig.sandbox
+  )
+    throw new Error('Polar billing environment mismatch')
   const delivery: Record<string, Delivery> = {}
 
   for (const item of row.orders) {

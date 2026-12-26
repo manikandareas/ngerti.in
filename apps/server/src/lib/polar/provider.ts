@@ -1,16 +1,16 @@
 import { z } from 'zod'
 
-import { polarSandbox } from '@/config/polar'
+import { polarConfig } from '@/config/polar'
 
-export const personal = '5e819375-a9d3-4d39-9d0b-24d3192149a2'
+export const personal = polarConfig.product
 export const price = 149_000 * 100
-const failed = () => new Error('Could not verify Polar sandbox billing')
+const failed = () => new Error('Could not verify Polar billing')
 
 async function polar<T>(path: string, schema: z.ZodType<T>, body?: object): Promise<T> {
-  const token = polarSandbox.token
+  const token = polarConfig.token
 
-  if (!polarSandbox.enabled || !token) throw failed()
-  const response = await fetch(`https://sandbox-api.polar.sh/v1/${path}`, {
+  if (!polarConfig.enabled || !token) throw failed()
+  const response = await fetch(`${polarConfig.api}/v1/${path}`, {
     method: body ? 'POST' : 'GET',
     redirect: 'error',
     signal: AbortSignal.timeout(15_000),
@@ -32,7 +32,7 @@ const destination = z
   .refine((value) => {
     const url = new URL(value)
 
-    return url.origin === 'https://sandbox.polar.sh' && !url.username && !url.password
+    return url.origin === polarConfig.origin && !url.username && !url.password
   })
 const checkout = z.object({
   metadata: z.object({ attempt: z.string().optional() }).optional(),

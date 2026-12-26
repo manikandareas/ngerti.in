@@ -4,7 +4,7 @@ import { Webhook } from 'standardwebhooks'
 import { z } from 'zod'
 
 import { config } from '@/config'
-import { polarSandbox } from '@/config/polar'
+import { polarConfig } from '@/config/polar'
 import { db } from '@/lib/db'
 import { isCloud } from '@/lib/instance/cloud'
 import { accounts, reconcile } from '@/lib/polar/billing'
@@ -26,7 +26,7 @@ const event = z.object({
 
 export const polarWebhooks = new Hono()
 polarWebhooks.post('/', bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
-  const { enabled, secret } = polarSandbox
+  const { enabled, secret } = polarConfig
 
   if (!config.cloud.payments || !isCloud() || !enabled || !secret) return c.body(null, 404)
   const headers = c.req.header()
@@ -46,7 +46,7 @@ polarWebhooks.post('/', bodyLimit({ maxSize: 1024 * 1024 }), async (c) => {
   const { type, timestamp, data } = parsed.data
 
   if (data.product_id && data.product_id !== personal) return c.body(null, 204)
-  const events = db().collection<{ _id: string }>('polarSandboxEvents')
+  const events = db().collection<{ _id: string }>(polarConfig.events)
 
   if (await events.findOne({ _id: id })) return c.body(null, 204)
   const external = data.external_customer_id ?? data.customer?.external_id

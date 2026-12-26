@@ -76,9 +76,15 @@ if [[ -n "$bundle" ]]; then
   pilot_name="ngertiin-cloud-pilot-$nonce"
   image='node:22-bookworm@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63'
   # Prepare the pinned host before opening a timed turn or issuing a join token.
-  docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
+  # Match the staged Node ELF architecture, even on an Apple Silicon developer host.
+  case "$(od -An -tx1 -j18 -N2 "$bundle/bin/node" | tr -d '[:space:]')" in
+    3e00) platform=linux/amd64 ;;
+    b700) platform=linux/arm64 ;;
+    *) echo 'Unsupported Linux Computer architecture' >&2; exit 1 ;;
+  esac
+  docker image inspect --platform "$platform" "$image" >/dev/null 2>&1 || docker pull --platform "$platform" "$image"
   # Exercise the staged Pi and cancellation with loopback only, before joining.
-  docker run --pull=never --rm --name "$pilot_name" --network=none \
+  docker run --platform "$platform" --pull=never --rm --name "$pilot_name" --network=none \
     --read-only --tmpfs /tmp:rw,mode=1777,size=128m --cap-drop=ALL --security-opt=no-new-privileges \
     --cpus=2 --memory=1024m --pids-limit=128 --user node -w /tmp \
     -e HOME=/tmp -e PATH=/opt/ngertiin/bin:/usr/local/bin:/usr/bin:/bin \
@@ -97,7 +103,7 @@ if [[ -n "$bundle" ]]; then
     NGERTIIN_CLOUD_AI_MODEL=deepseek-flash-test NODE_ENV=test HOME="$pilot_home" PORT=18567 \
     NGERTIIN_AUTH_BASE_URL=http://127.0.0.1:18567 NGERTIIN_PUBLIC_BACKEND_URL=http://127.0.0.1:18567 \
     NGERTIIN_BACKEND_URL=http://127.0.0.1:18567 NGERTIIN_FILE_TRANSFER_S3_PUBLIC_ENDPOINT=http://localhost:18567 \
-    PILOT_CONTAINER="$pilot_name" PILOT_IMAGE="$image" PILOT_BUNDLE="$bundle" PILOT_HOME="$pilot_home" \
+    DOCKER_DEFAULT_PLATFORM="$platform" PILOT_CONTAINER="$pilot_name" PILOT_IMAGE="$image" PILOT_BUNDLE="$bundle" PILOT_HOME="$pilot_home" \
     bun --no-env-file scripts/cloud-pilot.ts
   exit 0
 fi

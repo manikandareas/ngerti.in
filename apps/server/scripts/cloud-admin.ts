@@ -2,6 +2,7 @@ import { resolve } from 'node:path'
 
 import { config } from '@/config'
 import { cloudTransaction, prepareCloudStorage } from '@/lib/billing/storage'
+import { firstOwnerEmail } from '@/lib/cloud-admin/bootstrap'
 import { currentOwner, provisionOwner } from '@/lib/cloud-admin/identity'
 import { startOwnerAlerts } from '@/lib/cloud-admin/owner-alerts'
 import { ownerApi } from '@/lib/cloud-admin/router'
@@ -26,8 +27,21 @@ const headers = {
 async function main() {
   const mode = process.argv[2]
 
-  if (!['setup', 'serve'].includes(mode ?? '')) throw new Error('Invalid mode')
   assertCloudConfig(config)
+  if (mode === 'request-email' || mode === 'verify-email') {
+    if (mode === 'verify-email' && process.stdin.isTTY) throw new Error('Use protected input')
+    const email = process.env.NGERTIIN_CLOUD_SETUP_EMAIL ?? ''
+    const code = mode === 'verify-email' ? (await Bun.stdin.text()).trim() : undefined
+
+    await connectDb()
+    const id = await firstOwnerEmail(email, code)
+
+    if (id) process.stdout.write(id + '\n')
+    await closeDb()
+
+    return
+  }
+  if (!['setup', 'serve'].includes(mode ?? '')) throw new Error('Invalid mode')
   const { host, port } = privateConfig()
 
   await connectDb()

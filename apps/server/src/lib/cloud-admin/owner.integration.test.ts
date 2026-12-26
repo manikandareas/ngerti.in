@@ -8,6 +8,7 @@ import { fireTrigger } from '@/lib/agent/trigger-executor'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
 import { closeDb, db } from '@/lib/db'
+import { issueEmailOtpCode } from '@/lib/email-otp'
 import { cloudSummary } from '@/lib/entitlements/summary'
 import { base32Decode, totpCode } from '@/lib/identity/mfa-codes'
 import { claimComputer, requestPause } from '@/lib/metering/allocations'
@@ -18,6 +19,7 @@ import { claimCommand } from '@/lib/metering/outbox'
 import { recoverCloud } from '@/lib/metering/recovery'
 import { finishRun } from '@/lib/metering/runs'
 
+import { firstOwnerEmail } from './bootstrap'
 import {
   computer,
   customer,
@@ -131,6 +133,25 @@ beforeAll(async () => {
   if (!enabled) return
   owner = await startFixture()
   expect((await api('login', { password, code: '000000' })).status).toBe(403)
+  const previous = { ...config.cloud }
+  const address = 'first-owner@example.invalid'
+  const code = await issueEmailOtpCode(address)
+
+  try {
+    config.cloudAdmin.ownerId = undefined
+    await expect(firstOwnerEmail(address, code)).rejects.toThrow()
+    config.cloud.stopped = true
+    config.cloud.enrollment = false
+    await expect(firstOwnerEmail(address, 'invalid')).rejects.toThrow()
+    const verified = await firstOwnerEmail(address, code)
+
+    expect(verified).toMatch(/^[a-f0-9]{24}$/)
+    expect(await adminStore().owners.countDocuments()).toBe(0)
+    await expect(firstOwnerEmail(address, code)).rejects.toThrow()
+  } finally {
+    Object.assign(config.cloud, previous)
+    config.cloudAdmin.ownerId = owner
+  }
   const initial = await provisionOwner(password)
 
   useCredentials(initial)

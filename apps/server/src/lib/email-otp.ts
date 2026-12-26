@@ -176,6 +176,11 @@ export async function issueEmailOtpCode(email: string): Promise<string> {
 }
 
 export async function verifyEmailOtp(email: string, code: string): Promise<NgertiinUser> {
+  return signInWithVerifiedEmail(await consumeEmailOtp(email, code))
+}
+
+// Verifies mailbox control only. Account admission stays with the caller.
+export async function consumeEmailOtp(email: string, code: string): Promise<string> {
   const normalized = normalizeEmail(email)
 
   if (!/^\d{6}$/.test(code)) {
@@ -213,7 +218,7 @@ export async function verifyEmailOtp(email: string, code: string): Promise<Ngert
 
   if (!consumed) throw new AppError(400, 'otp_invalid', 'Incorrect or expired code')
 
-  return signInWithVerifiedEmail(normalized)
+  return normalized
 }
 
 function newCode(): string {

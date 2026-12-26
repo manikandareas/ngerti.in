@@ -5,7 +5,7 @@
 
 http://127.0.0.1:3001 {
 	handle /health/ready {
-		reverse_proxy backend:3000
+		reverse_proxy {$CLOUD_API:backend:3000}
 	}
 	respond 404
 }
@@ -35,13 +35,13 @@ http://127.0.0.1:3001 {
 	}
 	route {
 		handle @managed {
-			reverse_proxy backend:3000
+			reverse_proxy {$CLOUD_API:backend:3000}
 		}
 		handle @skills {
-			reverse_proxy backend:3000
+			reverse_proxy {$CLOUD_API:backend:3000}
 		}
 		handle @upload {
-			reverse_proxy rustfs:9000
+			reverse_proxy {$CLOUD_STORAGE:rustfs:9000}
 		}
 		handle @app {
 			root * /srv/web
@@ -57,7 +57,7 @@ http://127.0.0.1:3001 {
 				rewrite @page /index.html
 				@static file
 				file_server @static
-				reverse_proxy backend:3000 {
+				reverse_proxy {$CLOUD_API:backend:3000} {
 					flush_interval -1
 				}
 			}

@@ -26,13 +26,14 @@ services:
       mongo: { condition: service_healthy }
     networks: [data]
     environment:
+      APP_DB: ngertiin_cloud_staging
       ROOT_KEY: ${CLOUD_MONGO_ROOT:?run init.sh}
       APP_KEY: ${CLOUD_MONGO_KEY:?run init.sh}
     entrypoint: [mongosh, --quiet, --host, mongo, --eval]
     command:
       - |
         if (!db.getSiblingDB("admin").auth("cloud_bootstrap", process.env.ROOT_KEY)) quit(1)
-        const app = db.getSiblingDB("ngertiin_cloud_staging")
+        const app = db.getSiblingDB(process.env.APP_DB)
         if (!app.getUser("cloud_app"))
           app.createUser({user:"cloud_app", pwd:process.env.APP_KEY, roles:["readWrite"]})
         if (!app.auth("cloud_app", process.env.APP_KEY)) quit(1)

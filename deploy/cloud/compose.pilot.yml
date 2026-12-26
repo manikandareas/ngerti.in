@@ -1,0 +1,60 @@
+# Closed pilot on a separate project with fresh volumes and credentials.
+# Use with compose.yml and compose.overlay.yml on a Dokploy host.
+name: ngertiin-cloud-pilot
+services:
+  initialize:
+    environment:
+      APP_DB: ngertiin_cloud_pilot
+  backend:
+    restart: unless-stopped
+    networks:
+      api:
+        aliases: [ngertiin-cloud-api]
+    environment:
+      MONGODB_DB: ngertiin_cloud_pilot
+      MONGODB_URI: mongodb://cloud_app:${CLOUD_MONGO_KEY}@mongo:27017/ngertiin_cloud_pilot?replicaSet=rs0&directConnection=true
+      NGERTIIN_CLOUD_FIXTURES: '0'
+      NGERTIIN_CLOUD_GLOBAL_STOP: '1'
+      NGERTIIN_CLOUD_ENROLLMENT: '0'
+      NGERTIIN_CLOUD_PROVISIONING: '0'
+      NGERTIIN_CLOUD_MANAGED_AI: '0'
+  mongo:
+    restart: unless-stopped
+  redis:
+    restart: unless-stopped
+  rustfs:
+    restart: unless-stopped
+    networks:
+      objects:
+        aliases: [ngertiin-cloud-objects]
+  web:
+    restart: unless-stopped
+    environment:
+      CLOUD_API: ngertiin-cloud-api:3000
+      CLOUD_STORAGE: ngertiin-cloud-objects:9000
+    networks:
+      proxy: {}
+    labels:
+      traefik.enable: 'true'
+      traefik.docker.network: dokploy-network
+      traefik.http.services.ngertiin-cloud.loadbalancer.server.port: '3000'
+      traefik.http.services.ngertiin-cloud.loadbalancer.responseforwarding.flushinterval: -1ms
+      traefik.http.routers.ngertiin-cloud.rule: Host(`${CLOUD_APP_HOST}`)
+      traefik.http.routers.ngertiin-cloud.entrypoints: websecure
+      traefik.http.routers.ngertiin-cloud.tls: 'true'
+      traefik.http.routers.ngertiin-cloud.tls.certresolver: ${CLOUD_CERT_RESOLVER:-letsencrypt}
+      traefik.http.routers.ngertiin-cloud.service: ngertiin-cloud
+      traefik.http.routers.ngertiin-cloud-http.rule: Host(`${CLOUD_APP_HOST}`)
+      traefik.http.routers.ngertiin-cloud-http.entrypoints: web
+      traefik.http.routers.ngertiin-cloud-http.middlewares: ngertiin-cloud-redirect
+      traefik.http.routers.ngertiin-cloud-http.service: ngertiin-cloud
+      traefik.http.middlewares.ngertiin-cloud-redirect.redirectscheme.scheme: https
+      traefik.http.routers.ngertiin-cloud-files.rule: Host(`${CLOUD_FILES_HOST}`) && PathPrefix(`/cloud-transfers/transfers/`)
+      traefik.http.routers.ngertiin-cloud-files.priority: '110'
+      traefik.http.routers.ngertiin-cloud-files.entrypoints: websecure
+      traefik.http.routers.ngertiin-cloud-files.tls: 'true'
+      traefik.http.routers.ngertiin-cloud-files.service: ngertiin-cloud
+networks:
+  proxy:
+    external: true
+    name: dokploy-network

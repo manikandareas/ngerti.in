@@ -70,6 +70,12 @@ function noticeOf(event: AgentTimelineEvent, bots: People['bots']): Omit<Notice,
   const { kind: code, turns, delegation } = event
   const at = Date.parse(event.at)
 
+  if (code === 'permission_not_granted') {
+    if (event.outcome === 'expired') return { code: 'permissionExpired', at }
+    if (event.outcome === 'denied') return { code: 'permissionDenied', at }
+
+    return null
+  }
   if (code === 'agents_paused') return { code, count: turns, at }
   if (code === 'delegated')
     return { code, name: delegation?.from.title, sessionId: delegation?.to.sessionId, at }

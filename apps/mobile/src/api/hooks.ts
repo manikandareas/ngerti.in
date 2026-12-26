@@ -132,7 +132,8 @@ export const useConversations = (): UseQueryResult<AgentConversation[]> =>
   useTeamQuery({
     key: keys.conversations,
     read: readConversations,
-    every: (rows) => (rows?.some(isRunning) ? RUNNING_MS : false),
+    // A DM can change before its Bot starts. The server may then go quiet until a decision.
+    every: (rows) => (rows?.some(isRunning) ? RUNNING_MS : QUIET_MS),
   })
 
 export const useDevices = (): UseQueryResult<AgentDevice[]> =>

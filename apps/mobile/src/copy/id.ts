@@ -152,6 +152,8 @@ export const id = {
         `Bot berhenti dulu setelah ${String(count)} balasan ke sesama Bot. Tulis sesuatu untuk melanjutkan.`,
       failed: (name: string) => `${name || 'Bot'} belum bisa membalas.`,
       delegated: (name: string) => `${name || 'Bot'} meneruskan sebagian pekerjaan ke Bot lain.`,
+      permissionExpired: 'Waktu persetujuan habis. Bot tidak menjalankan tindakan ini.',
+      permissionDenied: 'Izin ditolak. Bot tidak menjalankan tindakan ini.',
       decision: 'Satu keputusan dijawab.',
       owner: 'Pemilik percakapan ini berganti.',
       other: 'Percakapan ini berubah.',

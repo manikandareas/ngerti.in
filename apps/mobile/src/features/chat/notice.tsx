@@ -38,6 +38,10 @@ export function noticeText({ code, name = '', count = 0 }: NoticePart): string {
       return words.failed(name)
     case 'delegated':
       return words.delegated(name)
+    case 'permissionExpired':
+      return words.permissionExpired
+    case 'permissionDenied':
+      return words.permissionDenied
     case 'decision':
       return words.decision
     case 'owner':

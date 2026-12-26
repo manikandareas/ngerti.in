@@ -1,5 +1,6 @@
 import { activityOf } from '../chat/activity'
 import { botOf, byId, faceOf, isRunning } from '../chat/bots'
+import { routineBot } from '../work/timeline'
 
 import type { AgentTrigger } from '../../../../web/src/api/agent-trigger-types'
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
@@ -55,17 +56,13 @@ export function nowRows(
     .map((row) => ({ kind: 'review' as const, key: `review:${row.sessionId}`, ...about(row) }))
   const next = routines
     .filter(({ enabled, nextRunAt }) => enabled && Date.parse(nextRunAt ?? '') > now)
-    .map((routine) => {
-      const target = rows.get(routine.targetSessionId ?? '')
-
-      return {
-        kind: 'routine' as const,
-        key: `routine:${routine.id}`,
-        title: routine.name,
-        bot: target && botOf(target, rows)?.title,
-        at: Date.parse(routine.nextRunAt!),
-      }
-    })
+    .map((routine) => ({
+      kind: 'routine' as const,
+      key: `routine:${routine.id}`,
+      title: routine.name,
+      bot: routineBot(rows, routine)?.name,
+      at: Date.parse(routine.nextRunAt!),
+    }))
     .sort((a, b) => a.at - b.at)
     .slice(0, 1)
 

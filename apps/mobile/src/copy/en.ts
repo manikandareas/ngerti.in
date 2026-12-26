@@ -151,6 +151,8 @@ export const en: typeof id = {
         `The Bots paused after ${String(count)} replies to each other. Write something to go on.`,
       failed: (name: string) => `${name || 'A Bot'} couldn’t reply.`,
       delegated: (name: string) => `${name || 'A Bot'} passed part of the work to another Bot.`,
+      permissionExpired: 'Approval expired. The Bot didn’t run the action.',
+      permissionDenied: 'Permission denied. The Bot didn’t run the action.',
       decision: 'A decision was answered.',
       owner: 'This chat has a new owner.',
       other: 'This chat changed.',

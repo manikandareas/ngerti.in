@@ -7,7 +7,10 @@ export function titleOf({ source, title, permission, signIn }: Decision): string
   const words = copy().deck
 
   if (signIn) return words.signIn(signIn.origin.replace(/^https?:\/\//, ''))
-  if (permission) return permission.command ? words.run : words.use(permission.title)
+  if (permission)
+    return permission.kind === 'execute' && permission.command
+      ? words.run
+      : words.use(permission.title)
   if (source === 'other' && !title) return words.needsChat
 
   return title

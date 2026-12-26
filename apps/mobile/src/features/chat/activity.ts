@@ -6,6 +6,7 @@ const DONE = ['completed', 'failed', 'cancelled']
 
 /** What a run is doing now, in plain words. The runtime reports tools, not a plan. */
 export function activityOf({ runtimeState }: AgentConversation): string {
+  if (runtimeState?.phase === 'waiting_for_input') return copy().chat.asks
   const words: Record<string, string> = copy().activity
   const tool = runtimeState?.tools?.findLast(({ status }) => !DONE.includes(status ?? ''))
 

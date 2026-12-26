@@ -1,6 +1,9 @@
 import { answerCall, mergeDecisions } from './decisions'
+import { titleOf } from './title'
 
 import type { Decision, SignIn, Sources } from './decisions'
+
+jest.mock('expo-localization', () => ({ getLocales: () => [{ languageCode: 'en' }] }))
 
 const now = 1_000_000
 const iso = (at: number) => new Date(at).toISOString()
@@ -14,6 +17,30 @@ const permission = (waitId: string, extra = {}) => ({
   ...extra,
 })
 const chat = { sessionId: 's', teamId: 't', title: 'Aria' } as never
+
+test('a tool with JSON input is named rather than described as a terminal command', () => {
+  const [action, shell] = mergeDecisions(
+    {
+      conversations: [chat],
+      permissions: {
+        s: [
+          permission('a', {
+            kind: 'other',
+            title: 'list_goals',
+            command: '{"label":"Check"}',
+            expiresAt: iso(now + 1000),
+          }),
+          permission('b'),
+        ],
+      },
+      signIns: [],
+    },
+    now,
+  )
+
+  expect(titleOf(action)).toBe('May it use list_goals?')
+  expect(titleOf(shell)).toBe('May it run this command?')
+})
 
 test('what expires first comes first, and what expired is gone', () => {
   const question = {

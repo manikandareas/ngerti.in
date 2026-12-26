@@ -2,6 +2,8 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react-native'
 import { AppState } from 'react-native'
 
+import { keyOf, usePages } from '../features/account/query'
+
 import { useConversations, useTeamEvents } from './hooks'
 import { queryClient } from './queries'
 import { servers } from './servers'
@@ -77,6 +79,56 @@ test('the list joins every page of every listing, newest first', async () => {
   await waitFor(() => expect(result.current.data).toBeDefined())
   expect(result.current.data?.map((item) => item.sessionId)).toEqual(['b', 'c', 'a', 'd'])
   expect(mockFetch).toHaveBeenCalledTimes(2)
+})
+
+test('a turn starting outside the phone is picked up even without another event', async () => {
+  mockFetch.mockImplementation(() =>
+    json({ pages: [page([row('a', 1)]), page([]), page([]), page([])] }),
+  )
+  const { result } = await renderHook(() => useConversations(), { wrapper })
+
+  await waitFor(() => expect(result.current.data).toHaveLength(1))
+  mockFetch.mockImplementation(() =>
+    json({
+      pages: [
+        page([{ ...row('a', 2), runtimeState: { state: 'active' } }]),
+        page([]),
+        page([]),
+        page([]),
+      ],
+    }),
+  )
+  await act(async () => jest.advanceTimersByTimeAsync(30_000))
+  await waitFor(() => expect(result.current.data?.[0].runtimeState?.state).toBe('active'))
+  expect(mockFetch).toHaveBeenCalledTimes(2)
+})
+
+test('an audit list restored from disk sends no cursor for its first page', async () => {
+  const key = keyOf('audit')
+
+  queryClient.setQueryData(key('s', 't'), { pages: [{ nextCursor: 'older' }], pageParams: [null] })
+  mockFetch.mockImplementation(() => json({ nextCursor: 'older' }))
+  const { result } = await renderHook(
+    () =>
+      usePages(
+        key,
+        (api, teamId, cursor) =>
+          api.get<{ nextCursor: string }>('/agent-journal', { teamId, cursor }),
+        (data) => data.nextCursor,
+      ),
+    { wrapper },
+  )
+
+  await act(async () => {
+    await result.current.refetch()
+  })
+  await act(async () => {
+    await result.current.fetchNextPage()
+  })
+  expect(mockFetch.mock.calls.map(([url]) => url)).toEqual([
+    'https://a/agent-journal?teamId=t',
+    'https://a/agent-journal?teamId=t&cursor=older',
+  ])
 })
 
 test('the stream follows the foreground and the session', async () => {

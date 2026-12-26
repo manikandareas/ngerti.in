@@ -39,6 +39,14 @@ test('runs, then what is ready to read, then the next Routine', () => {
   ])
 })
 
+test('a command awaiting permission is not described as running', () => {
+  const state = { phase: 'waiting_for_input', tools: [{ kind: 'execute' }] }
+
+  expect(nowRows([run('s', { runtimeState: state })], [], now)).toMatchObject([
+    { kind: 'run', note: 'Waiting for your decision' },
+  ])
+})
+
 test('three rows at most', () => {
   expect(nowRows([run('a'), run('b'), run('c'), run('d')], [routine('r', 1)], now)).toHaveLength(3)
 })

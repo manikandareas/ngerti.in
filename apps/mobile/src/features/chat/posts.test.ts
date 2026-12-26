@@ -109,6 +109,21 @@ test('in a Task the Bot replies, and an old message without a sender is the owne
 const event = (kind: string, at: number, more: object = {}) =>
   ({ kind, at: new Date(at).toISOString(), text: 'x', ...more }) as AgentTimelineEvent
 
+test('a declined or expired request leaves only its outcome even in an empty DM', () => {
+  const events = [
+    event('permission_not_granted', 1000, { outcome: 'expired', text: 'private' }),
+    event('permission_not_granted', 1500, { outcome: 'denied', text: 'private' }),
+    event('permission_not_granted', 2000, { outcome: 'unknown' }),
+  ]
+  const shown = postsOf([], channel, events, true)
+
+  expect(shown.map(({ parts }) => parts[0])).toEqual([
+    { type: 'notice', code: 'permissionExpired', at: 1000 },
+    { type: 'notice', code: 'permissionDenied', at: 1500 },
+  ])
+  expect(JSON.stringify(shown)).not.toContain('private')
+})
+
 test('the lines of the chat itself stand between the posts by their time', () => {
   const messages = [said('a', 'user', 'me'), said('b', 'agent', 'bot')].map((message, i) => ({
     ...message,

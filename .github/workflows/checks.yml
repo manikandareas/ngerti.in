@@ -73,6 +73,9 @@ jobs:
         run: bun run typecheck:web
       - name: Test renderer
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        env:
+          # Use the runner's packaged Chrome instead of the standalone Chromium snapshot.
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome
         run: bun run test:web
       - id: build
         name: Build renderer

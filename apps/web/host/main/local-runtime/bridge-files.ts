@@ -110,7 +110,7 @@ export class BridgeFiles {
       path,
       replace: action === 'Replace',
       validate,
-      async read() {
+      read: async () => {
         await validate()
         const handle = await open(
           path,

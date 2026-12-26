@@ -1,8 +1,8 @@
 ---
 import { features } from '../features'
 ---
-<section id="features" class="feature" aria-labelledby="features-heading">
-  <header class="text-center">
+<section id="features" data-scroll data-scroll-css-progress data-scroll-position="start,start" data-scroll-offset="0,30%" class="feature" aria-labelledby="features-heading">
+  <header class="text-center" data-reveal="rise">
     <h2 id="features-heading">You decide. <br class="sm:hidden" />Your bots do the work.</h2>
     <p class="lead">Pick a feature to watch it in action.</p>
   </header>
@@ -26,7 +26,7 @@ import { features } from '../features'
       ))}
     </ol>
     <div class="stage" style={`--tint:${features[0].tint}`}>
-      <iframe title="Feature demo" loading="lazy" tabindex="-1" inert></iframe>
+      <iframe title="Feature demo" data-src="/workspace/index.html?features" tabindex="-1" inert></iframe>
       <button class="toggle glass" aria-label="Pause feature demo">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true">
           <path class="play" d="M6 3v18l15-9z"/>
@@ -126,10 +126,7 @@ import { features } from '../features'
     },
     { threshold: 0.5 },
   ).observe(stage)
-  new MutationObserver(send).observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['class'],
-  })
+  document.addEventListener('themechange', send)
   document.addEventListener('visibilitychange', sync)
   window.addEventListener('message', (event) => {
     if (
@@ -142,7 +139,6 @@ import { features } from '../features'
     send()
     sync()
   })
-  frame.src = '/workspace/index.html?features'
   show(0, playing ? 0 : features[0].beats.length - 1)
 </script>
 <style>
@@ -150,6 +146,18 @@ import { features } from '../features'
     grid-template-columns: minmax(0, 35fr) minmax(0, 65fr);
     gap: clamp(24px, 3.4vw, 52px);
     align-items: center;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .stage {
+      transform: translateX(calc(24% * var(--remaining))) rotate(calc(6deg * var(--remaining)));
+    }
+    ol { transform: translateX(calc(-24% * var(--remaining))) }
+    @media (max-width: 900px) {
+      .stage {
+        transform-origin: top center;
+        transform: scale(calc(1 - .22 * var(--remaining))) rotate(calc(5deg * var(--remaining)));
+      }
+    }
   }
   li {
     position: relative;

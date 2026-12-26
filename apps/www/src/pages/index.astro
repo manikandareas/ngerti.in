@@ -1,6 +1,5 @@
 ---
 import { ClaudeCodeIcon, CodexIcon } from '../../../web/src/components/agent/panel/icons'
-import logo from '../../../web/public/ngertiin.png'
 import Site from '../components/Site.astro'
 import Team from '../components/Team.astro'
 import Demo from '../components/Demo.astro'
@@ -18,16 +17,18 @@ import { selfHosting } from '../links'
   description="Give your AI team a launch brief. Review a cleaned signup list, a draft email, and a tested fix from your phone. Join the free waitlist for Ngertiin Personal."
 >
   <TrailSprites />
-  <section class="hero text-center">
+  <section class="hero text-center" data-scroll data-scroll-css-progress>
     <h1>
-      <span>Where <img src={logo.src} alt="" width="94" height="94" /> founders</span>
+      <span>Where <span class="mark milo" title="Milo">
+        <svg viewBox="7 8 19 20" shape-rendering="crispEdges" aria-hidden="true"><use href="#Milo" width="32" height="32"/></svg>
+      </span> founders</span>
       <span>and agents <span class="mark claude" title="Claude Code"><ClaudeCodeIcon /></span> do</span>
       <span>their <span class="mark codex" title="Codex"><CodexIcon /></span> best work.</span>
     </h1>
     <p>Give your AI team one launch brief. Review a cleaned signup list, a draft invite, and a tested fix from your phone.</p>
     <div class="actions flex justify-center gap-2.5">
       <span class="peek">
-        <svg viewBox="0 0 32 29" shape-rendering="crispEdges" aria-hidden="true"><use href="#trail-bao"/></svg>
+        <svg viewBox="2 2 28 26" shape-rendering="crispEdges" aria-hidden="true"><use href="#Nori" width="32" height="32"/></svg>
         <a href="#start" class="primary">Join free waitlist</a>
       </span>
       <a href="#demo" data-jump="0">Watch demo</a>
@@ -45,8 +46,49 @@ import { selfHosting } from '../links'
   <JumpTrail stage="finish" />
   <GetStarted />
 </Site>
+<script>
+  import LocomotiveScroll from 'locomotive-scroll'
+  import 'locomotive-scroll/locomotive-scroll.css'
+
+  // Skip demos we only pass through during a jump to another section.
+  for (const frame of document.querySelectorAll<HTMLIFrameElement>('iframe[data-src]')) {
+    let pending: number | undefined
+    const observer = new IntersectionObserver((entries) => {
+      clearTimeout(pending)
+      if (!entries.at(-1)?.isIntersecting) return
+      pending = window.setTimeout(() => {
+        observer.disconnect()
+        frame.src = frame.dataset.src!
+      }, frame.closest('#demo') ? 0 : 150)
+    }, { rootMargin: '360px 0px' })
+    observer.observe(frame)
+  }
+
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  let scroll: LocomotiveScroll | undefined
+  function syncMotion() {
+    scroll?.destroy()
+    scroll = reduced.matches ? undefined : new LocomotiveScroll({ lenisOptions: { lerp: 0.15 } })
+  }
+  reduced.addEventListener('change', syncMotion)
+  syncMotion()
+
+  const entrances = new IntersectionObserver(
+    (entries, observer) => {
+      for (const { target, isIntersecting, intersectionRatio } of entries) {
+        if (!isIntersecting) continue
+        // Wait for the characters below the skyline to come into view together.
+        if (target.matches('[data-reveal="team"]') && intersectionRatio < 0.3) continue
+        observer.unobserve(target)
+        target.classList.add('entered')
+      }
+    },
+    { threshold: [0, 0.3] },
+  )
+  document.querySelectorAll('[data-reveal]').forEach((element) => entrances.observe(element))
+</script>
 <style>
-  /* Bao climbs up behind the main button, and higher when you reach for it. */
+  /* Nori climbs up behind the main button, and higher when you reach for it. */
   .actions .peek {
     position: relative;
     padding: 0;
@@ -82,6 +124,22 @@ import { selfHosting } from '../links'
     }
   }
   @media (prefers-reduced-motion: no-preference) {
+    h1 > span {
+      --direction: -1;
+      transform: translateX(calc(var(--direction) * var(--progress, 0) * var(--spread, 24vw)));
+    }
+    h1 > span:nth-child(2) { --direction: 1 }
+    @media (max-width: 800px) {
+      h1 { --spread: 8vw }
+    }
+    h1 {
+      animation: rise 540ms var(--ease-out);
+    }
+    .mark {
+      animation: pop 400ms 110ms backwards;
+    }
+    .claude { animation-delay: 190ms }
+    .codex { animation-delay: 270ms }
     .peek .primary {
       transition: scale 160ms cubic-bezier(0.23, 1, 0.32, 1);
     }

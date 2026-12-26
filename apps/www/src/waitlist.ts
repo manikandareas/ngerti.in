@@ -31,6 +31,7 @@ let wobble = 0
 let boopAt = -Infinity
 let visible = false
 let last = 0
+let lastSprite = ''
 
 function draw(now: number) {
   const calm = reduced.matches
@@ -40,9 +41,12 @@ function draw(now: number) {
   const pixels = bot
     ? renderPixels(bot, samplePose(calm ? 'still' : bot.animation, now, 0, boop < 1 ? boop : -1))
     : eggPixels(Math.round(Math.sin(now / 65) * stir), cracked)
-  body.innerHTML = spritePaths(pixels)
-  if (bot) portrait.innerHTML = body.innerHTML
   wobble *= 0.86
+  const sprite = spritePaths(pixels)
+  if (sprite === lastSprite) return
+  lastSprite = sprite
+  body.innerHTML = sprite
+  if (bot) portrait.innerHTML = sprite
 }
 
 function loop(now: number) {

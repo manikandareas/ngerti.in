@@ -81,13 +81,13 @@ const agents = [
   ['pi', PiIcon],
 ] as const
 ---
-<section id="tools" class="text-center" aria-labelledby="tools-heading">
+<section id="tools" data-scroll data-scroll-css-progress data-scroll-position="start,start" data-scroll-offset="0,30%" class="text-center" aria-labelledby="tools-heading">
   <div class="feature relative mx-auto">
-    <h2 id="tools-heading"><span>Your tools.</span> Your models.</h2>
+    <h2 id="tools-heading" data-reveal="rise"><span>Your tools.</span> Your models.</h2>
     <p class="lead">Pick an app and a model to see what you can ask your team.</p>
     <div class="apps" role="group" aria-label="Choose an app">
       {apps.map(({ name, logo, bot, prompt }, i) => (
-        <button aria-pressed={i === 0} data-bot={bot} data-prompt={prompt} aria-label={name}>
+        <button data-reveal="pop" style={`--delay:${i * 35}ms`} aria-pressed={i === 0} data-bot={bot} data-prompt={prompt} aria-label={name}>
           <img src={logo} alt="" width="38" height="38" loading="lazy"/>
           <span>{name}</span>
         </button>
@@ -174,9 +174,19 @@ const agents = [
 </script>
 <style>
   #tools {
-    background: var(--glass);
+    position: relative;
+    isolation: isolate;
+    --lavender: #292440;
     padding: clamp(80px, 8vw, 130px) 0;
     scroll-margin-top: 0;
+  }
+  :global(.light) #tools { --lavender: #ece6ff }
+  #tools::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: radial-gradient(ellipse at center, var(--paper), transparent 75%), var(--lavender);
   }
   #tools .feature {
     margin-top: 0;
@@ -401,6 +411,18 @@ const agents = [
     }
   }
   @media (prefers-reduced-motion: no-preference) {
+    #tools::before {
+      border-radius: 8vw;
+      transform: scaleX(calc(1.2 - .55 * var(--remaining)));
+    }
+    .prompt-box { transform: translateY(calc(90px * var(--remaining))) }
+    @media (min-width: 1021px) {
+      .apps button {
+        --side: -1;
+        translate: calc(14vw * var(--side) * var(--remaining)) -50%;
+      }
+      .apps button:nth-child(n + 5) { --side: 1 }
+    }
     .apps button {
       transition:
         rotate 200ms ease-out,

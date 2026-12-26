@@ -33,7 +33,7 @@ const platforms = trails[stage]
       <svg class="island" viewBox="-22 0 44 20">
         <use href="#trail-soil"/>
         {stage === 'garden' && <use href="#trail-vine" x={i % 2 ? 11 : -15}/>}
-        {plant === 'flower' && <use href="#trail-flower" x={i % 2 ? 17 : -17}/>}
+        {plant === 'flower' && <use class="flower" href="#trail-flower" x={i % 2 ? 17 : -17}/>}
         {plant === 'grass' && <use href="#trail-grass" x={i % 2 ? -19 : 14}/>}
         {plant === 'flag' && (
           <>
@@ -121,16 +121,20 @@ const platforms = trails[stage]
       }
     }
 
-    return (snap: boolean) => {
+    let enter = 0, exit = 0, start = 0, distance = 1
+    function measure(y: number, height: number, limit: number) {
       const rect = trail.getBoundingClientRect()
-      const center = rect.top + rect.height / 2
-      const start = Math.min(center + scrollY, innerHeight * 0.82)
+      const center = rect.top + y + rect.height / 2
+      enter = rect.top + y - height
+      exit = rect.bottom + y
+      start = Math.max(0, center - height * 0.82)
       // A tall screen may reach the footer before the flag reaches the top.
-      const lastCenter = center + scrollY + innerHeight - document.documentElement.scrollHeight
-      const end = Math.max(innerHeight * 0.21, lastCenter)
-      const progress = Math.max(0, Math.min(1, (start - center) / Math.max(1, start - end)))
+      distance = Math.max(1, Math.min(center - height * 0.21, limit) - start)
+    }
+    function sync(y: number, snap: boolean) {
+      const progress = Math.max(0, Math.min(1, (y - start) / distance))
       target = Math.round(progress * (blocks.length - 1))
-      if (snap || rect.bottom < 0 || rect.top > innerHeight) {
+      if (snap || y < enter || y > exit) {
         if (current !== target || flight) {
           flight?.cancel()
           flight = undefined
@@ -138,25 +142,27 @@ const platforms = trails[stage]
         }
       } else hop()
     }
+    return { measure, sync }
   }
 
-  const update = [...document.querySelectorAll<HTMLElement>('.trail')].map(createTrail)
-  let pending = false
-  function onScroll() {
-    if (pending || reduced.matches) return
-    pending = true
-    requestAnimationFrame(() => {
-      pending = false
-      update.forEach((sync) => sync(reduced.matches))
-    })
+  const trails = [...document.querySelectorAll<HTMLElement>('.trail')].map(createTrail)
+  // Read layout only when it changes, before any of the trails write to the DOM.
+  function measure() {
+    const y = scrollY
+    const height = innerHeight
+    const limit = document.documentElement.scrollHeight - height
+    for (const trail of trails) trail.measure(y, height, limit)
+    for (const trail of trails) trail.sync(y, true)
   }
-  function reset() {
-    update.forEach((sync) => sync(true))
+  function onScroll() {
+    if (reduced.matches) return
+    const y = scrollY
+    for (const trail of trails) trail.sync(y, false)
   }
   window.addEventListener('scroll', onScroll, { passive: true })
-  window.addEventListener('resize', onScroll)
-  reduced.addEventListener('change', reset)
-  reset()
+  window.addEventListener('resize', measure)
+  reduced.addEventListener('change', measure)
+  new ResizeObserver(measure).observe(document.body)
 </script>
 <style>
   .trail {
@@ -241,6 +247,15 @@ const platforms = trails[stage]
     opacity: 1;
   }
   @media (prefers-reduced-motion: no-preference) {
+    .platform[data-landed] .flower {
+      transform-box: fill-box;
+      transform-origin: bottom center;
+      animation: bloom 340ms steps(5);
+    }
+    @keyframes bloom {
+      from { transform: scale(.55, .35) }
+      65% { transform: scale(1.15, 1.22) }
+    }
     .platform[data-landed] .prize {
       animation: celebrate 380ms steps(6);
     }

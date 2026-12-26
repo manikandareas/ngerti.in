@@ -39,13 +39,13 @@ const highrises = [
     <g class="stars" fill="#fff3cb">
       {Array.from({length:55},(_,i) => <rect x={(i*97+5)%490} y={(i*29+7)%89} width={i%3===0?1.2:.65} height={i%3===0?1.2:.65}/>)}
       {[[17,54],[118,14],[221,21],[139,65],[292,19],[55,11],[468,32]].map(([x,y]) => <use href="#spark" x={x} y={y}/>)}
-      <path transform="translate(160 20)" d="M12 0h6v2h-5v3h-3v5H8v9h2v4h4v3h6v2h7v-2h3v4h-4v3H9v-3H5v-4H2v-6H0v-8h2V7h3V4h3V2h4z"/>
+      <path class="moon" transform="translate(160 20)" d="M12 0h6v2h-5v3h-3v5H8v9h2v4h4v3h6v2h7v-2h3v4h-4v3H9v-3H5v-4H2v-6H0v-8h2V7h3V4h3V2h4z"/>
     </g>
     <g class="sunrise-sun">
       <path fill="#fff5af" d="M-10-20h20v2h5v3h3v5h2v20h-2v5h-3v3h-5v2h-20v-2h-5v-3h-3v-5h-2v-20h2v-5h3v-3h5z"/>
       <path fill="#fffde1" d="M-8-17H8v2h4v3h3v4h2V8h-2v4h-3v3H8v2H-8v-2h-4v-3h-3V8h-2V-8h2v-4h3v-3h4z"/>
     </g>
-    <g fill="var(--cloud)">
+    <g class="clouds" fill="var(--cloud)">
       <use href="#cloud" x="7" y="69"/>
       <use href="#cloud" x="107" y="55"/>
       <use href="#cloud" x="190" y="33"/>
@@ -169,6 +169,17 @@ const highrises = [
     }
   }
   @media (prefers-reduced-motion: no-preference) {
+    .moon {
+      transition: translate 780ms ease-in;
+    }
+    :global([data-period]:not([data-period='night'])) .moon {
+      translate: -10px 36px;
+    }
+    .clouds {
+      transition: transform 3.6s ease-in-out, fill 780ms ease-out;
+    }
+    :global([data-period='dawn']) .clouds { transform: translateX(9px) }
+    :global([data-period='morning']) .clouds { transform: translateX(18px) }
     .sky,
     .stars,
     .lights,
@@ -177,10 +188,10 @@ const highrises = [
         opacity 780ms ease-out,
         transform 980ms cubic-bezier(0.22, 1, 0.36, 1);
     }
-    .worker {
+    :global(.art.is-inview) .worker {
       animation: typing 2.4s steps(2) infinite;
     }
-    .caret {
+    :global(.art.is-inview) .caret {
       animation: blink 1.2s steps(2) infinite;
     }
     @keyframes typing {

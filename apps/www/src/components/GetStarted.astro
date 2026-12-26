@@ -9,14 +9,14 @@ const trees = [
   [455, 71, .8], [474, 68, 1.34], [493, 70, 1.1], [512, 63, 1.7], [539, 65, 1.3], [552, 70, 1.8],
 ]
 ---
-<section id="start" class="text-center" aria-labelledby="start-heading">
+<section id="start" data-scroll data-scroll-css-progress data-scroll-position="start,start" data-scroll-offset="0,18%" class="text-center" aria-labelledby="start-heading">
   <div class="feature">
     <h2 id="start-heading">Join the private beta.</h2>
     <p class="lead">The waitlist is free. We’re inviting founders in Indonesia one at a time.</p>
     <Waitlist />
     <a class="privacy" href="/policies/#privacy">How we use your information</a>
   </div>
-  <div class="landscape" aria-hidden="true">
+  <div class="landscape" data-scroll data-scroll-repeat data-reveal="team" aria-hidden="true">
     <svg viewBox="0 0 560 110" shape-rendering="crispEdges" width="100%">
       <defs>
         <g id="pine">
@@ -54,7 +54,9 @@ const trees = [
       {team.map(({name},index)=>(
         <g transform={`translate(${242+38*index} ${index===1?88:84})`}>
           <path fill="var(--grass)" opacity=".55" d="M-12-1h24v1h3v2h-3v1h-24V2h-3V0h3z"/>
-          <g class="cheer"><use class="mascot" href={`#${name}`} x="-22" y="-37" width="44" height="44" style={`animation-delay:-${index*.72}s`}/></g>
+          <g class="cheer" style={`--delay:${index * 95}ms`}>
+            <use href={`#${name}`} x="-22" y="-37" width="44" height="44"/>
+          </g>
         </g>
       ))}
       <g class="newcomer">
@@ -116,9 +118,23 @@ const trees = [
     #start h2 {font-size:clamp(44px,12.5vw,60px)}
   }
   @media(prefers-reduced-motion:no-preference) {
-    .heart {animation:float 2.6s steps(3) infinite}
-    .mascot {animation:hop 3.2s steps(3) infinite}
+    #start h2 {
+      transform: scale(calc(1 - .38 * var(--remaining)));
+    }
+    .landscape svg {
+      transform-origin: bottom center;
+      transform: scale(calc(1 + .42 * var(--remaining)));
+    }
+    .landscape.is-inview .heart {animation:float 2.6s steps(3) infinite}
+    .landscape.is-inview .clouds {animation:drift 20s ease-in-out infinite alternate}
+    .landscape.is-inview use[href="#bloom"]:nth-of-type(3n) {
+      transform-box:fill-box;
+      transform-origin:bottom center;
+      animation:sway 6s steps(3) infinite;
+    }
+    .landscape.is-inview use[href="#bloom"]:nth-of-type(6n) {animation-delay:-3s}
     @keyframes float {0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-    @keyframes hop {0%,58%,80%,100%{transform:translateY(0)}69%{transform:translateY(-3px)}}
+    @keyframes drift {to {transform:translateX(14px)}}
+    @keyframes sway {0%,70%,100%{transform:skewX(0)}80%{transform:skewX(16deg)}90%{transform:skewX(-9deg)}}
   }
 </style>

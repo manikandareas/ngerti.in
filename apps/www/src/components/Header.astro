@@ -62,6 +62,7 @@ const links = !isHome ? [
   theme.onclick = () => {
     const light = root.classList.toggle('light')
     labelTheme()
+    document.dispatchEvent(new Event('themechange'))
     try {
       sessionStorage.setItem('ngertiin-theme', light ? 'light' : 'dark')
     } catch {

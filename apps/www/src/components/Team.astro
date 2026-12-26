@@ -1,33 +1,25 @@
 ---
 import { GRID, renderPixels, samplePose } from '../../../../packages/pixel-avatar/engine'
-
+import { spritePaths } from '../sprites'
 import { avatar, team as people } from '../team'
 
 const team = people.map(({ color }) => {
   const bot = avatar(color)
-  const paths = new Map<string, string>()
-  renderPixels(bot, samplePose(bot.animation, 0)).forEach((fill, index) => {
-    if (!fill) return
-    const pixel = `M${index % GRID} ${Math.floor(index / GRID)}h1v1h-1z`
-    paths.set(fill, (paths.get(fill) ?? '') + pixel)
-  })
-  return [...paths]
+  return spritePaths(renderPixels(bot, samplePose(bot.animation, 0)))
 })
 ---
 <svg width="0" height="0" class="absolute" aria-hidden="true">
     {team.map((paths, i) => (
-      <symbol id={people[i].name} viewBox={`0 0 ${GRID} ${GRID}`}>
-        {paths.map(([fill, d]) => <path fill={fill} d={d} />)}
-      </symbol>
+      <symbol id={people[i].name} viewBox={`0 0 ${GRID} ${GRID}`} set:html={paths}/>
     ))}
 </svg>
-<section class="feature grid items-center" id="office" aria-labelledby="team-heading">
-  <div class="intro">
+<section class="feature grid items-center" id="office" data-scroll data-scroll-css-progress data-scroll-position="start,start" data-scroll-offset="0,30%" aria-labelledby="team-heading">
+  <div class="intro" data-reveal="rise">
     <h2 id="team-heading">Build your <br/>dream team.</h2>
     <p class="lead">Each bot has a role and a set of tools. Select a teammate at their desk to see what they do.</p>
   </div>
-  <div class="room">
-    <svg viewBox="0 0 252 202" shape-rendering="crispEdges" width="100%" aria-hidden="true">
+  <div class="room" data-scroll data-scroll-repeat>
+    <svg data-reveal="team" viewBox="0 0 252 202" shape-rendering="crispEdges" width="100%" aria-hidden="true">
       <defs>
         <g id="office-window">
           <path fill="#c29d7f" d="M1 0h67v59H1z"/>
@@ -86,7 +78,9 @@ const team = people.map(({ color }) => {
       {people.map(({name},i) => (
         <g transform={`translate(${16+i*75} ${i===1?138:92})`}>
           <path fill="#6e5761" d="M27 9v-17h4v-5h17v5h4V9z"/>
-          <use href={`#${name}`} x="19" y="-34" width="42" height="42" class="bot" style={`animation-delay:-${i*.65}s`}/>
+          <g class="cheer" style={`--delay:${i * 90}ms`}>
+            <use href={`#${name}`} x="19" y="-34" width="42" height="42" class="bot" style={`animation-delay:-${i*.65}s`}/>
+          </g>
           <use href="#office-desk"/>
         </g>
       ))}
@@ -137,6 +131,7 @@ const team = people.map(({ color }) => {
 </script>
 <style>
   #office {
+    margin-top: clamp(56px, 6vw, 112px);
     grid-template-columns: 1.34fr 1fr;
     column-gap: 8%;
     grid-template-rows: auto auto;
@@ -229,7 +224,16 @@ const team = people.map(({ color }) => {
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    .bot {
+    .room {
+      transform-origin: bottom center;
+      transform: translateX(calc(-16% * var(--remaining))) rotate(calc(-8deg * var(--remaining))) scale(calc(1 - .2 * var(--remaining)));
+    }
+    @media (min-width: 901px) {
+      .intro, .profiles {
+        transform: translateX(calc(12% * var(--remaining)));
+      }
+    }
+    .room.is-inview .bot {
       animation: typing 3.6s steps(2) infinite;
     }
     @keyframes typing {

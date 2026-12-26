@@ -47,6 +47,10 @@ button {
   font-size: 1.28em;
   letter-spacing: -0.05em;
 }
+main:has(.hero) {
+  overflow: clip;
+  isolation: isolate;
+}
 .hero {
   padding-top: clamp(72px, 7.6vw, 150px);
 }
@@ -62,18 +66,11 @@ h1 > span {
   justify-content: center;
   gap: 0.21em;
 }
-h1 img,
 .mark {
   width: 0.86em;
   height: 0.86em;
   border-radius: 26%;
   transform: translateY(0.025em);
-}
-h1 img {
-  image-rendering: pixelated;
-  border: 1px solid var(--border);
-}
-.mark {
   display: inline-grid;
   place-items: center;
   color: white;
@@ -81,6 +78,10 @@ h1 img {
 .mark svg {
   width: 72%;
   height: 72%;
+}
+.milo {
+  background: linear-gradient(#fff6ed, #ffddbf);
+  border: 1px solid var(--border);
 }
 .claude {
   background: #d96e49;
@@ -208,7 +209,41 @@ h1 img {
   }
 }
 @media (prefers-reduced-motion: no-preference) {
+  /* The section stays in flow so scroll measurements and anchor targets never move. */
+  [data-scroll-css-progress] {
+    --remaining: calc(1 - var(--progress, 1));
+  }
   .feature button:active {
     scale: 0.97;
+  }
+  [data-reveal='rise'].entered {
+    animation: rise 540ms var(--ease-out);
+  }
+  [data-reveal='pop'].entered {
+    animation: pop 360ms var(--delay) backwards;
+  }
+  [data-reveal='team'].entered .cheer {
+    animation: greet 460ms steps(6) var(--delay) backwards;
+  }
+  @keyframes rise {
+    from {
+      opacity: 0.45;
+      translate: var(--enter-offset, 0 18px);
+    }
+  }
+  @keyframes pop {
+    from { opacity: 0.3; scale: 0.76 }
+    65% { opacity: 1; scale: 1.055 }
+  }
+  @keyframes greet {
+    from { translate: 0 2px }
+    42% { translate: 0 -6px }
+    74% { translate: 0 0 }
+    87% { translate: 0 -1px }
+  }
+  @media (max-width: 800px) {
+    [data-reveal='rise'] {
+      --enter-offset: 0 10px;
+    }
   }
 }

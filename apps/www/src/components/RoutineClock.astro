@@ -70,7 +70,7 @@ const digits: Record<string, string> = {
     }
   }
   @media (prefers-reduced-motion: no-preference) {
-    :global(#routine:has([data-action='Pause'])) .separator {
+    :global(#routine:has([data-action='Pause']) .art.is-inview) .separator {
       animation: pulse 1s steps(2) infinite;
     }
     [data-clock-reading] {

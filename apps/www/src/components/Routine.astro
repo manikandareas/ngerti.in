@@ -7,8 +7,23 @@ const moments = [
   ['morning', '8:45 AM', 'Get the update'],
 ]
 ---
-<section id="routine" class="feature" aria-labelledby="routine-title">
-  <header>
+<section id="routine" class="feature" data-scroll data-scroll-css-progress data-scroll-position="start,start" data-scroll-offset="0,30%" aria-labelledby="routine-title">
+  <div class="night" aria-hidden="true">
+    <svg class="stars" width="100%" height="100%" shape-rendering="crispEdges">
+      <defs>
+        <pattern id="starlight" width="336" height="240" patternUnits="userSpaceOnUse">
+          <path fill="#fff6bc" d="M27 32h3v5h5v3h-5v5h-3v-5h-5v-3h5zM246 152h2v3h3v2h-3v3h-2v-3h-3v-2h3z"/>
+          <path fill="#c6caff" d="M122 73h4v4h-4zM72 193h3v3h-3zM297 88h2v2h-2zM174 214h4v4h-4zM14 135h2v2h-2zM231 21h3v3h-3z"/>
+        </pattern>
+      </defs>
+      <rect fill="url(#starlight)" width="100%" height="100%"/>
+    </svg>
+    <svg class="city" viewBox="0 0 480 48" preserveAspectRatio="none" shape-rendering="crispEdges">
+      <path fill="#8984bc" opacity=".36" d="M0 20h18v-8h8V4h2v8h6v16h15V17h10v9h16v8h26v-9h9v6h24v8h39v-9h14v4h68v-7h14v10h53v-9h18v6h20v-9h22v8h18V17h14v7h21V9h14v18h15V14h16v34H0z"/>
+      <path fill="var(--paper)" d="M0 8h10v10h7v12h13v-5h12v11h22v-8h8v12h18v-3h24v6h46v-4h13v6h102v-4h13v3h76v-5h27v-8h9v8h13v-6h10v-8h5v-7h2v7h6v11h17V22h12v-6h15v32H0z"/>
+    </svg>
+  </div>
+  <header data-reveal="rise">
     <h2 id="routine-title">
       <span>Set a goal tonight.
         <svg aria-hidden="true" viewBox="0 0 32 32" shape-rendering="crispEdges">
@@ -22,11 +37,11 @@ const moments = [
     <p class="lead">Milo runs your morning routine. Pip checks overnight signups, Nori updates the invite, and you decide when to send it.</p>
   </header>
   <div class="story showcase" data-period="night">
-    <div class="art">
+    <div class="art" data-scroll data-scroll-repeat>
       <Dawn />
       <RoutineClock times={moments.map(([, time]) => time)} />
     </div>
-    <iframe title="Launch chat with Milo and Pip" loading="lazy"></iframe>
+    <iframe title="Launch chat with Milo and Pip" data-src="/workspace/index.html?briefing"></iframe>
   </div>
   <div class="moments flex items-center" role="group" aria-label="Morning routine demo">
     {moments.map(([period,time,label],i) => (
@@ -102,10 +117,7 @@ const moments = [
     },
     { threshold: 0.4 },
   ).observe(story)
-  new MutationObserver(send).observe(document.documentElement, {
-    attributes: true,
-    attributeFilter: ['class'],
-  })
+  document.addEventListener('themechange', send)
   document.addEventListener('visibilitychange', sync)
   window.addEventListener('message', (event) => {
     if (
@@ -118,10 +130,63 @@ const moments = [
     send()
     sync()
   })
-  chat.src = '/workspace/index.html?briefing'
   show(step)
 </script>
 <style>
+  #routine {
+    --ink: #fff;
+    --quiet: #d5d4f2;
+    --accent: #ffc48f;
+    --glass: #ffffff20;
+    --hover: #ffffff38;
+    --border: #ffffff38;
+    position: relative;
+    isolation: isolate;
+    color: var(--ink);
+    padding-block: clamp(74px, 7vw, 112px) clamp(108px, 10vw, 160px);
+    margin-top: clamp(40px, 5vw, 84px);
+    scroll-margin-top: 0;
+  }
+  .night {
+    position: absolute;
+    inset: 0 auto -1px 50%;
+    width: 100vw;
+    translate: -50% 0;
+    z-index: -1;
+    overflow: clip;
+    background: linear-gradient(#161936, #353366 64%, #635183);
+    pointer-events: none;
+  }
+  .stars {
+    position: absolute;
+    height: 125%;
+    opacity: .56;
+    mask-image: linear-gradient(#000, #0002 9% 33%, #000 48%, #0002 65% 73%, #000);
+  }
+  .city {
+    position: absolute;
+    width: max(100%, 760px);
+    height: clamp(66px, 9vw, 146px);
+    bottom: -1px;
+    left: 50%;
+    translate: -50% 0;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .night::after {
+      content: '';
+      position: absolute;
+      inset: 0 0 auto;
+      height: min(12vw, 128px);
+      background: radial-gradient(ellipse 50% 100% at bottom, transparent 99.5%, var(--paper) 100%);
+      transform-origin: top;
+      transform: scaleY(var(--remaining));
+    }
+    .stars { transform: translateY(calc(var(--remaining) * -16%)) }
+    .story {
+      transform: scale(calc(1 - .24 * var(--remaining)));
+      transform-origin: center top;
+    }
+  }
   header {
     display: flex;
     align-items: end;

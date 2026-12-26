@@ -24,12 +24,18 @@ export function eggPixels(tilt = 0, cracked = false): Pixels {
   return pixels
 }
 
-/** One path per color, so a frame is a handful of elements instead of a thousand. */
+/** Merge adjacent pixels on each row into a single rectangle per color run. */
 export function spritePaths(pixels: Pixels): string {
   const paths = new Map<string, string>()
-  pixels.forEach((color, i) => {
-    if (color)
-      paths.set(color, `${paths.get(color) ?? ''}M${i % GRID} ${Math.floor(i / GRID)}h1v1h-1z`)
-  })
+  for (let i = 0; i < pixels.length; i++) {
+    const color = pixels[i]
+    if (!color) continue
+    const x = i % GRID
+    const y = Math.floor(i / GRID)
+    let width = 1
+    while (x + width < GRID && pixels[i + width] === color) width++
+    paths.set(color, `${paths.get(color) ?? ''}M${x} ${y}h${width}v1h-${width}z`)
+    i += width - 1
+  }
   return Array.from(paths, ([fill, d]) => `<path fill="${fill}" d="${d}"/>`).join('')
 }

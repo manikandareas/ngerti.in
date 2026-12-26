@@ -1,22 +1,14 @@
 ---
-import { GRID } from '../../../../packages/pixel-avatar/engine'
+import { spritePaths } from '../sprites'
 import { CURATED_ICON_PRESETS } from '../../../web/src/gallery-app-icons/curated'
 import { iconPixels } from '../../../web/src/gallery-app-icons/iconPixels'
 
 // Render the same Bao as the app icon, without its rounded background.
 const bao = CURATED_ICON_PRESETS.find((preset) => preset.id === 'peach-ghost')!
-const paths = new Map<string, string>()
-iconPixels(bao.config).forEach((color, i) => {
-  if (!color) return
-  const pixel = `M${i % GRID} ${Math.floor(i / GRID)}h1v1h-1z`
-  paths.set(color, (paths.get(color) ?? '') + pixel)
-})
 ---
 <svg aria-hidden="true" width="0" height="0" class="absolute">
   <defs>
-    <g id="trail-bao">
-      {Array.from(paths, ([fill, d]) => <path fill={fill} d={d}/>)}
-    </g>
+    <g id="trail-bao" set:html={spritePaths(iconPixels(bao.config))}/>
     <g id="trail-soil">
       <path fill="var(--earth-shadow)" d="M-21 3h42v9h-2v3h-5v2H9v-1H5v3h-8v-2h-7v-2h-8v-2h-3z"/>
       <path fill="var(--earth)" d="M-21 4h40v7h-3v3H8v-2H4v4h-6v-2h-8v-1h-8v-2h-3z"/>

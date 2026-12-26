@@ -8,7 +8,7 @@ const DAY = 86_400_000
 
 // Supplier quantities can arrive after a pause or deletion. They are a separate
 // observation at list prices, never a debit or a reason to reopen a settled hold.
-export async function observeUsage(fleet: Fleet, machine: Allocation) {
+export async function observeUsage(fleet: Fleet, machine: Allocation, ratedUntil?: Date) {
   const { machineId, _id, generation } = machine
 
   if (!machineId || machine.workspace !== fleet.profile.workspace) return
@@ -34,9 +34,16 @@ export async function observeUsage(fleet: Fleet, machine: Allocation) {
     diskUSD,
     egressUSD,
   } = row
+  const rated =
+    machine.state === 'deleted' &&
+    ratedUntil &&
+    row.deletedAt &&
+    new Date(row.deletedAt) <= ratedUntil &&
+    ratedUntil <= through
   const supplierUsage = {
     from,
     through,
+    ...(rated ? { ratedUntil } : {}),
     runningSeconds,
     vcpuSeconds,
     memGiBSeconds,
@@ -59,17 +66,27 @@ export async function observeUsage(fleet: Fleet, machine: Allocation) {
 }
 
 export async function refreshUsage(fleet: Fleet) {
-  const recent = new Date(Date.now() - 2 * DAY)
+  // A late statement or an offline worker can outlast the deletion by days.
+  let rating: Promise<Date | undefined> | undefined
   const cursor = cloudStore().allocations.find({
     workspace: fleet.profile.workspace,
     machineId: { $exists: true },
     version: { $exists: true },
-    $or: [{ live: true }, { state: 'deleted', lastObservedAt: { $gte: recent } }],
+    $or: [{ live: true }, { state: 'deleted', 'supplierUsage.ratedUntil': { $exists: false } }],
   })
 
   for await (const machine of cursor) {
     try {
-      await observeUsage(fleet, machine)
+      if (machine.state === 'deleted') {
+        rating ??= fleet.api
+          .prepaidUsage(fleet.profile.workspace)
+          .then((cost) => new Date(cost.ratedUntil))
+          .catch(() => {
+            logEvent('warn', 'cloud.supplier_rating_unavailable', {})
+            return undefined
+          })
+      }
+      await observeUsage(fleet, machine, machine.state === 'deleted' ? await rating : undefined)
     } catch {
       logEvent('warn', 'cloud.supplier_usage_unavailable', { generation: machine.generation })
     }

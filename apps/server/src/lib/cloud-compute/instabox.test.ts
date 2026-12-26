@@ -201,6 +201,36 @@ test('inventory follows cursors once and fails closed on a pagination cycle', as
   expect(requests).toHaveLength(3)
 })
 
+test('V11: usage includes deleted machines across offsets and rejects incomplete statements', async () => {
+  const row = {
+    id: machineId,
+    free: false,
+    runningSeconds: 3,
+    vcpuSeconds: 6,
+    memGiBSeconds: 12,
+    diskGiBSeconds: 60,
+    egressBytes: 0,
+    computeUSD: 0.000014,
+    diskUSD: 0,
+    egressUSD: 0,
+    deletedAt: '2026-01-02T00:00:00Z',
+  }
+  const first = { total: 2, machines: [{ ...row, id: 'vm-test-other' }] }
+  const { api, requests } = fixture(first, { total: 2, machines: [row] })
+  const window = { from: new Date('2026-01-01'), through: new Date('2026-01-03') }
+
+  expect(await api.usage(machineId, window)).toEqual(row)
+  const query = new URL(requests[1]!.url).searchParams
+
+  expect(query.get('offset')).toBe('1')
+  expect(query.get('q')).toBe(machineId)
+  expect(query.get('to')).toBe(window.through.toISOString())
+  for (const invalid of [first, { total: 2, machines: [] }, { total: 3, machines: [row] }])
+    await expect(fixture(first, invalid).api.usageRows(window)).rejects.toMatchObject({
+      code: 'invalid_page',
+    })
+})
+
 test('a cold rollback observes the same stopped disk and never starts the runtime', async () => {
   const result = { ...operation, type: 'restore' }
   const source = { snapshots: [snapshot] }

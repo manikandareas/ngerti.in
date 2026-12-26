@@ -13,7 +13,7 @@ import type { TriggerRunParams } from '@/routes/agent/trigger-run-params'
 
 // Substitute only the model/runtime loop. Session admission, participant
 // checks, billing, the authored-message binding and usage leases stay real.
-export function wire(member: Member, fleet: Fleet) {
+export function wire(member: Member, fleet: Fleet, duringTurn?: () => Promise<void>) {
   const received: string[] = []
   const errors: unknown[] = []
 
@@ -40,6 +40,7 @@ export function wire(member: Member, fleet: Fleet) {
 
       received.push(sessionId)
       await maintainLeases(fleet)
+      await duringTurn?.()
       await turn.release()
       await maintainLeases(fleet)
     } catch (error) {

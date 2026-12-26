@@ -275,6 +275,65 @@ integration(
   },
 )
 
+integration('V10: two private Bots, cron, one-time and webhook work share one clock', async () => {
+  const { member, sessionId, caller, input } = await task()
+  const second = randomUUID()
+  const { allocations, intervals, runs } = cloudStore()
+  const { received, errors } = wire(member, fleet, async () => {
+    expect(await runs.countDocuments({ ...member, state: 'active' })).toBe(1)
+    expect(await intervals.countDocuments({ ...member, open: true })).toBe(1)
+  })
+  const response = await caller('/agent/chat', {
+    ...input,
+    id: second,
+    streamId: randomUUID(),
+    messages: [{ ...input.messages[0], id: randomUUID() }],
+  })
+
+  expect(response.status).toBe(202)
+  await agentConversations().updateMany(
+    { ...member, sessionId: { $in: [sessionId, second] } },
+    { $set: { botOnboarding: 'completed', instructions: 'Make a report.', avatar: 'robot' } },
+  )
+  const now = new Date()
+  const triggers: AgentTrigger[] = [
+    { targetSessionId: sessionId, triggerType: 'cron' as const, cronExpression: '0 9 * * *' },
+    { targetSessionId: second, triggerType: 'cron' as const, onceAt: now },
+    { targetSessionId: second, triggerType: 'webhook' as const },
+  ].map((source) => ({
+    ...member,
+    ...source,
+    _id: new ObjectId(),
+    name: 'Report',
+    messageTemplate: 'Check sales.',
+    enabled: true,
+    createdAt: now,
+    updatedAt: now,
+  }))
+
+  await agentTriggers().insertMany(triggers)
+  await Promise.all(
+    triggers.map((trigger) =>
+      fireTrigger(trigger, undefined, {
+        runKind: trigger.triggerType === 'webhook' ? 'webhook' : 'scheduled',
+        fireId: randomUUID(),
+      }),
+    ),
+  )
+  expect(await operations().countDocuments(member)).toBe(5)
+  await step(8)
+  expect(errors).toEqual([])
+  expect(received.filter((id) => id === sessionId)).toHaveLength(2)
+  expect(received.filter((id) => id === second)).toHaveLength(3)
+  expect(await operations().countDocuments({ ...member, state: 'completed' })).toBe(5)
+  expect(await intervals.countDocuments(member)).toBe(1)
+  expect(actions.filter((a) => ['create', 'resume'].includes(a))).toEqual(['create'])
+  const machine = await allocations.findOne({ ...member, live: true })
+
+  expect(machine?.idleUntil).toEqual(machine?.interactiveUntil)
+  expect(machine!.idleUntil!.getTime() - now.getTime()).toBeGreaterThanOrEqual(900_000)
+})
+
 integration(
   'V5/V16: Task, retry, explicit pause, scheduled wake and unattended tail share one disk',
   async () => {

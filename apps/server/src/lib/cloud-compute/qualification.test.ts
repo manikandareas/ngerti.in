@@ -217,7 +217,7 @@ function supplier(failure?: Failure) {
     if (path === `machines/${machineId}`)
       return req.method === 'GET' ? machine : transition('delete')
     if (path === `operations/${last.id}`) return last
-    if (path === 'usage/machines') return { machines: [] }
+    if (path === 'usage/machines') return { total: 0, machines: [] }
 
     return actions(path, req)
   })

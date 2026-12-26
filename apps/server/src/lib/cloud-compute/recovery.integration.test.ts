@@ -1,12 +1,13 @@
 import { randomUUID } from 'node:crypto'
 
-import { beforeAll, afterAll, expect, test } from 'bun:test'
+import { beforeAll, afterAll, expect, setSystemTime, test } from 'bun:test'
 
 import { config } from '@/config'
+import { grantPersonal } from '@/lib/billing/grants'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
 import { machineAction } from '@/lib/cloud-admin/containment'
-import { startFixture } from '@/lib/cloud-admin/fixture.test-support'
+import { input, startFixture } from '@/lib/cloud-admin/fixture.test-support'
 import { projectUsage } from '@/lib/cloud-admin/fleet-project'
 import { closeDb } from '@/lib/db'
 import { checkLedger, recoverCloud } from '@/lib/metering/recovery'
@@ -181,6 +182,65 @@ integration(
 )
 
 integration(
+  'V10: a late stop across expiry never borrows from the next Computer grant',
+  async () => {
+    const { member, managedOffer, start, current, step, actions, cleanup } = await fixture()
+    const { periods, intervals, buckets } = cloudStore()
+    const original = await periods.findOne(member)
+
+    if (!original) throw new Error('Expected a funded seat')
+    const next = await grantPersonal(input(member.teamId), {
+      beneficiary: member.userId,
+      revision: managedOffer.revision,
+      credits: 10,
+      seconds: 1200,
+      start: original.end,
+      end: new Date(original.end.getTime() + 86400_000),
+      sourceId: randomUUID(),
+    })
+
+    managedOffer.revision = next.revision
+    try {
+      setSystemTime(original.end.getTime() - 600_000)
+      await start()
+      await step(3)
+      const ready = await current()
+
+      if (ready?.state !== 'ready') throw new Error('Missing ready Computer')
+      expect(ready.periodId).toBe(original._id)
+      expect(ready.hardStop.getTime()).toBeLessThanOrEqual(original.end.getTime())
+      setSystemTime(original.end.getTime() + 1000)
+      await recoverCloud()
+      await step(3)
+      const closed = await intervals.findOne({ ...member, open: false })
+
+      expect(closed?.customerSeconds).toBeGreaterThan(0)
+      expect(closed?.customerSeconds).toBeLessThanOrEqual(600)
+      expect(await buckets.findOne({ periodId: next.id, unit: 'computer_seconds' })).toMatchObject({
+        included: 1200,
+        held: 0,
+        debited: 0,
+        expired: 0,
+      })
+      expect((await current())?.state).toBe('paused')
+      await start()
+      await step(3)
+      expect(await current()).toMatchObject({
+        periodId: next.id,
+        machineId: ready.machineId,
+        generation: ready.generation + 1,
+        state: 'ready',
+      })
+      expect(actions.filter((a) => a === 'create' || a === 'resume')).toEqual(['create', 'resume'])
+      await cleanup()
+      await checkLedger()
+    } finally {
+      setSystemTime()
+    }
+  },
+)
+
+integration(
   'V11: late supplier usage stays with the deleted Computer after a replacement starts',
   async () => {
     const { member, fleet, current, start, step, cleanup, actions } = await fixture()
@@ -212,12 +272,25 @@ integration(
     const late = await usage(first.machineId)
 
     if (!late) throw new Error('Missing usage fixture')
-    fleet.api.usage = (id) =>
-      Promise.resolve(
-        id === first.machineId ? { ...late, deletedAt: new Date().toISOString() } : undefined,
-      )
+    const deletedAt = new Date(Date.now() - 3 * 86400_000)
+    await allocations.updateOne({ _id: first._id }, { $set: { lastObservedAt: deletedAt } })
+    let reads = 0
+    fleet.api.usage = async (id) => {
+      if (id !== first.machineId) return
+      reads++
+      return { ...late, deletedAt: deletedAt.toISOString() }
+    }
+    const prepaid = fleet.api.prepaidUsage
+    fleet.api.prepaidUsage = async (workspace) => ({
+      ...(await prepaid(workspace)),
+      ratedUntil: new Date(deletedAt.getTime() - 1).toISOString(),
+    })
+    await refreshUsage(fleet)
+    expect((await history())?.supplierUsage?.ratedUntil).toBeUndefined()
+    fleet.api.prepaidUsage = prepaid
     await refreshUsage(fleet)
     await refreshUsage(fleet)
+    expect(reads).toBe(2)
     const updated = await history()
 
     expect(updated?.deleteReceipt).toBe(deleted?.deleteReceipt)

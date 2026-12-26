@@ -1,7 +1,14 @@
 import { t } from '../../i18n'
 import { openCloudPlan } from '../../views/onboarding/setup/agentSetupStore'
 import { ChevronDown, ChevronRight, Monitor } from '../code/icons'
-import { Popover, PopoverClose, PopoverContent, PopoverTitle, PopoverTrigger } from '../ui/popover'
+import {
+  Popover,
+  PopoverClose,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from '../ui/popover'
 
 import { CloudNotice } from './CloudNotice'
 import { credits, duration, meter, sendStartsComputer } from './format'
@@ -111,9 +118,9 @@ export function CloudUsage({
         <div className="overflow-y-auto">
           <div className="space-y-1 px-3 py-2">
             <PopoverTitle className="font-medium text-main">{title}</PopoverTitle>
-            <p className="text-xs text-secondary [overflow-wrap:anywhere]">
+            <PopoverDescription className="text-xs text-secondary [overflow-wrap:anywhere]">
               {managed ? summary && t('Paid by {team}', { team: summary.teamName }) : payer}
-            </p>
+            </PopoverDescription>
           </div>
           <UsageBalances ai={ai} time={time} />
           {(summary ?? onChangeAccount) && (

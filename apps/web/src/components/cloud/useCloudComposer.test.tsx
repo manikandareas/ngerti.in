@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, mock, test } from 'bun:test'
 import { Window } from 'happy-dom'
 import { act, StrictMode, useEffect } from 'react'
 
+import { OPEN_COMPUTERS } from '../../views/onboarding/setup/agentSetupStore'
+
 import type { ComposerProps } from '../agent/panel/composerProps'
 import type { Root } from 'react-dom/client'
 
@@ -14,7 +16,13 @@ for (const [key, value] of Object.entries({
   document: dom.document,
   HTMLElement: dom.HTMLElement,
   Element: dom.Element,
+  CustomEvent: dom.CustomEvent,
   Node: dom.Node,
+  ResizeObserver: dom.ResizeObserver,
+  MutationObserver: dom.MutationObserver,
+  getComputedStyle: dom.getComputedStyle.bind(dom),
+  requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
+  cancelAnimationFrame: dom.cancelAnimationFrame.bind(dom),
   navigator: dom.navigator,
   IS_REACT_ACT_ENVIRONMENT: true,
 }))
@@ -59,7 +67,6 @@ mock.module('./CloudNotice', () => ({
     return null
   },
 }))
-mock.module('../../views/onboarding/setup/agentSetupStore', () => ({ openCloudPlan: mock() }))
 const { createRoot } = await import('react-dom/client')
 const { useCloudComposer } = await import('./useCloudComposer')
 const { publishRuntimeStates } = await import('../../lib/agentRuntimeStates')
@@ -132,6 +139,7 @@ beforeEach(async () => {
     managedOffer: selection,
   }
   box = dom.document.createElement('div')
+  dom.document.body.append(box)
   root = createRoot(box as unknown as HTMLElement)
   await draw()
   await act(() => submit())
@@ -140,6 +148,7 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   await act(() => root.unmount())
+  box.remove()
 })
 
 test('an accepted message sends once after a delayed usage refresh, even in StrictMode', async () => {
@@ -228,6 +237,30 @@ test('only the active managed session shows the warning at five minutes', async 
     await draw()
     expect(box.textContent).not.toContain('minutes left')
   }
+})
+
+test('V17: the usage dialog identifies the payer and exposes the available balances', async () => {
+  query.data = summary(true)
+  query.data.meters.push({ unit: 'ai_nano_usd', available: 345000000 })
+  await draw()
+  const trigger = box.querySelector<HTMLButtonElement>('[aria-label="Ngertiin AI"]')
+
+  await act(() => trigger!.click())
+  const dialog = dom.document.querySelector('[data-slot="popover-content"]')
+  const description = dialog?.getAttribute('aria-describedby')
+
+  expect(dialog?.getAttribute('role')).toBe('dialog')
+  expect(dom.document.getElementById(description!)?.textContent).toBe('Paid by Team')
+  expect(dialog?.textContent).toContain('34.5')
+  expect(dialog?.textContent).toContain('1m')
+  const limits = [...dialog!.querySelectorAll('button')].find(
+    (b) => b.textContent === 'View limits',
+  )
+  const opened = mock()
+
+  window.addEventListener(OPEN_COMPUTERS, opened, { once: true })
+  await act(() => limits!.click())
+  expect(opened).toHaveBeenCalledWith(expect.objectContaining({ detail: 'plan' }))
 })
 
 test('usage details stay collapsed and low credits appear at 80% spent', async () => {

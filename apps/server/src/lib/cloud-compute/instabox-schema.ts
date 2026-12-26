@@ -59,6 +59,22 @@ export const snapshot = z.object({
 })
 export const workspace = z.object({ id, tier: z.string(), allowedSpecs: z.array(spec) })
 
+const metric = z.number().finite().nonnegative()
+const row = z.object({
+  id,
+  free: z.boolean(),
+  runningSeconds: metric,
+  vcpuSeconds: metric,
+  memGiBSeconds: metric,
+  diskGiBSeconds: metric,
+  egressBytes: metric,
+  computeUSD: metric,
+  diskUSD: metric,
+  egressUSD: metric,
+  deletedAt: z.string().datetime().nullish(),
+})
+export const usagePage = z.object({ total: z.number().int().nonnegative(), machines: z.array(row) })
+
 export type Machine = z.infer<typeof machine>
 export type SupplierOp = z.infer<typeof operation>
 export type Size = z.infer<typeof spec>

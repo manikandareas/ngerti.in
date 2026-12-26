@@ -143,6 +143,7 @@ export type Allocation = Seat & {
   supplierUsage?: {
     from: Date
     through: Date
+    ratedUntil?: Date
     runningSeconds: number
     vcpuSeconds: number
     memGiBSeconds: number

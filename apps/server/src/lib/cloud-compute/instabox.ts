@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 // The SDK creates a fresh idempotency key on every invocation. Lifecycle writes
 // must keep the key recorded by the outbox, even across process restarts.
-import { id, machine, operation, snapshot, workspace } from './instabox-schema'
+import { id, machine, operation, snapshot, usagePage, workspace } from './instabox-schema'
 
 import type { Machine } from './instabox-schema'
 
@@ -259,30 +259,36 @@ export class InstaBox {
   }
 
   async usage(machineId: string, window?: { from: Date; through: Date }) {
-    const query = new URLSearchParams({ q: id.parse(machineId) })
+    const rows = await this.usageRows(window, machineId)
 
+    return rows.find((m) => m.id === machineId)
+  }
+
+  async usageRows(window?: { from: Date; through: Date }, machineId?: string) {
+    const query = new URLSearchParams({ limit: '100' })
+
+    if (machineId !== undefined) query.set('q', id.parse(machineId))
     if (window) {
       query.set('from', window.from.toISOString())
       query.set('to', window.through.toISOString())
     }
-    const metric = z.number().finite().nonnegative()
-    const row = z.object({
-      id,
-      free: z.boolean(),
-      runningSeconds: metric,
-      vcpuSeconds: metric,
-      memGiBSeconds: metric,
-      diskGiBSeconds: metric,
-      egressBytes: metric,
-      computeUSD: metric,
-      diskUSD: metric,
-      egressUSD: metric,
-      deletedAt: z.string().nullish(),
-    })
-    const data = z
-      .object({ machines: z.array(row) })
-      .parse(await this.request(`usage/machines?${query.toString()}`))
+    const rows = new Map<string, z.infer<typeof usagePage>['machines'][number]>()
+    let total: number | undefined
 
-    return data.machines.find((m) => m.id === machineId)
+    // Usage uses offsets, unlike the live inventory. Never accept a partial or shifting bill.
+    do {
+      query.set('offset', String(rows.size))
+      const data = usagePage.parse(await this.request(`usage/machines?${query.toString()}`))
+
+      total ??= data.total
+      if (total !== data.total || (!data.machines.length && rows.size < total))
+        throw new SupplierError(409, 'invalid_page')
+      for (const item of data.machines) {
+        if (rows.has(item.id) || rows.size >= total) throw new SupplierError(409, 'invalid_page')
+        rows.set(item.id, item)
+      }
+    } while (rows.size < total)
+
+    return [...rows.values()]
   }
 }

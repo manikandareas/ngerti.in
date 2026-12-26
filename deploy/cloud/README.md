@@ -92,6 +92,8 @@ For a controlled drill, configure the same UTC window of up to 31 days in both p
 {"start":"2027-01-01T00:00:00Z","end":"2027-02-01T00:00:00Z","aiCents":3000,"computerCents":5000,"aiReserveCents":300,"computerReserveCents":500}
 ```
 
+Set optional `computerUsageCents` to limit usage of prepaid credit independently of `computerCents`, which includes the plan minimum. Both calculations include the same reserve. Do not add them together. Deduct prior usage in the supplier workspace before setting the usage cap. Confirm remaining credit and overage settings with the supplier separately.
+
 Estimates include all overlapping grants, restored usage, excess supplier costs, the Computer minimum and explicit reserves for reporting lag, transfer and cleanup. Either pool triggers a warning at 80%. At 95% or outside the window, new grants and provisioning stop. Existing commitments remain subject to their own limits. Grants must fit the window and both caps. Unconfigured budgets are allowed for fixtures only.
 
 ## Legacy billing ownership

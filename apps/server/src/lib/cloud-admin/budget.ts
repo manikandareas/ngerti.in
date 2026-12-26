@@ -112,15 +112,22 @@ export async function projectBudget(
   const listCost = estimateComputerCostNanoUsd(seconds)
   const computer = line(Math.max(MINIMUM, listCost), cfg?.computerReserveCents, cfg?.computerCents)
 
+  // The prepaid usage limit is independent of the total plan cost. The same
+  // cleanup reserve must fit both limits, without adding them together.
+  const computerUsage = cfg?.computerUsageCents
+    ? line(listCost, cfg.computerReserveCents, cfg.computerUsageCents)
+    : undefined
+
   return {
     ai,
     computer,
+    computerUsage,
     minimum: MINIMUM,
     listCost,
     unusedMinimum: Math.max(0, MINIMUM - listCost),
     start: start.toISOString(),
     end: end.toISOString(),
-    status: status(tx.now, start, end, [ai, computer]),
+    status: status(tx.now, start, end, computerUsage ? [ai, computer, computerUsage] : [ai, computer]),
   }
 }
 
@@ -152,7 +159,9 @@ export async function requireBudget(tx: Transaction, grant?: Grant) {
   if (grant.start < new Date(current.start) || grant.end > new Date(current.end)) throw over()
   const next = await projectBudget(tx, { ai: grant.credits * CREDIT, seconds: grant.seconds })
 
-  if ([next.ai, next.computer].some((b) => b.ceiling === null || b.committed > b.ceiling))
-    throw over()
+  const lines = [next.ai, next.computer]
+
+  if (next.computerUsage) lines.push(next.computerUsage)
+  if (lines.some((b) => b.ceiling === null || b.committed > b.ceiling)) throw over()
   await recordBudget(tx, next)
 }

@@ -182,6 +182,7 @@ export type Budget = {
   end: string
   ai: BudgetLine
   computer: BudgetLine
+  computerUsage?: BudgetLine
   minimum: number
   unusedMinimum: number
   listCost: number

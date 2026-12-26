@@ -24,6 +24,7 @@ const budget = z
     end: z.string().datetime(),
     aiCents: cents,
     computerCents: cents,
+    computerUsageCents: cents.optional(),
     aiReserveCents: cents,
     computerReserveCents: cents,
   })

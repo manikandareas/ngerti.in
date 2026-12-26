@@ -87,6 +87,7 @@ test('live managed AI requires a declared processing location and a bounded oper
     aiCents: 100,
     aiReserveCents: 10,
     computerCents: 2500,
+    computerUsageCents: 500,
     computerReserveCents: 100,
   }
 

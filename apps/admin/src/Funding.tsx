@@ -468,6 +468,7 @@ export function Billing({ desk }: { desk: Desk }) {
             [
               ['Managed AI', budget.ai],
               ['Computer · Pro', budget.computer],
+              ...(budget.computerUsage ? [['Included usage limit', budget.computerUsage] as const] : []),
             ] as const
           ).map(([label, b]) => (
             <tr key={label}>

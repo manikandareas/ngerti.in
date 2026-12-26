@@ -702,7 +702,7 @@ integration(
 
 function installBudget() {
   const prior = config.cloud.budget
-  const budget = {
+  const budget: NonNullable<typeof config.cloud.budget> = {
     start: new Date(Date.now() - 86400_000).toISOString(),
     end: new Date(Date.now() + 7 * 86400_000).toISOString(),
     computerReserveCents: 1,
@@ -714,6 +714,9 @@ function installBudget() {
   config.cloud.budget = budget
 
   return {
+    setUsageLimit(cents?: number) {
+      budget.computerUsageCents = cents
+    },
     setLimit(cents: number) {
       budget.aiCents = cents
     },
@@ -736,6 +739,16 @@ integration(
       const baseline = (await read()).budget
 
       expect(baseline.status).toBe('warning')
+      const usageCents = Math.ceil(baseline.listCost / CREDIT) + 1
+
+      budget.setUsageLimit(usageCents)
+      const limited = (await read()).budget
+
+      expect(limited.computer.committed).toBe(baseline.computer.committed)
+      expect(limited.computerUsage?.committed).toBe(baseline.listCost + CREDIT)
+      expect((await issue(s)).status).toBe(403)
+      expect(await cloudStore().periods.countDocuments({ teamId: s.teamId })).toBe(0)
+      budget.setUsageLimit()
       await recoverCloud()
       expect((await read()).cases.some((i) => i.kind === 'budget_warning')).toBe(true)
       const amount = Math.ceil(baseline.ai.committed / CREDIT)

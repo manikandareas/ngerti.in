@@ -12,6 +12,11 @@ const policies = {
     'challenge, expiry, session and current enrollment policy',
   ],
   system: ['deployment', 'none', 'configured service identity or public metadata'],
+  answer: [
+    'registered device and active user session',
+    'team and conversation bound to the decision',
+    'single-use answer grant, expiry, current membership and actionable request',
+  ],
   user: ['authenticated account', 'none', 'live session, account status and verification'],
   directory: [
     'actor or inviter',
@@ -74,6 +79,8 @@ const classifiers: [RegExp, Policy][] = [
     'blocked',
   ],
   [/^\/teams\/:teamId\/cloud\//, 'cloud'],
+  [/^\/mobile\/config$/, 'system'],
+  [/^\/push\/answers$/, 'answer'],
   [/^\/desktop\/download-email$/, 'user'],
   [/^\/auth\/devices\/join$/, 'computer'],
   [/^\/teams\/:teamId\/favorites$/, 'private'],
@@ -120,6 +127,7 @@ const resources: Record<Policy, string[]> = {
     'health telemetry, runtime metrics and event-loop probes',
     'CLI update manifests and release asset download',
   ],
+  answer: ['Redis push answer grants, device registration and decision expiry'],
   user: [
     'user_sessions, CLI personal token and password epoch',
     'identity cache: display only, never Cloud authority',

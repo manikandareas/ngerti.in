@@ -5,7 +5,7 @@ WORKDIR /source/apps/web
 COPY apps/web/package.json apps/web/bun.lock apps/web/bunfig.toml ./
 RUN bun install --frozen-lockfile --ignore-scripts
 
-COPY apps/web/index.html apps/web/vite.workspace.config.ts apps/web/postcss.config.js apps/web/tailwind.config.js apps/web/tsconfig*.json ./
+COPY apps/web/index.html apps/web/vite.* apps/web/postcss.config.js apps/web/tailwind.config.js apps/web/tsconfig*.json ./
 COPY apps/web/src ./src
 COPY apps/web/public ./public
 COPY apps/web/host ./host

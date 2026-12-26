@@ -16,6 +16,7 @@ if (( $# )); then
   bundle="$(cd "$2" && pwd -P)"
 fi
 cd "$(dirname "$0")/../.."
+bun --no-env-file deploy/cloud/inventory.ts >/dev/null
 nonce="$(openssl rand -hex 8)"
 db_id=''
 object_id=''

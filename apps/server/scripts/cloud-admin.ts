@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 
 import { config } from '@/config'
+import { flushDirectoryWrites } from '@/lib/agent/directory'
 import { cloudTransaction, prepareCloudStorage } from '@/lib/billing/storage'
 import { firstOwnerEmail } from '@/lib/cloud-admin/bootstrap'
 import { currentOwner, provisionOwner } from '@/lib/cloud-admin/identity'
@@ -36,7 +37,10 @@ async function main() {
     await connectDb()
     const id = await firstOwnerEmail(email, code)
 
-    if (id) process.stdout.write(id + '\n')
+    if (id) {
+      await flushDirectoryWrites(5_000)
+      process.stdout.write(id + '\n')
+    }
     await closeDb()
 
     return

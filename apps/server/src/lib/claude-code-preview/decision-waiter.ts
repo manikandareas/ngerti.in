@@ -40,8 +40,16 @@ export type PreviewDecision = {
   kind?: PreviewWaitKind
   /** Stream the desktop opened to watch the continuation, when it opened one. */
   streamId?: string
+  /** Server time, comparable with the command's deadline. resolvedAt is on the Computer's clock. */
+  submittedAt?: number
   resolvedAt: number
 }
+
+const permissionDeadline = (wait: PreviewWait | null) =>
+  wait?.kind === 'agent-permission' ? wait.expiresAt : undefined
+
+const expired = (wait: PreviewWait | null, at: number) =>
+  at >= (permissionDeadline(wait) ?? Infinity)
 
 type WaitAddress = Pick<PreviewWait, 'userId' | 'sessionId' | 'waitId'>
 const localRoutes = new Map<string, WaitAddress>()
@@ -101,7 +109,7 @@ export async function findPreviewWaitByRef(
   if (!address) return null
   const current = await readRequest(address)
 
-  return current.decision ? null : current.wait
+  return current.decision || expired(current.wait, Date.now()) ? null : current.wait
 }
 
 export async function listPendingPreviewWaits(
@@ -109,8 +117,11 @@ export async function listPendingPreviewWaits(
   sessionId: string,
 ): Promise<PreviewWait[]> {
   const result = await runtimeRequestStore(sessionId, { operation: 'list', userId })
+  const now = Date.now()
 
-  return (result.waits as PreviewWait[]).sort((a, b) => a.createdAt - b.createdAt)
+  return (result.waits as PreviewWait[])
+    .filter((wait) => !expired(wait, now))
+    .sort((a, b) => a.createdAt - b.createdAt)
 }
 
 export async function resolvePreviewDecision(args: {
@@ -119,12 +130,28 @@ export async function resolvePreviewDecision(args: {
   waitId: string
   payload: Record<string, unknown>
   streamId?: string
+  /** When the caller already read the command, reuse its server-issued deadline. */
+  expiresAt?: number
 }): Promise<boolean> {
+  // Older Computers only enforce store retention. Reject a stale click here too,
+  // including one that waited for a membership check after the original lookup.
+  const deadline =
+    args.expiresAt ??
+    (args.payload.decision !== undefined
+      ? permissionDeadline((await readRequest(args)).wait)
+      : undefined)
+  const submittedAt = Date.now()
+
+  if (deadline !== undefined && submittedAt >= deadline) return false
   const result = await runtimeRequestStore(args.sessionId, {
     operation: 'resolve',
     userId: args.userId,
     waitId: args.waitId,
-    decision: { payload: args.payload, ...(args.streamId ? { streamId: args.streamId } : {}) },
+    decision: {
+      payload: args.payload,
+      ...(args.streamId ? { streamId: args.streamId } : {}),
+      ...(deadline !== undefined ? { submittedAt } : {}),
+    },
   })
 
   return result.resolved === true
@@ -142,6 +169,7 @@ export async function resolvePreviewDecisionByRef(args: {
         userId: wait.userId,
         sessionId: wait.sessionId,
         waitId: wait.waitId,
+        expiresAt: permissionDeadline(wait),
         payload: args.payload,
       })
     : false
@@ -178,6 +206,7 @@ export async function abandonPendingPreviewWaits(args: {
       userId: wait.userId,
       sessionId: wait.sessionId,
       waitId: wait.waitId,
+      expiresAt: permissionDeadline(wait),
       payload: {
         decision: 'rejected',
         reason: args.reason,
@@ -215,9 +244,12 @@ export async function awaitPreviewDecision(args: {
   | { timedOut: false; decision: PreviewDecision }
   | { timedOut: true; reason: 'timeout' | 'vanished' | 'aborted' }
 > {
-  const deadline = Date.now() + (args.timeoutMs ?? 30 * 60_000)
+  const timeout = Date.now() + (args.timeoutMs ?? 30 * 60_000)
 
   for (;;) {
+    // A read started before expiry may cross it while a timely answer commits.
+    // Check once more before deleting the still-pending request in that case.
+    const readAt = Date.now()
     const current = await readRequest(args)
 
     // Checked after the read: a stop wins over any decision that raced it.
@@ -226,16 +258,23 @@ export async function awaitPreviewDecision(args: {
 
       return { timedOut: true, reason: 'aborted' }
     }
-    if (current.decision) return { timedOut: false, decision: current.decision }
+    const { decision, wait } = current
+
+    if (decision && (decision.submittedAt === undefined || !expired(wait, decision.submittedAt)))
+      return { timedOut: false, decision }
     // A restarted runtime has no native request to answer. Never resurrect it
     // from a backend cache or submit the old decision into a new process.
-    if (!current.wait) return { timedOut: true, reason: 'vanished' }
-    if (Date.now() >= deadline) {
+    if (!wait) return { timedOut: true, reason: 'vanished' }
+    const deadline = Math.min(timeout, permissionDeadline(wait) ?? Infinity)
+
+    if (decision || readAt >= deadline) {
       if (!args.keepOnTimeout) await expirePreviewWait(args)
 
       return { timedOut: true, reason: 'timeout' }
     }
-    await new Promise((resolve) => setTimeout(resolve, args.pollMs ?? 500))
+    const delay = Math.min(args.pollMs ?? 500, deadline - Date.now())
+
+    await new Promise((resolve) => setTimeout(resolve, Math.max(delay, 0)))
   }
 }
 

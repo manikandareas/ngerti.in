@@ -1,4 +1,4 @@
-import { CornerUpLeft, Pause } from 'lucide-react'
+import { Ban, Clock, CornerUpLeft, Pause } from 'lucide-react'
 import { memo, useCallback, useMemo, useState } from 'react'
 
 import { t } from '../../i18n'
@@ -33,17 +33,25 @@ import type {
 } from '../../api'
 import type { MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react'
 
-/** A line from the chat itself: its loop guard paused agents. */
+/** A line from the chat itself. A permission result never repeats the command. */
 function Notice({ event }: { event: AgentTimelineEvent }) {
+  const permission = event.kind === 'permission_not_granted'
+  const expired = event.outcome === 'expired'
+  const Icon = permission ? (expired ? Clock : Ban) : Pause
+
   return (
     <div className="flex items-center gap-3 py-1">
       <span className="h-px flex-1 bg-surface-sunken" />
       <span className="flex items-center gap-1.5 rounded-full border border-line-control/60 bg-main px-3 py-1 text-[12px] text-secondary">
-        <Pause className="h-3 w-3 shrink-0 text-warning" strokeWidth={2.5} />
-        {t(
-          'Bots paused after {count} replies to each other. They pick up again when someone posts.',
-          { count: event.turns ?? 10 },
-        )}
+        <Icon className="h-3 w-3 shrink-0 text-warning" strokeWidth={2.5} />
+        {permission
+          ? expired
+            ? t('Request expired')
+            : t('Permission denied')
+          : t(
+              'Bots paused after {count} replies to each other. They pick up again when someone posts.',
+              { count: event.turns ?? 10 },
+            )}
       </span>
       <span className="h-px flex-1 bg-surface-sunken" />
     </div>
@@ -55,7 +63,12 @@ export type TimelineRow = { at: number; key: string; node: ReactNode }
 
 const stamp = (value: string | undefined) => Date.parse(value ?? '') || 0
 // The chat's own lines among its timeline events; the rest belong to a Task's transcript.
-const LINE_KINDS = new Set(['agents_paused', 'agent_reply_failed', 'delegated'])
+const LINE_KINDS = new Set([
+  'agents_paused',
+  'agent_reply_failed',
+  'delegated',
+  'permission_not_granted',
+])
 
 export const ChannelMessages = memo(function ChannelMessages({
   botId,
@@ -226,7 +239,7 @@ export const ChannelMessages = memo(function ChannelMessages({
             key: `event-${event.kind}-${event.at}`,
             estimate: 56,
             render: () =>
-              event.kind === 'agents_paused' ? (
+              event.kind === 'agents_paused' || event.kind === 'permission_not_granted' ? (
                 <Notice event={event} />
               ) : event.kind === 'delegated' ? (
                 <ChannelDelegation event={event} teamId={teamId} onOpenSession={onOpenSession} />

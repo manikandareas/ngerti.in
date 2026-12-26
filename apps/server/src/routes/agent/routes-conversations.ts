@@ -249,7 +249,13 @@ agent.get('/conversations/:sessionId', async (c) => {
     transcriptUpdatedAt: result.conversation.transcriptUpdatedAt?.toISOString() ?? null,
     // Settings changes live apart from the capped timeline, so none is ever evicted.
     timelineEvents: [
-      ...serializeTimelineEvents(result.conversation.timelineEvents, ownerById),
+      ...serializeTimelineEvents(
+        result.conversation.timelineEvents,
+        ownerById,
+        teamId && c.get('sessionId')
+          ? { ownerId: userId, teamId, channel: result.conversation }
+          : undefined,
+      ),
       ...settingsLines,
     ].sort((a, b) => a.at.localeCompare(b.at)),
     runtimeState,

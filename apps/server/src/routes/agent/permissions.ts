@@ -11,11 +11,14 @@ import { AppError } from '@/lib/errors'
 
 import { requireTeam } from './channel-route-helpers'
 
+import type { PreviewWait } from '@/lib/claude-code-preview/decision-waiter'
 import type { AuthVariables } from '@/middleware/auth'
 import type { Context, Hono } from 'hono'
 
 const COMMAND_MAX = 4_000
 const body = z.strictObject({ decision: z.enum(['approved', 'rejected']) })
+const deadline = (wait: PreviewWait) =>
+  wait.expiresAt ?? wait.createdAt + OPENAB_PERMISSION_DECISION_TIMEOUT_MS
 
 export type PendingPermission = {
   waitId: string
@@ -51,25 +54,24 @@ export async function pendingPermissions(
   if (waits.length === 0) return []
   const turn = await getLiveTurn(userId, sessionId)
 
-  return waits.map((wait) => {
-    const part = turn?.parts.find((item) => item.type === 'tool' && item.id === wait.ref)
-    const tool = part?.type === 'tool' ? part : undefined
-    const command = commandOf(tool?.input)
-    const { expiresAt } = wait as { expiresAt?: number }
+  return waits
+    .filter((wait) => Date.now() < deadline(wait))
+    .map((wait) => {
+      const part = turn?.parts.find((item) => item.type === 'tool' && item.id === wait.ref)
+      const tool = part?.type === 'tool' ? part : undefined
+      const command = commandOf(tool?.input)
 
-    return {
-      waitId: wait.waitId,
-      // The live turn carries no ACP tool kind, so only a shell-shaped input is known.
-      kind: (tool?.input as { command?: unknown } | undefined)?.command ? 'execute' : 'other',
-      title: tool?.name ?? 'Tool',
-      ...(command ? { command: command.slice(0, COMMAND_MAX) } : {}),
-      ...(command && command.length > COMMAND_MAX ? { truncated: true as const } : {}),
-      askedAt: new Date(wait.createdAt).toISOString(),
-      expiresAt: new Date(
-        expiresAt ?? wait.createdAt + OPENAB_PERMISSION_DECISION_TIMEOUT_MS,
-      ).toISOString(),
-    }
-  })
+      return {
+        waitId: wait.waitId,
+        // The live turn carries no ACP tool kind, so only a shell-shaped input is known.
+        kind: (tool?.input as { command?: unknown } | undefined)?.command ? 'execute' : 'other',
+        title: tool?.name ?? 'Tool',
+        ...(command ? { command: command.slice(0, COMMAND_MAX) } : {}),
+        ...(command && command.length > COMMAND_MAX ? { truncated: true as const } : {}),
+        askedAt: new Date(wait.createdAt).toISOString(),
+        expiresAt: new Date(deadline(wait)).toISOString(),
+      }
+    })
 }
 
 /** False when it was already answered, timed out or superseded. */
@@ -84,10 +86,18 @@ export async function answerPermission(args: {
   const pending = await listPendingPreviewWaits(userId, sessionId)
 
   // Only a command. Other waits carry choices this answer cannot express.
-  if (!pending.some((wait) => wait.waitId === waitId && wait.kind === 'agent-permission'))
-    return false
-  if (!(await resolvePreviewDecision({ userId, sessionId, waitId, payload: { decision } })))
-    return false
+  const wait = pending.find((item) => item.waitId === waitId && item.kind === 'agent-permission')
+
+  if (!wait) return false
+  const resolved = await resolvePreviewDecision({
+    userId,
+    sessionId,
+    waitId,
+    payload: { decision },
+    expiresAt: deadline(wait),
+  })
+
+  if (!resolved) return false
   recordAgentEvent({
     conversationId: sessionId,
     userId,

@@ -2,12 +2,16 @@ import { isDeepStrictEqual } from 'node:util'
 
 import { parseToolUpdate } from '@/lib/claude-code-preview/preview-agent-update'
 import { post, read } from '@/lib/claude-code-preview/preview-tools/channel-inputs'
+import { getTeamMembership } from '@/lib/identity'
 
 import { isPrivateDestination, liveChief } from './chief-store'
 import { getConversationBySessionId } from './db'
+import { pushTimelineEvent } from './db/participants'
+import { agentConversations } from './db/shared'
 import { userDecisionInput } from './tools-skilled/decision-tools'
 
 import type { Audience } from './chief-store'
+import type { UnapprovedPermission } from './db/timeline-events'
 import type { OpenAbPermissionRequest } from '@/lib/claude-code-preview/acp-permissions'
 
 type ChatTurn = Audience & {
@@ -70,7 +74,7 @@ function chatAction(
   }
 }
 
-async function stillInChat(turn: ChatTurn, streamId: string) {
+async function stillInChat(turn: ChatTurn, streamId: string, privateOnly = false) {
   const { teamId, ownerId, sessionId, channelId, requestId } = turn
   const [bot, channel] = await Promise.all([
     getConversationBySessionId(sessionId),
@@ -102,6 +106,7 @@ async function stillInChat(turn: ChatTurn, streamId: string) {
     return false
   const privateChat = isPrivateDestination(channel, turn, sessionId)
 
+  if (privateOnly && !privateChat) return false
   if (privateChat === Boolean(context.sharedChannel)) return false
   if (channel.chiefPrivate && !privateChat) return false
   if (channel.chiefDestination || (bot.isChiefOfStaff && turn.introduction)) {
@@ -116,6 +121,54 @@ async function stillInChat(turn: ChatTurn, streamId: string) {
     bot.botOnboarding === 'active' &&
     context.activeTurnOrigin === 'trigger' &&
     context.activeTurnMessageId === `bot-onboarding:${sessionId}`
+  )
+}
+
+/** The Bot's private tool result is not a channel post. Record only the owner's outcome. */
+export async function noteChatPermissionNotGranted(
+  turn: ChatTurn,
+  streamId: string,
+  signal: AbortSignal,
+  { waitId, outcome }: UnapprovedPermission,
+) {
+  const { channelId, sessionId: agentId, teamId, ownerId } = turn
+
+  if (!channelId || turn.introduction || signal.aborted) return
+  const [member, active] = await Promise.all([
+    getTeamMembership(ownerId, teamId),
+    stillInChat(turn, streamId, true),
+  ])
+
+  if (!member || !active || signal.aborted) return
+  // Match the private destination again at the write, along with the wait's dedupe key.
+  const at = new Date()
+
+  await agentConversations().updateOne(
+    {
+      sessionId: channelId,
+      teamId,
+      userId: ownerId,
+      kind: 'channel',
+      agentSessionIds: [agentId],
+      generalAccess: 'none',
+      participantIds: { $not: { $elemMatch: { $ne: ownerId } } },
+      group: { $ne: true },
+      archivedAt: { $exists: false },
+      external: { $exists: false },
+      parentSessionId: { $exists: false },
+      timelineEvents: { $not: { $elemMatch: { kind: 'permission_not_granted', waitId } } },
+    },
+    {
+      $set: { transcriptUpdatedAt: at },
+      $push: pushTimelineEvent({
+        kind: 'permission_not_granted',
+        at,
+        actorId: ownerId,
+        agentId,
+        waitId,
+        outcome,
+      }),
+    },
   )
 }
 

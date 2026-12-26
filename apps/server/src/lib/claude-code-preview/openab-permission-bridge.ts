@@ -16,6 +16,7 @@ import type {
   OpenAbPermissionRequest,
 } from './openab-acp-session'
 import type { PreviewAgentUpdate } from './preview-agent-update'
+import type { UnapprovedPermission } from '@/lib/agent/db/timeline-events'
 
 // An older runtime ends a quiet turn after three minutes, even while a person
 // decides. Two minutes keep the decision inside that envelope, so a missed
@@ -96,6 +97,8 @@ export async function handleOpenAbPermissionRequest(
     signal?: AbortSignal
     /** Called with the decision before the agent is answered, so the continuation lands on the decider's stream. */
     onDecision?: (decision: PreviewDecision) => void | Promise<void>
+    /** Only an explicit refusal or an elapsed permission deadline, never a cancelled turn. */
+    onNotGranted?: (notice: UnapprovedPermission) => void | Promise<void>
   },
   deps: PermissionBridgeDeps = defaultDeps,
 ): Promise<OpenAbPermissionOutcome> {
@@ -234,14 +237,15 @@ export async function handleOpenAbPermissionRequest(
     ...(args.signal ? { signal: args.signal } : {}),
   })
 
-  if (resolved.timedOut || args.signal?.aborted) {
-    return settleDenied(
-      resolved.timedOut && resolved.reason === 'timeout'
-        ? PERMISSION_TIMED_OUT_TEXT
-        : PERMISSION_CANCELLED_TEXT,
-    )
+  if (args.signal?.aborted) return settleDenied(PERMISSION_CANCELLED_TEXT)
+  if (resolved.timedOut) {
+    if (resolved.reason !== 'timeout') return settleDenied(PERMISSION_CANCELLED_TEXT)
+    await args.onNotGranted?.({ waitId: wait.waitId, outcome: 'expired' })
+
+    return settleDenied(PERMISSION_TIMED_OUT_TEXT)
   }
   await args.onDecision?.(resolved.decision)
+  if (args.signal?.aborted) return settleDenied(PERMISSION_CANCELLED_TEXT)
   const { payload } = resolved.decision
 
   if (payload.decision !== 'approved') {
@@ -250,6 +254,8 @@ export async function handleOpenAbPermissionRequest(
 
     // A person's deny carries no reason; abandoned waits (runtime Stop, supersede,
     // OpenAB's own cancel) always do.
+    if (payload.decision === 'rejected' && payload.reason === undefined)
+      await args.onNotGranted?.({ waitId: wait.waitId, outcome: 'denied' })
     return settleDenied(
       payload.reason === undefined ? 'Permission denied' : PERMISSION_CANCELLED_TEXT,
     )

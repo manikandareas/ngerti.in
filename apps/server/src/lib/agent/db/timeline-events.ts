@@ -23,6 +23,12 @@ export type BotChangeSource =
 /** Why a fallback moved a conversation: its agent was low on usage, unreachable, or failed a turn. */
 export type RuntimeFallbackReason = 'quota' | 'offline' | 'failure'
 
+export type UnapprovedPermission = {
+  /** Idempotency key for this wait. Never sent with the public timeline. */
+  waitId: string
+  outcome: 'denied' | 'expired'
+}
+
 /** A Bot or Task in a delegation line, as it looked when the work was handed on. */
 export type DelegationFace = {
   sessionId: string
@@ -51,6 +57,11 @@ export type ConversationTimelineEvent = { at: Date; actorId: string } & (
       kind: 'agents_paused'
       turns: number
     }
+  | ({
+      /** Only the owner asked for permission (actorId) may read this in the originating DM. */
+      kind: 'permission_not_granted'
+      agentId: string
+    } & UnapprovedPermission)
   | {
       /** A channel post woke an agent that could not reply; actorId is 'system'. */
       kind: 'agent_reply_failed'

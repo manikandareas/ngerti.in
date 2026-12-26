@@ -7,8 +7,12 @@ import { useFakeRuntimeRequests } from '@/lib/test/doubles/runtime-request-store
 
 useRedis({ redisEnabled: () => false, withRedis: async () => null })
 
-const { awaitPreviewDecision, registerPreviewWait, resetLocalPreviewWaits } =
-  await import('@/lib/claude-code-preview/decision-waiter')
+const {
+  awaitPreviewDecision,
+  listPendingPreviewWaits,
+  registerPreviewWait,
+  resetLocalPreviewWaits,
+} = await import('@/lib/claude-code-preview/decision-waiter')
 const { resolvePreviewWaitFromChat } = await import('./chat-preview-resume')
 
 function body(messages: AgentChatBody['messages'], extra: Partial<AgentChatBody> = {}) {
@@ -192,6 +196,37 @@ describe('resolvePreviewWaitFromChat', () => {
         streamId: 'st-openab',
       },
     })
+  })
+
+  test('an expired approval cannot answer another card in the same transcript', async () => {
+    const scope = { userId: 'u1', sessionId: 'conv-1', kind: 'agent-permission' as const }
+    const expired = await registerPreviewWait({ ...scope, ref: 'first', expiresAt: Date.now() })
+    const pending = await registerPreviewWait({ ...scope, ref: 'second' })
+    const old = {
+      type: 'tool',
+      toolCallId: 'first',
+      state: 'approval-responded',
+      approval: { id: `openab:${expired.waitId}`, approved: true },
+    }
+    const current = {
+      type: 'tool',
+      toolCallId: 'second',
+      state: 'approval-requested',
+      approval: { id: `openab:${pending.waitId}` },
+    }
+
+    for (const parts of [[old], [old, current]]) {
+      const resolved = await resolvePreviewWaitFromChat({
+        ...scope,
+        streamId: 'st-late',
+        body: body([{ id: 'm2', role: 'assistant', parts: parts as never }], {
+          resumeReason: 'approval-decision',
+        }),
+      })
+
+      expect(resolved).toBeNull()
+    }
+    expect(await listPendingPreviewWaits(scope.userId, scope.sessionId)).toEqual([pending])
   })
 
   test('a plain user reply resolves the newest wait with its text', async () => {

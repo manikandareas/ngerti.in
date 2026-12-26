@@ -1,4 +1,7 @@
+import { isPrivateDestination } from '@/lib/agent/chief-store'
+
 import type { ConversationOwner } from './conversation-view'
+import type { AgentConversation } from '@/lib/agent/db/shared'
 import type { ConversationTimelineEvent } from '@/lib/agent/db/timeline-events'
 import type { OpenAbProvider } from '@/lib/claude-code-preview/runtime-provider'
 
@@ -33,6 +36,7 @@ export function timelineEventUserIds(events: readonly ConversationTimelineEvent[
 export function serializeTimelineEvents(
   events: readonly ConversationTimelineEvent[] = [],
   ownerById: Map<string, ConversationOwner>,
+  viewer?: { ownerId: string; teamId: string; channel: AgentConversation },
 ) {
   const person = (id: string): Person => {
     const owner = ownerById.get(id)
@@ -40,9 +44,30 @@ export function serializeTimelineEvents(
     return { id, name: owner?.name ?? 'Someone', avatarURL: owner?.avatarURL ?? '' }
   }
 
-  return events.filter(isShown).map((event) => {
+  // A private chat may have been shared, changed owners, or switched Bots since the wait.
+  const visible = events
+    .filter(isShown)
+    .filter(
+      (event) =>
+        event.kind !== 'permission_not_granted' ||
+        (viewer?.ownerId === event.actorId &&
+          isPrivateDestination(viewer.channel, viewer, event.agentId)),
+    )
+
+  return visible.map((event) => {
     const at = event.at.toISOString()
 
+    if (event.kind === 'permission_not_granted')
+      return {
+        kind: event.kind,
+        at,
+        agentId: event.agentId,
+        outcome: event.outcome,
+        text:
+          event.outcome === 'expired'
+            ? 'The permission request expired. The action did not run.'
+            : 'Permission denied. The action did not run.',
+      }
     // No one did this: the channel's loop guard did.
     if (event.kind === 'agents_paused')
       return {

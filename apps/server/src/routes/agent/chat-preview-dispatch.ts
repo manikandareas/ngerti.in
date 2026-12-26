@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { createChatPermission } from '@/lib/agent/chat-permission'
+import { createChatPermission, noteChatPermissionNotGranted } from '@/lib/agent/chat-permission'
 import { agentConversations } from '@/lib/agent/db/shared'
 import { recordLocalRuntimeTurn } from '@/lib/agent/devices/local-runtime/activity'
 import { previewRuntimeObservability } from '@/lib/claude-code-preview/agent-chat-runtime'
@@ -13,6 +13,7 @@ import { carriedUserMessages, preparePreviewTurn } from './chat-preview-prepare'
 import { createPreviewRunState, createPreviewToolLog } from './chat-preview-run'
 import { handlePreviewToolUpdate, trackSteerCutOff } from './chat-preview-tool-update'
 import { appendAgentRunPhase } from './run-frames'
+import { traceAgentChatError } from './trace'
 import { turnSnapshots } from './turn-snapshots'
 import type { PreviewChatTurnArgs } from './chat-preview-run'
 import type { PreviewDecision } from '@/lib/claude-code-preview/decision-waiter'
@@ -114,17 +115,18 @@ export async function preparePreviewDispatch(args: PreviewChatTurnArgs) {
       (!args.channelInput.introductionChannelId ||
         (args.origin === 'trigger' && args.channelInput.introductionChannelId === channelId))
     : args.humanTurn && !args.channelTurn
-  const allowChat =
+  const chatTurn =
     chat && !args.resume && !run.proactive && !args.groupRoutineChannelId && actorUserId === userId
-      ? createChatPermission({
+      ? {
           teamId,
           ownerId: userId,
           sessionId,
           requestId,
           channelId,
           introduction: Boolean(args.channelInput?.introductionChannelId),
-        })
+        }
       : undefined
+  const allowChat = chatTurn ? createChatPermission(chatTurn) : undefined
   const permissionRequest: OpenAbPermissionHandler = async (request) => {
     if (allowChat) {
       const { toolCallId } = request.toolCall
@@ -157,6 +159,19 @@ export async function preparePreviewDispatch(args: PreviewChatTurnArgs) {
       handleTool,
       signal: state.signal,
       onDecision: adopt,
+      onNotGranted: (notice) => {
+        if (!chatTurn?.channelId) return
+
+        return noteChatPermissionNotGranted(
+          chatTurn,
+          state.current().streamId,
+          state.signal,
+          notice,
+        ).catch((error: unknown) => {
+          // A failed timeline write must never change the answer to the runtime.
+          traceAgentChatError('agent.chat.permission_notice.error', error, run.trace, {})
+        })
+      },
     })
   }
 

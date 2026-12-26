@@ -77,9 +77,8 @@ function decisionPayload(
 }
 
 /**
- * Resolves the wait this request answers, if any. Prefers the wait whose
- * tool card the body carries a response for; otherwise the newest wait
- * (REST-decided approvals arrive here only as a continuation).
+ * A plain reply can answer the newest wait. An explicit approval belongs
+ * only to its answered card, even if the full transcript contains other cards.
  */
 export async function resolvePreviewWaitFromChat(args: {
   userId: string
@@ -93,14 +92,25 @@ export async function resolvePreviewWaitFromChat(args: {
   const pending = await listPendingPreviewWaits(args.userId, args.sessionId)
 
   if (pending.length === 0) return null
-  const answered = pending.find((wait) => toolPartFor(args.body.messages, wait))
-  const wait = answered ?? pending[pending.length - 1]
+  const approval = args.body.resumeReason === 'approval-decision'
+  const answered = pending.find((wait) => {
+    const part = toolPartFor(args.body.messages, wait)
+
+    if (!approval) return Boolean(part)
+
+    return (
+      typeof part?.approval?.approved === 'boolean' ||
+      (wait.kind === 'client-tool' && part?.output !== undefined)
+    )
+  })
+  const wait = answered ?? (approval ? undefined : pending.at(-1))
 
   if (!wait) return null
   const resolved = await resolvePreviewDecision({
     userId: args.userId,
     sessionId: args.sessionId,
     waitId: wait.waitId,
+    expiresAt: wait.expiresAt,
     payload: decisionPayload(wait, args.body, toolPartFor(args.body.messages, wait)),
     streamId: args.streamId,
   })

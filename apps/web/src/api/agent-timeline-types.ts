@@ -25,6 +25,9 @@ export type AgentTimelineEvent = {
   text: string
   /** agents_paused: the turn budget the channel's agents used up. */
   turns?: number
+  /** permission_not_granted: this Bot's action did not receive approval in the DM. */
+  agentId?: string
+  outcome?: 'denied' | 'expired'
   actor?: AgentTimelinePerson
   target?: AgentTimelinePerson
   from?: AgentTimelineRuntime

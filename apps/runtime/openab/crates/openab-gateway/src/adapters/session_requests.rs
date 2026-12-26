@@ -18,6 +18,15 @@ fn now_ms() -> u64 {
         .as_millis() as u64
 }
 
+// Keep the wait readable after its decision window closes. The polling server
+// must distinguish a timeout from a runtime restart, and retain a timely answer.
+fn pending(record: &Value) -> bool {
+    record["decision"].is_null()
+        && record["permissionDeadlineMs"]
+            .as_u64()
+            .is_none_or(|deadline| now_ms() < deadline)
+}
+
 impl SessionRequests {
     pub fn open(&self, session: &str) {
         let _records = self.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -33,7 +42,7 @@ impl SessionRequests {
             .unwrap_or_else(|e| e.into_inner())
             .insert(session.into());
         if let Some(requests) = all.get_mut(session) {
-            for record in requests.values_mut().filter(|r| r["decision"].is_null()) {
+            for record in requests.values_mut().filter(|r| pending(r)) {
                 record["decision"] = json!({"kind":record["wait"]["kind"],"resolvedAt":now_ms(),"payload":{"approved":false,"decision":"rejected","cancelled":true,"reason":"runtime_cancelled"}});
             }
         }
@@ -47,7 +56,7 @@ impl SessionRequests {
         requests.retain(|_, r| r["expiresAt"].as_u64().unwrap_or(0) > now_ms());
         requests
             .values()
-            .filter(|r| r["decision"].is_null())
+            .filter(|r| pending(r))
             .map(|r| r["wait"].clone())
             .collect()
     }
@@ -89,7 +98,7 @@ impl SessionRequests {
         if operation == "list" {
             let waits: Vec<_> = requests
                 .values()
-                .filter(|r| r["wait"]["userId"] == user && r["decision"].is_null())
+                .filter(|r| r["wait"]["userId"] == user && pending(r))
                 .map(|r| r["wait"].clone())
                 .collect();
             return Ok(json!({"waits":waits}));
@@ -128,10 +137,19 @@ impl SessionRequests {
                 if requests.len() >= 256 {
                     return Err("Too many outstanding requests".into());
                 }
-                requests.insert(
-                    id.into(),
-                    json!({"wait":wait,"decision":null,"expiresAt":now_ms()+6*60*60*1000}),
-                );
+                let now = now_ms();
+                let mut record = json!({"wait":wait,"decision":null,"expiresAt":now+6*60*60*1000});
+                // Both timestamps come from the server. Only the duration can
+                // be applied to this computer's clock.
+                if let (Some("agent-permission"), Some(start), Some(end)) = (
+                    wait["kind"].as_str(),
+                    wait["createdAt"].as_u64(),
+                    wait["expiresAt"].as_u64(),
+                ) {
+                    record["permissionDeadlineMs"] =
+                        json!(now.saturating_add(end.saturating_sub(start)));
+                }
+                requests.insert(id.into(), record);
                 Ok(json!({"wait":wait}))
             }
             "read" => {
@@ -143,7 +161,7 @@ impl SessionRequests {
             "resolve" => {
                 let Some(record) = requests
                     .get_mut(id)
-                    .filter(|r| r["wait"]["userId"] == user && r["decision"].is_null())
+                    .filter(|r| r["wait"]["userId"] == user && pending(r))
                 else {
                     return Ok(json!({"resolved":false}));
                 };
@@ -153,6 +171,17 @@ impl SessionRequests {
                     return Err("Invalid decision".into());
                 }
                 let mut decision = params["decision"].clone();
+                // Registration may have been delayed in transit. Check the
+                // server's own deadline as well, atomically with first-wins.
+                if record["wait"]["kind"] == "agent-permission"
+                    && decision["submittedAt"]
+                        .as_u64()
+                        .zip(record["wait"]["expiresAt"].as_u64())
+                        .is_some_and(|(at, end)| at >= end)
+                {
+                    record["permissionDeadlineMs"] = json!(0);
+                    return Ok(json!({"resolved":false}));
+                }
                 decision["kind"] = record["wait"]["kind"].clone();
                 decision["resolvedAt"] = json!(now_ms());
                 record["decision"] = decision;
@@ -175,6 +204,34 @@ impl SessionRequests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn permission_deadline_is_separate_from_record_retention_and_clock_skew() {
+        let store = SessionRequests::default();
+        let call = |args: Value| store.handle("s", &args).unwrap();
+        let approve = |id: &str, end: u64, at: u64| {
+            let wait = json!({"waitId":id, "userId":"u", "sessionId":"c",
+                "kind":"agent-permission", "createdAt":1000, "expiresAt":end});
+            call(json!({"operation":"register","userId":"u","waitId":id,"wait":wait}));
+            let decision = json!({"submittedAt":at,"payload":{"decision":"approved"}});
+            call(json!({"operation":"resolve","userId":"u","waitId":id,"decision":decision}))
+                ["resolved"]
+                == true
+        };
+        let read = |id: &str| call(json!({"operation":"read","userId":"u","waitId":id}));
+        // The server's clock is in 1970. Its timestamps must not be compared with ours.
+        assert!(approve("early", 481_000, 480_999));
+        assert!(!approve("late", 481_000, 481_000));
+        assert!(!approve("expired", 1000, 999));
+        assert!(store.pending("s").is_empty());
+        let list = call(json!({"operation":"list","userId":"u"}));
+        assert_eq!(list["waits"], json!([]));
+        store.cancel_pending("s");
+        assert!(read("expired")["wait"].is_object());
+        assert!(read("expired")["decision"].is_null());
+        assert_eq!(read("early")["decision"]["payload"]["decision"], "approved");
+    }
+
     #[test]
     fn cancellation_resolves_requests_and_registration_retries_keep_the_original_identity() {
         let store = SessionRequests::default();

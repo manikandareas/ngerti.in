@@ -1,4 +1,4 @@
-import { beforeEach, expect, test } from 'bun:test'
+import { beforeEach, expect, setSystemTime, test } from 'bun:test'
 import { Hono } from 'hono'
 
 import { registerPreviewWait } from '@/lib/claude-code-preview/decision-waiter'
@@ -77,6 +77,38 @@ test('the owner sees the command and answers it once', async () => {
   expect((await answer(waitId, 'approved')).status).toBe(200)
   expect((await answer(waitId, 'rejected')).status).toBe(409)
   expect(await listed()).toEqual([])
+})
+
+test('a command is no longer available at its displayed deadline, even before cleanup', async () => {
+  const wait = await registerPreviewWait({
+    userId,
+    sessionId: 'chat',
+    kind: 'agent-permission',
+    ref: 'call-1',
+    expiresAt: Date.now() + 480_000,
+  })
+  const [shown] = await listed()
+
+  expect(Date.parse(shown!.expiresAt)).toBe(wait.expiresAt!)
+  try {
+    setSystemTime(new Date(shown!.expiresAt))
+    expect(await listed()).toEqual([])
+    expect((await answer(wait.waitId, 'approved')).status).toBe(409)
+  } finally {
+    setSystemTime()
+  }
+})
+
+test('a command without a stored deadline honors the two-minute fallback shown to the app', async () => {
+  const wait = await ask()
+
+  try {
+    setSystemTime(new Date(wait.createdAt + 120_000))
+    expect(await listed()).toEqual([])
+    expect((await answer(wait.waitId, 'rejected')).status).toBe(409)
+  } finally {
+    setSystemTime()
+  }
 })
 
 test('someone else, or a token without a session, gets nothing', async () => {

@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   useWindowDimensions,
@@ -50,6 +51,7 @@ export function BottomSheet({
   scroll?: boolean
 }) {
   const [mounted, setMounted] = useState(open)
+  const wasVisible = useRef(open)
   const reduced = useReducedMotion()
   const { bottom } = useInsets()
   const { height } = useWindowDimensions()
@@ -78,6 +80,15 @@ export function BottomSheet({
     )
   }, [mounted, open, reduced, shade, y])
 
+  // React Native emits Modal.onDismiss only on iOS. On Android the commit that
+  // hides the modal has already removed it when this effect runs.
+  useEffect(() => {
+    const gone = wasVisible.current && !mounted
+
+    wasVisible.current = mounted
+    if (Platform.OS === 'android' && gone) onGone?.()
+  }, [mounted, onGone])
+
   const drag = usePanGesture({
     onUpdate: ({ translationY }) => {
       y.set(translationY > 0 ? translationY : translationY * 0.04)
@@ -101,7 +112,7 @@ export function BottomSheet({
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={onClose}
-      onDismiss={onGone}
+      onDismiss={Platform.OS === 'ios' ? onGone : undefined}
     >
       <GestureHandlerRootView className="flex-1">
         <KeyboardAvoidingView behavior="padding" className="flex-1 justify-end">

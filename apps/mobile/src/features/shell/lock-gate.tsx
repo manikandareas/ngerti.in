@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { AppState, Platform, useWindowDimensions, View } from 'react-native'
-import { FullWindowOverlay } from 'react-native-screens'
+import { AppState, useWindowDimensions, View } from 'react-native'
 
 import { copy } from '../../copy'
 import { BigButton } from '../../kit/buttons'
@@ -9,6 +8,8 @@ import { T } from '../../kit/text'
 import { AWAY_MS, biometric, biometricName, lockOn, prove } from '../../system/lock'
 import { PixelArt } from '../office/art'
 import { rooms } from '../office/scene'
+
+import { LockCover } from './lock-cover'
 
 type State = 'open' | 'covered' | 'locked'
 
@@ -52,10 +53,12 @@ export function LockGate() {
     return () => listener.remove()
   }, [])
   if (state === 'open') return null
-  const cover = <Cover locked={state === 'locked'} onUnlock={ask} />
 
-  // Above sheets and covers too, which iOS draws over the app's own views.
-  return Platform.OS === 'ios' ? <FullWindowOverlay>{cover}</FullWindowOverlay> : cover
+  return (
+    <LockCover>
+      <Cover locked={state === 'locked'} onUnlock={ask} />
+    </LockCover>
+  )
 }
 
 function Cover({ locked, onUnlock }: { locked: boolean; onUnlock: () => void }) {

@@ -9,6 +9,7 @@ const config: ExpoConfig = {
   slug: 'ngertiin',
   scheme: 'ngertiin',
   version: '1.0.0',
+  icon: './assets/icon.png',
   orientation: 'default',
   userInterfaceStyle: 'automatic',
   runtimeVersion: { policy: 'fingerprint' },

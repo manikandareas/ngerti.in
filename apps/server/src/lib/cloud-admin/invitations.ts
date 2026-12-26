@@ -6,7 +6,7 @@ import { users } from '@/lib/identity/shared'
 import { invitedLetter, renderLetter } from '@/lib/waitlist-email'
 import { openInvitation, waitlist } from '@/lib/waitlist-store'
 
-import { founderTrial, trialRows } from './founder-trial'
+import { founderTrial, invitationDeadline, requireTrialBudget, trialRows } from './founder-trial'
 import { waitlistFunnel } from './funnel'
 import { disabled } from './policy'
 
@@ -74,11 +74,14 @@ export async function readWaitlist(tx: Transaction, global: Policy, days: number
     }
   })
 
+  const deadline = await invitationDeadline(tx)
+
   return {
     rows,
     funnel: await waitlistFunnel(tx, days),
     next: entries.length > 50 ? rows.at(-1)?.email : undefined,
-    canInvite: canInvite(global, now),
+    canInvite: Boolean(deadline) && canInvite(global, now),
+    inviteUntil: deadline?.toISOString(),
     trial: founderTrial,
   }
 }
@@ -112,7 +115,7 @@ export async function decideInvitation(tx: Transaction, global: Policy, c: Decis
   }
   if (!canInvite(global, now))
     throw new AppError(409, 'service_disabled', 'Invitations are unavailable')
-  const expiresAt = new Date(now.getTime() + 7 * 86_400_000)
+  const expiresAt = await requireTrialBudget(tx)
 
   await waitlist().updateOne(
     { _id: c.email },

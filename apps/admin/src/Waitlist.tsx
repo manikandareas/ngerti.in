@@ -4,20 +4,14 @@ import type { Desk } from './ui'
 
 function Actions({ desk, row }: { desk: Desk; row: WaitlistRow }) {
   const { email, status, invitationId, workspace } = row
-  const trial = desk.data.waitlist?.trial
+  const { trial, inviteUntil } = desk.data.waitlist ?? {}
   if (workspace) {
     const { teamId } = workspace
     if (status !== 'ready' || !trial || !invitationId)
       return <button onClick={() => desk.navigate('AI & Credits', teamId)}>View usage</button>
 
-    const { budget, gates, at } = desk.data
-    const blocked =
-      !gates.enrollment ||
-      !gates.all ||
-      budget.status === 'stopped' ||
-      budget.status === 'outside_window' ||
-      (budget.status !== 'unconfigured' &&
-        Date.parse(at) + trial.days * 86400_000 > Date.parse(budget.end))
+    const { gates } = desk.data
+    const blocked = !gates.enrollment || !gates.all || !inviteUntil
 
     return (
       <div>
@@ -76,7 +70,7 @@ function Actions({ desk, row }: { desk: Desk; row: WaitlistRow }) {
             title: resend ? 'Resend invitation' : 'Approve and invite',
             target: email,
             before: human(status),
-            after: 'Invited for 7 days',
+            after: 'Invited until ' + stamp(inviteUntil),
             impact:
               desk.data.environment === 'Fixture'
                 ? 'This drill simulates delivery. No email will be sent.'
@@ -101,7 +95,7 @@ function Funnel({ data }: { data: WaitlistFunnel }) {
   const { visitors, convertedVisitors, joined, invited, verified, workspaces, trials } = data
   const stages = [
     ['Joined waitlist', joined],
-    ['Invitation sent', invited],
+    ['Invited', invited],
     ['Email verified', verified],
     ['Workspace created', workspaces],
     ['Trial activated', trials],
@@ -188,7 +182,11 @@ export function Waitlist({ desk }: { desk: Desk }) {
         }
       >
         {!canInvite && (
-          <p className="callout">Invitations are paused. Check enrollment and email settings.</p>
+          <p className="callout">
+            {list.inviteUntil
+              ? 'Invitations are paused. Check enrollment and email settings.'
+              : 'Invitations are paused. Check that the pilot budget covers a full 30-day trial.'}
+          </p>
         )}
         {rows.length ? (
           <Table labels={['Applicant', 'Use case', 'Access', 'Actions']}>

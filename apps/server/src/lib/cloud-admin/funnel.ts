@@ -38,8 +38,10 @@ export async function waitlistFunnel(
         {
           $project: {
             _id: 0,
-            sent: {
+            invited: {
               $or: [
+                // A consumed invitation proves admission even if the mail receipt was lost.
+                '$invitation.activatedAt',
                 '$firstInviteSentAt',
                 { $in: ['$invitation.delivery', ['provider_accepted', 'simulated']] },
               ],
@@ -62,10 +64,10 @@ export async function waitlistFunnel(
           $group: {
             _id: null,
             joined: { $sum: 1 },
-            invited: countWhen('$sent'),
-            verified: countWhen('$sent', '$verified'),
-            workspaces: countWhen('$sent', '$verified', '$team'),
-            trials: countWhen('$sent', '$verified', '$team', {
+            invited: countWhen('$invited'),
+            verified: countWhen('$verified'),
+            workspaces: countWhen('$verified', '$team'),
+            trials: countWhen('$verified', '$team', {
               $in: ['$source', '$periods.sourceId'],
             }),
           },

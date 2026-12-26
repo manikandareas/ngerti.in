@@ -232,6 +232,7 @@ export type Dashboard = Access & {
     rows: WaitlistRow[]
     next?: string
     canInvite: boolean
+    inviteUntil?: string
     trial: { credits: number; seconds: number; days: number }
   }
   credential: Credential

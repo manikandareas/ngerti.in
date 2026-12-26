@@ -1033,18 +1033,20 @@ integration('V3 • stale sessions cannot read, stop work or replay changes', as
   expect((await api('dashboard')).status).toBe(401)
 })
 
+async function readApplications() {
+  const response = await api('dashboard', { waitlist: {} })
+
+  expect(response.status).toBe(200)
+
+  return ((await response.json()) as Dashboard).waitlist!
+}
+
 integration(
   'Private waitlist • invite, replace, revoke and activate only the verified address',
   async () => {
     const email = 'founder@example.invalid'
     const invite = { action: 'invite', email } as const
-    const list = async () => {
-      const response = await api('dashboard', { waitlist: {} })
-
-      expect(response.status).toBe(200)
-
-      return ((await response.json()) as Dashboard).waitlist!.rows[0]
-    }
+    const list = async () => (await readApplications()).rows.find((row) => row.email === email)
     const periods = await cloudStore().periods.countDocuments()
 
     await waitlist().insertOne({ _id: email, createdAt: new Date(), useCase: privateContent })
@@ -1114,19 +1116,59 @@ integration(
 )
 
 integration(
+  'Private waitlist • invitations require time and capacity for the full trial',
+  async () => {
+    const day = 86_400_000
+    const email = 'window@example.invalid'
+    const invite = { action: 'invite', email } as const
+    const { revision } = (await read()).global
+    const budget = installBudget()
+
+    try {
+      await waitlist().insertOne({ _id: email, createdAt: new Date() })
+      const window = config.cloud.budget!
+
+      window.end = new Date(Date.now() + 29 * day).toISOString()
+      expect((await readApplications()).canInvite).toBe(false)
+      expect((await api('change', action(invite, revision))).status).toBe(403)
+      expect((await waitlist().findOne({ _id: email }))?.invitation).toBeUndefined()
+
+      window.start = new Date(Date.now() - 60_000).toISOString()
+      window.end = new Date(Date.now() + 31 * day - 60_000).toISOString()
+      const deadline = new Date(Date.parse(window.end) - 30 * day).toISOString()
+
+      budget.setLimit(150)
+      expect((await readApplications()).canInvite).toBe(false)
+      expect((await api('change', action(invite, revision))).status).toBe(403)
+      budget.setLimit(90000)
+      budget.setUsageLimit(100)
+      expect((await readApplications()).canInvite).toBe(false)
+      budget.setUsageLimit()
+      expect(await readApplications()).toMatchObject({ canInvite: true, inviteUntil: deadline })
+      const response = await api('change', action(invite, revision))
+
+      expect(response.status).toBe(200)
+      const { id: invitationId } = (await response.json()) as { id: string }
+      const saved = await waitlist().findOne({ _id: email })
+
+      expect(saved?.invitation?.expiresAt.toISOString()).toBe(deadline)
+      budget.setLimit(150)
+      const resend = { action: 'resend_invite', email, invitationId } as const
+      const revoke = { action: 'revoke_invite', email, invitationId } as const
+
+      expect((await api('change', action(resend, revision + 1))).status).toBe(403)
+      expect((await api('change', action(revoke, revision + 1))).status).toBe(200)
+    } finally {
+      budget.restore()
+    }
+  },
+)
+
+integration(
   'Private waitlist • two founders have separate seats and one free period each',
   async () => {
     const { periods, accounts, allocations } = cloudStore()
-    const funnel = async () =>
-      ((await (await api('dashboard', { waitlist: {} })).json()) as Dashboard).waitlist!.funnel
-    const baseline = await funnel()
-    const snapshot = async () => {
-      const response = await api('dashboard', { waitlist: {} })
-
-      expect(response.status).toBe(200)
-
-      return ((await response.json()) as Dashboard).waitlist!.rows
-    }
+    const baseline = (await readApplications()).funnel
 
     async function enroll(email: string) {
       await waitlist().insertOne({ _id: email, createdAt: new Date() })
@@ -1135,6 +1177,12 @@ integration(
 
       expect(invitation.status).toBe(200)
       const { id: invitationId } = (await invitation.json()) as { id: string }
+
+      if (email === 'alpha@example.invalid')
+        await waitlist().updateOne(
+          { _id: email },
+          { $set: { 'invitation.delivery': 'unknown' }, $unset: { firstInviteSentAt: '' } },
+        )
       const user = await verifyEmailOtp(email, await issueEmailOtpCode(email))
       const team = await createTeamForUser(user.id, privateContent)
       const member = { userId: user.id, teamId: team.id }
@@ -1164,7 +1212,7 @@ integration(
     const other = await createTeamForUser(a.userId, 'Another workspace')
 
     expect((await cloudSummary({ userId: a.userId, teamId: other.id })).trial).toBeUndefined()
-    const ready = await snapshot()
+    const ready = (await readApplications()).rows
 
     expect(ready.find((r) => r.email === a.email)).toMatchObject({
       status: 'ready',
@@ -1182,7 +1230,9 @@ integration(
     const shared = await enroll('shared@example.invalid')
 
     expect(await addUserToTeam(shared.teamId, b.userId)).toBe(true)
-    expect((await snapshot()).find((r) => r.email === shared.email)?.status).toBe('review')
+    expect((await readApplications()).rows.find((r) => r.email === shared.email)?.status).toBe(
+      'review',
+    )
     expect((await api('change', action(command(shared)))).status).toBe(409)
     expect(await accounts.findOne({ _id: shared.teamId })).toBeNull()
     const budget = installBudget()
@@ -1216,7 +1266,7 @@ integration(
       expect(Date.parse(end) - Date.parse(start)).toBe(30 * 86_400_000)
       expect(summary.meters.find((m) => m.unit === 'ai_nano_usd')?.available).toBe(150 * CREDIT)
       expect(summary.meters.find((m) => m.unit === 'computer_seconds')?.available).toBe(60 * 3600)
-      expect((await snapshot()).find((r) => r.email === email)).toMatchObject({
+      expect((await readApplications()).rows.find((r) => r.email === email)).toMatchObject({
         status: 'active',
         period: { start, end },
       })
@@ -1226,7 +1276,7 @@ integration(
         expect((await cloudSummary({ userId: b.userId, teamId: b.teamId })).period).toBeNull()
     }
     await read()
-    expect(await funnel()).toEqual({
+    expect((await readApplications()).funnel).toEqual({
       ...baseline,
       joined: baseline.joined + 3,
       invited: baseline.invited + 3,
@@ -1248,7 +1298,7 @@ integration(
     expect(expired.actions.provision).toBe(false)
     expect(expired.actions.managedAI).toBe(false)
     await signIn()
-    expect((await snapshot()).find((r) => r.email === a.email)?.status).toBe('expired')
+    expect((await readApplications()).rows.find((r) => r.email === a.email)?.status).toBe('expired')
     expect((await api('change', action(command(a), 1))).status).toBe(409)
     expect(await periods.countDocuments({ teamId })).toBe(1)
   },

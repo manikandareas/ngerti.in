@@ -6,6 +6,11 @@ umask 077
 export PATH=/opt/ngertiin/bin:/usr/local/bin:/usr/bin:/bin
 : "${NGERTIIN_JOIN_TOKEN:?}" "${NGERTIIN_API_URL:?}" "${NGERTIIN_RUNTIME_VERSION:?}"
 [ "$(id -u)" != 0 ]
+# Supplier boot can restore group membership after the snapshot was sealed.
+if [ -w /run/docker.sock ] || sudo -n true >/dev/null 2>&1; then
+  echo 'Private Computer account has administrative access' >&2
+  exit 1
+fi
 [ "$(cat /opt/ngertiin/runtime-version)" = "$NGERTIIN_RUNTIME_VERSION" ]
 [ "$(pi --version)" = '1.8.0' ]
 [ -x /opt/ngertiin/bin/ngertiin ]

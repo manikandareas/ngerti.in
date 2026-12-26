@@ -7,6 +7,11 @@ fail() { echo "verify-computer: $1" >&2; exit 1; }
 : "${NGERTIIN_RUNTIME_VERSION:?}"
 uid=$(id -u)
 [ "$uid" != 0 ] || fail 'run as the unprivileged host account'
+# Supplier boot can restore group membership after the snapshot was sealed.
+if [ -w /run/docker.sock ] || sudo -n true >/dev/null 2>&1; then
+  echo 'Private Computer account has administrative access' >&2
+  exit 1
+fi
 
 # bash, curl and python3 serve the agent's file work; the rest serve activation.
 for tool in bash curl python3 sha256sum cmp getent mountpoint systemctl; do

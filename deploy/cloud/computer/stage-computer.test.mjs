@@ -198,6 +198,7 @@ function installed() {
 
   writeFileSync(join(root, 'SHA256SUMS'), lines.join(''))
   cpSync(join(here, 'ngertiin-private.service'), unit, { recursive: true })
+  write(join(stubs, 'sudo'), '#!/bin/sh\n[ "$STUB_SUDO" = 1 ]\n', 0o755)
   write(join(stubs, 'mountpoint'), '#!/bin/sh\nexit 0\n', 0o755)
   write(join(stubs, 'getent'), `#!/bin/sh\necho "u:x:1:1::${home}:/bin/sh"\n`, 0o755)
   write(
@@ -220,6 +221,7 @@ function installed() {
       readFileSync(join(here, name), 'utf8')
         .replaceAll('/etc/systemd/user', dirname(unit))
         .replaceAll('/var/lib/systemd/linger', join(base, 'linger'))
+        .replaceAll('/run/docker.sock', join(base, 'docker.sock'))
         .replaceAll('/run/user', join(base, 'run'))
         .replaceAll(/(?<![\w.])\/data\b/gu, data)
         .replaceAll('! -user root', `! -user ${user}`)
@@ -247,6 +249,7 @@ test('the prepared VM check accepts a clean install and refuses drift', () => {
   const clean = run('verify-computer')
 
   assert.equal(clean.status, 0, clean.stderr)
+  refuses(/administrative access/, { STUB_SUDO: '1' })
   refuses(/not the server pin/, { NGERTIIN_RUNTIME_VERSION: '0.0.1' })
   refuses(/HOME is not on the \/?.*data disk/, { STUB_OTHER: '9' })
   mkdirSync(join(home, '.pi'))
@@ -272,5 +275,8 @@ test('the existing activation accepts the staged layout', () => {
   assert.deepEqual(readdirSync(join(base, 'run', String(process.getuid()))), [])
   assert.ok(existsSync(join(home, '.local/share/ngertiin/agent/auto-update.json')))
   assert.notEqual(run('activate-computer', { ...env, NGERTIIN_RUNTIME_VERSION: '9' }).status, 0)
+  write(join(base, 'docker.sock'), '')
+  assert.notEqual(run('activate-computer', env).status, 0)
+  rmSync(join(base, 'docker.sock'))
   assert.notEqual(run('activate-computer', { ...env, STUB_OTHER: '2' }).status, 0)
 })

@@ -12,6 +12,7 @@ appId: ai.ngertiin.ios
 - inputText: "${EMAIL}"
 - tapOn: "Send a code"
 - assertVisible: "Check your email"
+- tapOn: "Six-digit code"
 - runScript: inbox.js
 - inputText: "${output.code}"
 - tapOn: "Open chat"
@@ -20,7 +21,7 @@ appId: ai.ngertiin.ios
 - tapOn: "All conversations"
 - tapOn: "${GROUP}, .*"
 - tapOn:
-    text: "Message, or @ one Bot.*"
+    text: "Send a message.*"
     retryTapIfNoChange: true
 - inputText: "${MESSAGE}"
 - tapOn:

@@ -91,6 +91,7 @@ function computerIdentity(old: Allocation | null) {
       ? {
           machineId: old.machineId,
           diskId: old.diskId,
+          ...(old.restoredDisk ? { restoredDisk: old.restoredDisk } : {}),
           ...(old.supplierUsage ? { supplierUsage: old.supplierUsage } : {}),
           ...(old.retentionUntil ? { retentionUntil: old.retentionUntil } : {}),
         }

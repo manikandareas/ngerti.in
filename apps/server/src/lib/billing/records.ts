@@ -114,6 +114,13 @@ export type Allocation = Seat & {
   supplierKey: string
   machineId?: string
   diskId?: string
+  restoredDisk?: {
+    generation: number
+    snapshotId: string
+    snapshotSeq: number
+    operationId: string
+    confirmedAt: Date
+  }
   workspace: string
   deadline: Date
   hardStop: Date

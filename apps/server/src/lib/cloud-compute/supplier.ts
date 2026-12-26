@@ -95,6 +95,7 @@ export function order(fleet: Fleet, machine: Allocation, maxRunMinutes: number) 
     !Number.isInteger(maxRunMinutes) ||
     maxRunMinutes < 1 ||
     maxRunMinutes > 60 ||
+    machine.restoredDisk ||
     machine.workspace !== fleet.profile.workspace ||
     machine.template !== fleet.profile.snapshot
   )
@@ -113,11 +114,13 @@ export function order(fleet: Fleet, machine: Allocation, maxRunMinutes: number) 
   }
 }
 
-export async function workspace(fleet: Fleet) {
+export async function workspace(fleet: Fleet, scope: 'observe' | 'dedicated' = 'observe') {
   const orgs = await fleet.api.workspaces()
   const org = orgs.find((o) => o.id === fleet.profile.workspace)
 
-  if (!org) throw stale()
+  // Create has no workspace selector. Only order or resume with the dedicated
+  // supplier account, but keep scoped stop and cleanup available after drift.
+  if (!org || (scope === 'dedicated' && orgs.length !== 1)) throw stale()
 
   return org
 }
@@ -145,11 +148,31 @@ function privateNetwork(fleet: Fleet, remote: Machine) {
   const policy = remote.networkPolicy
 
   return (
-    !remote.vault &&
+    remote.vault === false &&
     policy?.outbound === 'restricted' &&
     !policy.allowCidrs?.length &&
     policy.allowDomains?.length === fleet.domains.length &&
     fleet.domains.every((domain) => policy.allowDomains?.includes(domain))
+  )
+}
+
+function matchesDisk(fleet: Fleet, machine: Allocation, remote: Machine) {
+  const { restoredDisk } = machine
+
+  if (
+    restoredDisk &&
+    (!machine.machineId || !machine.diskId || restoredDisk.generation > machine.generation)
+  )
+    return false
+
+  return (
+    machine.template === fleet.profile.snapshot &&
+    remote.snapshot?.id === (restoredDisk?.snapshotId ?? machine.template) &&
+    remote.template.digest === fleet.profile.templateDigest &&
+    remote.storage.persistent &&
+    remote.storage.sizeGiB === 20 &&
+    remote.storage.mountPath === '/data' &&
+    (!machine.diskId || diskId(remote) === machine.diskId)
   )
 }
 
@@ -158,13 +181,7 @@ export function qualified(fleet: Fleet, machine: Allocation, remote: Machine) {
     belongs(fleet, machine, remote) &&
     fits(remote.spec) &&
     !remote.free &&
-    machine.template === fleet.profile.snapshot &&
-    remote.snapshot?.id === machine.template &&
-    remote.template.digest === fleet.profile.templateDigest &&
-    remote.storage.persistent &&
-    remote.storage.sizeGiB === 20 &&
-    remote.storage.mountPath === '/data' &&
-    (!machine.diskId || diskId(remote) === machine.diskId) &&
+    matchesDisk(fleet, machine, remote) &&
     privateNetwork(fleet, remote) &&
     remote.autoSuspendAfterSeconds === 1800 &&
     !remote.deleteAt

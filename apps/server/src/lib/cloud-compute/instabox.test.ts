@@ -175,7 +175,8 @@ test('inventory follows cursors once and fails closed on a pagination cycle', as
 
 test('a cold rollback observes the same stopped disk and never starts the runtime', async () => {
   const result = { ...operation, type: 'restore' }
-  const { api, requests } = fixture(initial, { snapshots: [snapshot] }, result, result, {
+  const source = { snapshots: [snapshot] }
+  const { api, requests } = fixture(initial, source, result, result, source, {
     ...initial,
     snapshot,
   })
@@ -184,7 +185,7 @@ test('a cold rollback observes the same stopped disk and never starts the runtim
   const restored = await confirmRestoredDisk(api, target, order.id)
 
   expect(restored.state).toBe('stopped')
-  expect(requests.map((r) => r.method)).toEqual(['GET', 'GET', 'POST', 'GET', 'GET'])
+  expect(requests.map((r) => r.method)).toEqual(['GET', 'GET', 'POST', 'GET', 'GET', 'GET'])
   expect(await requests.at(2)?.json()).toEqual({ snapshotId: snapshot.id, desiredState: 'stopped' })
 })
 

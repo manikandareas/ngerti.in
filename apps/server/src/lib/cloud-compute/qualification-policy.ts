@@ -20,6 +20,7 @@ export const approval = z.discriminatedUnion('mode', [
   terms
     .extend({
       mode: z.literal('free-capability'),
+      maximumCents: terms.shape.maximumCents.or(z.literal(0)),
       templateVersion: z.string().regex(/^[a-zA-Z0-9._-]{1,96}$/),
     })
     .strict(),

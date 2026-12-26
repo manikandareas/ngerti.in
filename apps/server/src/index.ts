@@ -29,6 +29,7 @@ import { startOrgRuntimeBinding } from '@/lib/instance/org-runtime'
 import { setupWorkLinks } from '@/lib/agent/work-links'
 import { startGithubWatches } from '@/lib/agent/projects/github-watch'
 import { installCodeQueues } from '@/lib/agent/code-queue'
+import { flushDirectoryWrites } from '@/lib/agent/directory'
 import { installQueuedTurnStarter } from '@/lib/agent/session-released'
 import { initStuckTurnProbe, shutdownStuckTurnProbe } from '@/lib/agent/stuck-turn-probe'
 import { flushTraceWrites } from '@/lib/agent/trace-store/store'
@@ -251,6 +252,7 @@ async function shutdown(sig: string) {
   //    are not blocked until their lease TTL expires. The run-store owner-lease
   //    sweep remains the fallback for releases that arrive after this point.
   await Promise.allSettled([
+    flushDirectoryWrites(shutdownBudget.guardFlushMs),
     flushGuardWrites(shutdownBudget.guardFlushMs).catch((err: unknown) => {
       logError('backend.shutdown.guard_flush_failed', err, {
         flush_deadline_ms: shutdownBudget.guardFlushMs,

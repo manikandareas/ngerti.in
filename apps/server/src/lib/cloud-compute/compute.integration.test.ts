@@ -104,8 +104,44 @@ integration('V5/V6: allow exactly the app and isolated report upload domains', a
   expect(check(['backend.invalid'])).toBe(false)
   expect(check(['backend.invalid', 'backend.invalid'])).toBe(false)
   expect(check([...allowed, 'other.invalid'])).toBe(false)
+  expect(qualified(fleet, row, { ...vm, vault: true })).toBe(false)
+  expect(qualified(fleet, row, { ...vm, vault: undefined })).toBe(false)
   await cleanup()
 })
+
+integration(
+  'V12: ambiguous supplier access blocks orders and resumes but permits cleanup',
+  async () => {
+    const { fleet, start, current, step, actions, cleanup, member } = await fixture()
+    const dedicated = fleet.api.workspaces
+    const orgs = await dedicated()
+    const multiple = () => Promise.resolve([...orgs, { ...orgs[0]!, id: 'another' }])
+
+    fleet.api.workspaces = multiple
+    await start()
+    await step()
+    expect(actions).toEqual([])
+    expect(await current()).toBeNull()
+    fleet.api.workspaces = dedicated
+    await start()
+    await step(3)
+    const live = await current()
+
+    if (!live?.machineId) throw new Error('Missing machine')
+    fleet.api.workspaces = multiple
+    await pauseComputer(member, randomUUID(), live._id, live.generation)
+    await step(2)
+    expect((await current())?.state).toBe('paused')
+    await start()
+    await step()
+    expect((await current())?.state).toBe('paused')
+    expect(actions.filter((a) => a === 'create' || a === 'resume' || a === 'start')).toEqual([
+      'create',
+    ])
+    await cleanup()
+    await checkLedger()
+  },
+)
 
 integration(
   'V6/V10: workspace facade owns start, progress, one-shot ready email and explicit pause',

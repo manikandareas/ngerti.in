@@ -3,6 +3,7 @@ import { cloudStore } from '@/lib/billing/records'
 import { AppError } from '@/lib/errors'
 import { CREDIT } from '@/lib/metering/journal'
 
+import { estimateComputerCostNanoUsd } from './fleet-rules'
 import { openIncident } from './incidents'
 import { GLOBAL } from './policy'
 
@@ -13,7 +14,6 @@ import type { Transaction } from '@/lib/billing/storage'
 // ten synthetic 20 GiB disks. Transfer, lag and cleanup need explicit reserves.
 // None of these estimates are invoices, customer charges or processor events.
 const MINIMUM = 20_000_000_000
-const HOURLY = 17_000_000
 const CENT = 10_000_000
 
 function line(cost: number, reserve = 0, cap?: number): BudgetLine {
@@ -109,7 +109,7 @@ export async function projectBudget(
     cfg?.aiCents,
   )
   const seconds = amount('computer_seconds') + extra.seconds + (overhead?.seconds ?? 0)
-  const listCost = Math.ceil((seconds * HOURLY) / 3600)
+  const listCost = estimateComputerCostNanoUsd(seconds)
   const computer = line(Math.max(MINIMUM, listCost), cfg?.computerReserveCents, cfg?.computerCents)
 
   return {

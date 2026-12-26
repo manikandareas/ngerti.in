@@ -37,6 +37,32 @@ const TEAM_COLLECTION = 'agent_team_directory'
 const userDirectory = (): Collection<CachedUser> => db().collection<CachedUser>(USER_COLLECTION)
 const teamDirectory = (): Collection<CachedTeam> => db().collection<CachedTeam>(TEAM_COLLECTION)
 
+// Authentication should not wait for the cache, but teardown must let its writes finish.
+const pending = new Set<Promise<unknown>>()
+
+function track(write: Promise<unknown>) {
+  pending.add(write)
+  const done = () => pending.delete(write)
+
+  void write.then(done, done)
+}
+
+export async function flushDirectoryWrites(timeoutMs: number) {
+  if (!pending.size) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  try {
+    await Promise.race([
+      Promise.allSettled(pending),
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, timeoutMs)
+      }),
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 // Cached entries expire after 30 days so renamed users / re-imaged teams
 // refresh organically the next time the owner authenticates.
 const DIRECTORY_TTL_SECONDS = 60 * 60 * 24 * 30
@@ -64,7 +90,7 @@ export async function setupDirectoryIndexes(): Promise<void> {
 
 export function upsertCachedUser(user: DirectoryUser): void {
   if (!user.id) return
-  userDirectory()
+  const write = userDirectory()
     .updateOne(
       { _id: user.id },
       {
@@ -80,11 +106,13 @@ export function upsertCachedUser(user: DirectoryUser): void {
     .catch((err: unknown) => {
       logError('agent.directory.user_upsert_failed', err, { user_id: user.id })
     })
+
+  track(write)
 }
 
 export function upsertCachedTeam(team: DirectoryTeam): void {
   if (!team.id) return
-  teamDirectory()
+  const write = teamDirectory()
     .updateOne(
       { _id: team.id },
       {
@@ -99,6 +127,8 @@ export function upsertCachedTeam(team: DirectoryTeam): void {
     .catch((err: unknown) => {
       logError('agent.directory.team_upsert_failed', err, { team_id: team.id })
     })
+
+  track(write)
 }
 
 export async function fetchCachedUsers(

@@ -71,17 +71,45 @@ function settings() {
   return { name, image, bundle, home, version }
 }
 
+// Read only the current container's high-water mark before asking it to stop.
+// A missing cgroup v2 counter is unknown, never a zero-byte measurement.
+async function peakBytes(name: string) {
+  const probe = Bun.spawn(['docker', 'exec', name, 'cat', '/sys/fs/cgroup/memory.peak'], {
+    stdout: 'pipe',
+    stderr: 'ignore',
+    timeout: 5000,
+  })
+  const [status, output] = await Promise.all([probe.exited, new Response(probe.stdout).text()])
+  const bytes = Number(output.trim())
+
+  return status === 0 && Number.isSafeInteger(bytes) && bytes > 0 ? bytes : null
+}
+
 function linuxHost(input: ReturnType<typeof settings>) {
   const { home, bundle, name, version, image } = input
-  let exit: Promise<number> | undefined
+  let running: Pick<Bun.Subprocess, 'exited' | 'exitCode' | 'kill'> | undefined
   const stop = async () => {
-    const stopping = exit
+    const stopping = running
 
     if (!stopping) return
-    await Bun.spawn(['docker', 'stop', '-t', '4', name], { stdout: 'ignore', stderr: 'ignore' })
-      .exited
-    await stopping
-    if (exit === stopping) exit = undefined
+    // A timed-out launch can leave a client waiting before the container exists.
+    // Bound that wait so verify.sh can always run its named-container cleanup.
+    const timeout = setTimeout(() => stopping.kill('SIGKILL'), 20_000)
+
+    try {
+      const status = await Bun.spawn(['docker', 'stop', '--timeout', '4', name], {
+        stdout: 'ignore',
+        stderr: 'ignore',
+        timeout: 15_000,
+      }).exited
+
+      if (status !== 0 && stopping.exitCode === null) stopping.kill()
+      await stopping.exited
+      assert.equal(status, 0, 'Could not confirm the Linux pilot host stopped')
+    } finally {
+      clearTimeout(timeout)
+      if (running === stopping) running = undefined
+    }
   }
 
   const computer = machineHost(
@@ -91,14 +119,16 @@ function linuxHost(input: ReturnType<typeof settings>) {
         assert(env?.NGERTIIN_JOIN_TOKEN)
         assert.equal(env.NGERTIIN_API_URL, origin)
         assert.equal(env.NGERTIIN_RUNTIME_VERSION, version)
-        assert(!exit, 'Overlapping host generations')
+        assert(!running, 'Overlapping host generations')
         const host = Bun.spawn(
           [
             'docker',
             'run',
+            '--pull=never',
             '-i',
             '--rm',
             '--network=host',
+            '--cgroupns=private',
             '--name',
             name,
             '--cap-drop=ALL',
@@ -135,7 +165,7 @@ function linuxHost(input: ReturnType<typeof settings>) {
           { stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' },
         )
 
-        exit = host.exited
+        running = host
         host.stdin.write(`${env.NGERTIIN_JOIN_TOKEN}\n`)
         await host.stdin.end()
 
@@ -191,13 +221,17 @@ export async function startLinuxPilot() {
     fleet,
     actions,
     stop,
+    peakBytes: () => peakBytes(input.name),
     useModel: (active: ReportModel) => {
       model = active
     },
     staleJoins: () => staleJoins,
     close: async () => {
-      await stop()
-      await server.stop(true)
+      try {
+        await stop()
+      } finally {
+        await server.stop(true)
+      }
     },
   }
 }

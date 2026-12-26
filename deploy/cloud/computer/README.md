@@ -36,7 +36,9 @@ node deploy/cloud/computer/stage-computer.mjs \
 bash deploy/cloud/verify.sh --computer "$OUT/ngertiin"
 ```
 
-The optional exercise needs host networking with shared loopback, free ports 18567–18569 and a writable temporary Docker bind mount for the unprivileged Node user. It runs the staged CLI, OpenAB and Pi behind the Cloud Caddy routing policy. It uses a temporary replica set, object store, synthetic Chief, model stream and CSV. It advances the idle deadline, restarts Linux on the same data directory and fires one scheduled occurrence twice. It checks report bytes, access from other accounts, retention through pause and private ZIPs. Cleanup removes the test services and data. This exercise simulates supplier control and runs the CLI directly. It provides no evidence about hosted networking, systemd, invoice totals or actual wake latency.
+The optional exercise needs host networking with shared loopback, free ports 18567–18569 and a writable temporary Docker bind mount for the unprivileged Node user. It first checks a real tool call and cancellation with the staged Pi in a container without external networking. It then runs the staged CLI, OpenAB and Pi behind the Cloud Caddy routing policy. It uses a temporary replica set, object store, synthetic Chief, model stream and CSV. It advances the idle deadline, restarts Linux on the same data directory and fires one scheduled occurrence twice. It checks report bytes, access from other accounts, retention through pause and private ZIPs. Cleanup removes the test services and data. This exercise simulates supplier control and runs the CLI directly. It provides no evidence about hosted networking, systemd, invoice totals or actual wake latency.
+
+Each `cloud.pilot.local_generation` line reports the local admission-to-ready interval, elapsed time from Send or scheduled dispatch to turn completion, and simulated metered seconds. The container peak is sampled after export and before pause using [cgroup v2 memory.peak](https://docs.kernel.org/admin-guide/cgroup-v2.html). A missing counter produces `null`.
 
 Record the staged manifest digest and release checksums separately from the supplier template digest. Install the staged tree as root-owned files at `/opt/ngertiin` on a clean disposable image with Bash, curl, Python 3 and systemd. Install `ngertiin-private.service` in `/etc/systemd/user/`. Keep the unit disabled at boot. Enable lingering for the unprivileged host account. Give this account a private home on the persistent `/data` mount, without privilege escalation or access to other tenants. Check browser dependencies and display on the intended image before offering those features.
 
@@ -70,6 +72,20 @@ bun --no-env-file apps/server/scripts/cloud-qualify.ts "$PRIVATE/approval.json"
 The probe checks workspace, tier, allowed size and baseline inventory. Pilot requires 2 vCPU, 4096 MiB and a 20 GiB disk. The Free capability check requests 4 vCPU, 8192 MiB and 20 GiB and cannot qualify the paid size. It permits the npm registry for the pinned installation and then closes egress. The order requests an initially stopped machine, archive after 1500 seconds and deletion after 1800 seconds. The pilot requests a 15-minute maximum per start. The command records each intent before dispatch in an exclusive `<approval>.jsonl` beside the approval file. Treat those records as private.
 
 If ordering, stop, rollback or deletion is uncertain, freeze new orders. Reconcile by recorded operation, ownership tag, disk and final supplier inventory. Keep the original journal. Check for a late order and residual snapshots, and escalate any unconfirmed removal. Do not repeat an unresolved order with a fresh key. Verify the invoice independently. A missing usage result or successful local exercise cannot establish the invoice total. Complete the network, location, outage, real host join, cancellation and cost checks on the worksheet before approval.
+
+## Confirm a restored private disk
+
+Use this only after a separately approved supplier restore to the same stopped machine. Keep the original case, checkpoint and operation receipt in restricted storage. Quarantine the allocation, confirm its pause and reconcile outstanding work. Stop the application and its workers. Use the qualified fleet profile with `NGERTIIN_CLOUD_GLOBAL_STOP=1`, `NGERTIIN_CLOUD_PROVISIONING=0` and `NGERTIIN_CLOUD_MANAGED_AI=0`.
+
+From `apps/server`, run the following with the recovery environment already supplied to the process.
+
+```sh
+bun --no-env-file scripts/cloud-confirm-restore.ts < /private/recovery/receipt.json
+```
+
+The JSON object must contain exactly `teamId`, `allocationId`, `generation`, `operationId`, `snapshotId`, `snapshotSeq` and `reference`. Use the checkpoint's original positive sequence and the incident or `OPS-` case reference. Keep credentials and customer content out of this file.
+
+The tool reads the supplier receipt, checkpoint and stopped disk. It records the verified checkpoint and audit entry together and revokes pending exports. It cannot issue a restore, start a machine or release quarantine. On failure, keep execution disabled and reconcile the original operation. After verification, the Cloud Owner can release the quarantine separately. A new authorized start must establish a fresh generation and host credential on the same disk.
 
 ## Live process configuration
 

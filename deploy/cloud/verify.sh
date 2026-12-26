@@ -74,6 +74,15 @@ if [[ -n "$bundle" ]]; then
   pilot_home="$(cd "$pilot_home" && pwd -P)"
   pilot_name="ngertiin-cloud-pilot-$nonce"
   image='node:22-bookworm@sha256:9e8b1147e80ab337b0f2f41bfac690fea276ca07260da6131096cee403152d63'
+  # Prepare the pinned host before opening a timed turn or issuing a join token.
+  docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
+  # Exercise the staged Pi and cancellation with loopback only, before joining.
+  docker run --pull=never --rm --name "$pilot_name" --network=none \
+    --read-only --tmpfs /tmp:rw,mode=1777,size=128m --cap-drop=ALL --security-opt=no-new-privileges \
+    --cpus=2 --memory=1024m --pids-limit=128 --user node -w /tmp \
+    -e HOME=/tmp -e PATH=/opt/ngertiin/bin:/usr/local/bin:/usr/bin:/bin \
+    -v "$bundle:/opt/ngertiin:ro" -v "$PWD/../../deploy/cloud/qualification/pi-probe.mjs:/probe.mjs:ro" \
+    "$image" /opt/ngertiin/bin/node /probe.mjs
   proxy="$(awk '/^FROM caddy:/{print $2}' ../../deploy/compose/Web.Dockerfile)"
   [[ "$proxy" =~ ^caddy:[^@]+@sha256:[a-f0-9]{64}$ ]]
   awk -v objects="$objects" '

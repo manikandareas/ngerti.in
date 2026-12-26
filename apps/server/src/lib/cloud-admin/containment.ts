@@ -12,6 +12,7 @@ import { adminStore } from './store'
 
 import type { Command, Service } from './contract'
 import type { Policy } from './store'
+import type { Allocation } from '@/lib/billing/records'
 import type { Transaction } from '@/lib/billing/storage'
 
 export const pending = () =>
@@ -216,29 +217,46 @@ async function drain(tx: Transaction, c: Extract<Machine, { action: 'drain' }>, 
   return { subject: c.worker.slice(0, 12), before: 'accepting', after: 'draining' }
 }
 
-export async function machineAction(tx: Transaction, c: Machine) {
+async function releaseQuarantine(tx: Transaction, machine: Allocation) {
   const { allocations, intervals } = cloudStore()
+  const { teamId, userId, _id, generation, quarantinedAt } = machine
+  const scope = { teamId, userId, generation, allocationId: _id }
+  const opts = { session: tx.session }
+
+  if (
+    !quarantinedAt ||
+    machine.state !== 'paused' ||
+    !machine.diskId ||
+    !machine.lastObservedAt ||
+    (await intervals.findOne({ ...scope, open: true }, opts))
+  )
+    throw pending()
+  await reconciled(tx, teamId, userId)
+  const cleared: { quarantinedAt: ''; issue?: '' } = { quarantinedAt: '' }
+
+  if (machine.issue === 'restored_state') cleared.issue = ''
+  const result = await allocations.updateOne(
+    { _id, teamId, userId, generation, live: true, quarantinedAt, state: 'paused' },
+    { $unset: cleared },
+    opts,
+  )
+
+  if (!result.modifiedCount) throw stale()
+}
+
+export async function machineAction(tx: Transaction, c: Machine) {
+  const { allocations } = cloudStore()
   const { teamId, generation, allocationId } = c
   const filter = { teamId, _id: allocationId, generation, live: true }
   const opts = { session: tx.session }
   const machine = await allocations.findOne(filter, opts)
 
   if (!machine) throw stale()
-  const scope = { teamId, userId: machine.userId, allocationId, generation }
   const subject = `${allocationId} / ${String(generation)}`
 
   if (c.action === 'drain') return drain(tx, c, machine.userId)
   if (c.action === 'release') {
-    if (
-      !machine.quarantinedAt ||
-      machine.state !== 'paused' ||
-      !machine.diskId ||
-      !machine.lastObservedAt ||
-      (await intervals.findOne({ ...scope, open: true }, opts))
-    )
-      throw pending()
-    await reconciled(tx, teamId, machine.userId)
-    await allocations.updateOne(filter, { $unset: { quarantinedAt: '' } }, opts)
+    await releaseQuarantine(tx, machine)
 
     return { subject, before: 'quarantined', after: 'paused' }
   }

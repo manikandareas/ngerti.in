@@ -17,7 +17,13 @@ const common = {
   quotedMaximumCents: 15,
   templateDigest: template.digest,
 }
-const free = { ...common, mode: 'free-capability', templateVersion: template.version }
+const free = {
+  ...common,
+  mode: 'free-capability',
+  maximumCents: 0,
+  quotedMaximumCents: 0,
+  templateVersion: template.version,
+}
 const pilot = { ...common, mode: 'pilot', snapshot: 'sn-base' }
 const machineId = 'fixture'
 const vm = (metadata: Record<string, string>): Machine => ({
@@ -78,6 +84,10 @@ const offline = (handle: (url: string, request: Request) => unknown) => {
 test('no unapproved amount, tier change or substitute size gets an order', async () => {
   const wrong = offline(() => ({ orgs: [{ ...orgs[0], allowedSpecs: [FREE_SIZE] }] }))
 
+  await expect(wrong.run({ ...pilot, maximumCents: 0, quotedMaximumCents: 0 })).rejects.toThrow()
+  await expect(wrong.run({ ...free, quotedMaximumCents: 1 })).rejects.toMatchObject({
+    code: 'quote_exceeds_approval',
+  })
   await expect(wrong.run({ ...pilot, maximumCents: 101 })).rejects.toThrow()
   await expect(wrong.run({ ...pilot, maximumCents: 10 })).rejects.toMatchObject({
     code: 'quote_exceeds_approval',
@@ -113,7 +123,7 @@ test('a Free refusal makes one stopped, time-bounded request and confirms invent
   expect(dry.logs.at(-1)).toMatchObject({ step: 'inventory', machines: 0, snapshots: 0 })
 })
 
-type Failure = 'deadline' | 'lost' | 'foreign'
+type Failure = 'deadline' | 'lost' | 'foreign' | 'limit'
 function supplier(failure?: Failure) {
   let machine: Machine | undefined
   let saved: Fields | undefined
@@ -133,7 +143,10 @@ function supplier(failure?: Failure) {
 
       machine.state = states[type] ?? 'unknown'
       machine.desiredState = machine.state
-      if (type === 'restore') machine.snapshot = { id: 'sn-saved' }
+      if (type === 'restore') {
+        machine.snapshot = { id: 'sn-saved' }
+        machine.maxRunMinutes = 120
+      }
     }
 
     return last
@@ -182,7 +195,7 @@ function supplier(failure?: Failure) {
     return transition(path.split('/').at(-1) ?? 'unknown')
   }
 
-  return offline((path, req) => {
+  return offline(async (path, req) => {
     if (path === 'orgs') return { orgs }
     if (path === 'snapshots') return { snapshots: saved ? [baseline, saved] : [baseline] }
     if (path === 'machines')
@@ -191,6 +204,15 @@ function supplier(failure?: Failure) {
       saved = undefined
 
       return new Response(null, { status: 204 })
+    }
+    if (path === `machines/${machineId}` && req.method === 'PATCH' && machine) {
+      const stopped = machine
+
+      expect(stopped.state).toBe('stopped')
+      expect(await req.json()).toEqual({ maxRunMinutes: 15 })
+      if (failure !== 'limit') stopped.maxRunMinutes = 15
+
+      return stopped
     }
     if (path === `machines/${machineId}`)
       return req.method === 'GET' ? machine : transition('delete')
@@ -212,6 +234,17 @@ test('missing automatic deletion or a lost receipt cleans up only the known orde
 
   await expect(foreign.run(pilot)).rejects.toMatchObject({ code: 'cleanup_pending' })
   expect(foreign.writes).toEqual(['POST machines'])
+})
+
+test('a restored disk cannot start if the supplier ignores the requested runtime limit', async () => {
+  const trial = supplier('limit')
+
+  await expect(trial.run(pilot)).rejects.toMatchObject({ code: 'runtime_limit' })
+  expect(trial.writes.slice(-3)).toEqual([
+    'PATCH machines/fixture',
+    'DELETE machines/fixture',
+    'DELETE snapshots/sn-saved',
+  ])
 })
 
 test('the complete disposable pilot records intents, restores while stopped and removes its own resources', async () => {

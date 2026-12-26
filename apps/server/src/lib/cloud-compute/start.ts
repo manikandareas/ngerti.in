@@ -59,7 +59,7 @@ async function noOrder({ command, event }: Job) {
 async function prepare(job: Job) {
   const { fleet, machine, event, command } = job
   const { api, profile } = fleet
-  const org = await workspace(fleet)
+  const org = await workspace(fleet, 'dedicated')
 
   if (
     machine.workspace !== org.id ||

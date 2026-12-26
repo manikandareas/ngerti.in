@@ -169,8 +169,19 @@ class Trial {
     const restore = await restoreStoppedDisk(api, target, this.key('restore'))
 
     await this.finish(restore)
-    await confirmRestoredDisk(api, target, restore.id)
-    await this.read(machineId)
+    const disk = await confirmRestoredDisk(api, target, restore.id)
+
+    // Restore can reset the supplier's per-start limit to the workspace default.
+    if (plan.mode === 'pilot' && disk.maxRunMinutes !== 15)
+      await api.update(machineId, this.key('restore_limit'), { maxRunMinutes: 15 })
+    const restored = await this.read(machineId)
+
+    check(
+      restored.state === 'stopped' &&
+        restored.desiredState === 'stopped' &&
+        restored.snapshot?.id === saved.id,
+      'restore_unconfirmed',
+    )
     await this.act(machineId, 'start')
     await this.command(machineId, 'verify_restore', keep)
   }

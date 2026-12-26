@@ -10,6 +10,7 @@ import { hashDeviceSecret } from '@/lib/agent/devices/join-tokens'
 import { tunnelBus } from '@/lib/agent/devices/local-runtime/bus'
 import { holderChannel, streamChannel } from '@/lib/agent/devices/local-runtime/protocol'
 import { findAgentDeviceByCredentialHash } from '@/lib/agent/devices/store'
+import { flushDirectoryWrites } from '@/lib/agent/directory'
 import { cloudStore } from '@/lib/billing/records'
 import { mintRuntimeSkillsToken } from '@/lib/claude-code-preview/runtime-skills-token'
 import { startFixture } from '@/lib/cloud-admin/fixture.test-support'
@@ -27,7 +28,9 @@ beforeAll(async () => {
   if (isolated) await startFixture()
 })
 afterAll(async () => {
-  if (isolated) await closeDb()
+  if (!isolated) return
+  await flushDirectoryWrites(5_000)
+  await closeDb()
 })
 
 integration(
@@ -276,8 +279,18 @@ integration(
 
     expect(text).toContain('Total 47')
     expect(text).not.toContain('Private to another group')
-    const fresh = await prepare(randomUUID())
+    const partial = (await owner(link)).body?.getReader()
 
+    if (!partial) throw new Error('Missing export stream')
+    expect((await partial.read()).done).toBe(false)
+    const fresh = await prepare(randomUUID())
+    const finish = async () => {
+      while (!(await partial.read()).done) {
+        // Drain any data frames queued before the grant was replaced.
+      }
+    }
+
+    await expect(finish()).rejects.toThrow()
     expect((await owner(link)).status).toBe(404)
     expect(actions).toHaveLength(0)
     await start()

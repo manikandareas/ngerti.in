@@ -173,6 +173,7 @@ export function simulatedFleet() {
           metadata: payload.metadata as Record<string, string>,
           storage: { persistent: true, sizeGiB: 20, synced: true, mountPath: '/data' },
           runtime: { ready: true },
+          vault: false,
           maxRunMinutes: Number(payload.maxRunMinutes),
           runStartedAt: now,
           autoSuspendAfterSeconds: 1800,

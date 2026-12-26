@@ -192,6 +192,28 @@ async function prepareChief(pilot: Pilot) {
   }
 }
 
+async function reportGeneration(
+  allocationId: string,
+  generation: number,
+  turnMs: number,
+  peakBytes: number | null,
+) {
+  const clock = await cloudStore().intervals.findOne({ allocationId, generation })
+
+  assert(clock?.readyAt && clock.stoppedAt && !clock.open, 'Missing completed Computer clock')
+  assert(clock.readyAt >= clock.requestedAt && clock.stoppedAt >= clock.readyAt)
+  console.log(
+    JSON.stringify({
+      event: 'cloud.pilot.local_generation',
+      generation,
+      requestToReadyMs: clock.readyAt.getTime() - clock.requestedAt.getTime(),
+      turnMs,
+      peakBytes,
+      simulatedCustomerSeconds: clock.customerSeconds,
+    }),
+  )
+}
+
 async function exercise(pilot: Pilot) {
   const {
     member,
@@ -209,6 +231,7 @@ async function exercise(pilot: Pilot) {
 
   for (const phase of [0, 1, 2] as const) {
     const { file, text, value } = model.begin(phase)
+    const start = performance.now()
 
     if (phase === 2) await scheduled(member, chiefBotId)
     else {
@@ -228,6 +251,7 @@ async function exercise(pilot: Pilot) {
       assert.equal(result.status, 202)
     }
     const row = await finishTurn(pilot, member, phase + 1)
+    const turnMs = Math.round(performance.now() - start)
 
     assert(model.complete && model.group, 'Incomplete model and tool round trip')
     const messages = await agentMessages()
@@ -257,6 +281,7 @@ async function exercise(pilot: Pilot) {
       `workspace/${file}`,
       value,
     )
+    const peakBytes = await pilot.peakBytes()
     const expired = new Date(Date.now() - 1)
 
     await cloudStore().allocations.updateOne(
@@ -268,6 +293,7 @@ async function exercise(pilot: Pilot) {
     await read()
     await archive(owner, { scope: 'private_conversations' }, `files/${file}`, value)
     assert.equal((await cloudStore().allocations.findOne({ _id: row._id }))?.state, 'paused')
+    await reportGeneration(row._id, row.generation, turnMs, peakBytes)
     console.log(
       `Verified ${file} in generation ${row.generation}, including offline download and private ZIPs`,
     )

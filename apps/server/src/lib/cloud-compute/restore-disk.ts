@@ -36,23 +36,30 @@ function stopped(machine: Machine, target: Checkpoint) {
   )
 }
 
-// Offline maintenance only. The caller has already persisted the target,
-// snapshot, approval and key. Never substitute the base template or start a VM.
-export async function restoreStoppedDisk(api: Supplier, target: Checkpoint, key: string) {
-  const current = await api.read(target.machineId)
-
-  stopped(current, target)
-  const snapshot = (await api.snapshots()).find((s) => s.id === target.snapshotId)
+async function checkpoint(api: Supplier, target: Checkpoint) {
+  const [snapshot, ...other] = (await api.snapshots()).filter((s) => s.id === target.snapshotId)
 
   check(
     snapshot?.status === 'ready' &&
-      snapshot.sourceMachineId === current.id &&
+      !other.length &&
+      snapshot.sourceMachineId === target.machineId &&
       snapshot.orgId === target.workspace &&
       snapshot.template?.digest === target.templateDigest &&
       target.snapshotSeq > 0 &&
       snapshot.sourceSnapshotSeq === target.snapshotSeq &&
       snapshot.dataSizeBytes === target.spec.persistentDiskGiB * 1024 ** 3,
   )
+
+  return snapshot
+}
+
+// Offline maintenance only. The caller has already persisted the target,
+// snapshot, approval and key. Never substitute the base template or start a VM.
+export async function restoreStoppedDisk(api: Supplier, target: Checkpoint, key: string) {
+  const current = await api.read(target.machineId)
+
+  stopped(current, target)
+  const snapshot = await checkpoint(api, target)
   const result = await api.act(current.id, 'restore', key, snapshot.id)
 
   check(result.type === 'restore' && result.machineId === target.machineId)
@@ -71,6 +78,7 @@ export async function confirmRestoredDisk(api: Supplier, target: Checkpoint, ope
       receipt.state === 'succeeded' &&
       receipt.machineId === target.machineId,
   )
+  await checkpoint(api, target)
   const current = await api.read(target.machineId)
 
   stopped(current, target)

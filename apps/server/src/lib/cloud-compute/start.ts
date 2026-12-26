@@ -1,6 +1,8 @@
+import { config } from '@/config'
 import { digest } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { estimateComputerCostNanoUsd } from '@/lib/cloud-admin/fleet-rules'
 import { stale } from '@/lib/entitlements/scope'
 import { confirmReady } from '@/lib/metering/observations'
 import { confirmUnstarted } from '@/lib/metering/outcomes'
@@ -56,6 +58,33 @@ async function noOrder({ command, event }: Job) {
   })
 }
 
+// The local ledger reserves grants. The supplier also sees consumption outside
+// this deployment and rates it hourly. Keep the cleanup and reporting reserve.
+async function prepaid(job: Job, minutes: number) {
+  const budget = config.cloud.budget
+
+  if (!budget) return config.cloud.fixtures
+  if (!budget.computerUsageCents) return true
+  const cost = await job.fleet.api.prepaidUsage(job.machine.workspace)
+  const now = Date.now()
+  const rated = Date.parse(cost.ratedUntil)
+  const required =
+    budget.computerReserveCents / 100 + estimateComputerCostNanoUsd(minutes * 60) / 1e9
+
+  return (
+    now >= Date.parse(budget.start) &&
+    now + minutes * 60_000 <= Date.parse(budget.end) &&
+    rated >= Date.parse(cost.periodStart) &&
+    rated <= now &&
+    now - rated <= 2 * 3600_000 &&
+    now + minutes * 60_000 <= Date.parse(cost.periodEnd) &&
+    cost.overageUSD === 0 &&
+    (job.event.kind !== 'provision' || cost.starts.nextStartUSD === 0) &&
+    cost.creditRemainingUSD >= required &&
+    cost.costUSD + required <= budget.computerUsageCents / 100
+  )
+}
+
 async function prepare(job: Job) {
   const { fleet, machine, event, command } = job
   const { api, profile } = fleet
@@ -69,7 +98,8 @@ async function prepare(job: Job) {
     return
   const maxMinutes = minutesAvailable(machine.hardStop, new Date())
 
-  if (!maxMinutes || profile.snapshot !== machine.template) return
+  if (!maxMinutes || profile.snapshot !== machine.template || !(await prepaid(job, maxMinutes)))
+    return
   if (event.kind === 'provision') {
     const baseline = (await api.snapshots()).find((s) => s.id === profile.snapshot)
 

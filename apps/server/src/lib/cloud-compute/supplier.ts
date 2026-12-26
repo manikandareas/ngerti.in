@@ -13,6 +13,7 @@ export type Fleet = {
   api: Pick<
     InstaBox,
     | 'workspaces'
+    | 'prepaidUsage'
     | 'list'
     | 'read'
     | 'operation'

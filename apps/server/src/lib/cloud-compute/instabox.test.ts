@@ -82,6 +82,34 @@ test('a restarted client sends the durable key, declines redirects and never att
   }
 })
 
+test('prepaid reads require the matching workspace and complete billing evidence', async () => {
+  const cost = {
+    periodStart: '2026-01-01T00:00:00Z',
+    periodEnd: '2026-02-01T00:00:00Z',
+    ratedUntil: '2026-01-02T00:00:00Z',
+    costUSD: 0.15,
+    creditRemainingUSD: 4.85,
+    overageUSD: 0,
+    starts: { nextStartUSD: 0 },
+  }
+  const org = { id: workspace, limits: { spendCapUSD: 0 }, usage: cost }
+  const { api, requests } = fixture(
+    org,
+    { ...org, id: 'another' },
+    { ...org, usage: { ...cost, creditRemainingUSD: null } },
+    { ...org, limits: { spendCapUSD: 100 } },
+    { ...org, limits: {} },
+  )
+
+  expect(await api.prepaidUsage(workspace)).toEqual(cost)
+  for (let i = 0; i < 4; i++) await expect(api.prepaidUsage(workspace)).rejects.toThrow()
+  expect(
+    requests.every(
+      (r) => r.url === 'https://api.instabox.sh/v1/orgs/org-test' && r.method === 'GET',
+    ),
+  ).toBe(true)
+})
+
 test('a lost or declined order is never retried in the transport', async () => {
   const lost = fixture(new Error('missing receipt'))
 

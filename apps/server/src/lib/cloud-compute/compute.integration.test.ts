@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 
+import { config } from '@/config'
 import { cloudStore } from '@/lib/billing/records'
 import { startFixture } from '@/lib/cloud-admin/fixture.test-support'
 import { adminStore } from '@/lib/cloud-admin/store'
@@ -70,6 +71,57 @@ async function retry(member: Member) {
     { $set: { nextAt: new Date() } },
   )
 }
+
+integration(
+  'V11: low or stale prepaid credit blocks ordering and waking but never cleanup',
+  async () => {
+    const { fleet, start, current, step, actions, cleanup, member } = await fixture()
+    const original = config.cloud.budget
+    const fresh = await fleet.api.prepaidUsage(fleet.profile.workspace)
+
+    config.cloud.budget = {
+      start: fresh.periodStart,
+      end: fresh.periodEnd,
+      computerUsageCents: 499,
+      computerCents: 2600,
+      computerReserveCents: 25,
+      aiCents: 90000,
+      aiReserveCents: 20,
+    }
+    try {
+      for (const change of [
+        { creditRemainingUSD: 0.25 },
+        { costUSD: 4.74 },
+        { starts: { nextStartUSD: 0.05 } },
+        { overageUSD: 0.01 },
+        { ratedUntil: fresh.periodStart },
+      ]) {
+        fleet.api.prepaidUsage = () => Promise.resolve({ ...fresh, ...change })
+        await start()
+        await step()
+        expect(await current()).toBeNull()
+      }
+      expect(actions).toEqual([])
+      fleet.api.prepaidUsage = () => Promise.resolve(fresh)
+      await start()
+      await step(3)
+      const live = await current()
+
+      if (!live?.machineId) throw new Error('Expected one funded machine')
+      fleet.api.prepaidUsage = () => Promise.reject(new Error('Usage unavailable'))
+      await pauseComputer(member, randomUUID(), live._id, live.generation)
+      await step(2)
+      await start()
+      await step()
+      expect((await current())?.state).toBe('paused')
+      expect(actions.filter((a) => ['create', 'resume', 'start'].includes(a))).toEqual(['create'])
+      await cleanup()
+      await checkLedger()
+    } finally {
+      config.cloud.budget = original
+    }
+  },
+)
 
 integration('V5/V6: allow exactly the app and isolated report upload domains', async () => {
   const { fleet, start, current, step, machines, cleanup } = await fixture()

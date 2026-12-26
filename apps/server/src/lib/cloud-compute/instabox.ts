@@ -68,6 +68,27 @@ export class InstaBox {
     return z.object({ orgs: z.array(workspace) }).parse(await this.request('orgs')).orgs
   }
 
+  async prepaidUsage(workspace: string) {
+    const usd = z.number().finite().nonnegative()
+    const { usage } = z
+      .object({
+        id: z.literal(workspace),
+        limits: z.object({ spendCapUSD: z.literal(0) }),
+        usage: z.object({
+          periodStart: z.string().datetime(),
+          periodEnd: z.string().datetime(),
+          ratedUntil: z.string().datetime(),
+          costUSD: usd,
+          creditRemainingUSD: usd,
+          overageUSD: usd,
+          starts: z.object({ nextStartUSD: usd }),
+        }),
+      })
+      .parse(await this.request(`orgs/${id.parse(workspace)}`))
+
+    return usage
+  }
+
   async list() {
     const result: Machine[] = []
     const page = z.object({ machines: z.array(machine), nextCursor: z.string().nullish() })

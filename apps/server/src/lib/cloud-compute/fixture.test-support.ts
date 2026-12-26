@@ -138,6 +138,15 @@ export function simulatedFleet() {
       }),
     },
     api: {
+      prepaidUsage: response(() => ({
+        periodStart: new Date(Date.now() - 86400_000).toISOString(),
+        periodEnd: new Date(Date.now() + 86400_000).toISOString(),
+        ratedUntil: new Date().toISOString(),
+        costUSD: 0,
+        creditRemainingUSD: 5,
+        overageUSD: 0,
+        starts: { nextStartUSD: 0 },
+      })),
       workspaces: response(() => {
         return [
           { id: profile.workspace, tier: flags.free ? 'free' : 'pro', allowedSpecs: [PILOT_SIZE] },

@@ -6,8 +6,9 @@ const digits = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
 const precise = new Intl.NumberFormat(locale, { maximumFractionDigits: 7 })
 
 export const number = (n: number) => digits.format(n)
+export const creditAmount = (nanoUsd: number) => nanoUsd / 10_000_000
 export const credits = (value: number, exact = false) => {
-  const amount = value / 10_000_000
+  const amount = creditAmount(value)
 
   if (exact) return precise.format(amount)
   if (amount > 0 && amount < 0.01) return `<${number(0.01)}`

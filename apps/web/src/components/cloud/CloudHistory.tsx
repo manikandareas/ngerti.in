@@ -7,7 +7,7 @@ import { Modal } from '../Modal'
 import { Button } from '../ui/button'
 
 import { Detail } from './CloudNotice'
-import { dateTime, duration, number, sourceName, units } from './format'
+import { creditAmount, dateTime, duration, number, sourceName, units } from './format'
 
 import type { CloudEntry, CloudSummary } from '../../api/cloud'
 
@@ -150,7 +150,7 @@ export function CloudHistory({
         for (const row of page.entries) {
           const net =
             row.unit === 'ai_nano_usd' && row.charged !== null
-              ? ((row.charged - row.reversed) / 10_000_000).toFixed(7)
+              ? creditAmount(row.charged - row.reversed).toFixed(7)
               : ''
 
           lines.push(

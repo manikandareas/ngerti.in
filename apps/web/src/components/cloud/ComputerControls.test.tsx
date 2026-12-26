@@ -62,6 +62,7 @@ const { createRoot } = await import('react-dom/client')
 const { ComputerControls } = await import('./ComputerControls')
 const { recovery } = await import('./format')
 const { OperationRow, SessionOperations } = await import('./CloudOperation')
+const { Balance } = await import('./PlanSections')
 
 const base = {
   revision: 3,
@@ -123,6 +124,24 @@ afterEach(async () => {
   await act(() => root.unmount())
   box.remove()
   client.clear()
+})
+
+test('the accessible balance reports the available and included amounts in credits', async () => {
+  const value = {
+    included: 350_000_000,
+    posted: 350_000_000,
+    spent: 0,
+    held: 5_000_000,
+    available: 345_000_000,
+    threshold: null,
+  }
+
+  await draw(<Balance value={{ ...value, unit: 'ai_nano_usd' }} />)
+  const meter = box.querySelector('[role="meter"]')
+
+  expect(meter?.getAttribute('aria-valuemax')).toBe('35')
+  expect(meter?.getAttribute('aria-valuenow')).toBe('34.5')
+  expect(meter?.getAttribute('aria-valuetext')).toBe('34.5 credits')
 })
 
 test('nothing is offered unless the server allows it', async () => {

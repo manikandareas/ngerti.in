@@ -6,7 +6,7 @@ import { t } from '../../i18n'
 import { Button } from '../ui/button'
 
 import { SupportCode } from './CloudHistory'
-import { credits, dateTime, duration, sourceName, units } from './format'
+import { creditAmount, credits, dateTime, duration, sourceName, units } from './format'
 
 import type { CloudMeter, CloudSummary } from '../../api/cloud'
 
@@ -35,8 +35,8 @@ export function Balance({ value }: { value: CloudMeter }) {
         role="meter"
         aria-label={label}
         aria-valuemin={0}
-        aria-valuemax={value.included}
-        aria-valuenow={value.available}
+        aria-valuemax={ai ? creditAmount(value.included) : value.included}
+        aria-valuenow={ai ? creditAmount(value.available) : value.available}
         aria-valuetext={units(value.unit, value.available)}
       >
         <div

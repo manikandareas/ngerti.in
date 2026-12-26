@@ -91,10 +91,16 @@ integration(
   async () => {
     const { member, caller, settings, after, post, message } = await chief()
     const { received, errors } = wire(member, fleet)
-    const result = await caller(post, message)
+    const second = await client(member.userId, member.teamId)
+    const [result, replay] = await Promise.all([caller(post, message), second(post, message)])
 
     expect(result.status).toBe(202)
+    expect(replay.status).toBe(202)
     const receipt = await result.json()
+
+    expect(await replay.json()).toEqual(receipt)
+    expect(await operations().countDocuments(member)).toBe(1)
+    expect(await cloudStore().intervals.countDocuments(member)).toBe(1)
     const chat = `/agent/conversations/${after.dmChannelId}?teamId=${member.teamId}`
     const detail = await caller(`${chat}&tail=10&window=1&runtimeState=omit`)
 
@@ -178,6 +184,35 @@ integration('V9: a changed Chief cancels demand before contacting the supplier',
   expect(await cloudStore().allocations.countDocuments({ ...member, live: true })).toBe(0)
   expect((await operations().findOne(member))?.reason).toBe('chief_changed')
 })
+
+integration(
+  'V9/V18: an inventory outage preserves one pending post across signed-in clients',
+  async () => {
+    const { member, caller, post, message } = await chief()
+    const second = await client(member.userId, member.teamId)
+    const { received, errors } = wire(member, fleet)
+    const list = fleet.api.list
+
+    try {
+      fleet.api.list = () => Promise.reject(new Error('Inventory unavailable'))
+      const accepted = await caller(post, message)
+
+      expect(accepted.status).toBe(202)
+      await step(2)
+      expect(actions).toEqual([])
+      expect(await parked().countDocuments(member)).toBe(1)
+      expect(await (await second(post, message)).json()).toEqual(await accepted.json())
+    } finally {
+      fleet.api.list = list
+    }
+    await step(4)
+    expect(errors).toEqual([])
+    expect(received).toHaveLength(1)
+    expect(actions.filter((action) => action === 'create')).toHaveLength(1)
+    expect(await cloudStore().intervals.countDocuments(member)).toBe(1)
+    expect(await parked().countDocuments(member)).toBe(0)
+  },
+)
 
 async function task() {
   const { member, managedOffer, contactId } = await account()

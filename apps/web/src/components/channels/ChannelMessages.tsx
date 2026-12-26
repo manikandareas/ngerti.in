@@ -72,6 +72,7 @@ const LINE_KINDS = new Set([
 
 export const ChannelMessages = memo(function ChannelMessages({
   botId,
+  pendingPost,
   messages,
   events,
   agents,
@@ -86,6 +87,7 @@ export const ChannelMessages = memo(function ChannelMessages({
   scrollRef,
 }: {
   botId?: string
+  pendingPost?: boolean
   messages: AgentPersistedMessage[]
   events: AgentTimelineEvent[]
   agents: ChannelAgent[]
@@ -291,7 +293,7 @@ export const ChannelMessages = memo(function ChannelMessages({
         gap={12}
         estimate={140}
       />
-      <Typing agents={agents} channelId={channelId} botId={botId} />
+      <Typing agents={agents} channelId={channelId} botId={botId} pendingPost={pendingPost} />
       {menu && onReply && (
         <ContextMenu
           x={menu.x}

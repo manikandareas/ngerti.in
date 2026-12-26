@@ -51,7 +51,7 @@ export const operationLabel = ({ state }: CloudOperation) =>
   })[state]
 
 /** Codes come from the server; one without its own text never reaches the screen. */
-export function operationReason({ state, reason }: CloudOperation) {
+export function operationReason({ state, reason }: CloudOperation, showReference = true) {
   const known: Record<string, string> = {
     ai_consent_required: t('Review AI processing in Plan & usage before trying again.'),
     managed_ai_exhausted: t('AI credits ran out.'),
@@ -65,6 +65,6 @@ export function operationReason({ state, reason }: CloudOperation) {
   }
 
   if (reason && Object.hasOwn(known, reason)) return known[reason]
-  if (state === 'failed')
+  if (state === 'failed' && showReference)
     return t('Check what finished before trying again. If this continues, share the reference.')
 }

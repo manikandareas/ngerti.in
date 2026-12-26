@@ -151,6 +151,16 @@ export function SessionOperations({
   }, [chatId, client, signature, teamId, taskId])
   if (!teamId || !data || !operations.length) return null
 
+  if (chatId) {
+    const failed = operations.find((row) => row.state === 'failed')
+
+    return failed ? (
+      <p role="alert" className="mb-2 text-[13px] text-secondary">
+        {operationReason(failed, false) ?? operationLabel(failed)}
+      </p>
+    ) : null
+  }
+
   return (
     <div className="mb-2 max-h-[30dvh] space-y-2 overflow-y-auto scrollbar-thin">
       {operations.map((operation) => (

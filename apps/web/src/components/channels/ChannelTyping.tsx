@@ -7,17 +7,18 @@ import type { ChannelAgent } from '../../api'
 
 /**
  * iMessage-style work dots for the private Bot, or a group agent replying here.
- * Each agent's bubble opens and closes in place, after a beat, so an agent
- * that reads the post and has nothing to say never flashes them.
+ * Only group readers wait a beat, since they may have nothing to say.
  */
 export function Typing({
   agents,
   channelId,
   botId,
+  pendingPost,
 }: {
   agents: ChannelAgent[]
   channelId: string
   botId?: string
+  pendingPost?: boolean
 }) {
   const states = useAgentRuntimeStates()
 
@@ -26,8 +27,9 @@ export function Typing({
     <div className="-mt-3">
       {agents.map((agent) => {
         const snapshot = states.get(agent.sessionId)
-        const open = String(chatTyping(snapshot, channelId, agent.sessionId === botId))
-        const transitionDelay = open === 'true' ? '800ms' : '0ms'
+        const direct = agent.sessionId === botId
+        const open = String(chatTyping(snapshot, channelId, direct, pendingPost))
+        const transitionDelay = !direct && open === 'true' ? '800ms' : '0ms'
 
         return (
           <div

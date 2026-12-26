@@ -13,8 +13,17 @@ mock.module('../../lib/agentRuntimeStates', () => ({ useAgentRuntimeStates: () =
 mock.module('../agent/AgentAvatar', () => ({ AgentAvatar: () => null }))
 const { Typing } = await import('./ChannelTyping')
 const agents = [{ sessionId: 'bot', title: 'Atlas' }] as ChannelAgent[]
-const render = (botId?: string) =>
-  renderToStaticMarkup(createElement(Typing, { agents, channelId: 'chat', botId }))
+const render = (botId?: string, pendingPost = false) =>
+  renderToStaticMarkup(createElement(Typing, { agents, channelId: 'chat', botId, pendingPost }))
+
+test('a pending direct post opens immediately and hands off to runtime without a delay', () => {
+  states.clear()
+  assert.match(render('bot', true), /data-open="true" style="transition-delay:0ms"/)
+  assert.doesNotMatch(render(undefined, true), /data-open="true"/)
+  assert.doesNotMatch(render('bot'), /data-open="true"/)
+  states.set('bot', { state: 'active', phase: 'running', channelIds: [] })
+  assert.match(render('bot'), /data-open="true" style="transition-delay:0ms"/)
+})
 
 test('a private Bot working on an external event still shows its in-chat indicator', () => {
   states.set('bot', { state: 'active', phase: 'running', channelIds: [] })

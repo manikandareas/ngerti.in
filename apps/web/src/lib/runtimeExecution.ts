@@ -80,10 +80,14 @@ export function chatTyping(
   snapshot: RuntimeExecution | undefined,
   channelId: string,
   isChatBot: boolean,
+  pendingPost = false,
 ): boolean {
   if (snapshot?.requests?.some((request) => request.kind === 'agent-permission')) return false
 
-  return runtimeTypingIn(snapshot, channelId) || (isChatBot && runtimeTurnActive(snapshot))
+  return (
+    runtimeTypingIn(snapshot, channelId) ||
+    (isChatBot && (pendingPost || runtimeTurnActive(snapshot)))
+  )
 }
 
 /** The turn ended while runtime-owned background tools or tasks keep running. */

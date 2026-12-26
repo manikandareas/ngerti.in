@@ -225,7 +225,7 @@ test('a request can be canceled and asks to notify after 30 seconds', async () =
   expect(buttons('Cancel request')).toHaveLength(0)
 })
 
-test('a chat shows its own request and not another conversation’s', async () => {
+test('a chat refreshes its queue without showing request cards', async () => {
   summary = {
     ...base,
     operations: [operation, { ...operation, id: 'other', sessionId: 'private', ref: 'NG-2' }],
@@ -240,8 +240,7 @@ test('a chat shows its own request and not another conversation’s', async () =
   await draw(<SessionOperations teamId="team" chatId="channel" taskId="bot" />)
   await act(() => new Promise((resolve) => setTimeout(resolve, 5)))
   expect(changes).toEqual(['bot'])
-  expect(box.textContent).toContain('NG-1')
-  expect(box.textContent).not.toContain('NG-2')
+  expect(box.textContent).toBe('')
 })
 
 test.each([true, false])('a message to a paused Computer, with starts allowed: %s', (provision) => {

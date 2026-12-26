@@ -57,6 +57,13 @@ export async function claimTeamCreation(): Promise<void> {
 export async function assertSignupAllowed(email: string): Promise<void> {
   if (config.cloud?.enabled) {
     if (config.cloud.enrollment && !config.cloud.stopped && (await signupEnabled())) {
+      const { loginInvite, budget } = config.cloud
+      const now = Date.now()
+
+      if (loginInvite) {
+        if (budget && Date.parse(budget.start) <= now && now < Date.parse(budget.end) && loginInvite(email)) return
+        throw new AppError(403, 'signup_not_allowed', 'Cloud enrollment requires an invitation')
+      }
       const invitations = teamInvitations().find({
         inviteeEmail: email.trim().toLowerCase(),
         acceptedAt: { $exists: false },

@@ -15,6 +15,7 @@ const keys = [
   'AI_MODEL',
   'AI_LOCATION',
   'PILOT_BUDGET',
+  'LOGIN_INVITE',
   'PAYMENTS',
   'GLOBAL_STOP',
   'FIXTURES',
@@ -100,6 +101,16 @@ test('live managed AI requires a declared processing location and a bounded oper
   expect(live.provisioning).toBe(false)
   expect(live.aiProvider?.location).toBe('Synthetic location')
   expect(live.budget).toEqual(policy)
+  process.env.NGERTIIN_CLOUD_LOGIN_INVITE = 'person+pilot@example.com'
+  expect(() => cloudConfig('multi_tenant')).toThrow('Cloud login invitations')
+  process.env.NGERTIIN_CLOUD_MANAGED_AI = '0'
+  const invited = cloudConfig('multi_tenant')
+
+  expect(invited.loginInvite?.('PERSON+pilot@example.com')).toBe(true)
+  expect(invited.loginInvite?.('person@example.com')).toBe(false)
+  expect(JSON.stringify(invited)).not.toContain('person+pilot')
+  Reflect.deleteProperty(process.env, 'NGERTIIN_CLOUD_LOGIN_INVITE')
+  process.env.NGERTIIN_CLOUD_MANAGED_AI = '1'
   process.env.NGERTIIN_CLOUD_PILOT_BUDGET = JSON.stringify({ ...policy, aiCents: 0 })
   expect(() => cloudConfig('multi_tenant')).toThrow('Invalid Cloud pilot budget')
   Reflect.deleteProperty(process.env, 'NGERTIIN_CLOUD_PILOT_BUDGET')

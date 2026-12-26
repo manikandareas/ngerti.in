@@ -53,6 +53,17 @@ export async function requestEmailOtp(
 ): Promise<void> {
   const normalized = normalizeEmail(email)
 
+  if (config.cloud?.loginInvite) {
+    const { assertSignupAllowed } = await import('@/lib/instance/policy')
+
+    try {
+      await assertSignupAllowed(normalized)
+    } catch (error) {
+      // Keep the same public response whether or not the address is invited.
+      if (error instanceof AppError && error.code === 'signup_not_allowed') return
+      throw error
+    }
+  }
   if (!config.email.devLogOtp && !isEmailConfigured()) {
     // Nothing can be sent, but a code an operator issued (`ngertiin-admin sign-in-code`) can be entered.
     if (await otps().findOne({ email: normalized, expiresAt: { $gt: new Date() } })) return

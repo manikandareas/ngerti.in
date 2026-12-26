@@ -1,0 +1,18 @@
+# Optional overlay on the closed pilot. The backend can send OTP to one invited
+# mailbox in the budget window. No supplier key belongs in the mail file.
+services:
+  backend:
+    env_file:
+      - ${CLOUD_LOGIN_MAIL_FILE:?set the private sender file}
+    environment:
+      NGERTIIN_CLOUD_LOGIN_INVITE: ${CLOUD_LOGIN_INVITE:?set the login recipient}
+      NGERTIIN_CLOUD_GLOBAL_STOP: '0'
+      NGERTIIN_CLOUD_ENROLLMENT: '1'
+    networks:
+      egress:
+        ipv4_address: ${CLOUD_EGRESS_IP:?reserve the backend address}
+        gw_priority: 1
+networks:
+  egress:
+    external: true
+    name: ${CLOUD_EGRESS_NETWORK:?set the dedicated backend network}

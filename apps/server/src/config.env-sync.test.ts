@@ -97,6 +97,10 @@ const BYPASS_ALLOWLIST = new Set([
 // reads process.env trips this test and has to justify itself here.
 const SCRIPTS_BYPASS_ALLOWLIST = new Set([
   // Standalone development probes configure their isolated processes before server imports.
+  // Offline Cloud exercises use disposable Docker inputs or a separate probe key.
+  // The qualification command must never boot the live server configuration.
+  'scripts/cloud-pilot-linux.ts',
+  'scripts/cloud-qualify.ts',
   'scripts/acme-hr-portal.ts',
   'scripts/probe-website-credentials.ts',
   'scripts/probe-website-fixture.ts',

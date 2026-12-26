@@ -31,7 +31,7 @@ async function main() {
   assertCloudConfig(config)
   if (mode === 'request-email' || mode === 'verify-email') {
     if (mode === 'verify-email' && process.stdin.isTTY) throw new Error('Use protected input')
-    const email = process.env.NGERTIIN_CLOUD_SETUP_EMAIL ?? ''
+    const email = config.cloudAdmin.setupEmail ?? ''
     const code = mode === 'verify-email' ? (await Bun.stdin.text()).trim() : undefined
 
     await connectDb()

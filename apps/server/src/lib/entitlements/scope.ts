@@ -108,6 +108,7 @@ export function isContact(account: Account, seat: Seat, role: string) {
 
 export async function assignable(tx: Transaction, account: Account) {
   if (
+    config.cloud.loginInvite ||
     !config.cloud.enrollment ||
     config.cloud.stopped ||
     account.authority !== 'cloud' ||

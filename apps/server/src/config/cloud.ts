@@ -117,9 +117,21 @@ function aiProvider() {
   }
 }
 
+// A single deployment invitation for a login-only pilot without an existing team.
+// Do not serialize the recipient or allow a live supplier in this mode.
+function loginInvite() {
+  const raw = optional('NGERTIIN_CLOUD_LOGIN_INVITE')
+
+  if (!raw) return
+  const address = z.string().trim().max(254).email().parse(raw).toLowerCase()
+
+  return (email: string) => email.trim().toLowerCase() === address
+}
+
 function cloudFlags() {
   return {
     budget: pilotBudget(),
+    loginInvite: loginInvite(),
     enrollment: switchValue('ENROLLMENT', optional('NGERTIIN_CLOUD_ENROLLMENT')),
     provisioning: switchValue('PROVISIONING', optional('NGERTIIN_CLOUD_PROVISIONING')),
     managedAI: switchValue('MANAGED_AI', optional('NGERTIIN_CLOUD_MANAGED_AI')),
@@ -150,6 +162,8 @@ export function cloudConfig(mode: InstanceMode) {
   if (enabled && mode !== 'multi_tenant') throw new Error('Cloud requires multi_tenant mode')
   if (!enabled && Object.values(flags).some(Boolean))
     throw new Error('Cloud switches require NGERTIIN_CLOUD_ENABLED=1')
+  if (flags.loginInvite && (!flags.budget || flags.fixtures || flags.provisioning || flags.managedAI))
+    throw new Error('Cloud login invitations require a bounded window and disabled suppliers')
   if (flags.payments)
     throw new Error('Cloud checkout requires a qualified payment adapter and catalog')
 

@@ -107,6 +107,7 @@ export function grantPersonal(change: Change, input: Grant) {
       if (
         legacy ||
         account.suspended ||
+        config.cloud.loginInvite ||
         !config.cloud.enrollment ||
         end <= now ||
         !(await currentContact(tx, account))

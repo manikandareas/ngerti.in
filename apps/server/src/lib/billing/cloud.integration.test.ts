@@ -886,6 +886,29 @@ integration(
   },
 )
 
+integration('V1: login-only invitation honors exact mailbox, window and stop', async () => {
+  const prior = { ...config.cloud }
+  const email = 'person+pilot@example.invalid'
+
+  try {
+    config.cloud.loginInvite = (candidate) => candidate === email
+    config.cloud.budget = {
+      start: new Date(Date.now() - 60000).toISOString(),
+      end: new Date(Date.now() + 60000).toISOString(),
+      aiCents: 100, computerCents: 3000, aiReserveCents: 1, computerReserveCents: 1,
+    }
+    await assertSignupAllowed(email)
+    await expect(assertSignupAllowed('person@example.invalid')).rejects.toThrow()
+    config.cloud.stopped = true
+    await expect(assertSignupAllowed(email)).rejects.toThrow()
+    config.cloud.stopped = false
+    config.cloud.budget.end = new Date().toISOString()
+    await expect(assertSignupAllowed(email)).rejects.toThrow()
+  } finally {
+    Object.assign(config.cloud, prior)
+  }
+})
+
 integration(
   'V1 / V2: invitation, CLI and workspace proxy enforce the same account boundary',
   async () => {

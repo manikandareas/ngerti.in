@@ -27,6 +27,8 @@ export async function sendEmail(
   input: SendEmailInput,
   sender: 'from' | 'authFrom' | 'notificationFrom' | 'alertFrom' = 'from',
 ): Promise<void> {
+  if (config.cloud?.loginInvite && (sender !== 'authFrom' || !config.cloud.loginInvite(input.to)))
+    throw new InvalidRecipientError('Only invited sign-in mail is enabled')
   const { resendApiKey: apiKey } = config.email
   const from = config.email[sender] || config.email.from
 

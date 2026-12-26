@@ -63,6 +63,7 @@ export function platformConfig() {
     cloud: cloudConfig(mode),
     cloudAdmin: {
       origin: optional('NGERTIIN_CLOUD_ADMIN_ORIGIN'),
+      setupEmail: optional('NGERTIIN_CLOUD_SETUP_EMAIL'),
       ownerId: optional('NGERTIIN_CLOUD_OWNER_ID'),
       alertEmail: optional('NGERTIIN_CLOUD_OWNER_ALERT_EMAIL')?.trim().toLowerCase(),
       mfaKey: optional('NGERTIIN_CLOUD_OWNER_MFA_KEY'),

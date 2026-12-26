@@ -1,0 +1,23 @@
+# Apply after compose.pilot.yml, never together with compose.login.yml.
+# Only pending invitations to an existing team permit new accounts.
+services:
+  backend:
+    env_file:
+      - ${CLOUD_LOGIN_MAIL_FILE:?set the private sender file}
+      - ${CLOUD_SUPPLIER_FILE:?set the private qualified supplier file}
+    environment:
+      NGERTIIN_CLOUD_LOGIN_INVITE: ''
+      NGERTIIN_CLOUD_GLOBAL_STOP: ${CLOUD_STOP:-1}
+      NGERTIIN_CLOUD_ENROLLMENT: ${CLOUD_ENROLLMENT:-0}
+      NGERTIIN_CLOUD_PROVISIONING: ${CLOUD_PROVISIONING:-0}
+      NGERTIIN_CLOUD_MANAGED_AI: ${CLOUD_MANAGED_AI:-0}
+      NGERTIIN_CLOUD_PILOT_BUDGET: ${CLOUD_PILOT_BUDGET:?set the pilot budget}
+      NGERTIIN_CLOUD_AI_LOCATION: ${CLOUD_AI_LOCATION:?confirm the processing location}
+    networks:
+      egress:
+        ipv4_address: ${CLOUD_EGRESS_IP:?reserve the backend address}
+        gw_priority: 1
+networks:
+  egress:
+    external: true
+    name: ${CLOUD_EGRESS_NETWORK:?set the dedicated backend network}

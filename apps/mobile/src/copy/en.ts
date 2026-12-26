@@ -447,6 +447,7 @@ export const en: typeof id = {
     goalPaused: 'Goal paused. Work on it stops too.',
     goalResumed: 'The Goal runs again',
     goalStopped: 'Goal stopped',
+    goalChanged: 'This Goal changed. Check its latest status before trying again.',
     goalFailed: 'The Goal did not change yet. Try again.',
     noGoal: 'No Goal yet. Hand over a result to look after, and a Bot pursues it until it is done.',
     newGoal: 'Hand over something new',

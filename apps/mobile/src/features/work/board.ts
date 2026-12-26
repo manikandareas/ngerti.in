@@ -1,9 +1,10 @@
 // One Board at a time: its columns with their cards, and moving a card.
 import Storage from 'expo-sqlite/kv-store'
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 
 import { useBoards, useConversations, useSession, useTeamQuery } from '../../api/hooks'
 import { keys, queryClient } from '../../api/queries'
+import { servers } from '../../api/servers'
 import { byId } from '../chat/bots'
 
 import { statusOf, write } from './routines'
@@ -11,7 +12,9 @@ import { botRef } from './timeline'
 
 import type { BotRef } from './timeline'
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
+import type { Board } from '../../api/hooks'
 import type { Server } from '../../api/servers'
+import type { Role } from '../account/roles'
 
 /** A card as `GET /agent/boards/:id` gives it. */
 export type CardRow = {
@@ -31,9 +34,11 @@ export type CardRow = {
 export type BoardDetail = {
   columns: { id: string; name: string; order: number; auto_start: boolean }[]
   cards: CardRow[]
+  members?: { id: string; role: Role }[]
 }
 
 export type Card = {
+  scope?: Server
   id: string
   board: string
   column: string
@@ -54,11 +59,13 @@ export type Column = {
 }
 export type MoveFailure = 'conflict' | 'gone' | 'denied' | 'failed'
 /** `run` is what the server says the card does in its new column. */
-export type Moved = { failure: MoveFailure } | { failure?: undefined; run: CardRow['run_status'] }
+export type Moved =
+  { failure: MoveFailure } | { failure?: undefined; run: CardRow['run_status']; revision: number }
 
 export function columnsOf(
   { columns, cards }: BoardDetail,
   conversations: readonly AgentConversation[],
+  scope?: Server,
 ): Column[] {
   const rows = byId(conversations)
 
@@ -72,6 +79,7 @@ export function columnsOf(
       cards: cards
         .filter((card) => card.column_id === id)
         .map((card) => ({
+          scope,
           id: card.id,
           board: card.board_id,
           column: card.column_id,
@@ -111,89 +119,158 @@ const FAILURES: Record<string, MoveFailure> = {
   forbidden: 'denied',
 }
 
-/** At once on screen; back in its column on any refusal. */
-export async function moveCard(card: Card, column: string): Promise<Moved> {
-  let run: CardRow['run_status'] = null
-  const list = ({ id }: Server) => keys.board(id, card.board)
-  const place = (server: Server, to: string) =>
-    queryClient.setQueryData<BoardDetail>(list(server), (data) =>
-      data
-        ? {
-            ...data,
-            cards: data.cards.map((one) => (one.id === card.id ? { ...one, column_id: to } : one)),
-          }
-        : data,
-    )
-  const code = await write(list, async (api, teamId, server) => {
-    // An undo holds the card as it was before the move; the Board on screen has it as it is now.
-    const now = queryClient
-      .getQueryData<BoardDetail>(list(server))
-      ?.cards.find(({ id }) => id === card.id)
+const boardKey = (id: string, teamId: string, board: string) =>
+  [...keys.board(id, board), teamId] as const
+const cardPath = ({ board, id }: Card) =>
+  `/agent/boards/${encodeURIComponent(board)}/cards/${encodeURIComponent(id)}`
 
-    // A read on its way would put the card back.
-    await queryClient.cancelQueries({ queryKey: list(server) })
-    place(server, column)
-    try {
-      const moved = await api.send<CardRow>(
-        'POST',
-        `/agent/boards/${encodeURIComponent(card.board)}/cards/${encodeURIComponent(card.id)}/move?teamId=${encodeURIComponent(teamId)}`,
-        { expected_revision: now?.revision ?? card.revision, column_id: column },
-      )
+function mayMove(board?: Board, detail?: BoardDetail, viewer?: string) {
+  if (!board || !viewer) return false
+  if (board.visibility === 'private') return board.owner_id === viewer
+  const role = detail?.members?.find(({ id }) => id === viewer)?.role
 
-      run = moved.run_status
-    } catch (error) {
-      place(server, now?.column_id ?? card.column)
-      throw error
-    }
+  return role === 'ADMINISTRATOR' || role === 'EDITOR'
+}
+
+/** The Board lists the work session ID even when this teammate cannot open it. */
+export function useCardChat(card?: Card): string | undefined {
+  const access = useTeamQuery({
+    key: (id, teamId) => [...boardKey(id, teamId, card?.board ?? ''), 'chat', card?.id, card?.chat],
+    enabled: Boolean(card?.chat),
+    secret: true,
+    read: async (api, teamId) => {
+      if (!card?.chat) return null
+      type Access = { card: { work_session_id: string | null; can_open_work_session?: boolean } }
+      const { card: current } = await api.get<Access>(cardPath(card), { teamId })
+
+      return current.can_open_work_session && current.work_session_id === card.chat
+        ? card.chat
+        : null
+    },
   })
 
-  return code === undefined ? { run } : { failure: FAILURES[code] ?? 'failed' }
+  return access.error ? undefined : (access.data ?? undefined)
+}
+
+/** A live refresh may beat the response. Only change the revision the person picked up. */
+function patchCard(queryKey: ReturnType<typeof boardKey>, card: Card, patch: Partial<CardRow>) {
+  queryClient.setQueryData<BoardDetail>(
+    queryKey,
+    (data) =>
+      data && {
+        ...data,
+        cards: data.cards.map((one) =>
+          one.id === card.id && one.revision === card.revision ? { ...one, ...patch } : one,
+        ),
+      },
+  )
+}
+
+export async function moveCard(card: Card, column: string): Promise<Moved> {
+  let result: Moved = { failure: 'failed' }
+  const list = ({ id, teamId }: Server) => boardKey(id, teamId, card.board)
+  const code = await write(
+    list,
+    async (api, teamId, server) => {
+      const queryKey = list(server)
+
+      await queryClient.cancelQueries({ queryKey, exact: true })
+      patchCard(queryKey, card, { column_id: column })
+      try {
+        const moved = await api.send<CardRow>(
+          'POST',
+          `${cardPath(card)}/move?teamId=${encodeURIComponent(teamId)}`,
+          { expected_revision: card.revision, column_id: column },
+        )
+
+        patchCard(queryKey, card, moved)
+        result = { run: moved.run_status, revision: moved.revision }
+      } catch (error) {
+        patchCard(queryKey, card, { column_id: card.column })
+        throw error
+      }
+    },
+    card.scope,
+  )
+
+  return code === undefined ? result : { failure: FAILURES[code] ?? 'failed' }
 }
 
 const remembered = (server: string) => `board:${server}`
+const BOARD_ID = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i
+
+servers.onRemove((id) => Storage.removeItemSync(remembered(id)))
 
 /** `boardId` opens that one; else the one last chosen on this server, else the default. */
-export function useBoard(boardId?: string) {
-  const server = useSession()?.server.id ?? ''
+function useSelection(server: string, boardId?: string) {
   const boards = useBoards()
-  const [chosen, setChosen] = useState<string>()
-  const wanted = chosen ?? boardId ?? Storage.getItemSync(remembered(server))
-  const board = (
-    boards.data?.find((one) => one.id === wanted) ??
-    boards.data?.find((one) => one.is_default) ??
-    boards.data?.[0]
-  )?.id
-  const detail = useTeamQuery({
-    key: (id) => keys.board(id, board ?? ''),
-    read: (api, teamId) =>
-      api.get<BoardDetail>(`/agent/boards/${encodeURIComponent(board ?? '')}`, { teamId }),
-    enabled: board !== undefined,
-  })
-  const conversations = useConversations().data
-  const columns = useMemo(
-    () => (detail.data ? columnsOf(detail.data, conversations ?? []) : []),
-    [detail.data, conversations],
+  const [chosen, setChosen] = useState<{ server: string; id: string }>()
+  const wanted =
+    chosen?.server === server ? chosen.id : (boardId ?? Storage.getItemSync(remembered(server)))
+  const available = useMemo(
+    () => boards.data?.filter(({ id }) => BOARD_ID.test(id)) ?? [],
+    [boards.data],
   )
+  const selected =
+    available.find((one) => one.id === wanted) ??
+    available.find((one) => one.is_default) ??
+    available.at(0)
+  const { refetch: relist } = boards
+  const outdated = !boards.isFetchedAfterMount && (boards.data?.length ?? 0) !== available.length
+
+  // Discard cached IDs the server rejects before requesting the detail.
+  useEffect(() => {
+    if (outdated && server) void relist()
+  }, [outdated, relist, server])
   const choose = useCallback(
     (id: string) => {
       Storage.setItemSync(remembered(server), id)
-      setChosen(id)
+      setChosen({ server, id })
     },
     [server],
   )
+
+  return {
+    selected,
+    available,
+    choose,
+    relist,
+    fetching: boards.isFetching,
+    status: outdated ? 'loading' : statusOf(boards),
+  }
+}
+
+export function useBoard(boardId?: string) {
+  const scope = useSession()?.server
+  const { selected, available, choose, relist, fetching, status } = useSelection(
+    scope?.id ?? '',
+    boardId,
+  )
+  const board = selected?.id
+  const detail = useTeamQuery({
+    key: (id, teamId) => boardKey(id, teamId, board ?? ''),
+    read: (api, teamId) =>
+      api.get<BoardDetail>(`/agent/boards/${encodeURIComponent(board ?? '')}`, { teamId }),
+    enabled: board !== undefined && !fetching && status === 'ready',
+  })
+  const conversations = useConversations().data
+  const columns = useMemo(
+    () => (detail.data ? columnsOf(detail.data, conversations ?? [], scope) : []),
+    [detail.data, conversations, scope],
+  )
   const { refetch: again } = detail
-  const { refetch: relist } = boards
   // A read that waits for a Board cannot be asked for again.
   const refresh = useCallback(
-    (): Promise<unknown> => Promise.all([relist(), board === undefined ? undefined : again()]),
-    [relist, again, board],
+    (): Promise<unknown> => Promise.all([relist(), detail.isEnabled ? again() : undefined]),
+    [relist, again, detail.isEnabled],
   )
 
   return {
-    boards: boards.data ?? [],
+    boards: available,
     board,
+    canMove: mayMove(selected, detail.data, scope?.user.id),
     columns,
-    status: statusOf(board === undefined ? boards : detail),
+    status: status === 'ready' && board !== undefined ? statusOf(detail) : status,
     choose,
     refresh,
   }

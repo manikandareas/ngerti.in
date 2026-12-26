@@ -23,7 +23,7 @@ import { snack } from '../../kit/snack'
 import { T } from '../../kit/text'
 import { chatWith } from '../chat/bots'
 
-import { moveCard } from './board'
+import { moveCard, useCardChat } from './board'
 
 import type { Card, Column } from './board'
 
@@ -54,7 +54,10 @@ export async function put(card: Card, to: Column, back?: Column) {
 
   snack.show({
     text: words.moved(to.name),
-    undo: back && undoes ? () => void put(card, back) : undefined,
+    undo:
+      back && undoes
+        ? () => void put({ ...card, column: to.id, revision: moved.revision }, back)
+        : undefined,
   })
 }
 
@@ -67,7 +70,7 @@ export function Ticket({
 }: {
   card: Card
   onOpen: () => void
-  onHold: () => void
+  onHold?: () => void
 }) {
   const { key, title, bot, state } = card
   const said = stateOf(card)
@@ -76,7 +79,7 @@ export function Ticket({
     <Press
       delayLongPress={HOLD_MS}
       accessibilityLabel={[key, title, bot?.name, said].filter(Boolean).join(', ')}
-      accessibilityHint={copy().work.holdCard}
+      accessibilityHint={onHold ? copy().work.holdCard : undefined}
       onPress={onOpen}
       onLongPress={onHold}
       className="rounded-[20px] bg-surface-raised p-4 shadow-[0_1px_3px_rgba(0,0,0,0.09)]"
@@ -155,21 +158,25 @@ export function Hand({
 export function TicketSheet({
   card,
   columns,
+  canMove,
   onClose,
 }: {
   card?: Card
   columns: Column[]
+  canMove: boolean
   onClose: () => void
 }) {
   const router = useRouter()
   const rows = useConversations().data ?? []
+  const workChat = useCardChat(card)
   // The sheet slides away with the card it was opened with.
   const [shown, setShown] = useState(card)
 
   if (card && card !== shown) setShown(card)
   if (!shown) return null
   const words = copy().work
-  const { bot, chat } = shown
+  const { bot } = shown
+  const chat = shown.chat ? workChat : bot?.face && chatWith(bot.id, rows)
   const said = stateOf(shown)
   const place = columns.find(({ id }) => id === shown.column)
 
@@ -182,31 +189,35 @@ export function TicketSheet({
             {[shown.key, bot?.name ?? words.nobody, said].filter(Boolean).join(' · ')}
           </T>
         </View>
-        <View
-          accessibilityRole="radiogroup"
-          accessibilityLabel={words.column}
-          className="flex-row flex-wrap gap-2.5"
-        >
-          {columns.map((column) => (
-            <View key={column.id} className="min-w-[45%] flex-1">
-              <Choice
-                on={column.id === shown.column}
-                title={column.name}
-                onPress={() => {
-                  if (column.id === shown.column) return
-                  onClose()
-                  void put(shown, column, place)
-                }}
-              />
-            </View>
-          ))}
-        </View>
-        {(chat !== undefined || bot?.face !== undefined) && (
+        {canMove ? (
+          <View
+            accessibilityRole="radiogroup"
+            accessibilityLabel={words.column}
+            className="flex-row flex-wrap gap-2.5"
+          >
+            {columns.map((column) => (
+              <View key={column.id} className="min-w-[45%] flex-1">
+                <Choice
+                  on={column.id === shown.column}
+                  title={column.name}
+                  onPress={() => {
+                    if (column.id === shown.column) return
+                    onClose()
+                    void put(shown, column, place)
+                  }}
+                />
+              </View>
+            ))}
+          </View>
+        ) : (
+          <T className="text-secondary">{place?.name}</T>
+        )}
+        {chat && (
           <BigButton
             className="mt-5"
             onPress={() => {
               onClose()
-              router.push(`/chat/${chat ?? chatWith(bot?.id ?? '', rows)}`)
+              router.push(`/chat/${chat}`)
             }}
           >
             {words.openChat}

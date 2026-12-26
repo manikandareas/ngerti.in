@@ -20,7 +20,7 @@ import { Hand, put, Ticket, TicketSheet } from './ticket'
 import type { Card, Column } from './board'
 
 export function BoardView() {
-  const { boards, board, columns, status, choose, refresh } = useBoard()
+  const { boards, board, columns, status, choose, refresh, canMove } = useBoard()
   const [choosing, setChoosing] = useState(false)
   const words = copy().work
 
@@ -43,7 +43,7 @@ export function BoardView() {
           <Icon of={ChevronDown} size={16} className="text-tertiary" />
         </Press>
       )}
-      <Columns key={board} columns={columns} refresh={refresh} />
+      <Columns key={board} columns={columns} refresh={refresh} canMove={canMove} />
       <BottomSheet open={choosing} title={words.boards} onClose={() => setChoosing(false)}>
         <View accessibilityRole="radiogroup" className="gap-2.5 px-6 pb-2">
           {boards.map(({ id, name: title, description }) => (
@@ -64,14 +64,25 @@ export function BoardView() {
   )
 }
 
-function Columns({ columns, refresh }: { columns: Column[]; refresh: () => Promise<unknown> }) {
+function Columns({
+  columns,
+  refresh,
+  canMove,
+}: {
+  columns: Column[]
+  refresh: () => Promise<unknown>
+  canMove: boolean
+}) {
   const { width } = useWindowDimensions()
   const { tabs: clear } = useInsets()
   const pull = usePull(refresh)
   const pages = useRef<FlatList<Column>>(null)
   const [start] = useState(() => firstColumn(columns))
   const [at, setAt] = useState(start)
-  const [held, setHeld] = useState<Card | null>(null)
+  const [picked, setHeld] = useState<Card | null>(null)
+  const held = canMove ? picked : null
+
+  if (!canMove && picked) setHeld(null)
   const [openId, setOpenId] = useState<string | null>(null)
   const column = columns[at] ?? columns[0]
   const open = columns.flatMap(({ cards }) => cards).find(({ id }) => id === openId)
@@ -116,10 +127,14 @@ function Columns({ columns, refresh }: { columns: Column[]; refresh: () => Promi
               <Ticket
                 card={card}
                 onOpen={() => setOpenId(card.id)}
-                onHold={() => {
-                  haptics.threshold()
-                  setHeld(card)
-                }}
+                onHold={
+                  canMove
+                    ? () => {
+                        haptics.threshold()
+                        setHeld(card)
+                      }
+                    : undefined
+                }
               />
             )}
           />
@@ -141,7 +156,12 @@ function Columns({ columns, refresh }: { columns: Column[]; refresh: () => Promi
           }}
         />
       )}
-      <TicketSheet card={open} columns={columns} onClose={() => setOpenId(null)} />
+      <TicketSheet
+        card={open}
+        columns={columns}
+        canMove={canMove}
+        onClose={() => setOpenId(null)}
+      />
     </View>
   )
 }

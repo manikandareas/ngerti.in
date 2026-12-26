@@ -35,7 +35,10 @@ async function change(
   const failed = await act(goal)
 
   haptics[failed ? 'warning' : 'success']()
-  snack.show({ text: failed ? copy().work.goalFailed : said })
+  const words = copy().work
+  const failure = failed === 'goal_changed' ? words.goalChanged : words.goalFailed
+
+  snack.show({ text: failed ? failure : said })
 }
 
 const toggle = (goal: GoalRow) => {
@@ -82,7 +85,7 @@ export function GoalsView() {
         contentContainerStyle={{ paddingTop: 16, paddingBottom: clear }}
       >
         {open.map(line)}
-        {!open.length && <Empty>{words.noGoal}</Empty>}
+        {!goals.length && <Empty>{words.noGoal}</Empty>}
         <View className="px-5 pt-5">
           <BigButton tone="quiet" onPress={() => newTask.write()}>
             {words.newGoal}

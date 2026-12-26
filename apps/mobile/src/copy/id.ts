@@ -456,6 +456,7 @@ export const id = {
     goalPaused: 'Goal dijeda. Yang sedang dikerjakan ikut berhenti.',
     goalResumed: 'Goal lanjut lagi',
     goalStopped: 'Goal dihentikan',
+    goalChanged: 'Goal sudah berubah. Periksa status terbarunya sebelum mencoba lagi.',
     goalFailed: 'Goal belum berubah. Coba lagi.',
     noGoal: 'Belum ada Goal. Titipkan hasil yang harus dijaga, dan Bot mengejarnya sampai selesai.',
     newGoal: 'Titipkan tanggung jawab baru',

@@ -101,6 +101,17 @@ test('live managed AI requires a declared processing location and a bounded oper
   expect(live.provisioning).toBe(false)
   expect(live.aiProvider?.location).toBe('Synthetic location')
   expect(live.budget).toEqual(policy)
+  const extended = { ...policy, end: '2026-02-07T00:00:00Z' }
+
+  for (const extensionDays of [undefined, 5, 6.5, 8]) {
+    process.env.NGERTIIN_CLOUD_PILOT_BUDGET = JSON.stringify({ ...extended, extensionDays })
+    expect(() => cloudConfig('multi_tenant')).toThrow('Invalid Cloud pilot budget')
+  }
+  const approved = { ...extended, extensionDays: 6 }
+
+  process.env.NGERTIIN_CLOUD_PILOT_BUDGET = JSON.stringify(approved)
+  expect(cloudConfig('multi_tenant').budget).toEqual(approved)
+  process.env.NGERTIIN_CLOUD_PILOT_BUDGET = JSON.stringify(policy)
   process.env.NGERTIIN_CLOUD_LOGIN_INVITE = 'person+pilot@example.com'
   expect(() => cloudConfig('multi_tenant')).toThrow('Cloud login invitations')
   process.env.NGERTIIN_CLOUD_MANAGED_AI = '0'

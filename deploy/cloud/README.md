@@ -86,7 +86,7 @@ D1 and D8a are fixture defaults. Each team has one billing contact and at most o
 
 ### Optional pilot budget
 
-For a controlled drill, configure the same UTC window of up to 31 days in both processes. Set `CLOUD_PILOT_BUDGET` in the Compose environment or `NGERTIIN_CLOUD_PILOT_BUDGET` when running directly. The example uses USD cents. Replace all dates, caps and reserves with the approved values.
+Configure the same UTC window in both processes. The default maximum is 31 days. For an approved extension, keep the original start, set the new end and include `extensionDays` (1–7 whole days) in the budget. This raises the maximum window length without resetting usage or changing the caps. Set `CLOUD_PILOT_BUDGET` in the Compose environment or `NGERTIIN_CLOUD_PILOT_BUDGET` when running directly. The example uses USD cents. Replace all dates, caps and reserves with the approved values.
 
 ```json
 {"start":"2027-01-01T00:00:00Z","end":"2027-02-01T00:00:00Z","aiCents":3000,"computerCents":5000,"aiReserveCents":300,"computerReserveCents":500}

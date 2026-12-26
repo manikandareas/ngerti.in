@@ -23,6 +23,7 @@ const budget = z
   .object({
     start: z.string().datetime(),
     end: z.string().datetime(),
+    extensionDays: z.number().int().min(1).max(7).optional(),
     aiCents: cents,
     computerCents: cents,
     computerUsageCents: cents.optional(),
@@ -33,7 +34,7 @@ const budget = z
   .refine(
     (b) =>
       Date.parse(b.start) < Date.parse(b.end) &&
-      Date.parse(b.end) - Date.parse(b.start) <= 31 * 86400_000,
+      Date.parse(b.end) - Date.parse(b.start) <= (31 + (b.extensionDays ?? 0)) * 86400_000,
   )
 
 function pilotBudget() {

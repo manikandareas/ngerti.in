@@ -14,7 +14,9 @@ export function deviceHelp(state?: WebsiteDevice['state']) {
       return t('Unlock your Mac Keychain and retry.')
     case 'unsupported':
       return workspaceDesktopBridge()
-        ? t('Update and reopen Ngertiin Desktop to use Mac Keychain.')
+        ? t(
+            'This device cannot isolate website passwords from Bot access. Use a trusted Mac to save a login. Each use still needs approval.',
+          )
         : t('Open Ngertiin Desktop on an Apple silicon Mac to save login details.')
     case undefined:
     case 'busy':

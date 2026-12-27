@@ -10,7 +10,7 @@ import { LocalAgentsStep } from './LocalAgentsStep'
 import { SetupComplete } from './SetupComplete'
 
 /**
- * Desktop members choose how this Mac participates before opening their first chat.
+ * Desktop members choose how this computer participates before opening their first chat.
  */
 export function AgentSetupFlow({
   teamId,
@@ -48,8 +48,7 @@ export function AgentSetupFlow({
       {/* Same surface as the create-workspace step before it, so the window does not change colour. */}
       {/* Only the top strip drags the window, so portaled dialogs keep their clicks. */}
       <div className="titlebar-drag absolute inset-x-0 top-0 h-11" aria-hidden="true" />
-      {computerOnly ||
-      (createFirstBot && !configured && workspaceDesktopBridge()?.macPermissions) ? (
+      {computerOnly || (createFirstBot && !configured && workspaceDesktopBridge()?.localRuntime) ? (
         <ComputerStep
           teamId={teamId}
           onContinue={() => (computerOnly ? onFinish() : setConfigured(true))}

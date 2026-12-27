@@ -1,9 +1,6 @@
 use crate::host::Host;
 use serde_json::json;
-use std::sync::{
-    Mutex,
-    atomic::{AtomicBool, Ordering},
-};
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
 const HUD_LABEL: &str = "cua-hud";
@@ -11,16 +8,11 @@ const HUD_LABEL: &str = "cua-hud";
 #[derive(Default)]
 pub struct CuaGuardState {
     active: AtomicBool,
-    title: Mutex<Option<String>>,
 }
 
 impl CuaGuardState {
     pub fn is_active(&self) -> bool {
         self.active.load(Ordering::Acquire)
-    }
-
-    pub fn current_title(&self) -> Option<String> {
-        self.title.lock().ok().and_then(|guard| guard.clone())
     }
 }
 
@@ -28,6 +20,8 @@ pub fn install(app: &tauri::App) {
     app.manage(CuaGuardState::default());
     #[cfg(target_os = "macos")]
     macos_hotkey::install(app.handle().clone());
+    #[cfg(not(target_os = "macos"))]
+    crate::emergency_shortcut::install(app);
 }
 
 pub fn clear(app: &AppHandle) {
@@ -36,6 +30,8 @@ pub fn clear(app: &AppHandle) {
     }
     #[cfg(target_os = "macos")]
     macos_hotkey::clear();
+    #[cfg(not(target_os = "macos"))]
+    crate::emergency_shortcut::clear(app);
 }
 
 pub fn is_active(app: &AppHandle) -> bool {
@@ -46,16 +42,13 @@ pub fn is_active(app: &AppHandle) -> bool {
 pub fn set_lease(app: &AppHandle, active: bool, session_id: Option<String>, title: Option<String>) {
     if let Some(state) = app.try_state::<CuaGuardState>() {
         state.active.store(active, Ordering::Release);
-        if let Ok(mut guard) = state.title.lock() {
-            *guard = if active { title.clone() } else { None };
-        }
     }
     if let Some(host) = app.try_state::<Host>() {
         host.session.log.event(
             "desktop.cua.lease_changed",
             json!({
                 "active": active,
-                "session_id": session_id,
+                "pending": host.gateway.cua.pending(),
             }),
         );
     }
@@ -69,8 +62,7 @@ pub fn set_lease(app: &AppHandle, active: bool, session_id: Option<String>, titl
     }
 }
 
-/// Immediately halts any active remote Computer Use (`local_cua`) stream on this Mac
-/// and emits an explicit `user_local_stop` frame back to the VPS run.
+/// Keep the indicator visible until the bound process confirms that input has stopped.
 pub fn trigger_panic_stop(app: &AppHandle) {
     let Some(host) = app.try_state::<Host>() else {
         return;
@@ -80,10 +72,28 @@ pub fn trigger_panic_stop(app: &AppHandle) {
         json!({ "was_active": is_active(app) }),
     );
     host.gateway.cua.panic_stop();
-    let handle = app.clone();
-    tauri::async_runtime::spawn(async move {
-        set_lease(&handle, false, None, None);
-    });
+    if host.gateway.cua.pending() {
+        crate::tray_menu::refresh(app);
+        update_hud(app, true, None);
+        if let Some(window) = app.get_webview_window("main") {
+            let _=window.eval("window.dispatchEvent(new CustomEvent('ngertiin:cua-lease',{detail:{active:true,pending:true}}))");
+        }
+    }
+}
+
+pub(crate) fn label(title: Option<&str>, shortcut: Option<&str>, pending: bool) -> String {
+    if pending {
+        return "Stopping remote control… Waiting for confirmation.".into();
+    }
+    let action = title
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(|s| format!(" ({s})"))
+        .unwrap_or_default();
+    let stop = shortcut
+        .map(|s| format!(" · {s} to stop"))
+        .unwrap_or_default();
+    format!("Remote control is active{action}{stop}")
 }
 
 fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {
@@ -98,12 +108,7 @@ fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {
         let Some(host) = handle.try_state::<Host>() else {
             return;
         };
-        let label_text = title
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(|s| format!("Remote agent controlling this Mac ({s}) — Press ⌘⇧. to stop"))
-            .unwrap_or_else(|| "Remote agent controlling this Mac — Press ⌘⇧. to stop".into());
+        let label_text = label(title.as_deref(),host.gateway.cua.shortcut().as_deref(),host.gateway.cua.pending());
         let url = format!("{}/_desktop/cua-hud", host.gateway.origin);
         if let Some(window) = handle.get_webview_window(HUD_LABEL) {
             let escaped = serde_json::to_string(&label_text).unwrap_or_else(|_| "\"\"".into());
@@ -114,8 +119,20 @@ fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {
         let Ok(parsed_url) = url.parse() else {
             return;
         };
+        // Keep the gateway token out of the HTTP document. Only this origin-
+        // pinned webview receives the click handler in its initialization script.
+        let Ok(token)=serde_json::to_string(&host.gateway.workspace_server_token) else{return};
+        let Ok(text)=serde_json::to_string(&label_text) else{return};
+        let init=format!(r#"if(window===window.top)window.addEventListener("DOMContentLoaded",()=>{{
+           window.__setCuaHudLabel?.({text});
+           document.getElementById("stop")?.addEventListener("click",()=>{{
+             fetch("/_desktop/cua-panic-stop",{{method:"POST",headers:{{"x-ngertiin-desktop":{token}}}}}).catch(()=>{{}});
+           }});
+        }},{{once:true}})"#);
         let mut builder =
             WebviewWindowBuilder::new(&handle, HUD_LABEL, WebviewUrl::External(parsed_url))
+                .on_navigation(move |target|target.as_str()==url)
+                .initialization_script(init)
                 .title("Ngertiin Remote Control")
                 .inner_size(520., 44.)
                 .resizable(false)
@@ -136,21 +153,13 @@ fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {
     });
 }
 
-pub fn hud_html(token: &str, label: Option<&str>) -> String {
-    let text = label
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(|s| format!("Remote agent controlling this Mac ({s}) — Press ⌘⇧. to stop"))
-        .unwrap_or_else(|| "Remote agent controlling this Mac — Press ⌘⇧. to stop".into());
-    let text_json = serde_json::to_string(&text).unwrap_or_else(|_| "\"\"".into());
-    let token_json = serde_json::to_string(token).unwrap_or_else(|_| "\"\"".into());
-    format!(
-        r#"<!doctype html>
+pub fn hud_html() -> &'static str {
+    r#"<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <style>
-  html, body {{
+  html, body {
     margin: 0; padding: 0; width: 100%; height: 100%;
     background: #18181b; color: #fafafa;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
@@ -158,20 +167,20 @@ pub fn hud_html(token: &str, label: Option<&str>) -> String {
     box-sizing: border-box; padding: 0 12px; gap: 10px;
     border: 1px solid rgba(239, 68, 68, 0.55);
     user-select: none; -webkit-user-select: none;
-  }}
-  .left {{ display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }}
-  .dot {{
+  }
+  .left { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; }
+  .dot {
     width: 9px; height: 9px; border-radius: 999px; background: #ef4444; flex-shrink: 0;
     box-shadow: 0 0 8px rgba(239, 68, 68, 0.85);
     animation: pulse 1.2s ease-in-out infinite;
-  }}
-  @keyframes pulse {{ 0%, 100% {{ opacity: 1; }} 50% {{ opacity: 0.35; }} }}
-  .label {{ font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }}
-  button {{
+  }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+  .label { font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  button {
     background: #dc2626; color: #fff; border: 0; border-radius: 6px;
     padding: 5px 10px; font-size: 12px; font-weight: 600; cursor: pointer; flex-shrink: 0;
-  }}
-  button:hover {{ background: #b91c1c; }}
+  }
+  button:hover { background: #b91c1c; }
 </style>
 </head>
 <body>
@@ -179,22 +188,14 @@ pub fn hud_html(token: &str, label: Option<&str>) -> String {
     <span class="dot"></span>
     <span id="label" class="label"></span>
   </div>
-  <button id="stop" type="button">Stop (⌘⇧.)</button>
+  <button id="stop" type="button">Stop now</button>
   <script>
-    const token = {token_json};
     const labelEl = document.getElementById("label");
-    window.__setCuaHudLabel = (text) => {{ labelEl.textContent = text; }};
-    window.__setCuaHudLabel({text_json});
-    document.getElementById("stop").addEventListener("click", () => {{
-      fetch("/_desktop/cua-panic-stop", {{
-        method: "POST",
-        headers: {{ "x-ngertiin-desktop": token }},
-      }}).catch(() => {{}});
-    }});
+    window.__setCuaHudLabel = (text) => { labelEl.textContent = text; };
+    window.__setCuaHudLabel("Ngertiin");
   </script>
 </body>
 </html>"#
-    )
 }
 
 #[cfg(target_os = "macos")]
@@ -309,6 +310,13 @@ mod macos_hotkey {
                 let _ = RemoveEventHandler(handler_ref);
                 return;
             }
+            if let Some(app) = APP_HANDLE.get() {
+                use tauri::Manager;
+                app.state::<crate::host::Host>()
+                    .gateway
+                    .cua
+                    .set_shortcut(Some("⌘⇧.".into()));
+            }
             if let Ok(mut guard) = HANDLES.lock() {
                 *guard = Some(HotkeyHandles {
                     hotkey: hotkey_ref as usize,
@@ -335,10 +343,14 @@ mod tests {
     use super::hud_html;
 
     #[test]
-    fn hud_renders_panic_stop_instruction_and_token() {
-        let html = hud_html("secret-token", Some("Safari"));
-        assert!(html.contains("Remote agent controlling this Mac (Safari) — Press ⌘⇧. to stop"));
-        assert!(html.contains("/_desktop/cua-panic-stop"));
-        assert!(html.contains("secret-token"));
+    fn hud_only_claims_a_registered_shortcut_and_contains_no_gateway_secret() {
+        assert!(
+            super::label(Some("Editor"), Some("Ctrl+Shift+F9"), false).contains("Ctrl+Shift+F9")
+        );
+        assert!(!super::label(None, None, false).contains("⌘"));
+        assert!(super::label(None, None, true).contains("Waiting for confirmation"));
+        let html = hud_html();
+        assert!(html.contains("Stop now"));
+        assert!(!html.contains("x-ngertiin-desktop"));
     }
 }

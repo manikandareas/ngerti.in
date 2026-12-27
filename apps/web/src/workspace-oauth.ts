@@ -25,6 +25,8 @@ export type DesktopRuntimeStatus = {
   deviceId: string | null
   cliConflict?: DesktopCliConflict | null
   cuaLeaseActive?: boolean
+  stopShortcut?: string | null
+  stopPending?: boolean
 }
 export type DesktopRuntimeCommand =
   | 'status'
@@ -106,6 +108,14 @@ type WorkspaceDesktopBridge = {
     action: 'status' | 'screen' | 'accessibility' | 'settings-screen' | 'settings-accessibility',
   ): Promise<{ screen: boolean; accessibility: boolean }>
   localRuntime?(this: void, action: DesktopRuntimeCommand): Promise<DesktopRuntimeStatus>
+  controlStatus?(
+    this: void,
+    bindShortcut?: boolean,
+  ): Promise<{
+    shortcut: string | null
+    session: 'windows' | 'wayland' | 'x11'
+    ownerVerification: boolean
+  }>
   panicStopCua?(this: void): Promise<void>
   localSetup?(this: void, action: Record<string, unknown>): Promise<unknown>
   sshJoin?(this: void, id: string, host: string): Promise<SshJoinResult>

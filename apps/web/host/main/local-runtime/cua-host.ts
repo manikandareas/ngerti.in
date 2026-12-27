@@ -47,6 +47,8 @@ export function codexHome(env: NodeJS.ProcessEnv): string {
  */
 export class CuaHost {
   private readonly process: ReturnType<typeof spawn>
+  private readonly termination: Promise<void>
+  private stopped = false
   private readonly access: BrowserAccessHost
   private readonly pending = new Map<number, (message: Record<string, unknown>) => void>()
   private nextId = 1
@@ -79,6 +81,7 @@ export class CuaHost {
       stdio: ['pipe', 'pipe', 'ignore'],
     })
     this.process.stdout?.setEncoding('utf8').on('data', (chunk: string) => this.read(chunk))
+    this.termination = new Promise((resolve) => this.process.once('close', () => resolve()))
     this.process.on('exit', () => this.exited())
     this.process.on('error', () => this.exited())
   }
@@ -101,10 +104,10 @@ export class CuaHost {
     elicit: (request: CuaElicitation) => Promise<boolean>,
   ): Promise<CuaToolResult> {
     // A call whose stream closed while it was queued must never reach the App.
-    if (signal.aborted) return failed(CANCELLED)
+    if (this.stopped || signal.aborted) return failed(CANCELLED)
     this.ready ??= this.initialize()
     await this.ready
-    if (signal.aborted) return failed(CANCELLED)
+    if (this.stopped || signal.aborted) return failed(CANCELLED)
     clearTimeout(this.idle)
     this.elicit = elicit
     if (this.turn && this.turn !== call.turn) void this.endTurn()
@@ -139,7 +142,7 @@ export class CuaHost {
     } finally {
       signal.removeEventListener('abort', cancel)
       this.elicit = undefined
-      this.idle = setTimeout(() => void this.close(), CUA_IDLE_MS)
+      if (!this.stopped) this.idle = setTimeout(() => void this.close(), CUA_IDLE_MS)
     }
   }
 
@@ -151,8 +154,9 @@ export class CuaHost {
     this.process.kill()
   }
 
-  /** Immediate emergency stop (local Panic Stop hotkey): kills the CUA process without waiting. */
-  forceKill(): void {
+  /** Signal immediately. Confirm only on native process termination. */
+  forceKill(): Promise<void> {
+    this.stopped = true
     clearTimeout(this.idle)
     this.onExit()
     this.access.close()
@@ -162,8 +166,9 @@ export class CuaHost {
     try {
       this.process.kill('SIGKILL')
     } catch {
-      // Already exited.
+      // The close event remains authoritative.
     }
+    return this.termination
   }
 
   /** Clears the App's cursor and per-turn state, as Codex's Stop hook and notify do. */
@@ -284,6 +289,7 @@ export class CuaHost {
   }
 
   private exited(): void {
+    this.stopped = true
     clearTimeout(this.idle)
     this.access.close()
     for (const resolve of this.pending.values())

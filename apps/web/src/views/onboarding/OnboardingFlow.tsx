@@ -113,7 +113,7 @@ export function OnboardingFlow({
       },
       // A member can enter a workspace before connecting an account.
       onFinish: (id) => {
-        if (id && workspaceDesktopBridge()?.macPermissions) setJoinedTeamId(id)
+        if (id && workspaceDesktopBridge()?.localRuntime) setJoinedTeamId(id)
         else onFinish(id)
       },
     })

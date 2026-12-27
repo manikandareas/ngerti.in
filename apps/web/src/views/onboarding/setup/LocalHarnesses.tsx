@@ -151,7 +151,7 @@ export function LocalHarnesses({
             void host.refetch()
           }}
         >
-          {phase === 'disconnected' ? t('Reconnect this Mac') : t('Try again')}
+          {phase === 'disconnected' ? t('Reconnect this computer') : t('Try again')}
         </Button>
       )}
     </div>

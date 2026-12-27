@@ -393,9 +393,9 @@ fn mode_submenu(
         }
     };
     let title = match mode {
-        DesktopMode::ClientOnly => "This Mac: Thin Client",
-        DesktopMode::DeviceBridge => "This Mac: Device Bridge",
-        DesktopMode::FullLocalRuntime => "This Mac: Full Local Runtime",
+        DesktopMode::ClientOnly => "This computer: Thin Client",
+        DesktopMode::DeviceBridge => "This computer: Device Bridge",
+        DesktopMode::FullLocalRuntime => "This computer: Full Local Runtime",
     };
     let client_only = MenuItemBuilder::with_id(
         "tray-mode:client_only",
@@ -457,10 +457,13 @@ fn menu(
         .build()?;
     let mut builder = MenuBuilder::new(app).item(&heading);
     if meta.cua_active {
-        let stop_label = match meta.cua_title.as_deref().filter(|s| !s.is_empty()) {
-            Some(title) => format!("⚠ Remote agent controlling this Mac ({title}) — Stop (⌘⇧.)"),
-            None => "⚠ Remote agent controlling this Mac — Stop (⌘⇧.)".into(),
-        };
+        let host = app.state::<crate::host::Host>();
+        let detail = crate::cua_guard::label(
+            meta.cua_title.as_deref(),
+            host.gateway.cua.shortcut().as_deref(),
+            host.gateway.cua.pending(),
+        );
+        let stop_label = format!("Stop now · {detail}");
         let stop_item = MenuItemBuilder::with_id("tray-cua-panic-stop", stop_label).build(app)?;
         builder = builder.separator().item(&stop_item);
     }
@@ -545,7 +548,7 @@ fn publish(
                 None
             });
             let _ = tray.set_tooltip(Some(if meta.cua_active {
-                "Remote agent controlling this Mac — Press ⌘⇧. to stop".into()
+                "Remote control · Stop from the Ngertiin menu".into()
             } else {
                 match activity.as_ref() {
                     Some(activity) => format!("Ngertiin · {}", summary(activity)),
@@ -597,6 +600,11 @@ pub(crate) fn set_scope(app: &AppHandle, scope: Option<Scope>) {
             true
         })
     {
+        #[cfg(not(target_os = "macos"))]
+        if scope.is_none() {
+            set_mode(app, DesktopMode::ClientOnly);
+            crate::emergency_shortcut::clear(app);
+        }
         crate::notifications::clear(app);
         #[cfg(target_os = "linux")]
         crate::linux_microphone::clear(app);
@@ -626,6 +634,8 @@ pub(crate) fn set_mode(app: &AppHandle, mode: DesktopMode) {
     {
         guard.mode = mode;
         drop(guard);
+        #[cfg(not(target_os = "macos"))]
+        crate::emergency_shortcut::mode(app, mode);
         refresh(app);
     }
 }

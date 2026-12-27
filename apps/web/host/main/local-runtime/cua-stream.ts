@@ -14,12 +14,21 @@ type Listener = (event: SocketEvent) => void
 
 const hosts = new Map<string, CuaHost>()
 
-export type CuaLeaseChange = (active: boolean, info?: { session: string; title?: string }) => void
+export type CuaLeaseChange = (
+  active: boolean,
+  info?: { session: string; title?: string },
+) => void | Promise<boolean>
 
 /** Immediately terminates every active Computer Use host process on this Mac. */
-export function forceStopAllCuaHosts(): void {
-  for (const host of [...hosts.values()]) host.forceKill()
+let draining: Promise<void> | undefined
+export function forceStopAllCuaHosts(): Promise<void> {
+  if (draining) return draining
+  const exits = [...hosts.values()].map((host) => host.forceKill())
   hosts.clear()
+  draining = Promise.all(exits).then(() => {
+    draining = undefined
+  })
+  return draining
 }
 
 /** Computer Use only answers a `cua_repl` whose parent is a trusted OpenAI process (#3838). */
@@ -167,6 +176,7 @@ export class LocalCuaStream implements SocketLike {
   }
 
   private async run(call: CuaCall): Promise<CuaToolResult> {
+    if (draining) return failed('Local stop in progress.')
     const config = this.deps.config()
 
     if (!config)
@@ -204,16 +214,18 @@ export class LocalCuaStream implements SocketLike {
         this.emit('message', { data: JSON.stringify({ t: 'elicit', id, ...request }) })
       })
 
-    this.deps.onLeaseChange?.(true, {
+    const announced = await this.deps.onLeaseChange?.(true, {
       session: call.session,
       ...(call.title ? { title: call.title } : {}),
     })
     try {
+      if (announced === false || draining || this.abort.signal.aborted)
+        return failed('Local control is unavailable.')
       return await host.run(call, this.abort.signal, elicit)
     } catch (error) {
       return failed(error instanceof Error ? error.message : String(error))
     } finally {
-      this.deps.onLeaseChange?.(false, {
+      await this.deps.onLeaseChange?.(false, {
         session: call.session,
         ...(call.title ? { title: call.title } : {}),
       })

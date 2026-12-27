@@ -1,4 +1,4 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { AlertTriangle, RefreshCw, ShieldAlert } from 'lucide-react'
 import { useEffect, useState } from 'react'
@@ -56,9 +56,8 @@ export function ThisComputerCard({
       else await localRuntime?.({ action: 'panic_stop' })
     },
     onSuccess: () => {
-      setLiveCuaActive(false)
       void host.refetch()
-      toast.success(t('Stopped remote control on this Mac.'))
+      toast.info(t('Stop requested. Waiting for this computer to confirm.'))
     },
     onError: (error) => toast.apiError(t('Could not stop remote control.'), error),
   })
@@ -70,6 +69,18 @@ export function ThisComputerCard({
   const cliConflict = status?.phase === 'cli-conflict' && status.cliConflict?.detected
 
   const running = status?.phase === 'running' && activeMode !== 'client_only'
+  const controls = useQuery({
+    queryKey: ['desktop-controls', userId, teamId, activeMode, status?.deviceId],
+    enabled: !alertsOnly && running && !!bridge?.controlStatus,
+    queryFn: async () => (await bridge?.controlStatus?.()) ?? null,
+    refetchInterval: 15_000,
+    retry: false,
+  })
+  const bind = useMutation({
+    mutationFn: async () => bridge?.controlStatus?.(true),
+    onSettled: () => void controls.refetch(),
+    onError: () => toast.error(t('Could not register the stop shortcut.')),
+  })
   const devices = useTeamComputers(running ? teamId : undefined)
   const connected = devices?.some(
     ({ online, box, ownerUserId, deviceId }) =>
@@ -86,7 +97,15 @@ export function ThisComputerCard({
         >
           <div className="flex items-center gap-2 text-status-danger">
             <ShieldAlert className="h-4 w-4 shrink-0" />
-            <span>{t('Remote control of this Mac is active — Press ⌘⇧. to stop')}</span>
+            <span>
+              {status?.stopPending
+                ? t('Stop requested. Waiting for this computer to confirm.')
+                : status?.stopShortcut
+                  ? t('Remote control is active. Press {shortcut} to stop.', {
+                      shortcut: status.stopShortcut,
+                    })
+                  : t('Remote control is active. Use Stop now to end it.')}
+            </span>
           </div>
           <Button
             variant="destructive"
@@ -106,7 +125,7 @@ export function ThisComputerCard({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-warning" />
           <div className="min-w-0 flex-1">
             <p className="font-medium text-main">
-              {t('Ngertiin CLI is already active on this Mac')}
+              {t('Ngertiin CLI is already active on this computer')}
             </p>
             <p className="mt-0.5 text-[12px] text-tertiary">
               {t(
@@ -214,34 +233,79 @@ export function ThisComputerCard({
                 onClick={() => modeMutation.mutate('start')}
               >
                 {status.phase === 'disconnected'
-                  ? t('Reconnect this Mac')
+                  ? t('Reconnect this computer')
                   : t('Start local runtime')}
               </Button>
             )}
           </SettingsRow>
         )}
 
+      {running && bridge?.controlStatus && (
+        <SettingsRow
+          label={t('Emergency stop')}
+          description={
+            controls.data?.shortcut
+              ? t('Press {shortcut} to stop control even outside Ngertiin.', {
+                  shortcut: controls.data.shortcut,
+                })
+              : controls.data?.session === 'wayland'
+                ? t(
+                    'Allow a global shortcut in the system dialog. Control stays off if this desktop lacks shortcut support.',
+                  )
+                : t(
+                    'Free Ctrl+Shift+F9 in other apps and try again. Control requires a working shortcut.',
+                  )
+          }
+        >
+          {!controls.data?.shortcut && (
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={bind.isPending || controls.isLoading}
+              onClick={() => bind.mutate()}
+            >
+              {t('Set up shortcut')}
+            </Button>
+          )}
+        </SettingsRow>
+      )}
       {bridge?.macPermissions && activeMode !== 'client_only' && <MacPermissionSettings />}
       {localRuntime && activeMode === 'device_bridge' && (
-        <SettingsRow
-          label={t('Local files')}
-          description={t(
-            'New downloads go to ~/Downloads/Ngertiin. Other transfers need approval unless you share a folder for this session. Replacing files always needs approval.',
+        <>
+          {bridgeLocalFiles && controls.data?.ownerVerification === false && (
+            <SettingsRow
+              label={t('File approval unavailable')}
+              description={
+                controls.data.session === 'windows'
+                  ? t(
+                      'Set up Windows Hello or a PIN in Sign-in options. Only new downloads in the Ngertiin folder work without verification.',
+                    )
+                  : t(
+                      'Start a polkit authentication agent in your desktop session. Only new downloads in the Ngertiin folder work without verification.',
+                    )
+              }
+            />
           )}
-        >
-          <Switch
-            checked={bridgeLocalFiles}
-            disabled={modeMutation.isPending}
-            label={t('Allow local file upload/download over Device Bridge')}
-            onChange={(next) =>
-              modeMutation.mutate({
-                action: 'set_mode',
-                mode: 'device_bridge',
-                bridgeLocalFiles: next,
-              })
-            }
-          />
-        </SettingsRow>
+          <SettingsRow
+            label={t('Local files')}
+            description={t(
+              'New downloads go to ~/Downloads/Ngertiin. Other transfers need approval unless you share a folder for this session. Replacing files always needs approval.',
+            )}
+          >
+            <Switch
+              checked={bridgeLocalFiles}
+              disabled={modeMutation.isPending}
+              label={t('Allow local file upload/download over Device Bridge')}
+              onChange={(next) =>
+                modeMutation.mutate({
+                  action: 'set_mode',
+                  mode: 'device_bridge',
+                  bridgeLocalFiles: next,
+                })
+              }
+            />
+          </SettingsRow>
+        </>
       )}
     </SettingsGroup>
   )

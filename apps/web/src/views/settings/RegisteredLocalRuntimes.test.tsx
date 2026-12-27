@@ -325,8 +325,8 @@ test('the Mac card waits for server presence for the current owner and replaceme
 
   try {
     await ui.show()
-    await until(() => assert.match(ui.text(), /Reconnect this Mac/))
-    await ui.click('Reconnect this Mac')
+    await until(() => assert.match(ui.text(), /Reconnect this computer/))
+    await ui.click('Reconnect this computer')
     await until(() => assert.match(ui.text(), /Connecting…/))
     await ui.setOnline(false)
     assert.doesNotMatch(ui.text(), /Connected/)
@@ -352,15 +352,15 @@ test('a disconnected Mac only rejoins on request and follows the replacement dev
   try {
     ui.setCatalog([runtime('Local Codex')])
     await ui.show()
-    await until(() => assert.match(ui.text(), /Reconnect this Mac/))
+    await until(() => assert.match(ui.text(), /Reconnect this computer/))
     await ui.click('Check again')
     assert.deepEqual(actions, [])
     assert.deepEqual(ui.rows(), [])
-    await ui.click('Reconnect this Mac')
+    await ui.click('Reconnect this computer')
     await until(() => assert.deepEqual(ui.rows(), ['Local CodexCodexReady']))
     assert.equal(ui.device(), 'mac')
     assert.deepEqual(actions, ['start'])
-    assert.doesNotMatch(ui.text(), /Reconnect this Mac/)
+    assert.doesNotMatch(ui.text(), /Reconnect this computer/)
   } finally {
     await ui.close()
   }
@@ -390,7 +390,7 @@ test('Tauri can retry a memory-blocked start and stop the registered runtime', a
     await ui.click('Start local runtime')
     await until(() => assert.match(ui.text(), /memory usage could not be measured/))
     await ui.click('Start local runtime')
-    await until(() => assert.match(ui.text(), /Mac is low on memory/))
+    await until(() => assert.match(ui.text(), /computer is low on memory/))
     await ui.click('Start local runtime')
     await until(() => assert.deepEqual(ui.rows(), ['Packaged CodexCodexSign in']))
     assert.equal(ui.device(), 'mac')

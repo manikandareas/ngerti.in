@@ -105,6 +105,19 @@
         trayScopeUpdate = trayScopeUpdate.then(update, update);
         return trayScopeUpdate;
       },
+      ...(desktopPlatform !== "darwin" ? {
+        async controlStatus(bindShortcut = false) {
+          await trayScopeUpdate;
+          const response = await fetch("/_workspace/desktop-control", {
+            method: "POST", cache: "no-store",
+            headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
+            body: JSON.stringify(bindShortcut === true),
+            signal: AbortSignal.timeout(bindShortcut ? 98000 : 10000),
+          });
+          if (!response.ok) throw new Error("Desktop controls are unavailable.");
+          return response.json();
+        },
+      } : {}),
       ...(desktopPlatform === "linux" ? {
         async requestMicrophone(indonesian) {
           await trayScopeUpdate;

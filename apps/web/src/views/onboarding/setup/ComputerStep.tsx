@@ -100,7 +100,7 @@ export function ComputerStep({ teamId, onContinue }: { teamId?: string; onContin
         <SetupScreen
           wide
           title={t('Where should your Bots run?')}
-          subtitle={t('You can change how this Mac connects in Settings → Computers.')}
+          subtitle={t('Change how this computer connects at any time in Settings → Computers.')}
           illustration={
             <div className="h-14 shrink-0">
               <Sprout />

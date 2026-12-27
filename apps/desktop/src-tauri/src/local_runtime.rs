@@ -105,6 +105,8 @@ pub struct Status {
     pub device_id: Option<String>,
     pub cli_conflict: Option<CliConflict>,
     pub cua_lease_active: bool,
+    pub stop_shortcut: Option<String>,
+    pub stop_pending: bool,
 }
 
 #[derive(Deserialize)]
@@ -141,6 +143,8 @@ pub struct CuaControl {
     pub indonesian: AtomicBool,
     input_epoch: AtomicU64,
     active: AtomicBool,
+    pending: AtomicBool,
+    shortcut: std::sync::Mutex<Option<String>>,
     // Only held while publishing or signalling the current child, never across await.
     #[cfg(target_os = "macos")]
     target: std::sync::Mutex<Option<(i32, u64)>>,
@@ -185,7 +189,20 @@ impl CuaControl {
         self.input_epoch.fetch_add(1, Ordering::AcqRel);
     }
 
+    pub fn shortcut(&self) -> Option<String> {
+        self.shortcut.lock().ok()?.clone()
+    }
+    pub fn set_shortcut(&self, value: Option<String>) {
+        *self.shortcut.lock().unwrap_or_else(|e| e.into_inner()) = value;
+    }
+    pub fn pending(&self) -> bool {
+        self.pending.load(Ordering::Acquire)
+    }
+
     pub fn set_active(&self, active: bool) {
+        if !active {
+            self.pending.store(false, Ordering::Release);
+        }
         self.active.store(active, Ordering::Release);
         if active {
             self.input_epoch.fetch_add(1, Ordering::AcqRel);
@@ -205,8 +222,15 @@ impl CuaControl {
         self.set_active(false);
     }
 
-    #[cfg(not(target_os = "macos"))]
     pub fn panic_stop(&self) -> bool {
+        self.input_epoch.fetch_add(1, Ordering::AcqRel);
+        if self.active.load(Ordering::Acquire) {
+            self.pending.store(true, Ordering::Release);
+        }
+        self.interrupt()
+    }
+    #[cfg(not(target_os = "macos"))]
+    fn interrupt(&self) -> bool {
         self.control
             .lock()
             .unwrap_or_else(|e| e.into_inner())
@@ -214,8 +238,7 @@ impl CuaControl {
             .is_some_and(|tx| tx.try_send(()).is_ok())
     }
     #[cfg(target_os = "macos")]
-    pub fn panic_stop(&self) -> bool {
-        self.set_active(false);
+    fn interrupt(&self) -> bool {
         let target = self.target.lock().unwrap_or_else(|e| e.into_inner());
         let Some((pid, start)) = *target else {
             return false;
@@ -459,6 +482,8 @@ impl LocalRuntime {
                 device_id: None,
                 cli_conflict: None,
                 cua_lease_active: false,
+                stop_shortcut: self.cua.shortcut(),
+                stop_pending: false,
             };
         }
         Status {
@@ -468,6 +493,8 @@ impl LocalRuntime {
             device_id: owner.and_then(|(session, home)| self.device_cache.get(home, session)),
             cli_conflict: owner.and_then(|_| self.cli_conflict.clone()),
             cua_lease_active: owner.is_some() && self.cua.active.load(Ordering::Acquire),
+            stop_shortcut: self.cua.shortcut(),
+            stop_pending: owner.is_some() && self.cua.pending(),
         }
     }
 

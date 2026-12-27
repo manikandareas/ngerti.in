@@ -73,11 +73,15 @@ keyring-core = "1"
 zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
 zbus = "5"
 gtk = "0.18"
+ashpd = { version = "0.12.3", default-features = false, features = ["async-std"] }
+x11rb = { version = "0.13", features = ["xtest", "randr", "xkb"] }
+jpeg-encoder = "0.7"
 webkit2gtk = { version = "2", features = ["v2_40"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-native-keyring-store = "1"
 windows-future = "0.3"
+jpeg-encoder = "0.7"
 windows = { version = "0.62", features = ["UI_Notifications", "Data_Xml_Dom", "Foundation", "Security_Credentials_UI", "Win32_Foundation", "Win32_System_WinRT"] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_Security", "Win32_Security_Authorization",

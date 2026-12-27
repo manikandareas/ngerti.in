@@ -246,12 +246,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         if request.method() != Method::GET || origin.is_some() {
             return StatusCode::FORBIDDEN.into_response();
         }
-        let title = state.app.as_ref().and_then(|app| {
-            use tauri::Manager;
-            app.try_state::<crate::cua_guard::CuaGuardState>()
-                .and_then(|guard| guard.current_title())
-        });
-        let html = crate::cua_guard::hud_html(&state.workspace_server_token, title.as_deref());
+        let html = crate::cua_guard::hud_html();
         let mut response = Response::new(Body::from(html));
         response.headers_mut().insert(
             header::CONTENT_TYPE,
@@ -419,9 +414,12 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
     }
     if matches!(
         path,
-        "/_workspace/desktop-notifications" | "/_workspace/desktop-microphone"
+        "/_workspace/desktop-notifications"
+            | "/_workspace/desktop-microphone"
+            | "/_workspace/desktop-control"
     ) {
         let microphone = path.ends_with("-microphone");
+        let control = path.ends_with("-control");
         if request.method() != Method::POST
             || origin != Some(&state.origin)
             || !has_desktop_token(&state, headers)
@@ -446,6 +444,27 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             }
             scope.clone()
         };
+        if control {
+            #[cfg(not(target_os = "macos"))]
+            {
+                let Ok(ask) = serde_json::from_slice::<bool>(&body) else {
+                    return StatusCode::BAD_REQUEST.into_response();
+                };
+                if !state.local_runtime.lock().await.active(&cookie)
+                    || !crate::tray_menu::observe_scope(app).is_some_and(|scope| {
+                        scope
+                            .borrow()
+                            .as_ref()
+                            .is_some_and(|active| active.cookie == cookie)
+                    })
+                {
+                    return StatusCode::FORBIDDEN.into_response();
+                }
+                return crate::emergency_shortcut::status(app, ask, session).await;
+            }
+            #[cfg(target_os = "macos")]
+            return StatusCode::NOT_IMPLEMENTED.into_response();
+        }
         if microphone {
             #[cfg(target_os = "linux")]
             return crate::linux_microphone::request(app, &body, session).await;
@@ -1013,9 +1032,10 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
         return StatusCode::BAD_REQUEST.into_response();
     };
     if command.action == "panic_stop" {
-        state.cua.panic_stop();
         if let Some(app) = &state.app {
-            crate::cua_guard::set_lease(app, false, None, None);
+            crate::cua_guard::trigger_panic_stop(app);
+        } else {
+            state.cua.panic_stop();
         }
     }
     let mut runtime = state.local_runtime.lock().await;

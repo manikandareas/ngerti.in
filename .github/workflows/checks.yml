@@ -113,7 +113,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkit2gtk-driver xvfb
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkit2gtk-driver xvfb libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-pipewire
       - run: rustup toolchain install 1.99.0 --profile minimal --component clippy,rustfmt
       - run: rustup default 1.99.0
       - run: bun install --frozen-lockfile
@@ -133,6 +133,16 @@ jobs:
       - name: Test desktop
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: bun run test:desktop
+      - name: Check competing desktop shortcuts on Windows
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Windows' }}
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked --lib windows_hotkey -- --ignored
+        env:
+          NGERTIIN_TEST_SESSION: '1'
+      - name: Exercise the emergency key on a disposable display
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Linux' }}
+        working-directory: apps/desktop/src-tauri
+        run: NGERTIIN_TEST_X11=1 xvfb-run -a cargo test --locked --lib x11_hotkey -- --ignored
       - name: Build installer and verify packaged resources
         id: package
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' }}

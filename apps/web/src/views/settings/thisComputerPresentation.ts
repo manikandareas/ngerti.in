@@ -17,24 +17,27 @@ export const MODES: {
     id: 'client_only',
     title: 'Thin client',
     badge: 'Default',
-    description: 'Agents run on a VPS. This Mac only displays your workspace.',
+    description: 'Bots run on your server. This computer only displays your workspace.',
   },
   {
     id: 'device_bridge',
     title: 'Device bridge',
     badge: 'Private',
-    description: 'VPS agents can control this Mac and its browser. AI credentials stay on the VPS.',
+    description:
+      'Server Bots can use this browser and approved local tools. AI credentials stay on your server.',
   },
   {
     id: 'full_local_runtime',
     title: 'Full local',
-    description: 'Run agents directly on this Mac. Keep it awake while they work.',
+    description: 'Run Bots on this computer. Keep it awake while they work.',
   },
 ]
 
 export const HOST_MESSAGES: Partial<Record<DesktopRuntimeStatus['phase'], string>> = {
-  'cli-conflict': t('Ngertiin CLI is already active on this Mac; resolve the conflict above.'),
-  'memory-pressure': t('Local runtime is off because the Mac is low on memory.'),
+  'cli-conflict': t(
+    'Ngertiin CLI is already active on this computer. Choose which app should stay connected.',
+  ),
+  'memory-pressure': t('Local runtime stopped because this computer is low on memory.'),
   'memory-measurement-unavailable': t(
     'Local runtime is off because memory usage could not be measured.',
   ),

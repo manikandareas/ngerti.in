@@ -5,6 +5,8 @@ mod child_env;
 mod credential_store;
 mod cua_guard;
 mod desktop_session;
+#[cfg(not(target_os = "macos"))]
+mod emergency_shortcut;
 mod gateway;
 mod host;
 #[cfg(target_os = "linux")]

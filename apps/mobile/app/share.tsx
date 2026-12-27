@@ -64,19 +64,20 @@ function Incoming() {
       note={`${server.name} · ${server.user.name} · ${server.origin}`}
       share={{
         files: draft.files,
-        send: (bot, rows, text) => {
+        send: async (bot, rows, text) => {
           if (sent.current || servers.active() !== server || !servers.signedIn(server.id)) return
+          sent.current = true
           let chat: string
 
           try {
-            chat = give(bot, rows, text, draft.files)
+            chat = await give(bot, rows, text, draft.files)
           } catch {
+            sent.current = false
             snack.show({ text: words.pickFailed })
 
             return
           }
-          sent.current = true
-          router.replace(`/chat/${chat}`)
+          if (servers.active() === server) router.replace(`/chat/${chat}`)
         },
       }}
     />

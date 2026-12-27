@@ -5,7 +5,7 @@ import { AppState } from 'react-native'
 import { queryClient } from '../../api/queries'
 import { servers } from '../../api/servers'
 
-import { useDecisions } from './use-decisions'
+import { DecisionProvider, useDecisions } from './use-decisions'
 
 import type { ReactNode } from 'react'
 import type { AppStateStatus } from 'react-native'
@@ -33,7 +33,9 @@ const appStateListeners = jest
   .addEventListener.mock.calls.map(([, listener]) => listener as (status: AppStateStatus) => void)
 
 const wrapper = ({ children }: { children: ReactNode }) => (
-  <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+  <QueryClientProvider client={queryClient}>
+    <DecisionProvider>{children}</DecisionProvider>
+  </QueryClientProvider>
 )
 const iso = (at: number) => new Date(at).toISOString()
 

@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router'
+import { useIsFocused, useRouter } from 'expo-router'
 import {
   AlertCircle,
   CalendarDays,
@@ -6,7 +6,6 @@ import {
   CircleHelp,
   GitPullRequest,
   ListFilter,
-  Plus,
   Search,
   X,
 } from 'lucide-react-native'
@@ -34,7 +33,6 @@ import { titleOf } from '../deck/title'
 import { useDecisions } from '../deck/use-decisions'
 import { nowRows } from '../office/now'
 import { Profile, WorkspaceMenu } from '../shell/workspace'
-import { newTask } from '../talk/new-task'
 
 import { BoardView } from './board-view'
 import { GoalsView } from './goals-view'
@@ -81,9 +79,10 @@ function Overview({ onRoutines }: { onRoutines: () => void }) {
   const router = useRouter()
   const { waiting } = useDecisions()
   const { coming } = useToday()
-  const { data, refetch, isError } = useConversations()
+  const focused = useIsFocused()
+  const { data, refetch, isError } = useConversations({ enabled: focused })
   const pull = usePull(refetch)
-  const now = useNow(60_000)
+  const now = useNow(60_000, focused)
   const [only, setOnly] = useState(false)
   const [query, setQuery] = useState<string>()
   const words = copy().mobile
@@ -218,13 +217,6 @@ function Overview({ onRoutines }: { onRoutines: () => void }) {
           ) : undefined
         }
       />
-      <Press
-        className="mx-4 my-2 min-h-12 flex-row items-center justify-between rounded-full bg-surface-sunken px-5"
-        onPress={() => newTask.write()}
-      >
-        <T className="text-secondary">{words.quick}</T>
-        <Icon of={Plus} />
-      </Press>
     </View>
   )
 }

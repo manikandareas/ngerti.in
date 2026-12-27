@@ -1,4 +1,4 @@
-import { botOf, botOfChat, botStates, byId, faceOf, facesOf, isBot } from './bots'
+import { botOf, botOfChat, botStates, byId, chatWith, faceOf, facesOf, isBot } from './bots'
 import { plain } from './plain'
 
 import type { BotState } from './bots'
@@ -37,6 +37,16 @@ export type Thread = {
   at: number
   unread: boolean
   canArchive: boolean
+}
+
+/** The usual home chat needs neither activity summaries nor every message preview. */
+export function homeChat(rows: readonly AgentConversation[]): string | undefined {
+  const chief = rows.find((row) => row.isChiefOfStaff && isBot(row) && !row.archivedAt)
+
+  if (chief) return chatWith(chief.sessionId, rows)
+  const list = threads(rows, new Set())
+
+  return (list.find((thread) => thread.bot) ?? list[0])?.id
 }
 
 /** The chats a person has: one per Bot, and the groups. Tasks have their own tab. */

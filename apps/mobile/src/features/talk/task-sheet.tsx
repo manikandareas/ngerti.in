@@ -11,6 +11,7 @@ import { Face } from '../../kit/face'
 import { haptics } from '../../kit/haptics'
 import { Press } from '../../kit/press'
 import { BottomSheet } from '../../kit/sheet'
+import { snack } from '../../kit/snack'
 import { Empty } from '../../kit/state'
 import { T } from '../../kit/text'
 import { botOf, byId, faceOf, needsSetup } from '../chat/bots'
@@ -41,13 +42,14 @@ export function Compose({
 }: Start & {
   share?: {
     files: Outgoing['files']
-    send: (bot: string, rows: AgentConversation[], text: string) => void
+    send: (bot: string, rows: AgentConversation[], text: string) => Promise<void>
   }
 }) {
   const router = useRouter()
   const rows = useConversations().data ?? []
   const quiet = useCSSVariable('--color-tertiary') as string
   const [text, setText] = useState(start)
+  const [sending, setSending] = useState(false)
   // `to` may be a chat, or a Task of the Bot.
   const from = rows.find(({ sessionId }) => sessionId === to)
   const [meant] = useState(() => from && botOf(from, byId(rows))?.sessionId)
@@ -82,6 +84,7 @@ export function Compose({
           return (
             <Press
               key={one.sessionId}
+              disabled={sending}
               haptic
               accessibilityRole="radio"
               accessibilityState={{ checked: on }}
@@ -113,6 +116,7 @@ export function Compose({
       ))}
       <TextInput
         autoFocus={!share}
+        editable={!sending}
         multiline
         value={text}
         onChangeText={(next) => {
@@ -129,16 +133,23 @@ export function Compose({
         <SetupBot />
       ) : (
         <BigButton
-          disabled={!recipient || (!text.trim() && !share?.files.length)}
-          onPress={() => {
+          disabled={sending || !recipient || (!text.trim() && !share?.files.length)}
+          onPress={async () => {
+            if (sending) return
             if (share) {
-              if (selected) share.send(selected.sessionId, rows, text.trim())
+              if (selected) {
+                setSending(true)
+                await share.send(selected.sessionId, rows, text.trim())
+                setSending(false)
+              }
 
               return
             }
             // The button stays on screen while the sheet leaves.
             if (!newTask.now().open) return
-            const chat = give(bot.sessionId, rows, text.trim())
+            const chat = await give(bot.sessionId, rows, text.trim()).catch(() => undefined)
+
+            if (!chat) return snack.show({ text: copy().chat.notSent })
 
             haptics.success()
             newTask.keep('', bot.sessionId)
@@ -146,7 +157,7 @@ export function Compose({
             router.push(`/chat/${chat}`)
           }}
         >
-          {recipient ? words.to(recipient.title) : words.who}
+          {sending ? copy().chat.sending : recipient ? words.to(recipient.title) : words.who}
         </BigButton>
       )}
     </View>

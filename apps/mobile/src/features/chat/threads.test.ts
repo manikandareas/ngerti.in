@@ -1,4 +1,4 @@
-import { threads, waitingCounts } from './threads'
+import { homeChat, threads, waitingCounts } from './threads'
 
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
 
@@ -64,4 +64,16 @@ test('drawer counts each decision under its Bot and keeps group requests separat
       ['group', 1],
     ]),
   )
+})
+
+test('home prefers the chief’s direct chat, then a Bot, then a group', () => {
+  const chief = { ...mochi, isChiefOfStaff: true }
+  const group = row('group', { kind: 'channel', group: true })
+  const other = row('other', { avatar: 'pixel' })
+
+  expect(homeChat([group, other, chief, chat])).toBe('chat')
+  expect(homeChat([group, other, chief])).toBe('mochi')
+  expect(homeChat([group, other])).toBe('other')
+  expect(homeChat([group])).toBe('group')
+  expect(homeChat([])).toBeUndefined()
 })

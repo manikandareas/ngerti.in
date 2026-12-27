@@ -1,7 +1,7 @@
 import { Canvas, Image as Drawing } from '@shopify/react-native-skia'
 import { useIsFocused } from 'expo-router'
 import { useEffect } from 'react'
-import { AppState, Image, PixelRatio, View } from 'react-native'
+import { Image, PixelRatio, View } from 'react-native'
 import { useReducedMotion, useSharedValue } from 'react-native-reanimated'
 
 import { CRISP, everyFrame, frame, stillFace } from './face-frames'
@@ -37,6 +37,7 @@ export function Sprite({
     return (
       <View className="overflow-hidden rounded-full bg-black">
         <Image
+          resizeMethod="resize"
           source={{ uri: photo }}
           accessibilityIgnoresInvertColors
           style={{ width: size, height: size, opacity: dark ? 0.45 : 1 }}
@@ -78,7 +79,6 @@ function MovingSprite({ avatar, size, state }: { avatar: string; size: number; s
     // The canvas may still draw the last two images, so each lives a little longer than its frame.
     const shown: SkImage[] = []
     const paint = (now: number) => {
-      if (AppState.currentState !== 'active' && shown.length) return
       const next = frame(avatar, state, now, since)
 
       if (!next) return

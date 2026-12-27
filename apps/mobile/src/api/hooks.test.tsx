@@ -4,7 +4,7 @@ import { AppState } from 'react-native'
 
 import { keyOf, usePages } from '../features/account/query'
 
-import { useConversations, useTeamEvents } from './hooks'
+import { useConversations, useRoutines, useTeamEvents } from './hooks'
 import { queryClient } from './queries'
 import { servers } from './servers'
 
@@ -13,6 +13,9 @@ import type { AppStateStatus } from 'react-native'
 
 const mockFetch = jest.fn<Promise<Response>, [string, RequestInit]>()
 
+let mockFocused = true
+
+jest.mock('expo-router', () => ({ useIsFocused: () => mockFocused }))
 jest.mock('expo/fetch', () => ({
   fetch: (url: string, init: RequestInit) => mockFetch(url, init),
 }))
@@ -45,6 +48,7 @@ const page = (rows: unknown[], nextCursor: string | null = null) => ({
 beforeEach(async () => {
   jest.useFakeTimers()
   mockFetch.mockReset()
+  mockFocused = true
   await servers.add(
     { id: 's', origin: 'https://a', name: 's', user: { id: 'u', name: 'u' }, teamId: 't' },
     'nus_1',
@@ -74,7 +78,7 @@ test('the list joins every page of every listing, newest first', async () => {
     return json(page([row('d', 1), row('a', 5)]))
   })
 
-  const { result } = await renderHook(() => useConversations(), { wrapper })
+  const { result } = await renderHook(() => useConversations({ poll: true }), { wrapper })
 
   await waitFor(() => expect(result.current.data).toBeDefined())
   expect(result.current.data?.map((item) => item.sessionId)).toEqual(['b', 'c', 'a', 'd'])
@@ -85,7 +89,7 @@ test('a turn starting outside the phone is picked up even without another event'
   mockFetch.mockImplementation(() =>
     json({ pages: [page([row('a', 1)]), page([]), page([]), page([])] }),
   )
-  const { result } = await renderHook(() => useConversations(), { wrapper })
+  const { result } = await renderHook(() => useConversations({ poll: true }), { wrapper })
 
   await waitFor(() => expect(result.current.data).toHaveLength(1))
   mockFetch.mockImplementation(() =>
@@ -163,4 +167,31 @@ test('the stream follows the foreground and the session', async () => {
 
   await act(() => servers.expire('s'))
   expect(open()).toBe(0)
+})
+
+test('a hidden tab stops polling and catches up on return', async () => {
+  mockFetch.mockImplementation(() => json([]))
+  const { result, rerender } = await renderHook(() => useRoutines(), { wrapper })
+
+  await waitFor(() => expect(result.current.data).toEqual([]))
+  mockFocused = false
+  await rerender({})
+  await act(async () => jest.advanceTimersByTimeAsync(90_000))
+  expect(mockFetch).toHaveBeenCalledTimes(1)
+  mockFocused = true
+  await rerender({})
+  await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(2))
+})
+
+test('opening the stream during restore marks the cache stale without a second read', async () => {
+  const key = ['s', 'conversations', 't']
+
+  queryClient.setQueryData(key, [])
+  mockFetch.mockImplementation(() => Promise.resolve(new Response(new ReadableStream())))
+  const { result } = await renderHook(() => useTeamEvents(), { wrapper })
+
+  await waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1))
+  await act(async () => result.current())
+  expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true)
+  expect(mockFetch).toHaveBeenCalledTimes(1)
 })

@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router'
 import { Laptop, LogOut, ScanFace, Smartphone } from 'lucide-react-native'
 import { useEffect, useState } from 'react'
 import { Alert, View } from 'react-native'
@@ -21,7 +22,7 @@ export function Security() {
   const { status, rows, refetch, signOutDevice } = useSecurity()
   const [locked, setLocked] = useState(lockOn)
   const [name, setName] = useState<string | null>()
-  const now = useNow(60_000)
+  const now = useNow(60_000, useIsFocused())
   const words = copy().security
 
   useEffect(() => {

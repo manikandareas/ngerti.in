@@ -1,4 +1,5 @@
 // Pemakaian: how much of each plan is used, and the last seven days.
+import { useIsFocused } from 'expo-router'
 import { useMemo } from 'react'
 
 import { ApiError } from '../../api/client'
@@ -144,7 +145,7 @@ export function useUsage() {
         })
       ).rows,
   })
-  const now = useNow(60_000)
+  const now = useNow(60_000, useIsFocused())
   const rows = useMemo(
     () => meters(quotas.data ?? [], runtimes.data ?? [], cloud.data ?? null),
     [quotas.data, runtimes.data, cloud.data],

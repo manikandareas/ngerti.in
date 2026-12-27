@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router'
 import { UserPlus, UserX } from 'lucide-react-native'
 import { useState } from 'react'
 import { Alert, Share, TextInput, View } from 'react-native'
@@ -25,7 +26,7 @@ const ROLES: Role[] = ['EDITOR', 'VIEWER', 'ADMINISTRATOR']
 export function Members() {
   const members = useMembers()
   const { status, rows, pending, canInvite, refetch } = members
-  const now = useNow(60_000)
+  const now = useNow(60_000, useIsFocused())
   const [inviting, setInviting] = useState(false)
   const words = copy().members
   const roles = copy().account.roles

@@ -7,7 +7,7 @@ import { EASE_OUT } from './motion'
 import type { PressableProps, StyleProp, ViewStyle } from 'react-native'
 
 const Surface = Animated.createAnimatedComponent(Pressable)
-const TIMING = { duration: 160, easing: EASE_OUT }
+const TIMING = { duration: 110, easing: EASE_OUT }
 
 export type PressProps = Omit<PressableProps, 'style' | 'children'> & {
   children?: React.ReactNode
@@ -17,30 +17,33 @@ export type PressProps = Omit<PressableProps, 'style' | 'children'> & {
   haptic?: boolean
 }
 
-export function Press({
-  still = false,
-  haptic = false,
-  style,
-  onPress,
-  onPressIn,
-  onPressOut,
-  ...props
-}: PressProps) {
+export function Press({ still, haptic, onPress, ...props }: PressProps) {
+  const Component = still ? Pressable : ScalingPress
+
+  return (
+    <Component
+      accessibilityRole="button"
+      {...props}
+      onPress={
+        haptic && onPress
+          ? (event) => {
+              haptics.select()
+              onPress(event)
+            }
+          : onPress
+      }
+    />
+  )
+}
+
+function ScalingPress({ style, onPressIn, onPressOut, ...props }: PressProps) {
   const scale = useSharedValue(1)
   const shrink = useAnimatedStyle(() => ({ transform: [{ scale: scale.get() }] }))
 
   return (
     <Surface
-      accessibilityRole="button"
       {...props}
-      style={still ? style : [style, shrink]}
-      onPress={
-        onPress &&
-        ((event) => {
-          if (haptic) haptics.select()
-          onPress(event)
-        })
-      }
+      style={[style, shrink]}
       onPressIn={(event) => {
         scale.set(withTiming(0.97, TIMING))
         onPressIn?.(event)

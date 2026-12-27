@@ -33,13 +33,15 @@ import type { Thread } from './threads'
 export function Chats() {
   const router = useRouter()
   const [start, setStart] = useState(false)
+  const [visible, setVisible] = useState<Set<string>>(() => new Set())
   const [query, setQuery] = useState('')
   const focused = useIsFocused()
   const { clear } = useInsets()
-  const conversations = useConversations()
+  const conversations = useConversations({ enabled: focused })
   const { waiting } = useDecisions()
   const { hidden, archive } = useArchive()
   const now = useNow(60_000, focused)
+  const listState = useMemo(() => ({ now, focused, visible }), [now, focused, visible])
   const pull = usePull(conversations.refetch)
   const words = copy().chats
   const list = useMemo(
@@ -50,6 +52,13 @@ export function Chats() {
       ),
     [conversations.data, waiting, hidden],
   )
+  const filtered = useMemo(() => {
+    const search = query.trim().toLowerCase()
+
+    return search
+      ? list?.filter((row) => [row.title, row.last?.text].join(' ').toLowerCase().includes(search))
+      : list
+  }, [list, query])
   /** What the Bot or the group waits for, in its own words. */
   const asked = ({ id, bot }: Thread) => {
     const first = waiting.find(({ sessionId }) => sessionId === id || sessionId === bot?.sessionId)
@@ -69,17 +78,19 @@ export function Chats() {
       </TabHeader>
       <SearchField value={query} onChange={setQuery} label={copy().mobile.findChat} />
       <StartSheet open={start} onClose={() => setStart(false)} />
-      {list ? (
+      {filtered ? (
         <FlashList
-          data={list.filter((row) =>
-            [row.title, row.last?.text]
-              .join(' ')
-              .toLowerCase()
-              .includes(query.trim().toLowerCase()),
-          )}
-          extraData={now}
+          data={filtered}
+          onViewableItemsChanged={({ viewableItems }) => {
+            const ids = viewableItems.map(({ item }) => item.id)
+
+            setVisible((old) =>
+              old.size === ids.length && ids.every((id) => old.has(id)) ? old : new Set(ids),
+            )
+          }}
+          extraData={listState}
           ListHeaderComponent={
-            list.length && !query ? <Heading>{copy().mobile.recent}</Heading> : undefined
+            filtered.length && !query ? <Heading>{copy().mobile.recent}</Heading> : undefined
           }
           keyExtractor={({ id }) => id}
           contentContainerStyle={{ paddingBottom: clear }}
@@ -91,7 +102,7 @@ export function Chats() {
                 thread={item}
                 asked={item.state === 'asks' ? asked(item) : ''}
                 now={now}
-                moving={focused}
+                moving={focused && visible.has(item.id)}
                 onOpen={() => router.push(`/chat/${item.id}`)}
               />
             )

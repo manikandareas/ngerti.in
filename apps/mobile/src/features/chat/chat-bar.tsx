@@ -14,13 +14,12 @@ import { ActivityIndicator, View } from 'react-native'
 
 import { useConversations } from '../../api/hooks'
 import { copy } from '../../copy'
+import { SyncNotice } from '../../kit/bars'
 import { IconButton } from '../../kit/buttons'
 import { Faces } from '../../kit/face'
 import { Icon } from '../../kit/icon'
-import { useInsets } from '../../kit/insets'
 import { Press } from '../../kit/press'
 import { T } from '../../kit/text'
-import { useOnline } from '../../kit/use-now'
 import { useProjects } from '../code/groups'
 import { Profile, WorkspaceMenu } from '../shell/workspace'
 
@@ -37,7 +36,6 @@ export function ChatBar({
   queued,
   onOpen,
   onStop,
-  onHeight,
 }: {
   id: string
   chat?: Chat
@@ -47,36 +45,27 @@ export function ChatBar({
   queued: number
   onOpen: () => void
   onStop: () => Promise<void>
-  onHeight: (height: number) => void
 }) {
   const router = useRouter()
-  const { top } = useInsets()
-  const online = useOnline()
   const [stopping, setStopping] = useState(false)
   const words = copy()
   const faces = chat?.members.map((member) => member.face) ?? []
   const name =
     chat?.kind === 'task' ? (run?.name ?? chat.members[0]?.name ?? chat.title) : chat?.title
-  const status = !online
-    ? words.chat.offline
-    : asked
-      ? words.chat.pending
-      : run
-        ? [doing(run), queued && words.mobile.queueCount(queued)].filter(Boolean).join(' · ')
-        : queued
-          ? words.mobile.queued
-          : chat?.progress
+  const status = asked
+    ? words.chat.pending
+    : run
+      ? [doing(run), queued && words.mobile.queueCount(queued)].filter(Boolean).join(' · ')
+      : queued
+        ? words.mobile.queued
+        : chat?.progress
   const attention = asked || run?.asks
   const button =
     'rounded-full border border-line-control/70 bg-surface-raised shadow-[0_1px_4px_rgba(0,0,0,0.055)]'
 
   return (
-    <View
-      pointerEvents="box-none"
-      style={{ top }}
-      onLayout={({ nativeEvent }) => onHeight(nativeEvent.layout.height)}
-      className="absolute inset-x-0 z-10 bg-transparent pb-2"
-    >
+    <View pointerEvents="box-none" className="bg-surface-canvas pb-2">
+      <SyncNotice />
       <View pointerEvents="box-none" className="mx-4 h-11 flex-row items-center justify-between">
         {home ? (
           <WorkspaceMenu className={button} />
@@ -118,7 +107,7 @@ export function ChatBar({
               {!!status && (
                 <>
                   <View
-                    className={`size-1.5 shrink-0 rounded-full ${!online ? 'bg-state-selected' : attention ? 'bg-status-warning' : 'bg-status-success'}`}
+                    className={`size-1.5 shrink-0 rounded-full ${attention ? 'bg-status-warning' : 'bg-status-success'}`}
                   />
                   <T numberOfLines={1} className="shrink text-[13px] text-secondary">
                     {status}
@@ -178,17 +167,15 @@ export function ChatBar({
 
 export function ChatIntro({
   chat,
-  header,
   loading,
   spinner,
 }: {
   chat: Chat
-  header: number
   loading: boolean
   spinner: string
 }) {
   return (
-    <View style={{ paddingTop: header + 12 }}>
+    <View className="pt-3">
       {loading && <ActivityIndicator color={spinner} className="py-4" />}
       {chat.kind === 'task' && (
         <View className="items-center gap-1 px-6 pb-4">

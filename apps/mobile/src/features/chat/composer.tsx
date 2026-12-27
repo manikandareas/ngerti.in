@@ -1,7 +1,7 @@
 // Where a message is written. Nothing typed or picked here is lost before the outbox has it.
-import { ArrowUp, AudioLines, FileText, ListPlus, Mic, Plus, Square, X } from 'lucide-react-native'
+import { ArrowUp, FileText, ListPlus, Mic, Plus, Square, X } from 'lucide-react-native'
 import { useImperativeHandle, useRef, useState } from 'react'
-import { Image, ScrollView, TextInput, View } from 'react-native'
+import { ActivityIndicator, Image, ScrollView, TextInput, View } from 'react-native'
 import { useCSSVariable } from 'uniwind'
 
 import { copy } from '../../copy'
@@ -10,6 +10,7 @@ import { Face } from '../../kit/face'
 import { haptics } from '../../kit/haptics'
 import { Icon } from '../../kit/icon'
 import { Press } from '../../kit/press'
+import { snack } from '../../kit/snack'
 import { T } from '../../kit/text'
 
 import { textOf } from './blocks'
@@ -89,11 +90,12 @@ export function Composer({
   runtime?: React.ReactNode
   onAdd: () => void
   onClearReply: () => void
-  onSend: (message: Pick<Outgoing, 'text' | 'files' | 'mentions'>) => void
+  onSend: (message: Pick<Outgoing, 'text' | 'files' | 'mentions'>) => Promise<void>
   /** Holding the button sends the words into the current reply. */
   onSteer?: (text: string) => Promise<void>
 }) {
   const input = useRef<TextInputInstance>(null)
+  const [sending, setSending] = useState(false)
   const [draft, keep] = useState(() => unsent.get(chatId) ?? EMPTY)
   const quiet = useCSSVariable('--color-tertiary') as string
   const words = copy().chat
@@ -123,15 +125,19 @@ export function Composer({
     focus: () => input.current?.focus(),
   }))
 
-  function send() {
+  async function send() {
+    if (sending) return
     const said = text.trim()
 
-    onSend({
-      text: said,
-      files,
-      mentions: namedIn(said, members),
-    })
-    setDraft(EMPTY)
+    setSending(true)
+    try {
+      await onSend({ text: said, files, mentions: namedIn(said, members) })
+      if (unsent.get(chatId) === draft) setDraft(EMPTY)
+    } catch {
+      snack.show({ text: files.length ? words.pickFailed : words.notSent })
+    } finally {
+      setSending(false)
+    }
   }
   const steer =
     onSteer &&
@@ -182,7 +188,9 @@ export function Composer({
               key={file.uri}
               file={file}
               onDrop={() =>
-                !dictating && setDraft({ text, files: files.filter(({ uri }) => uri !== file.uri) })
+                !sending &&
+                !dictating &&
+                setDraft({ text, files: files.filter(({ uri }) => uri !== file.uri) })
               }
             />
           ))}
@@ -198,16 +206,21 @@ export function Composer({
               {reply.text}
             </T>
           </View>
-          <IconButton icon={X} label={words.cancelReply} onPress={onClearReply} />
+          <IconButton
+            icon={X}
+            disabled={sending}
+            label={words.cancelReply}
+            onPress={onClearReply}
+          />
         </View>
       )}
       <View className="flex-row items-end rounded-[28px] border border-line-control/70 bg-surface-sunken p-1">
-        <IconButton icon={Plus} disabled={dictating} label={words.add} onPress={onAdd} />
+        <IconButton icon={Plus} disabled={dictating || sending} label={words.add} onPress={onAdd} />
         <TextInput
           ref={input}
           autoFocus={autoFocus}
           multiline
-          editable={!dictating}
+          editable={!dictating && !sending}
           value={text}
           onChangeText={(next) => setDraft({ text: next, files })}
           accessibilityLabel={hint}
@@ -216,21 +229,23 @@ export function Composer({
           className="max-h-32 min-h-11 min-w-0 flex-1 px-1 py-[10px] text-[16px] leading-[23px] text-primary"
         />
         {!dictating && runtime}
-        {!dictating && (
+        {ready && !dictating && !sending && (
           <IconButton icon={Mic} label={copy().mobile.dictate} onPress={() => void dictate()} />
         )}
-        {dictating || !ready ? (
+        {sending ? (
+          <ActivityIndicator accessibilityLabel={words.sending} className="size-11" />
+        ) : dictating || !ready ? (
           <IconButton
             filled
-            icon={dictating ? Square : AudioLines}
-            label={dictating ? copy().mobile.finish : copy().talk.speak}
+            icon={dictating ? Square : Mic}
+            label={dictating ? copy().mobile.finish : copy().mobile.dictate}
             onPress={() => void dictate()}
           />
         ) : (
           <Press
             onPress={() => {
               haptics.select()
-              send()
+              void send()
             }}
             onLongPress={steer}
             accessibilityLabel={busy ? words.queue : words.send}
@@ -254,6 +269,7 @@ function Attached({ file, onDrop }: { file: Outgoing['files'][number]; onDrop: (
     return (
       <View>
         <Image
+          resizeMethod="resize"
           source={{ uri: file.uri }}
           accessibilityIgnoresInvertColors
           className="size-[72px] rounded-[14px] bg-surface-sunken"

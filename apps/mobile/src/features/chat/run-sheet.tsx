@@ -49,7 +49,7 @@ export function RunSheet({
   /** Missing for a reply that has ended. */
   run?: Run
   /** Only where words can be kept for after this reply. */
-  onQueue?: (text: string) => void
+  onQueue?: (text: string) => Promise<void>
   onSteer?: (text: string) => Promise<void>
   onStop: () => Promise<void>
   onClose: () => void
@@ -59,15 +59,15 @@ export function RunSheet({
   const words = copy().chat
   const said = text.trim()
 
-  async function steer() {
+  async function submit(send: (text: string) => Promise<void>, failure: string) {
     setSending(true)
     try {
-      await onSteer?.(said)
+      await send(said)
       setText('')
       onClose()
     } catch {
       // The words stay in the field.
-      snack.show({ text: words.steerFailed })
+      snack.show({ text: failure })
     } finally {
       setSending(false)
     }
@@ -104,11 +104,7 @@ export function RunSheet({
                 tone="quiet"
                 icon={ListPlus}
                 disabled={!said || sending}
-                onPress={() => {
-                  onQueue(said)
-                  setText('')
-                  onClose()
-                }}
+                onPress={() => void submit(onQueue, words.notSent)}
                 className="flex-1 px-2"
               >
                 {words.queue}
@@ -117,7 +113,7 @@ export function RunSheet({
                 <BigButton
                   icon={CornerDownRight}
                   disabled={!said || sending}
-                  onPress={() => void steer()}
+                  onPress={() => void submit(onSteer, words.steerFailed)}
                   className="flex-1 px-2"
                 >
                   {words.steerNow}

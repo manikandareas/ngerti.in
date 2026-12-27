@@ -5,6 +5,7 @@ import { ArrowDown } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { KeyboardChatScrollView, KeyboardStickyView } from 'react-native-keyboard-controller'
+import { useReducedMotion } from 'react-native-reanimated'
 import { useCSSVariable } from 'uniwind'
 
 import { copy } from '../../copy'
@@ -20,11 +21,11 @@ import { useDecisions } from '../deck/use-decisions'
 import { ChatDock } from '../shell/tab-bar'
 
 import { AddSheet } from './add-sheet'
-import { Bubble } from './bubble'
 import { ChatBar, ChatIntro } from './chat-bar'
 import { Composer, replyTo } from './composer'
 import { HoldSheet } from './hold-sheet'
 import { itemsOf } from './items'
+import { Message, useArrival } from './message'
 import { ChatNotice, TaskPreview } from './notice'
 import { Queue } from './queue'
 import { RunPreview } from './run-preview'
@@ -50,11 +51,13 @@ type ChatScreenProps = {
 
 export function ChatScreen({ id, server, compose, showRun, home = false }: ChatScreenProps) {
   const focused = useIsFocused()
+  const reduced = useReducedMotion()
   const router = useRouter()
   const insets = useInsets()
   const now = useNow(60_000, focused)
   const { waiting } = useDecisions()
-  const data = useChat(id)
+  const [looking, setLooking] = useState<{ run?: string; post?: Post }>()
+  const data = useChat(id, focused, !!looking && !looking.post)
   const { status, chat, posts, firstUnread, older, runs, queue, markRead } = data
   const list = useRef<FlashListRef<Item>>(null)
   const composer = useRef<ComposerHandle>(null)
@@ -62,9 +65,7 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
   const [reply, setReply] = useState<ReturnType<typeof replyTo>>()
   const [held, setHeld] = useState<Post>()
   const [adding, setAdding] = useState(false)
-  const [header, setHeader] = useState(52)
   const [atEnd, setAtEnd] = useState(true)
-  const [looking, setLooking] = useState<{ run?: string; post?: Post }>()
   const spinner = useCSSVariable('--color-tertiary') as string
   const words = copy().chat
   const asked = useMemo(() => {
@@ -77,6 +78,7 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
     [status, posts, firstUnread, asked],
   )
   const last = posts.at(-1)?.id
+  const arrival = useArrival(posts.at(-1), status === 'ready', focused && atEnd)
   const [run] = runs
   const task = chat?.kind === 'task'
   const recipient = chat?.code && chat.members[0]?.name
@@ -133,7 +135,6 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
   return (
     <View className="flex-1 bg-surface-canvas" style={{ paddingTop: insets.top }}>
       <ChatBar
-        onHeight={setHeader}
         id={id}
         chat={chat}
         home={home}
@@ -173,8 +174,6 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
               renderScrollComponent={Scroll}
               contentContainerStyle={{ paddingBottom: 14 }}
               initialScrollIndex={first > 0 ? first : undefined}
-              initialScrollIndexParams={{ viewOffset: -header }}
-              scrollIndicatorInsets={{ top: header }}
               maintainVisibleContentPosition={{
                 autoscrollToBottomThreshold: 0.2,
                 startRenderingFromBottom: first <= 0,
@@ -184,7 +183,7 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
               }}
               onStartReachedThreshold={0.6}
               ListHeaderComponent={
-                <ChatIntro chat={chat} header={header} loading={older.loading} spinner={spinner} />
+                <ChatIntro chat={chat} loading={older.loading} spinner={spinner} />
               }
               ListFooterComponent={
                 <>
@@ -202,9 +201,11 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
                 </Empty>
               }
               ItemSeparatorComponent={Gap}
-              renderItem={({ item }) =>
+              renderItem={({ item, target }) =>
                 item.type === 'post' ? (
-                  <Bubble
+                  <Message
+                    fresh={target === 'Cell' && arrival === item.key}
+                    place={data.livePlace}
                     post={item.post}
                     quote={item.quote}
                     sessionId={id}
@@ -235,7 +236,7 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
                   <IconButton
                     icon={ArrowDown}
                     label={words.newest}
-                    onPress={() => list.current?.scrollToEnd({ animated: true })}
+                    onPress={() => list.current?.scrollToEnd({ animated: !reduced })}
                     className="bg-surface-raised shadow-[0_2px_14px_rgba(0,0,0,0.16)]"
                   />
                 </View>
@@ -253,10 +254,10 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
                   busy={task && runs.length > 0}
                   onAdd={() => setAdding(true)}
                   onClearReply={() => setReply(undefined)}
-                  onSend={(message) => {
-                    data.send({ ...message, reply })
+                  onSend={async (message) => {
+                    await data.send({ ...message, reply })
                     setReply(undefined)
-                    list.current?.scrollToEnd({ animated: true })
+                    list.current?.scrollToEnd({ animated: !reduced })
                   }}
                   onSteer={steered}
                 />

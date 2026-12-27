@@ -123,6 +123,7 @@ export function useMarket(search = '') {
   const q = search.trim()
   const catalog = useTeamQuery({
     key: keyOf('catalog', q),
+    secret: q ? true : undefined,
     // shortcut: the first 48 matches and the featured apps; `search` reaches the rest.
     read: async (api, teamId) => {
       const query = new URLSearchParams({ group: 'apps', q }).toString()

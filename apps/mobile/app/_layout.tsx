@@ -14,6 +14,7 @@ import { persistOptions, queryClient } from '../src/api/queries'
 import { servers } from '../src/api/servers'
 import { forgetDrafts } from '../src/features/chat/composer'
 import { useOutboxDelivery } from '../src/features/chat/use-chat'
+import { DecisionProvider } from '../src/features/deck/use-decisions'
 import { LockGate } from '../src/features/shell/lock-gate'
 import { newTask } from '../src/features/talk/new-task'
 import { TaskSheet } from '../src/features/talk/task-sheet'
@@ -28,15 +29,24 @@ const cover = { presentation: 'fullScreenModal' } as const
 const stage = { statusBarStyle: 'light' } as const
 
 export default function RootLayout() {
+  const restored = useTeamEvents()
+
   return (
     <GestureHandlerRootView className="flex-1">
       <KeyboardProvider>
-        <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
-          <StatusBar style="auto" />
-          <Pages />
-          <TaskSheet />
-          <Snacks />
-          <LockGate />
+        <PersistQueryClientProvider
+          client={queryClient}
+          persistOptions={persistOptions}
+          onSuccess={restored}
+          onError={restored}
+        >
+          <DecisionProvider>
+            <StatusBar style="auto" />
+            <Pages />
+            <TaskSheet />
+            <Snacks />
+            <LockGate />
+          </DecisionProvider>
         </PersistQueryClientProvider>
       </KeyboardProvider>
     </GestureHandlerRootView>
@@ -69,7 +79,6 @@ function Pages() {
     }
   }, [])
   useNotifications()
-  useTeamEvents()
   useOutboxDelivery()
 
   return (

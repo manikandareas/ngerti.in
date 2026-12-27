@@ -1,5 +1,6 @@
-import { useRouter } from 'expo-router'
+import { useIsFocused, useRouter } from 'expo-router'
 import { Laptop, Plus, Settings2 } from 'lucide-react-native'
+import { useMemo } from 'react'
 import { View } from 'react-native'
 
 import { useConversations } from '../../api/hooks'
@@ -14,18 +15,17 @@ import { T } from '../../kit/text'
 import { Profile, WorkspaceMenu } from '../shell/workspace'
 
 import { ChatScreen } from './screen'
-import { threads } from './threads'
+import { homeChat } from './threads'
 
 export function Home() {
   const router = useRouter()
   const server = useServer()?.server
   const { clear } = useInsets()
-  const { data, isError, refetch } = useConversations()
-  const list = threads(data ?? [], new Set())
-  const first = list.find((t) => t.bot?.isChiefOfStaff) ?? list.find((t) => t.bot) ?? list[0]
+  const { data, isError, refetch } = useConversations({ enabled: useIsFocused() })
+  const first = useMemo(() => data && homeChat(data), [data])
   const words = copy()
 
-  if (first) return <ChatScreen home key={first.id} server={server?.id} id={first.id} />
+  if (first) return <ChatScreen home key={first} server={server?.id} id={first} />
 
   return (
     <View className="flex-1 bg-surface-canvas" style={{ paddingBottom: clear }}>

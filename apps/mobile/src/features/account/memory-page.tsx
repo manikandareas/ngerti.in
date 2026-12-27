@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router'
 import { Trash2 } from 'lucide-react-native'
 import { useState } from 'react'
 import { View } from 'react-native'
@@ -20,7 +21,7 @@ export function Memory() {
   const [scope, setScope] = useState<Scope>('personal')
   const memory = useMemory(scope)
   const { status, rows, canForget, hasMore, loadMore, refetch } = memory
-  const now = useNow(60_000)
+  const now = useNow(60_000, useIsFocused())
   const words = copy().memory
   const restore = (id: string) => void say(memory.restore(id), { failed: words.restoreFailed })
   const forget = (id: string) =>

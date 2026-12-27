@@ -5,6 +5,8 @@ import { useCallback } from 'react'
 import { ApiError } from '../../api/client'
 import { keys, queryClient } from '../../api/queries'
 import { stop as abort } from '../../api/turn'
+import { copy } from '../../copy'
+import { snack } from '../../kit/snack'
 
 import { outbox } from './outbox'
 import { pathOf, queueKey, readChat } from './read'
@@ -53,7 +55,7 @@ export function useActions(
       (draft: string) => {
         const found = outbox.list(id).find((one) => one.id === draft)
 
-        if (found) outbox.add(found)
+        if (found) void outbox.add(found).catch(() => snack.show({ text: copy().chat.notSent }))
       },
       [id],
     ),

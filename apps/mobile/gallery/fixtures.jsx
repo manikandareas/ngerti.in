@@ -67,6 +67,7 @@ export const keys = {
 }
 export const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } })
 export const live = { start: done }
+export const useReply = () => undefined
 const modelOption = {
   id: 'model',
   name: 'Model',
@@ -598,7 +599,7 @@ export function useChat(id) {
     stop: async () => run(false),
     steer: done,
     unqueue: async () => enqueue([]),
-    send: ({ text, reply, files }) => {
+    send: async ({ text, reply, files }) => {
       const post = message(text, true, messages.length + 1)
       post.parts.push(...files.map((file) => ({ ...file, type: 'file' })))
       set([...messages, { ...post, reply }])
@@ -643,7 +644,7 @@ export function listen(_, events) {
   return { cancel: noop, finish: async () => words, stop: async () => words }
 }
 export const MAX_FILE_BYTES = 104857600,
-  outbox = { add: noop }
+  outbox = { add: done }
 
 const home = {
   id: 'mac',

@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router'
 import { File, FileArchive, FileImage, FileText, FileVideo } from 'lucide-react-native'
 import { useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
@@ -42,7 +43,7 @@ export function FilesPage() {
   const spinner = useCSSVariable('--color-tertiary') as string
   const [opening, setOpening] = useState<string | null>(null)
   const words = copy().files
-  const now = useNow(60_000)
+  const now = useNow(60_000, useIsFocused())
   const newest = [...rows].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
 
   async function show(row: FileRow) {

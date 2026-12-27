@@ -1,5 +1,13 @@
-import { skipToken, useQueries } from '@tanstack/react-query'
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { replaceEqualDeep } from '@tanstack/react-query'
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react'
 import { AppState } from 'react-native'
 
 import { ApiError } from '../../api/client'
@@ -12,13 +20,14 @@ import { afterDelivery } from '../../system/offer'
 
 import { SNOOZE_MS, answerCall, byUrgency, mergeDecisions } from './decisions'
 import { createHeldAnswer } from './held-answer'
+import { POLL_MS, usePermissions, waitsForCommand } from './use-permissions'
 
 import type { Choice, Decision, PendingPermission, SignIn } from './decisions'
 import type { Answer } from './held-answer'
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
 import type { Server } from '../../api/servers'
+import type { ReactNode } from 'react'
 
-const POLL_MS = 5_000
 const CALM_MS = 30_000
 
 /** `offline`: not sent, the card is back. The other two: the server took no answer any more. */
@@ -155,40 +164,8 @@ function shown(
   return { decisions, failed }
 }
 
-const waitsForCommand = ({ isOwner, runtimeState }: AgentConversation) =>
-  isOwner !== false && !!runtimeState?.requests?.some(({ kind }) => kind === 'agent-permission')
-
-function usePermissions(rows: AgentConversation[]) {
-  const session = useSession()
-  const waiting = rows.filter(waitsForCommand).map(({ sessionId }) => sessionId)
-
-  return useQueries({
-    queries: waiting.map((sessionId) => ({
-      queryKey: keys.permissions(session?.server.id ?? '', sessionId),
-      queryFn: session
-        ? async () =>
-            (
-              await session.api.get<{ permissions: PendingPermission[] }>(
-                `/agent/conversations/${encodeURIComponent(sessionId)}/permissions`,
-                { teamId: session.server.teamId },
-              )
-            ).permissions
-        : skipToken,
-      refetchInterval: POLL_MS,
-      // A command can hold what must never reach the disk.
-      meta: { secret: true },
-    })),
-    combine: (results) => ({
-      loading: results.some((result) => result.isLoading),
-      bySession: Object.fromEntries(
-        waiting.map((sessionId, i) => [sessionId, results[i]?.data ?? []]),
-      ),
-    }),
-  })
-}
-
 /** Everything that waits for this person, and how to answer it. Every screen sees the same list. */
-export function useDecisions(): {
+function useDecisionState(): {
   decisions: Decision[]
   /** Without the cards that only say what happened: what every other screen counts. */
   waiting: Decision[]
@@ -200,7 +177,7 @@ export function useDecisions(): {
   failed: Partial<Record<string, Failure>>
 } {
   const session = useSession()
-  const conversations = useConversations()
+  const conversations = useConversations({ poll: true })
   // Also lists the runs of a Routine, which the conversations leave out.
   const asking = useTeamQuery({
     key: keys.decisions,
@@ -243,10 +220,15 @@ export function useDecisions(): {
       mergeDecisions({ conversations: rows, permissions: bySession, signIns: logins ?? [] }, now),
     [rows, bySession, logins, now],
   )
-  const { decisions, failed } = useMemo(
+  const next = useMemo(
     () => shown(answers, listed, session?.server.id, now),
     [answers, listed, session, now],
   )
+  const [previous, keep] = useState(next)
+  const current = replaceEqualDeep(previous, next)
+
+  if (current !== previous) keep(current)
+  const { decisions, failed } = current
   const waiting = useMemo(
     () => decisions.filter(({ key }) => !failed[key] || failed[key] === 'offline'),
     [decisions, failed],
@@ -279,15 +261,34 @@ export function useDecisions(): {
     [session],
   )
 
-  return {
-    decisions,
-    waiting,
-    loading: conversations.isPending || asking.isPending || loading,
-    answer,
-    undo: (key) => !!session && undo(scoped(session.server.id, key)),
-    settle,
-    failed,
-  }
+  const pending = conversations.isPending || asking.isPending || loading
+
+  return useMemo(
+    () => ({
+      decisions,
+      waiting,
+      loading: pending,
+      answer,
+      undo: (key: string) => !!session && undo(scoped(session.server.id, key)),
+      settle,
+      failed,
+    }),
+    [decisions, waiting, pending, answer, session, settle, failed],
+  )
+}
+
+const Decisions = createContext<ReturnType<typeof useDecisionState> | null>(null)
+
+export function DecisionProvider({ children }: { children: ReactNode }) {
+  return createElement(Decisions.Provider, { value: useDecisionState() }, children)
+}
+
+export function useDecisions() {
+  const state = useContext(Decisions)
+
+  if (!state) throw new Error('DecisionProvider is missing')
+
+  return state
 }
 
 function undo(key: string): boolean {

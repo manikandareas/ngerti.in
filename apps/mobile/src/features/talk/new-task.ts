@@ -64,15 +64,15 @@ export const newTask = {
 }
 
 /** Puts a Task in the outbox, so it also goes out without a connection. Gives its chat. */
-export function give(
+export async function give(
   bot: string,
   rows: readonly AgentConversation[],
   text: string,
   files: Outgoing['files'] = [],
-): string {
+): Promise<string> {
   const sessionId = chatWith(bot, rows)
 
-  outbox.add({
+  await outbox.add({
     id: randomUUID(),
     streamId: randomUUID(),
     sessionId,

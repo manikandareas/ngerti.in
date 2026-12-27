@@ -10,7 +10,8 @@ import {
   Users,
   X,
 } from 'lucide-react-native'
-import { ScrollView, View } from 'react-native'
+import { useMemo } from 'react'
+import { FlatList, View } from 'react-native'
 
 import { useConversations } from '../../api/hooks'
 import { useServer } from '../../api/use-server'
@@ -36,8 +37,12 @@ export function WorkspaceRows({
   const { waiting } = useDecisions()
   const { data } = useConversations()
   const server = useServer()?.server
-  const list = threads(data ?? [], new Set(waiting.map((d) => d.sessionId)))
-  const counts = waitingCounts(data ?? [], waiting)
+  const list = useMemo(() => {
+    const rows = threads(data ?? [], new Set(waiting.map((d) => d.sessionId)))
+
+    return ['bots', ...rows.filter((t) => !t.group), 'groups', ...rows.filter((t) => t.group)]
+  }, [data, waiting])
+  const counts = useMemo(() => waitingCounts(data ?? [], waiting), [data, waiting])
   const choose = (next: () => void) => {
     close()
     next()
@@ -58,87 +63,104 @@ export function WorkspaceRows({
           <Icon of={X} size={17} className="text-secondary" />
         </Press>
       </View>
-      <ScrollView showsVerticalScrollIndicator={false}>
-        <Row
-          drawer
-          lead={<Icon of={Server} size={21} className="text-secondary" />}
-          title={server?.name}
-          note={words.servers.change}
-          end={<Icon of={ChevronDown} size={17} />}
-          onPress={() => choose(() => setSheet('servers'))}
-        />
-        <View className="mt-1.5 rounded-[15px] bg-surface-sunken">
-          <View
-            pointerEvents="none"
-            className="absolute inset-0 rounded-[15px] border border-line-control/60"
-          />
-          <Row
-            drawer
-            title={words.mobile.all}
-            lead={<Icon of={MessageCircle} size={21} className="text-link" />}
-            end={<Icon of={Search} size={18} className="text-secondary" />}
-            onPress={() => go('/chats')}
-          />
-        </View>
-        {[false, true].map((group) => (
-          <View key={String(group)} className={group ? 'mt-2.5 mb-4' : 'mt-[18px] mb-2.5'}>
-            <View className="flex-row items-center justify-between pl-2.5">
-              <T accessibilityRole="header" className="text-[14px] font-semibold text-secondary">
-                {group ? words.mobile.groups : words.search.bots}
-              </T>
-              <IconButton
-                icon={Plus}
-                tone="text-secondary"
-                label={group ? words.mobile.newGroup : words.newBot.title}
-                onPress={group ? () => choose(() => setSheet('group')) : () => go('/bot/new')}
+      <FlatList
+        showsVerticalScrollIndicator={false}
+        data={list}
+        keyExtractor={(item) => (typeof item === 'string' ? item : item.id)}
+        ListHeaderComponent={
+          <>
+            <Row
+              drawer
+              lead={<Icon of={Server} size={21} className="text-secondary" />}
+              title={server?.name}
+              note={words.servers.change}
+              end={<Icon of={ChevronDown} size={17} />}
+              onPress={() => choose(() => setSheet('servers'))}
+            />
+            <View className="mt-1.5 rounded-[15px] bg-surface-sunken">
+              <View
+                pointerEvents="none"
+                className="absolute inset-0 rounded-[15px] border border-line-control/60"
+              />
+              <Row
+                drawer
+                title={words.mobile.all}
+                lead={<Icon of={MessageCircle} size={21} className="text-link" />}
+                end={<Icon of={Search} size={18} className="text-secondary" />}
+                onPress={() => go('/chats')}
               />
             </View>
-            {list
-              .filter((t) => t.group === group)
-              .map((t) => {
-                const count = counts.get(t.bot?.sessionId ?? t.id)
+          </>
+        }
+        renderItem={({ item }) => {
+          if (typeof item === 'string') {
+            const group = item === 'groups'
 
-                return (
-                  <Row
-                    drawer
-                    key={t.id}
-                    title={t.title}
-                    lead={
-                      !group && t.faces.length ? (
-                        <Faces of={t.faces} size={34} />
-                      ) : (
-                        <Icon of={Users} size={21} className="text-secondary" />
-                      )
-                    }
-                    end={
-                      count ? (
-                        <T className="text-[13px] font-medium text-link">
-                          {words.mobile.waitingCount(count)}
-                        </T>
-                      ) : t.unread ? (
-                        <View className="size-2 rounded-full bg-accent-primary" />
-                      ) : null
-                    }
-                    onPress={() => go(t.bot?.isChiefOfStaff ? '/' : `/chat/${t.id}`)}
+            return (
+              <View className={group ? 'mt-5' : 'mt-[18px]'}>
+                <View className="flex-row items-center justify-between pl-2.5">
+                  <T
+                    accessibilityRole="header"
+                    className="text-[14px] font-semibold text-secondary"
+                  >
+                    {group ? words.mobile.groups : words.search.bots}
+                  </T>
+                  <IconButton
+                    icon={Plus}
+                    tone="text-secondary"
+                    label={group ? words.mobile.newGroup : words.newBot.title}
+                    onPress={group ? () => choose(() => setSheet('group')) : () => go('/bot/new')}
                   />
+                </View>
+              </View>
+            )
+          }
+          const t = item
+          const group = t.group
+          const count = counts.get(t.bot?.sessionId ?? t.id)
+
+          return (
+            <Row
+              drawer
+              title={t.title}
+              lead={
+                !group && t.faces.length ? (
+                  <Faces of={t.faces} size={34} />
+                ) : (
+                  <Icon of={Users} size={21} className="text-secondary" />
                 )
-              })}
+              }
+              end={
+                count ? (
+                  <T className="text-[13px] font-medium text-link">
+                    {words.mobile.waitingCount(count)}
+                  </T>
+                ) : t.unread ? (
+                  <View className="size-2 rounded-full bg-accent-primary" />
+                ) : null
+              }
+              onPress={() => go(t.bot?.isChiefOfStaff ? '/' : `/chat/${t.id}`)}
+            />
+          )
+        }}
+        ListFooterComponent={
+          <View className="mt-4">
+            <View className="mx-2.5 mb-2 border-t border-line-control/60" />
+            <Row
+              drawer
+              lead={<Icon of={Laptop} size={21} className="text-secondary" />}
+              title={words.account.pages.computers[0]}
+              onPress={() => go('/account/computers')}
+            />
+            <Row
+              drawer
+              lead={<Icon of={Settings2} size={21} className="text-secondary" />}
+              title={words.mobile.settings}
+              onPress={() => go('/account')}
+            />
           </View>
-        ))}
-        <View className="mx-2.5 mb-2 border-t border-line-control/60" />
-        <Row
-          drawer
-          lead={<Icon of={Laptop} size={21} className="text-secondary" />}
-          title={words.account.pages.computers[0]}
-          onPress={() => go('/account/computers')}
-        />
-        <Row
-          drawer
-          lead={<Icon of={Settings2} size={21} className="text-secondary" />}
-          title={words.mobile.settings}
-          onPress={() => go('/account')}
-        />
-      </ScrollView>
+        }
+      />
     </>
   )
 }

@@ -1,5 +1,6 @@
 // The day's Routines, and the two things a phone does to one.
 import { randomUUID } from 'expo-crypto'
+import { useIsFocused } from 'expo-router'
 import { useCallback, useMemo } from 'react'
 
 import { ApiError } from '../../api/client'
@@ -95,8 +96,9 @@ export const runNow = (id: string, scope?: Server): Promise<string | undefined> 
 export function useToday() {
   const scope = useSession()?.server
   const read = useRoutines()
-  const conversations = useConversations().data
-  const now = useNow(60_000)
+  const focused = useIsFocused()
+  const conversations = useConversations({ enabled: focused }).data
+  const now = useNow(60_000, focused)
   const { refetch } = read
   const day = useMemo(
     () => timeline(read.data ?? [], conversations ?? [], now, scope),

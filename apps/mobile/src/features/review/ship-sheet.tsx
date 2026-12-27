@@ -12,6 +12,7 @@ import { haptics } from '../../kit/haptics'
 import { Icon } from '../../kit/icon'
 import { Row } from '../../kit/rows'
 import { BottomSheet } from '../../kit/sheet'
+import { snack } from '../../kit/snack'
 import { Switch } from '../../kit/switch'
 import { T } from '../../kit/text'
 import { outbox } from '../chat/outbox'
@@ -98,15 +99,19 @@ function Fix({
     <View className="gap-5 px-6 pb-2">
       <T className="leading-relaxed text-secondary">{words.fixNote}</T>
       <BigButton
-        onPress={() => {
-          outbox.add({
-            id: randomUUID(),
-            streamId: randomUUID(),
-            sessionId: id,
-            text: asMessage(comments),
-            files: [],
-            at: Date.now(),
-          })
+        onPress={async () => {
+          try {
+            await outbox.add({
+              id: randomUUID(),
+              streamId: randomUUID(),
+              sessionId: id,
+              text: asMessage(comments),
+              files: [],
+              at: Date.now(),
+            })
+          } catch {
+            return snack.show({ text: copy().chat.notSent })
+          }
           haptics.success()
           onSent()
         }}

@@ -1,5 +1,5 @@
 // Everything that is set up once and visited now and then.
-import { useRouter } from 'expo-router'
+import { useIsFocused, useRouter } from 'expo-router'
 import { openBrowserAsync } from 'expo-web-browser'
 import {
   Bell,
@@ -79,7 +79,7 @@ export function Account() {
   const account = useAccount()
   const server = useServer()?.server
   const web = useServerConfig().data?.webUrl ?? server?.origin
-  const now = useNow(60_000)
+  const now = useNow(60_000, useIsFocused())
   const [switching, setSwitching] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const { person, role, teamName, deletion } = account

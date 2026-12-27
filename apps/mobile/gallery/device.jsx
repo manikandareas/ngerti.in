@@ -310,7 +310,8 @@ export const impactAsync = done,
 export const setStringAsync = done,
   getStringAsync = async () => '123456'
 export const shareAsync = done,
-  openBrowserAsync = done,
+  WebBrowserResultType = { OPENED: 'opened' },
+  openBrowserAsync = async () => ({ type: 'dismiss' }),
   openAuthSessionAsync = done
 export const requestCameraPermissionsAsync = async () => ({ granted: true })
 export const useCameraPermissions = () => [{ granted: true }, requestCameraPermissionsAsync]

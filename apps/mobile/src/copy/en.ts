@@ -2,6 +2,8 @@ import type { id } from './id'
 
 export const en: typeof id = {
   mobile: {
+    disconnected: 'Server unavailable',
+    synced: (at) => `Last synced ${at}`,
     missingModel: 'This model is unavailable. Choose another model or runtime.',
     queueCount: (count: number) => `${String(count)} queued`,
     moveTicket: 'Move',
@@ -52,12 +54,11 @@ export const en: typeof id = {
     attention: 'Needs attention',
     active: 'In progress',
     recent: 'Recent',
-    quick: 'Add a task…',
     dictate: 'Dictate message',
     finish: 'Finish dictation',
     routines: 'Routines',
     noWork: 'No active tasks.',
-    findChat: 'Search Bots, groups, or messages',
+    findChat: 'Names or latest messages',
     filter: 'Filter',
     codeFilter: 'Filter Code',
     queued: 'Queued',
@@ -164,7 +165,7 @@ export const en: typeof id = {
     members: (names: string) => `${names}, and you`,
     worksOn: (device: string) => `Works on ${device}`,
     asleep: (device: string) => `${device} is asleep`,
-    offline: 'Offline, messages go out later',
+    offline: 'Offline',
     gone: 'This chat is gone, or you don’t have access to it.',
     readOnly: 'You can only read this chat.',
     empty: (name: string) => `This is the start of your chat with ${name}.`,
@@ -298,7 +299,7 @@ export const en: typeof id = {
     terminal: 'Terminal',
     changes: 'See the code changes',
     ready: 'Ready for you',
-    running: 'Open',
+    open: 'Open',
     snoozed: 'Snoozed',
     done: 'Done',
     read: (files) => (files === 1 ? 'Read 1 changed file' : `Read ${String(files)} changed files`),
@@ -316,7 +317,7 @@ export const en: typeof id = {
       asks: 'Needs input',
       ready: 'Something new',
       failed: 'Interrupted',
-      idle: 'You have read it',
+      idle: 'Read',
     },
   },
   review: {
@@ -871,7 +872,7 @@ export const en: typeof id = {
   },
   search: {
     title: 'Search',
-    hint: 'Bots, chats, Tasks or settings',
+    hint: 'Names, titles or settings',
     recent: 'Searched before',
     clear: 'Clear',
     bots: 'Bots',

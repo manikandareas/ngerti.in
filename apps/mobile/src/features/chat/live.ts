@@ -14,7 +14,7 @@ import type { Turn } from './turns'
 import type { RuntimeExecution } from '../../../../web/src/lib/runtimeExecution'
 import type { ChatBody, TurnEvent } from '../../api/turn'
 
-type Live = { turn: Turn; received: number; hearing?: AbortController }
+type Live = { turn: Turn; layout?: Turn; received: number; hearing?: AbortController }
 
 const text = (value: unknown) => (typeof value === 'string' ? value : undefined)
 
@@ -28,10 +28,19 @@ const lost = new Map<string, number>()
 const listeners = new Set<() => void>()
 const keyOf = ({ server, id }: Place) => `${server.id} ${id}`
 
-function set(key: string, live: Live | undefined): void {
+let paint: ReturnType<typeof setTimeout> | undefined
+
+function notify() {
+  clearTimeout(paint)
+  paint = undefined
+  for (const listener of listeners) listener()
+}
+
+function set(key: string, live: Live | undefined, typing = false): void {
   if (live) lives.set(key, live)
   else lives.delete(key)
-  for (const listener of listeners) listener()
+  if (typing) paint ??= setTimeout(notify, 32)
+  else notify()
 }
 
 /** The connection broke or the server no longer has the stream. It says nothing about the reply. */
@@ -97,10 +106,16 @@ async function hear(
       }
       if (!mine()) return
       const { turn } = live
+      const typing =
+        (event.type === 'text-delta' || event.type === 'reasoning-delta') &&
+        turn.messages.at(-1)?.state === 'streaming' &&
+        !!turn.messages.at(-1)?.parts.length
 
       live = {
         hearing,
         received: live.received + 1,
+        // Keep the list snapshot stable. Only the open bubble reads the growing text.
+        layout: typing ? (live.layout ?? turn) : undefined,
         turn: {
           ...turn,
           runtime:
@@ -110,7 +125,7 @@ async function hear(
           messages: applyEvent(turn.messages, event, streamId),
         },
       }
-      set(key, live)
+      set(key, live, typing)
     },
   })
 
@@ -122,16 +137,28 @@ async function hear(
   }
   if (!mine()) return
   // With nobody there the stored copy counts, once someone comes.
-  if (end === 'stopped') set(key, watched.get(key) ? { ...live, hearing: undefined } : undefined)
+  if (end === 'stopped')
+    set(key, watched.get(key) ? { ...live, layout: undefined, hearing: undefined } : undefined)
   else if (broke) {
     lost.set(streamId, (lost.get(streamId) ?? 0) + 1)
     set(key, undefined)
-  } else set(key, { ...live, hearing: undefined, turn: { ...live.turn, ended: true } })
+  } else
+    set(key, {
+      ...live,
+      layout: undefined,
+      hearing: undefined,
+      turn: { ...live.turn, ended: true },
+    })
   refresh(place)
 }
 
 export const live = {
   get: (place: Place): Turn | undefined => lives.get(keyOf(place))?.turn,
+  layout(place: Place): Turn | undefined {
+    const current = lives.get(keyOf(place))
+
+    return current?.layout ?? current?.turn
+  },
 
   /** Listens to a reply that already runs, from where it was left. */
   follow(place: Place, streamId: string): void {
@@ -195,5 +222,14 @@ export const live = {
   },
 }
 
-export const useLive = (place: Place | undefined): Turn | undefined =>
-  useSyncExternalStore(live.subscribe, () => place && live.get(place))
+const idle = () => () => undefined
+
+export const useLive = (place: Place | undefined, focused: boolean): Turn | undefined =>
+  useSyncExternalStore(focused ? live.subscribe : idle, () => place && live.layout(place))
+
+export const useReply = (place: Place, id: string) =>
+  useSyncExternalStore(live.subscribe, () => {
+    const last = live.get(place)?.messages.at(-1)
+
+    return last?.id === id ? last.parts : undefined
+  })

@@ -1,4 +1,5 @@
 // The Code tab: a person's Tasks, grouped by what they can do about them from a phone.
+import { useIsFocused } from 'expo-router'
 import { useMemo } from 'react'
 
 import { useConversations, useTeamQuery } from '../../api/hooks'
@@ -24,7 +25,7 @@ export type Task = {
   at: number
   conversation: AgentConversation
 }
-export type Tasks = { ready: Task[]; running: Task[]; snoozed: Task[]; done: Task[] }
+export type Tasks = { ready: Task[]; running: Task[]; open: Task[]; snoozed: Task[]; done: Task[] }
 
 const CALM_MS = 30_000
 
@@ -53,8 +54,7 @@ export function groupOf(row: AgentConversation, now: number): keyof Tasks {
   // A live run waiting for input belongs above the collapsed shelves too.
   if (asks(row) || (!isRunning(row) && unread(row))) return 'ready'
 
-  // Running: still open. Also holds a Task that was read and not settled (state `idle`).
-  return 'running'
+  return isRunning(row) ? 'running' : 'open'
 }
 
 export function groupTasks(
@@ -63,7 +63,7 @@ export function groupTasks(
   projects?: ReadonlyMap<string, string>,
 ): Tasks {
   const rows = byId(conversations)
-  const tasks: Tasks = { ready: [], running: [], snoozed: [], done: [] }
+  const tasks: Tasks = { ready: [], running: [], open: [], snoozed: [], done: [] }
 
   for (const row of conversations) {
     const { workspace } = row
@@ -111,14 +111,16 @@ export type Project = {
 export const useProjects = (): UseQueryResult<Project[]> =>
   useTeamQuery({
     key: keys.projects,
+    enabled: useIsFocused(),
     read: (api, teamId) => api.get('/agent/projects', { teamId }),
   })
 
 /** `undefined` until the conversations are read. */
 export function useCodeTasks(): Tasks | undefined {
-  const conversations = useConversations().data
+  const focused = useIsFocused()
+  const conversations = useConversations({ enabled: focused }).data
   const projects = useProjects().data
-  const now = useNow(CALM_MS)
+  const now = useNow(CALM_MS, focused)
 
   return useMemo(
     () =>

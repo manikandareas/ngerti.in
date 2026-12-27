@@ -53,6 +53,7 @@ export function Picture({
         className="my-1"
       >
         <Image
+          resizeMethod="resize"
           source={{ uri }}
           accessibilityIgnoresInvertColors
           onLoad={({ nativeEvent: { source } }) => {

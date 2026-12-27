@@ -1,4 +1,5 @@
 // Komputer: each Computer with what runs on it.
+import { useIsFocused } from 'expo-router'
 import { useMemo } from 'react'
 
 import { useConversations, useTeamQuery } from '../../api/hooks'
@@ -110,16 +111,19 @@ export function computerRows(
 
 /** Call `refetch` after `useWake` reports back. */
 export function useComputers() {
+  const focused = useIsFocused()
   const devices = useTeamQuery({
     key: keyOf('devices', 'metrics'),
     read: async (api, teamId) =>
       (await api.get<AgentDeviceList>('/agent/devices', { teamId, metrics: true })).devices,
+    enabled: focused,
     every: () => QUIET_MS,
   })
   const runtimes = useTeamQuery({
     key: keyOf('runtimes'),
     read: async (api, teamId) =>
       (await api.get<{ runtimes: Runtime[] }>(`${teamPath(teamId)}/agent-runtimes`)).runtimes,
+    enabled: focused,
     every: () => QUIET_MS,
   })
   const conversations = useConversations()

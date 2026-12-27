@@ -1,7 +1,7 @@
 // Hold to talk, slide to a Bot, let go to send. A tap writes instead.
 import { useRouter } from 'expo-router'
 import { Mic, Plus } from 'lucide-react-native'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import {
   GestureDetector,
@@ -60,7 +60,7 @@ export function Talk({ onTap = newTask.write, label }: { onTap?: () => void; lab
   const words = copy().talk
   // While the finger is down nobody changes seats, whatever the Bots do meanwhile.
   const [party, setParty] = useState<ReturnType<typeof crew>>()
-  const bots = party ?? crew(rows ?? [])
+  const bots = useMemo(() => party ?? crew(rows ?? []), [party, rows])
   const first = bots.at(0)
   const seats = seated(bots)
   const baseY = height - bottom - 31
@@ -158,7 +158,9 @@ export function Talk({ onTap = newTask.write, label }: { onTap?: () => void; lab
     close()
     if (!said || !bot) return snack.show({ text: words.nothing })
     if (needsSetup(bot)) return newTask.write({ text: said, to: bot.sessionId })
-    const chat = give(bot.sessionId, rows ?? [], said)
+    const chat = await give(bot.sessionId, rows ?? [], said).catch(() => undefined)
+
+    if (!chat) return newTask.write({ text: said, to: bot.sessionId, note: words.broken })
 
     haptics.success()
     snack.show({ text: words.sent(bot.title), see: () => router.push(`/chat/${chat}`) })

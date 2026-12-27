@@ -1,5 +1,6 @@
 // One clock for every moving face, so ten Bots cost one timer and stop together.
 import { AlphaType, ColorType, FilterMode, MipmapMode, Skia } from '@shopify/react-native-skia'
+import { AppState } from 'react-native'
 
 import { GRID, renderPixels, samplePose } from '../../../../packages/pixel-avatar/engine'
 import { resolvePixelAvatar } from '../../../../packages/pixel-avatar/recipe'
@@ -15,19 +16,31 @@ const FRAME_MS = 83
 const painters = new Set<(now: number) => void>()
 let timer: ReturnType<typeof setInterval> | undefined
 
-export function everyFrame(paint: (now: number) => void) {
-  painters.add(paint)
-  timer ??= setInterval(() => {
+let subscription: ReturnType<typeof AppState.addEventListener> | undefined
+
+function syncClock(status: typeof AppState.currentState) {
+  clearInterval(timer)
+  timer = undefined
+  if (status !== 'active') return
+  timer = setInterval(() => {
     const now = Date.now()
 
     painters.forEach((painter) => painter(now))
   }, FRAME_MS)
+}
+
+export function everyFrame(paint: (now: number) => void) {
+  painters.add(paint)
+  if (painters.size === 1) {
+    syncClock(AppState.currentState)
+    subscription = AppState.addEventListener('change', syncClock)
+  }
 
   return () => {
     painters.delete(paint)
     if (painters.size) return
-    clearInterval(timer)
-    timer = undefined
+    subscription?.remove()
+    syncClock('background')
   }
 }
 
@@ -80,7 +93,9 @@ export function stillFace(recipe: string, pixels: number): string {
     )
   const uri = `data:image/png;base64,${surface.makeImageSnapshot().encodeToBase64()}`
 
-  if (stills.size > 200) stills.clear()
+  const oldest = stills.keys().next().value
+
+  if (stills.size >= 200 && oldest !== undefined) stills.delete(oldest)
   stills.set(key, uri)
 
   return uri

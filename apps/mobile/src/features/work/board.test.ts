@@ -18,6 +18,7 @@ import type { ReactNode } from 'react'
 
 const mockFetch = jest.fn<Promise<Response>, [string, RequestInit]>()
 
+jest.mock('expo-router', () => ({ useIsFocused: () => true }))
 jest.mock('expo/fetch', () => ({
   fetch: (url: string, init: RequestInit) => mockFetch(url, init),
 }))

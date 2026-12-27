@@ -1,10 +1,10 @@
 // Upcoming routines followed by today’s runs.
-import { useRouter } from 'expo-router'
+import { useIsFocused, useRouter } from 'expo-router'
 import { Pause, Play } from 'lucide-react-native'
 import { useState } from 'react'
 import { RefreshControl, ScrollView, View } from 'react-native'
 
-import { useConversations, useDevices, useRoutines } from '../../api/hooks'
+import { useConversations, useDevices } from '../../api/hooks'
 import { copy } from '../../copy'
 import { clock } from '../../copy/time'
 import { Face } from '../../kit/face'
@@ -48,10 +48,9 @@ export function Today() {
   const router = useRouter()
   const { clear } = useInsets()
 
-  const { past, coming, status } = useToday()
-  const { refetch } = useRoutines()
+  const { past, coming, status, refresh: refetch } = useToday()
   const pull = usePull(refetch)
-  const rows = useConversations().data ?? []
+  const rows = useConversations({ enabled: useIsFocused() }).data ?? []
   const words = copy().work
 
   if (status === 'loading') return <LoadingRows rows={5} />
@@ -149,7 +148,9 @@ function Again({ run }: { run: PastRun }) {
   const words = copy().work
   const { waking, wake } = useWake()
   const devices = useDevices().data
-  const bot = useConversations().data?.find(({ sessionId }) => sessionId === run.bot?.id)
+  const bot = useConversations({ enabled: useIsFocused() }).data?.find(
+    ({ sessionId }) => sessionId === run.bot?.id,
+  )
   const device = devices?.find(({ deviceId }) => deviceId === deviceOf(bot?.runtimeId))
   const [busy, setBusy] = useState(false)
   const asleep = device?.box?.state === 'paused'

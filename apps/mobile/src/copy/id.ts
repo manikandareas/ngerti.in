@@ -1,6 +1,8 @@
 // Every sentence the app shows, grouped by screen. `en.ts` has the same keys.
 export const id = {
   mobile: {
+    disconnected: 'Server tidak terhubung',
+    synced: (at: string) => `Sinkron terakhir ${at}`,
     missingModel: 'Model ini tidak tersedia. Pilih model atau runtime lain.',
     queueCount: (count: number) => `${String(count)} antrean`,
     moveTicket: 'Pindahkan',
@@ -51,12 +53,11 @@ export const id = {
     attention: 'Perlu perhatian',
     active: 'Sedang berjalan',
     recent: 'Terbaru',
-    quick: 'Tambahkan tugas…',
     dictate: 'Dikte pesan',
     finish: 'Selesai mendikte',
     routines: 'Routine',
     noWork: 'Belum ada tugas aktif.',
-    findChat: 'Cari Bot, grup, atau pesan',
+    findChat: 'Nama atau pesan terakhir',
     filter: 'Filter',
     codeFilter: 'Filter Code',
     queued: 'Dalam antrean',
@@ -165,7 +166,7 @@ export const id = {
     members: (names: string) => `${names}, dan kamu`,
     worksOn: (device: string) => `Bekerja di ${device}`,
     asleep: (device: string) => `${device} sedang tidur`,
-    offline: 'Offline, pesan dikirim nanti',
+    offline: 'Offline',
     gone: 'Percakapan ini sudah tidak ada, atau kamu tidak punya akses.',
     readOnly: 'Kamu hanya bisa membaca percakapan ini.',
     empty: (name: string) => `Ini awal percakapanmu dengan ${name}.`,
@@ -300,7 +301,7 @@ export const id = {
     terminal: 'Terminal',
     changes: 'Lihat perubahan kode',
     ready: 'Siap kamu baca',
-    running: 'Masih terbuka',
+    open: 'Masih terbuka',
     snoozed: 'Ditunda',
     done: 'Selesai',
     read: (files: number) => `Baca ${String(files)} file yang berubah`,
@@ -318,7 +319,7 @@ export const id = {
       asks: 'Perlu jawaban',
       ready: 'Ada yang baru',
       failed: 'Terhenti',
-      idle: 'Sudah kamu baca',
+      idle: 'Dibaca',
     },
   },
   review: {
@@ -894,7 +895,7 @@ export const id = {
   },
   search: {
     title: 'Cari',
-    hint: 'Bot, chat, Task, atau pengaturan',
+    hint: 'Nama, judul, atau pengaturan',
     recent: 'Terakhir dicari',
     clear: 'Bersihkan',
     bots: 'Bot',

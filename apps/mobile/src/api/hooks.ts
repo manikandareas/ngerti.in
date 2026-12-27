@@ -1,5 +1,6 @@
 import { skipToken, useQuery } from '@tanstack/react-query'
-import { useEffect, useSyncExternalStore } from 'react'
+import { useIsFocused } from 'expo-router'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AppState } from 'react-native'
 
 import { useOnline } from '../kit/use-now'
@@ -19,6 +20,8 @@ import type { QueryKey, UseQueryResult } from '@tanstack/react-query'
 const RUNNING_MS = 5_000
 // Computers, Routines and Goals send no events at all.
 const QUIET_MS = 30_000
+// A slow or unsupported stream must not hold the first screen indefinitely.
+const OPEN_STREAM_MS = 450
 const MAX_PAGES = 10
 
 /** A Goal as `GET /agent/goals` lists it. */
@@ -124,23 +127,28 @@ export function useTeamQuery<T>({ key, read, every, secret, enabled = true }: Re
   return useQuery({
     queryKey: active ? key(active.server.id, active.server.teamId) : ['no-server'],
     queryFn: session && enabled ? () => read(session.api, session.server.teamId) : skipToken,
-    refetchInterval: ({ state }) => every?.(state.data) ?? false,
-    ...(secret ? { meta: { secret } } : {}),
+    subscribed: enabled,
+    refetchInterval: enabled && every ? ({ state }) => every(state.data) : false,
+    ...(secret ? { meta: { secret }, gcTime: 5 * 60_000 } : {}),
   })
 }
 
 /** Bots, tasks and groups that are not archived, newest activity first. */
-export const useConversations = (): UseQueryResult<AgentConversation[]> =>
+export const useConversations = ({ poll = false, enabled = true } = {}): UseQueryResult<
+  AgentConversation[]
+> =>
   useTeamQuery({
     key: keys.conversations,
+    enabled,
     read: readConversations,
     // A DM can change before its Bot starts. The server may then go quiet until a decision.
-    every: (rows) => (rows?.some(isRunning) ? RUNNING_MS : QUIET_MS),
+    every: poll ? (rows) => (rows?.some(isRunning) ? RUNNING_MS : QUIET_MS) : undefined,
   })
 
-export const useDevices = (): UseQueryResult<AgentDevice[]> =>
+export const useDevices = (needed = true): UseQueryResult<AgentDevice[]> =>
   useTeamQuery({
     key: keys.devices,
+    enabled: useIsFocused() && needed,
     read: async (api, teamId) =>
       (await api.get<AgentDeviceList>('/agent/devices', { teamId })).devices,
     every: () => QUIET_MS,
@@ -149,6 +157,7 @@ export const useDevices = (): UseQueryResult<AgentDevice[]> =>
 export const useRoutines = (): UseQueryResult<AgentTrigger[]> =>
   useTeamQuery({
     key: keys.routines,
+    enabled: useIsFocused(),
     read: (api, teamId) => api.get(`/teams/${encodeURIComponent(teamId)}/agent-triggers`),
     every: () => QUIET_MS,
   })
@@ -157,6 +166,7 @@ export const useRoutines = (): UseQueryResult<AgentTrigger[]> =>
 export const useGoals = (): UseQueryResult<Goal[]> =>
   useTeamQuery({
     key: keys.goals,
+    enabled: useIsFocused(),
     read: async (api, teamId) =>
       (await api.get<{ goals: Goal[] }>('/agent/goals', { teamId })).goals,
     every: () => QUIET_MS,
@@ -165,6 +175,7 @@ export const useGoals = (): UseQueryResult<Goal[]> =>
 export const useBoards = (): UseQueryResult<Board[]> =>
   useTeamQuery({
     key: keys.boards,
+    enabled: useIsFocused(),
     read: async (api, teamId) =>
       (await api.get<{ boards: Board[] }>('/agent/boards', { teamId })).boards,
   })
@@ -178,7 +189,17 @@ const onAppState = (listener: () => void) => {
 const inForeground = () => AppState.currentState !== 'background'
 
 /** Keeps the lists live. Call it once, in the root layout. */
-export function useTeamEvents(): void {
+export function useTeamEvents() {
+  // Open the stream during cache restore. The first reads then cover the connection gap.
+  const restoring = useRef(true)
+  const [boot] = useState(() => {
+    let connected!: (id: string) => void
+    const ready = new Promise<string>((resolve) => {
+      connected = resolve
+    })
+
+    return { ready, connected }
+  })
   const session = useSession()
   const online = useOnline()
   const foreground = useSyncExternalStore(onAppState, inForeground)
@@ -193,7 +214,10 @@ export function useTeamEvents(): void {
     void watchTeam(
       api,
       server.teamId,
-      (event) => refetches.add(queriesFor(event, server)),
+      (event) => {
+        if ('connected' in event && restoring.current) boot.connected(server.id)
+        else refetches.add(queriesFor(event, server))
+      },
       stop.signal,
     )
 
@@ -201,5 +225,18 @@ export function useTeamEvents(): void {
       stop.abort()
       refetches.stop()
     }
-  }, [session, foreground, online])
+  }, [session, foreground, online, boot])
+
+  return async () => {
+    const id =
+      session && online && foreground
+        ? await Promise.race([
+            boot.ready,
+            new Promise<undefined>((resolve) => setTimeout(resolve, OPEN_STREAM_MS)),
+          ])
+        : undefined
+
+    restoring.current = false
+    if (id) await queryClient.invalidateQueries({ queryKey: [id], refetchType: 'none' })
+  }
 }

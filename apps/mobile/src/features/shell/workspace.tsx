@@ -112,7 +112,7 @@ export function WorkspaceFrame({ children }: { children: React.ReactNode }) {
     Keyboard.dismiss()
     setMounted(true)
     setOpen(true)
-    progress.set(withTiming(1, { duration: reduced ? 0 : 260, easing: EASE_OUT }))
+    progress.set(withTiming(1, { duration: reduced ? 0 : 230, easing: EASE_OUT }))
   }
   const close = () => setOpen(false)
   const start = useSharedValue(1)
@@ -148,7 +148,7 @@ export function WorkspaceFrame({ children }: { children: React.ReactNode }) {
       return () => back.remove()
     }
     progress.set(
-      withTiming(0, { duration: reduced ? 0 : 220, easing: EASE_OUT }, (done) => {
+      withTiming(0, { duration: reduced ? 0 : 190, easing: EASE_OUT }, (done) => {
         if (done) scheduleOnRN(setMounted, false)
       }),
     )

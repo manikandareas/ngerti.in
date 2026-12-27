@@ -44,7 +44,7 @@ test.each([
     { activeRun: {}, inputRequests: [{ status: 'open' }] },
     'ready:asks',
   ],
-  ['running: read and not settled is still open', { readSeq: 2 }, 'running:idle'],
+  ['read and not settled is open', { readSeq: 2 }, 'open:idle'],
   [
     'snoozed: the time has not come',
     { projectOrganization: { snoozedUntil: later } },

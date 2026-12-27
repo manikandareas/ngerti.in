@@ -44,18 +44,17 @@ function parsed(message: AgentPersistedMessage): Message {
   return known
 }
 
-export function useChat(id: string) {
-  const now = useNow(30_000)
+export function useChat(id: string, focused: boolean, details: boolean) {
   const active = useServer()
   const session = useSession()
   const online = useOnline()
   const place = useMemo(() => active && { ...active, id }, [active, id])
-  const rows = useConversations().data
-  const devices = useDevices().data
+  const rows = useConversations({ enabled: focused }).data
   const known = useMemo(() => byId(rows ?? []), [rows])
   const listed = known.get(id)
   const detail = useTeamQuery({
     key: (server) => keys.conversation(server, id),
+    enabled: focused,
     read: (api, teamId) => readChat(api, teamId, id),
   })
   // The list hears of a reply first; the detail has what the list leaves out.
@@ -63,21 +62,24 @@ export function useChat(id: string) {
     () => (detail.data ? { ...detail.data, ...listed } : listed),
     [detail.data, listed],
   )
+  const now = useNow(30_000, focused && !!row?.workspace?.projectId)
   const channel = row?.kind === 'channel'
+  // Only a Task shows its computer outside the details sheet.
+  const devices = useDevices(details || (!!row && !channel && !isBot(row))).data
   const running = row !== undefined && isRunning(row)
   const agents = useTeamQuery({
     key: (server) => agentsKey(server, id),
     read: (api, teamId) => readAgents(api, teamId, id),
-    enabled: channel,
+    enabled: focused && channel,
   }).data
   const queued = useTeamQuery({
     key: (server) => queueKey(server, id),
     read: (api, teamId) => readQueue(api, teamId, id),
-    enabled: row !== undefined && !channel,
+    enabled: focused && row !== undefined && !channel,
     every: () => running && RUNNING_MS,
   }).data
   const { messages: stored, older } = useHistory(id, detail.data)
-  const turn = useLive(place ?? undefined)
+  const turn = useLive(place ?? undefined, focused)
   const version = useSyncExternalStore(outbox.subscribe, outbox.version)
   const viewer = active?.server.user ?? NOBODY
 
@@ -176,6 +178,10 @@ export function useChat(id: string) {
     }
   }, [known, chat, viewer, row?.isOwner, channel, id])
 
+  const drafts = useMemo(
+    () => (version >= 0 && place ? outbox.list(place.id) : []),
+    [version, place],
+  )
   const [posts, setPosts] = useState<Post[]>([])
   const next = useMemo(() => {
     const said = postsOf(
@@ -185,14 +191,12 @@ export function useChat(id: string) {
       !older.more,
     )
     const there = new Set(said.map((post) => post.id))
-    // `version` says that the outbox changed.
-    const drafts = version >= 0 ? outbox.list(id) : []
 
     return [
       ...said,
       ...drafts.filter((draft) => !there.has(draft.id)).map((draft) => draftPost(draft, viewer)),
     ]
-  }, [stored, turn, people, detail.data?.timelineEvents, older.more, version, id, viewer])
+  }, [stored, turn, people, detail.data?.timelineEvents, older.more, drafts, viewer])
   const kept = useMemo(() => sameObjects(posts, next), [posts, next])
 
   // The objects of the last render are what the next one is compared with.
@@ -227,6 +231,7 @@ export function useChat(id: string) {
           : ('loading' as const),
     chat,
     posts: kept,
+    livePlace: focused && place && turn && !turn.ended ? place : undefined,
     firstUnread: fresh?.id === id ? fresh.first : undefined,
     older,
     runs,

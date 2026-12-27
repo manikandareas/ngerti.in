@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router'
 import { View } from 'react-native'
 
 import { copy } from '../../copy'
@@ -12,7 +13,7 @@ import { said, useAudit } from './audit'
 export function Audit() {
   const { status, rows, hasMore, loadMore, refetch } = useAudit()
   const words = copy().audit
-  const now = useNow(60_000)
+  const now = useNow(60_000, useIsFocused())
 
   return (
     <Page title={words.title} refresh={refetch}>

@@ -33,7 +33,7 @@ import { T } from './text'
 import type { ReactNode } from 'react'
 
 const AWAY = 700
-const LEAVE_MS = 220
+const LEAVE_MS = 180
 
 export function BottomSheet({
   open,

@@ -1,3 +1,4 @@
+import { useIsFocused } from 'expo-router'
 import { View } from 'react-native'
 
 import { copy } from '../../copy'
@@ -48,7 +49,7 @@ const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** What is left of one plan. A plan without a limit has no bar: there is nothing to measure. */
 function Left({ meter }: { meter: Quota }) {
-  const now = useNow(60_000)
+  const now = useNow(60_000, useIsFocused())
   const words = copy().usage
   const { provider, name, window, unit, share, resetsAt, offline } = meter
   const title = name ?? (unit ? words.team[unit] : provider === 'cloud' ? words.credit : provider)

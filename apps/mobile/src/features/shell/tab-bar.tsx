@@ -7,6 +7,7 @@ import { copy } from '../../copy'
 import { Icon } from '../../kit/icon'
 import { useInsets } from '../../kit/insets'
 import { Press } from '../../kit/press'
+import { Selection } from '../../kit/segmented'
 import { NewCode } from '../code/new-code'
 import { useDecisions } from '../deck/use-decisions'
 import { newTask } from '../talk/new-task'
@@ -51,7 +52,7 @@ export function Dock({ active, children }: { active: TabName; children: React.Re
   return (
     <>
       <View pointerEvents="box-none" className={keyboard ? 'hidden' : 'absolute inset-0'}>
-        <TabBar>{children}</TabBar>
+        <TabBar active={active}>{children}</TabBar>
         <Talk
           label={
             active === 'work'
@@ -72,7 +73,7 @@ export function Dock({ active, children }: { active: TabName; children: React.Re
   )
 }
 
-export function TabBar({ children }: { children: React.ReactNode }) {
+function TabBar({ active, children }: { active: TabName; children: React.ReactNode }) {
   const { bottom } = useInsets()
 
   return (
@@ -81,6 +82,11 @@ export function TabBar({ children }: { children: React.ReactNode }) {
       style={{ bottom }}
       className="absolute left-4 right-[86px] h-[60px] flex-row rounded-full border border-line-control bg-surface-sheet/95 p-1 shadow-[0_3px_14px_rgba(0,0,0,0.09)]"
     >
+      <Selection
+        index={Object.keys(ICONS).indexOf(active)}
+        count={3}
+        className="bg-state-selected"
+      />
       {children}
     </View>
   )
@@ -102,7 +108,7 @@ export function Tab({
       accessibilityRole="tab"
       accessibilityState={{ selected: isFocused }}
       accessibilityLabel={badge ? `${words[name]}, ${words.waiting(badge)}` : words[name]}
-      className={`flex-1 items-center justify-center rounded-full border ${isFocused ? 'border-transparent bg-state-selected' : 'border-transparent'}`}
+      className="flex-1 items-center justify-center rounded-full active:bg-state-hover"
     >
       <View>
         <Icon

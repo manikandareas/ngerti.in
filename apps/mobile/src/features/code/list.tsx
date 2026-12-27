@@ -28,7 +28,7 @@ import { TaskRow } from './task-row'
 
 import type { Task, Tasks } from './groups'
 
-const GROUPS = ['ready', 'running', 'snoozed', 'done'] as const
+const GROUPS = ['ready', 'running', 'open', 'snoozed', 'done'] as const
 
 type Group = keyof Tasks
 type Entry = { group: Group; task?: Task; shelf?: boolean; count: number }
@@ -50,7 +50,7 @@ export function CodeTasks() {
   const router = useRouter()
   const focused = useIsFocused()
   const { clear } = useInsets()
-  const conversations = useConversations()
+  const conversations = useConversations({ enabled: focused })
   const tasks = useCodeTasks()
   const devices = useDevices().data ?? []
   const { waiting } = useDecisions()
@@ -67,6 +67,7 @@ export function CodeTasks() {
   const headings = {
     ready: labels.attention,
     running: labels.run,
+    open: words.open,
     snoozed: words.snoozed,
     done: words.done,
   }

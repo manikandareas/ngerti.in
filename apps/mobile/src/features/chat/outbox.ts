@@ -99,31 +99,55 @@ async function sendAll(server: string, send: Send): Promise<void> {
 }
 
 const flushing = new Map<string, Promise<void>>()
+// A small follow-up must not overtake a file that is still being copied in the same chat.
+const preparing = new Map<string, Promise<void>>()
 
 /** Messages the active server does not have yet, oldest first. */
 export const outbox = {
   /** Copies the files too, so they outlive the cache they were picked into. */
-  add(draft: Draft): void {
-    const server = servers.active()?.id
+  async add(draft: Draft): Promise<void> {
+    const active = servers.active()
 
-    if (!server) throw new Error('There is no server to write to.')
+    if (!active) throw new Error('There is no server to write to.')
+    const server = active.id
+    const key = JSON.stringify([server, draft.sessionId])
+    const previous = preparing.get(key)
+    const save = async () => {
+      if (previous) await previous.catch(() => undefined)
+      const current = () => servers.active() === active && servers.signedIn(server)
+      const folder = folderOf(server, draft.id)
+      const files: Draft['files'] = []
 
-    const folder = folderOf(server, draft.id)
+      if (!current()) throw new Error('The account changed while preparing files.')
+      try {
+        if (draft.files.length) folder.create({ intermediates: true, idempotent: true })
+        for (const [index, file] of draft.files.entries()) {
+          const name = String(index)
+          const target = new File(folder, name)
 
-    if (draft.files.length) folder.create({ intermediates: true, idempotent: true })
-    const files = draft.files.map((file, index) => {
-      const name = String(index)
-      const kept = new File(folder, name)
+          if (file.uri !== target.uri) await new File(file.uri).copy(target, { overwrite: true })
+          if (!current()) throw new Error('The account changed while preparing files.')
+          files.push({ ...file, uri: name })
+        }
+        write(server, [
+          ...read(server).filter(({ id }) => id !== draft.id),
+          { ...draft, files, state: undefined, errorCode: undefined },
+        ])
+      } catch (error) {
+        if (draft.files.length && !read(server).some(({ id }) => id === draft.id)) clear(folder)
+        throw error
+      }
+    }
 
-      if (file.uri !== kept.uri) new File(file.uri).copySync(kept, { overwrite: true })
+    const pending = save()
 
-      return { ...file, uri: name }
-    })
-
-    write(server, [
-      ...read(server).filter(({ id }) => id !== draft.id),
-      { ...draft, files, state: undefined, errorCode: undefined },
-    ])
+    if (!previous && !draft.files.length) return pending
+    preparing.set(key, pending)
+    try {
+      await pending
+    } finally {
+      if (preparing.get(key) === pending) preparing.delete(key)
+    }
   },
 
   list(sessionId: string): Draft[] {

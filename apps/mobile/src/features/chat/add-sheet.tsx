@@ -90,7 +90,7 @@ export function AddSheet({
   onMention?: () => void
   onClose: () => void
 }) {
-  const access = useFullAccess(agentId)
+  const access = useFullAccess(open ? agentId : undefined)
   const next = useRef<(() => void) | undefined>(undefined)
   const words = copy().chat
 

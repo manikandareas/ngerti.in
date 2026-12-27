@@ -1,4 +1,5 @@
 // One Board at a time: its columns with their cards, and moving a card.
+import { useIsFocused } from 'expo-router'
 import Storage from 'expo-sqlite/kv-store'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
@@ -241,6 +242,7 @@ function useSelection(server: string, boardId?: string) {
 }
 
 export function useBoard(boardId?: string) {
+  const focused = useIsFocused()
   const scope = useSession()?.server
   const { selected, available, choose, relist, fetching, status } = useSelection(
     scope?.id ?? '',
@@ -251,9 +253,9 @@ export function useBoard(boardId?: string) {
     key: (id, teamId) => boardKey(id, teamId, board ?? ''),
     read: (api, teamId) =>
       api.get<BoardDetail>(`/agent/boards/${encodeURIComponent(board ?? '')}`, { teamId }),
-    enabled: board !== undefined && !fetching && status === 'ready',
+    enabled: focused && board !== undefined && !fetching && status === 'ready',
   })
-  const conversations = useConversations().data
+  const conversations = useConversations({ enabled: focused }).data
   const columns = useMemo(
     () => (detail.data ? columnsOf(detail.data, conversations ?? [], scope) : []),
     [detail.data, conversations, scope],

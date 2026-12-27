@@ -3,31 +3,65 @@ import { chmod, cp, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { verifyLocalRuntime } from "../scripts/local-runtime";
+import { platform, targets } from "../scripts/target";
 import { verifyPackage } from "../scripts/verify-package";
 
 async function runtimeFixture(directory: string) {
-  const adapter = join(directory, "adapters/codex");
-  await mkdir(adapter, { recursive: true });
+  const { programs } = targets[platform()];
+  const providers = ["codex", "claude-code", "opencode", "pi", "muse-code"];
+  await mkdir(directory, { recursive: true });
   const manifest = {
-    openab: "openab",
-    adapters: { codex: { entry: "index.mjs", version: "test" } },
+    openab: programs[1],
+    adapters: Object.fromEntries(
+      providers.map((id) => [id, { entry: "index.mjs", version: "test" }]),
+    ),
   };
   await writeFile(join(directory, "manifest.json"), JSON.stringify(manifest));
-  for (const name of ["node", "openab", "cua-permission", "mac-screen-host"])
-    await writeFile(join(directory, name), "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+  const header = Buffer.alloc(96);
+  switch (platform()) {
+    case "linux-x64":
+      header.set([127, 69, 76, 70, 2, 1]);
+      header.writeUInt16LE(62, 18);
+      break;
+    case "darwin-arm64":
+      header.writeUInt32LE(0xfeedfacf);
+      header.writeUInt32LE(0x100000c, 4);
+      break;
+    case "win32-x64":
+      header.write("MZ");
+      header.writeUInt32LE(64, 60);
+      header.write("PE", 64);
+      header.writeUInt16LE(0x8664, 68);
+      header.writeUInt16LE(0x20b, 88);
+      break;
+  }
+  for (const name of programs) await writeFile(join(directory, name), header, { mode: 0o755 });
   for (const name of [
     "host.mjs",
     "local-session-reader.mjs",
     "local-setup-worker.mjs",
     "runtime-guard.sh",
+    "attachment-job.mjs",
+    "session-home-reclaim-job.mjs",
+    "panel-job.mjs",
+    "desktop-session.mjs",
+    "claude-login.mjs",
+    "claude-usage-probe.mjs",
+    "codex-login.mjs",
+    "opencode-login.mjs",
+    "pi-login.mjs",
     "node-LICENSE",
     "openab-LICENSE",
     "ngertiin-LICENSE",
     "ngertiin-NOTICE",
   ])
     await writeFile(join(directory, name), "runtime fixture");
-  await writeFile(join(adapter, "index.mjs"), "export {}");
-  await writeFile(join(adapter, "mcp-http-bridge.mjs"), "export {}");
+  for (const id of providers) {
+    const adapter = join(directory, "adapters", id);
+    await mkdir(adapter, { recursive: true });
+    await writeFile(join(adapter, "index.mjs"), "export {}");
+    await writeFile(join(adapter, "mcp-http-bridge.mjs"), "export {}");
+  }
 }
 
 test("Tauri packaging checks the current renderer and local runtime host", async () => {
@@ -128,6 +162,16 @@ test("the bundled runtime requires executable binaries and keeps adapters within
   try {
     await runtimeFixture(runtime);
     await expect(verifyLocalRuntime(runtime)).resolves.toBeUndefined();
+    const program = join(runtime, targets[platform()].programs[1]);
+    const valid = await Bun.file(program).arrayBuffer();
+    await writeFile(program, "incorrect architecture");
+    await expect(verifyLocalRuntime(runtime)).rejects.toThrow("architecture");
+    await writeFile(program, new Uint8Array(valid));
+    if (process.platform === "win32") {
+      await rm(join(runtime, "panel-job.mjs"));
+      await expect(verifyLocalRuntime(runtime)).rejects.toThrow("panel-job.mjs");
+      return;
+    }
     await chmod(join(runtime, "openab"), 0o644);
     await expect(verifyLocalRuntime(runtime)).rejects.toThrow("permission denied");
     await chmod(join(runtime, "openab"), 0o755);

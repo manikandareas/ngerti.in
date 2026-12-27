@@ -1,4 +1,5 @@
 mod app_icon;
+mod child_env;
 mod credential_store;
 mod cua_guard;
 mod desktop_session;
@@ -20,6 +21,8 @@ mod ssh_join;
 #[cfg(test)]
 mod tests;
 mod tray_menu;
+#[cfg(windows)]
+mod windows_files;
 mod workspace_html;
 mod workspace_local_files;
 

@@ -171,6 +171,8 @@ async fn stage(
         .map_err(|_| SAVE_FAILED)?
         .map_err(|_| SAVE_FAILED)?
         .into_parts();
+    #[cfg(windows)]
+    crate::windows_files::private(&pending, true).map_err(|_| SAVE_FAILED)?;
     let mut out = BufWriter::new(File::from_std(file));
     let mut total = 0_u64;
     let mut stream = reply.into_body().into_data_stream();

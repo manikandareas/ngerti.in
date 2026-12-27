@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import {
   accessSync,
   constants,
@@ -23,13 +24,62 @@ export type Profile = {
 export function desktopHome(): string {
   return resolve(
     process.env.NGERTIIN_DESKTOP_HOME ??
-      join(homedir(), "Library/Application Support/Ngertiin Tauri"),
+      join(
+        process.platform === "darwin"
+          ? join(homedir(), "Library/Application Support")
+          : process.platform === "win32"
+            ? (process.env.APPDATA ?? join(homedir(), "AppData/Roaming"))
+            : process.env.XDG_DATA_HOME || join(homedir(), ".local/share"),
+        "Ngertiin Tauri",
+      ),
+  );
+}
+// Match the native profile boundary. Only the owner, SYSTEM and Administrators
+// may access the directory. Use a constant script and pass paths as data.
+function windowsProfile(path: string, create = false) {
+  const system = process.env.SystemRoot;
+  if (!system) throw new Error("Windows system directory unavailable.");
+  execFileSync(
+    join(system, "System32/WindowsPowerShell/v1.0/powershell.exe"),
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      `
+    $ErrorActionPreference = 'Stop'
+    $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
+    $path = $env:NGERTIIN_PROFILE_PATH
+    $acl = Get-Acl -LiteralPath $path
+    if ($acl.GetOwner([Security.Principal.SecurityIdentifier]) -ne $me) { throw 'Invalid profile owner' }
+    if ($env:NGERTIIN_NEW_DIRECTORY -eq 'yes') {
+      $acl.SetAccessRuleProtection($true,$false)
+      $acl.SetAccessRule([Security.AccessControl.FileSystemAccessRule]::new($me,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
+      Set-Acl -LiteralPath $path -AclObject $acl
+    }
+    foreach ($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])) {
+      if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin @($me.Value,'S-1-5-18','S-1-5-32-544')) { throw 'Unsafe profile access' }
+    }`,
+    ],
+    {
+      env: {
+        ...process.env,
+        NGERTIIN_PROFILE_PATH: path,
+        NGERTIIN_NEW_DIRECTORY: create ? "yes" : "no",
+      },
+      stdio: "pipe",
+    },
   );
 }
 export function privateJson<T>(path: string): T {
   const info = lstatSync(path);
-  if (!info.isFile() || info.isSymbolicLink() || (info.mode & 0o077) !== 0 || info.size > 65536)
+  if (
+    !info.isFile() ||
+    info.isSymbolicLink() ||
+    (process.platform !== "win32" && (info.mode & 0o077) !== 0) ||
+    info.size > 65536
+  )
     throw new Error("Private configuration has invalid permissions or format.");
+  if (process.platform === "win32") windowsProfile(path);
   return JSON.parse(readFileSync(path, "utf8"));
 }
 export function writePrivate(path: string, value: unknown): void {
@@ -85,15 +135,20 @@ export function validateServerOrigin(value: string) {
 }
 export function findExecutable(command: string | undefined): string | undefined {
   if (!command) return undefined;
+  if (process.platform === "win32" && !/\.exe$/i.test(command)) command += ".exe";
   const candidates = isAbsolute(command)
     ? [command]
     : [
-        ...(process.env.PATH ?? "").split(delimiter),
-        "/opt/homebrew/bin",
-        "/usr/local/bin",
-        join(homedir(), ".bun/bin"),
-        "/usr/bin",
-        "/bin",
+        ...(process.env.PATH ?? "").split(delimiter).filter(isAbsolute),
+        ...(process.platform === "win32"
+          ? []
+          : [
+              "/opt/homebrew/bin",
+              "/usr/local/bin",
+              join(homedir(), ".bun/bin"),
+              "/usr/bin",
+              "/bin",
+            ]),
       ].map((p) => join(p, command));
   return candidates.find((p) => {
     try {
@@ -105,9 +160,14 @@ export function findExecutable(command: string | undefined): string | undefined 
   });
 }
 export function prepareHome(home = desktopHome()): string {
-  mkdirSync(home, { recursive: true, mode: 0o700 });
+  const created = mkdirSync(home, { recursive: true, mode: 0o700 });
   const info = lstatSync(home);
-  if (!info.isDirectory() || info.isSymbolicLink() || (info.mode & 0o077) !== 0)
+  if (
+    !info.isDirectory() ||
+    info.isSymbolicLink() ||
+    (process.platform !== "win32" && (info.mode & 0o077) !== 0)
+  )
     throw new Error("The desktop data directory must be private (0700).");
+  if (process.platform === "win32") windowsProfile(home, !!created);
   return home;
 }

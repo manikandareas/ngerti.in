@@ -96,9 +96,9 @@ mod macos {
     }
 }
 
-pub fn observe(app: &tauri::AppHandle) -> anyhow::Result<()> {
+pub fn observe(_app: &tauri::AppHandle) -> anyhow::Result<()> {
     #[cfg(target_os = "macos")]
-    macos::observe(app);
+    macos::observe(_app);
     Ok(())
 }
 

@@ -3,6 +3,7 @@ import { runInNewContext } from "node:vm";
 
 test("native bridge tokens stay on fixed workspace and project routes", async () => {
   type ServerBridge = {
+    platform: string;
     webBaseUrl: string;
     appVersion: string;
     workspaceServer(action: string, origin?: string): Promise<Response>;
@@ -23,6 +24,7 @@ test("native bridge tokens stay on fixed workspace and project routes", async ()
     localSessionsAvailable: false,
     localSetupAvailable: true,
     workspaceWebBaseUrl: "https://workspace.example",
+    desktopPlatform: "linux",
     desktopAppVersion: "0.2.0",
     AbortSignal,
     fetch: async (path: string, request: RequestInit) => {
@@ -50,6 +52,9 @@ test("native bridge tokens stay on fixed workspace and project routes", async ()
   await desktop.saveCloudExport("team", "export", signal);
   expect(sent.at(-1)?.request.signal).toBe(signal);
   await expect(desktop.localRuntime("/other")).rejects.toThrow();
+  expect(desktop.platform).toBe("linux");
+  expect("macPermissions" in desktop).toBe(false);
+  expect("websiteCredentials" in desktop).toBe(false);
   expect(await desktop.localRuntime("start")).toEqual({ phase: "stopped" });
   expect(
     await desktop.localRuntime({
@@ -146,6 +151,7 @@ test("SSH uses a fixed native endpoint with the workspace cookie path and cancel
     localSessionsAvailable: false,
     localSetupAvailable: false,
     workspaceWebBaseUrl: "https://workspace.example",
+    desktopPlatform: "linux",
     desktopAppVersion: "0.2.0",
     AbortController,
     AbortSignal,

@@ -50,9 +50,9 @@
   Object.defineProperty(window, "ngertiinDesktop", {
     configurable: false,
     value: Object.freeze({
-      platform: "darwin",
+      platform: desktopPlatform,
       appVersion: desktopAppVersion,
-      websiteHeartbeat: true,
+      websiteHeartbeat: desktopPlatform === "darwin",
       async saveCloudExport(teamId, exportId, signal) {
         await trayScopeUpdate;
         return fetch("/_workspace/desktop-cloud-export", {
@@ -62,6 +62,7 @@
           signal,
         });
       },
+      ...(desktopPlatform === "darwin" ? {
       async websiteCredentials({ teamId, userId, indonesian, entry, action }, signal) {
         await trayScopeUpdate;
         const response = await fetch("/_workspace/desktop-website-credentials", {
@@ -76,6 +77,7 @@
         if (!response.ok) throw new Error("Website credentials are unavailable.");
         return response.json();
       },
+      } : {}),
       async appIcon(icon) {
         const response = await fetch("/_desktop/app-icon", {
           method: "POST", cache: "no-store",
@@ -164,6 +166,7 @@
           return action === "attach" ? response.blob() : response.json();
         },
       } : {}),
+      ...(desktopPlatform === "darwin" ? {
       async macPermissions(action) {
         const response = await fetch("/_workspace/desktop-mac-permissions", {
           method: "POST",
@@ -175,6 +178,7 @@
         if (!response.ok) throw new Error("Mac permissions could not be checked.");
         return response.json();
       },
+      } : {}),
       async localRuntime(action) {
         const allowed = ["status", "start", "stop", "set_mode", "panic_stop"];
         const isString = typeof action === "string";

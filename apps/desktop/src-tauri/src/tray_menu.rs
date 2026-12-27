@@ -582,7 +582,6 @@ fn publish(
     });
 }
 
-#[cfg(target_os = "macos")]
 pub(crate) fn observe_scope(app: &AppHandle) -> Option<watch::Receiver<Option<Scope>>> {
     app.try_state::<TrayScope>()
         .map(|value| value.0.subscribe())

@@ -17,6 +17,7 @@ test("the desktop renderer reads and saves Dock icon choices through the native 
     localSessionsAvailable: false,
     localSetupAvailable: false,
     workspaceWebBaseUrl: "http://127.0.0.1:8331",
+    desktopPlatform: "linux",
     desktopAppVersion: "fixture-version",
     AbortSignal,
     fetch: async (path: string, init: RequestInit) => {

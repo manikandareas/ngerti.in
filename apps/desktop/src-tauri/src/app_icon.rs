@@ -26,7 +26,7 @@ pub fn read(home: &Path) -> String {
 fn icon_path(app: &tauri::AppHandle, session: &DesktopSession, icon: &str) -> Result<PathBuf> {
     anyhow::ensure!(valid(icon), "Unknown application icon.");
     let resource = app.path().resource_dir()?;
-    let path = if icon == "A" {
+    let path = if icon == "A" && cfg!(target_os = "macos") {
         let bundled = resource.join("app.icns");
         if bundled.is_file() {
             bundled
@@ -54,7 +54,7 @@ fn icon_path(app: &tauri::AppHandle, session: &DesktopSession, icon: &str) -> Re
 }
 
 #[cfg(target_os = "macos")]
-fn apply(path: &Path) -> Result<()> {
+fn apply(_app: &tauri::AppHandle, path: &Path) -> Result<()> {
     use objc2::{AnyThread, MainThreadMarker};
     use objc2_app_kit::{NSApplication, NSImage};
     use objc2_foundation::NSString;
@@ -71,8 +71,12 @@ fn apply(path: &Path) -> Result<()> {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn apply(_: &Path) -> Result<()> {
-    anyhow::bail!("Application icon customization is available on macOS only.")
+fn apply(app: &tauri::AppHandle, path: &Path) -> Result<()> {
+    let window = app
+        .get_webview_window("main")
+        .context("The main window is unavailable.")?;
+    window.set_icon(tauri::image::Image::from_path(path)?)?;
+    Ok(())
 }
 
 pub fn restore(app: &tauri::AppHandle, session: &DesktopSession, home: &Path) -> Result<()> {
@@ -80,7 +84,7 @@ pub fn restore(app: &tauri::AppHandle, session: &DesktopSession, home: &Path) ->
     if icon == "A" {
         return Ok(());
     }
-    let result = icon_path(app, session, &icon).and_then(|path| apply(&path));
+    let result = icon_path(app, session, &icon).and_then(|path| apply(app, &path));
     if result.is_err() {
         let _ = profile::write_private(
             &home.join("app-icon.json"),
@@ -103,8 +107,9 @@ pub async fn change(
     profile::write_private(&preference, &Preference { icon: icon.clone() })?;
     let result = async {
         let (send, receive) = tokio::sync::oneshot::channel();
+        let handle = app.clone();
         app.run_on_main_thread(move || {
-            let _ = send.send(apply(&path));
+            let _ = send.send(apply(&handle, &path));
         })?;
         receive.await??;
         Ok::<_, anyhow::Error>(())

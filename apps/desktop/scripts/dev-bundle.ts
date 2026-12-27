@@ -30,7 +30,17 @@ function developmentIdentity() {
 
 /** Give the debug client its own macOS application identity without bundling a server. */
 export async function developmentLaunchTarget() {
-  const executable = join(native, "target/debug/ngertiin-desktop");
+  const executable = join(
+    native,
+    "target/debug",
+    process.platform === "win32" ? "ngertiin-desktop.exe" : "ngertiin-desktop",
+  );
+  const resources =
+    process.platform === "darwin"
+      ? join(native, "target/debug/Ngertiin Development.app/Contents/Resources")
+      : join(native, "target/debug");
+  await mkdir(resources, { recursive: true });
+  await stageRuntime(join(resources, "local-runtime"));
   if (process.platform !== "darwin") return executable;
   const bundle = join(native, "target/debug/Ngertiin Development.app");
   const contents = join(bundle, "Contents");
@@ -41,24 +51,6 @@ export async function developmentLaunchTarget() {
   await cp(executable, temporary);
   await rename(temporary, target);
   await cp(join(desktop, "dist/app.icns"), join(contents, "Resources/app.icns"));
-  const runtime = join(contents, "Resources/local-runtime");
-  const stageValid =
-    bundleState(localRuntimeStage) === "ready" &&
-    (await verifyLocalRuntime(localRuntimeStage).then(
-      () => true,
-      () => false,
-    ));
-  if (!stageValid) await prepareLocalRuntime();
-  const temporaryRuntime = `${runtime}.${crypto.randomUUID()}`;
-  try {
-    await cp(localRuntimeStage, temporaryRuntime, { recursive: true, verbatimSymlinks: true });
-    await buildLocalRuntimeHostScripts(temporaryRuntime);
-    await verifyLocalRuntime(temporaryRuntime);
-    await rm(runtime, { recursive: true, force: true });
-    await rename(temporaryRuntime, runtime);
-  } finally {
-    await rm(temporaryRuntime, { recursive: true, force: true });
-  }
   await writeFile(
     join(contents, "Info.plist"),
     `<?xml version="1.0" encoding="UTF-8"?>
@@ -78,4 +70,24 @@ export async function developmentLaunchTarget() {
   );
   await run(["/usr/bin/codesign", "--force", "--sign", developmentIdentity(), bundle]);
   return bundle;
+}
+
+async function stageRuntime(runtime: string) {
+  const stageValid =
+    bundleState(localRuntimeStage) === "ready" &&
+    (await verifyLocalRuntime(localRuntimeStage).then(
+      () => true,
+      () => false,
+    ));
+  if (!stageValid) await prepareLocalRuntime();
+  const temporaryRuntime = `${runtime}.${crypto.randomUUID()}`;
+  try {
+    await cp(localRuntimeStage, temporaryRuntime, { recursive: true, verbatimSymlinks: true });
+    await buildLocalRuntimeHostScripts(temporaryRuntime);
+    await verifyLocalRuntime(temporaryRuntime);
+    await rm(runtime, { recursive: true, force: true });
+    await rename(temporaryRuntime, runtime);
+  } finally {
+    await rm(temporaryRuntime, { recursive: true, force: true });
+  }
 }

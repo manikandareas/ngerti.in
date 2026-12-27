@@ -86,7 +86,12 @@ jobs:
         run: docker build -f deploy/compose/Web.Dockerfile -t ngertiin-web:check .
 
   desktop:
-    runs-on: macos-15
+    name: Desktop (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -95,13 +100,26 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version
+      - name: Verify MSVC and Windows SDK
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs -or !(Test-Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\rc.exe")) { throw "MSVC or Windows SDK unavailable" }
+      - name: Install desktop prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkit2gtk-driver xvfb
       - run: rustup toolchain install 1.99.0 --profile minimal --component clippy,rustfmt
       - run: rustup default 1.99.0
       - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: apps/web
       - id: prepare
         run: bun apps/desktop/scripts/prepare-runtime.ts
       - name: Compile native screen host
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        if: ${{ runner.os == 'macOS' && !cancelled() && steps.prepare.outcome == 'success' }}
         run: xcrun swiftc -O -target arm64-apple-macosx14.0 apps/web/local-runtime/mac-screen-host.swift -o "$RUNNER_TEMP/ngertiin-mac-screen-host"
       - name: Lint desktop
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
@@ -112,6 +130,9 @@ jobs:
       - name: Test desktop
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: bun run test:desktop
+      - name: Build installer and verify packaged resources
+        if: github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop'
+        run: bun run package:desktop
 
   runtime-and-cli:
     runs-on: ubuntu-24.04

@@ -37,6 +37,7 @@ function page(submit: () => Response | Promise<Response> = () => Response.json("
     localSessionsAvailable: false,
     localSetupAvailable: false,
     workspaceWebBaseUrl: "http://127.0.0.1:8331",
+    desktopPlatform: "linux",
     desktopAppVersion: "fixture",
     AbortSignal,
     crypto,

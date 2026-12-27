@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { createInterface } from 'node:readline'
 
 import { callJson, setTokenSource } from '../../agent/http.ts'
 import { apiUrl } from '../../api-endpoint.ts'
@@ -40,8 +41,17 @@ export async function openHostContext() {
   // Tauri supplies a device join token through a private pipe. A packaged host
   // never picks up a login from the user's separate Ngertiin CLI.
   const isDesktop = process.env.NGERTIIN_DESKTOP_RUNTIME === '1'
+  // A pipe inherited from this Tauri instance carries a single bootstrap
+  // record, then only local stop requests. Closing it also detects parent exit
+  // on Windows where process.ppid is not updated when the parent exits.
+  const control =
+    isDesktop && process.env.NGERTIIN_DESKTOP_CONTROL_PIPE === '1'
+      ? createInterface({ input: process.stdin, terminal: false, crlfDelay: Infinity })
+      : null
+  delete process.env.NGERTIIN_DESKTOP_CONTROL_PIPE
+  const records = control?.[Symbol.asyncIterator]()
   const desktop = isDesktop
-    ? (JSON.parse(readFileSync(0, 'utf8')) as {
+    ? (JSON.parse(records ? (await records.next()).value : readFileSync(0, 'utf8')) as {
         userId: string
         joinToken: string | null
         parentPid: number
@@ -67,7 +77,19 @@ export async function openHostContext() {
     : process.env.NGERTIIN_BRIDGE_LOCAL_FILES === '1'
   let desktopClosed: () => void = () => process.exit(1)
 
-  if (desktop)
+  let localStop: (() => void) | undefined
+  let stopPending = false
+  if (records) {
+    void (async () => {
+      for (;;) {
+        const item = await records.next()
+        if (item.done || item.value !== 'stop-input') break
+        if (localStop) localStop()
+        else stopPending = true
+      }
+      desktopClosed()
+    })().catch(() => desktopClosed())
+  } else if (desktop)
     setInterval(() => {
       if (process.ppid !== desktop.parentPid) desktopClosed()
     }, 1_000)
@@ -84,7 +106,7 @@ export async function openHostContext() {
     }
     const key = readMachineKey()
     const identity = {
-      deviceId: key ? stableDeviceId(key, 'cli') : randomUUID(),
+      deviceId: key ? stableDeviceId(key, desktop ? 'desktop' : 'cli') : randomUUID(),
       label: defaultDeviceLabel(),
       createdAt: new Date().toISOString(),
     }
@@ -114,7 +136,7 @@ export async function openHostContext() {
   // e2e stands a fake Mac screen host in here (scripts/e2e/fake-mac-screen-host.mjs), on any computer.
   const e2eMacScreenHost = process.env.NGERTIIN_E2E_MAC_SCREEN_HOST
   // A Linux Box with Xvnc gives every session its own desktop (see desktop-session.mjs).
-  const desktopPool = e2eMacScreenHost ? null : enableDesktopPool(bundleRoot, dataDir)
+  const desktopPool = desktop || e2eMacScreenHost ? null : enableDesktopPool(bundleRoot, dataDir)
   const desktopWrapper = path.join(bundleRoot, 'desktop-session.mjs')
 
   if (desktopPool) console.log('Each session gets its own desktop on this computer.')
@@ -180,6 +202,10 @@ export async function openHostContext() {
     signedIn,
     owner,
     connectBackend,
+    onLocalStop: (handler: () => void) => {
+      localStop = handler
+      if (stopPending) handler()
+    },
     onDesktopClosed: (handler: () => void) => {
       desktopClosed = handler
     },

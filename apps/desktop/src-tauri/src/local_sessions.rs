@@ -5,7 +5,7 @@ use std::{
     process::Stdio,
     time::Duration,
 };
-use tokio::{fs::File, io::AsyncReadExt, process::Command, sync::Mutex, time::timeout};
+use tokio::{fs::File, io::AsyncReadExt, sync::Mutex, time::timeout};
 
 const MAX_RESULT_BYTES: u64 = 8 * 1024 * 1024;
 // Matches the per-file limit in the workspace transfer store.
@@ -39,7 +39,10 @@ pub struct LocalSessions {
 
 impl LocalSessions {
     pub fn from_bundle(bundle: &Path) -> Option<Self> {
-        Self::new(bundle.join("node"), bundle.join("local-session-reader.mjs"))
+        Self::new(
+            bundle.join(crate::child_env::NODE),
+            bundle.join("local-session-reader.mjs"),
+        )
     }
 
     pub fn from_development(project: &Path) -> Option<Self> {
@@ -71,7 +74,7 @@ impl LocalSessions {
         };
         timeout(Duration::from_secs(15), async {
             let _worker = self.worker.lock().await;
-            let mut child = Command::new(&self.node)
+            let mut child = crate::child_env::node(&self.node)?
                 .arg("--max-old-space-size=256")
                 .arg("--experimental-strip-types")
                 .arg(&self.script)

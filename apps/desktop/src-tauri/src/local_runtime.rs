@@ -25,6 +25,11 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(windows)]
+mod windows;
+
 const RESUME_PREFERENCE: &str = "resume-on-open.json";
 const MODE_PREFERENCE: &str = "desktop-mode.json";
 
@@ -125,7 +130,10 @@ pub struct CuaControl {
     input_epoch: AtomicU64,
     active: AtomicBool,
     // Only held while publishing or signalling the current child, never across await.
+    #[cfg(target_os = "macos")]
     target: std::sync::Mutex<Option<(i32, u64)>>,
+    #[cfg(not(target_os = "macos"))]
+    control: std::sync::Mutex<Option<tokio::sync::mpsc::Sender<()>>>,
 }
 
 #[cfg(target_os = "macos")]
@@ -149,11 +157,6 @@ fn process_identity(pid: i32) -> Option<u64> {
     Some(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
 }
 
-#[cfg(not(target_os = "macos"))]
-fn process_identity(pid: i32) -> Option<u64> {
-    Some(pid as u64)
-}
-
 impl CuaControl {
     pub fn set_active(&self, active: bool) {
         self.active.store(active, Ordering::Release);
@@ -169,12 +172,22 @@ impl CuaControl {
         (!self.active.load(Ordering::Acquire)).then_some(epoch)
     }
 
+    #[cfg(target_os = "macos")]
     fn bind(&self, pid: Option<i32>) {
         let mut target = self.target.lock().unwrap_or_else(|e| e.into_inner());
         *target = pid.and_then(|pid| process_identity(pid).map(|start| (pid, start)));
         self.set_active(false);
     }
 
+    #[cfg(not(target_os = "macos"))]
+    pub fn panic_stop(&self) -> bool {
+        self.control
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|tx| tx.try_send(()).is_ok())
+    }
+    #[cfg(target_os = "macos")]
     pub fn panic_stop(&self) -> bool {
         self.set_active(false);
         let target = self.target.lock().unwrap_or_else(|e| e.into_inner());
@@ -250,9 +263,14 @@ pub struct LocalRuntime {
 impl LocalRuntime {
     pub fn new(bundle: Option<PathBuf>) -> Self {
         let bundle = bundle.filter(|dir| {
-            ["host.mjs", "node", "openab", "manifest.json"]
-                .into_iter()
-                .all(|name| dir.join(name).is_file())
+            [
+                "host.mjs",
+                crate::child_env::NODE,
+                crate::child_env::OPENAB,
+                "manifest.json",
+            ]
+            .into_iter()
+            .all(|name| dir.join(name).is_file())
         });
         Self {
             bundle,
@@ -401,7 +419,6 @@ impl LocalRuntime {
             && let Some(run) = self.run.take()
         {
             self.phase = Some(run.task.await.unwrap_or(Phase::Failed));
-            self.cua.bind(None);
         }
         let owner = self
             .owner
@@ -537,37 +554,20 @@ impl LocalRuntime {
             self.phase = Some(Phase::MemoryPressure);
             return Ok(());
         }
-        let mut command = Command::new(bundle.join("node"));
+        let mut command = crate::child_env::node(&bundle.join(crate::child_env::NODE))?;
+        #[cfg(not(target_os = "macos"))]
+        command.env("NGERTIIN_DESKTOP_CONTROL_PIPE", "1");
+        #[cfg(unix)]
+        command.process_group(0);
         command
             .arg("--max-old-space-size=512")
             .arg(bundle.join("host.mjs"))
             .current_dir(&home)
-            .env_clear()
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .process_group(0)
             .kill_on_drop(true);
-        for key in [
-            "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TERM", "TMPDIR",
-        ] {
-            if let Some(value) = std::env::var_os(key) {
-                command.env(key, value);
-            }
-        }
-        let path = std::env::var("PATH").unwrap_or_default();
-        let user_bin = dirs::home_dir()
-            .context("The user home is unavailable.")?
-            .join(".local/bin");
         command
-            .env(
-                "PATH",
-                format!(
-                    "{}:{}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:{path}",
-                    bundle.display(),
-                    user_bin.display()
-                ),
-            )
             .env("NGERTIIN_AGENT_HOME", &home)
             .env("NGERTIIN_LOCAL_RUNTIME_DIR", &bundle)
             .env("NGERTIIN_API_URL", &session.origin)
@@ -587,7 +587,7 @@ impl LocalRuntime {
         if let Some(path) = certificate {
             command.env("NODE_EXTRA_CA_CERTS", path);
         }
-        let bootstrap = serde_json::to_vec(&serde_json::json!({
+        let mut bootstrap = serde_json::to_vec(&serde_json::json!({
             "userId": session.user_id,
             "joinToken": token,
             "parentPid": std::process::id(),
@@ -599,17 +599,34 @@ impl LocalRuntime {
         write_private(&home.join(RESUME_PREFERENCE), &true)?;
         let mut child = command.spawn()?;
         let pid = child.id().context("No local runtime process id.")? as i32;
+        #[cfg(windows)]
+        let job = windows::bind(&child)?;
         let mut stdin = child
             .stdin
             .take()
             .context("No local runtime bootstrap pipe.")?;
+        bootstrap.push(b'\n');
         if stdin.write_all(&bootstrap).await.is_err() {
             let _ = child.kill().await;
             return Ok(());
         }
+        #[cfg(target_os = "macos")]
         drop(stdin);
+        #[cfg(not(target_os = "macos"))]
+        let control_task = {
+            let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
+            *self.cua.control.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
+            tokio::spawn(async move {
+                while rx.recv().await.is_some() {
+                    if stdin.write_all(b"stop-input\n").await.is_err() {
+                        break;
+                    }
+                }
+            })
+        };
         let stop = CancellationToken::new();
         let cua = self.cua.clone();
+        #[cfg(target_os = "macos")]
         cua.bind(Some(pid));
         let task = supervise(child, pid, session, stop.clone(), log.clone());
         let finished = CancellationToken::new();
@@ -620,7 +637,16 @@ impl LocalRuntime {
             task: tokio::spawn(async move {
                 let _done = done;
                 let phase = task.await;
+                #[cfg(windows)]
+                drop(job);
+                #[cfg(target_os = "macos")]
                 cua.bind(None);
+                #[cfg(not(target_os = "macos"))]
+                {
+                    cua.control.lock().unwrap_or_else(|e| e.into_inner()).take();
+                    control_task.abort();
+                    cua.set_active(false);
+                }
                 phase
             }),
             stop,
@@ -808,6 +834,21 @@ struct Memory {
 }
 
 impl Memory {
+    #[cfg(not(target_os = "macos"))]
+    fn from_available(ram_kib: u64, available: u64, critical: bool) -> Option<Self> {
+        if ram_kib == 0 || available > ram_kib {
+            return None;
+        }
+        let pressure = if critical || available < (ram_kib / 20).clamp(256 * 1024, 1024 * 1024) {
+            4
+        } else if available < ram_kib / 10 {
+            2
+        } else {
+            1
+        };
+        Some(Self { ram_kib, pressure })
+    }
+
     fn stop_reason(&self, rss_kib: u64) -> Option<&'static str> {
         if rss_kib >= (self.ram_kib / 2).min(10 * 1024 * 1024) {
             Some("owned_resident_limit")
@@ -934,6 +975,16 @@ fn native_memory() -> Option<Memory> {
     })
 }
 
+#[cfg(target_os = "linux")]
+async fn sample_memory() -> Option<Memory> {
+    tokio::task::spawn_blocking(linux::memory).await.ok()?
+}
+#[cfg(windows)]
+async fn sample_memory() -> Option<Memory> {
+    windows::memory()
+}
+
+#[cfg(target_os = "macos")]
 async fn sample_memory() -> Option<Memory> {
     #[cfg(target_os = "macos")]
     if let Some(sample) = native_memory() {
@@ -942,6 +993,7 @@ async fn sample_memory() -> Option<Memory> {
     command_memory().await
 }
 
+#[cfg(target_os = "macos")]
 async fn command_memory() -> Option<Memory> {
     let output = system_output(
         "/usr/sbin/sysctl",
@@ -986,7 +1038,8 @@ fn process_tree(processes: &[Process], root: Option<i32>, known: &[Process]) -> 
             || prior.get(&p.pid).is_some_and(|&start| {
                 // ps provides second resolution when the native snapshot was unavailable.
                 start == p.started
-                    || ((start % 1_000_000 == 0 || p.started % 1_000_000 == 0)
+                    || (cfg!(target_os = "macos")
+                        && (start % 1_000_000 == 0 || p.started % 1_000_000 == 0)
                         && start / 1_000_000 == p.started / 1_000_000)
             })
         {
@@ -1051,6 +1104,19 @@ fn native_tree(root: Option<i32>, known: &[Process]) -> Option<Vec<Process>> {
     Some(owned)
 }
 
+#[cfg(not(target_os = "macos"))]
+async fn owned_processes(root: Option<i32>, known: &[Process]) -> Option<Vec<Process>> {
+    #[cfg(target_os = "linux")]
+    use linux::tree;
+    #[cfg(windows)]
+    use windows::tree;
+    let known = known.to_vec();
+    tokio::task::spawn_blocking(move || tree(root, &known))
+        .await
+        .ok()?
+}
+
+#[cfg(target_os = "macos")]
 async fn owned_processes(root: Option<i32>, known: &[Process]) -> Option<Vec<Process>> {
     #[cfg(target_os = "macos")]
     if let Some(tree) = native_tree(root, known) {
@@ -1060,6 +1126,7 @@ async fn owned_processes(root: Option<i32>, known: &[Process]) -> Option<Vec<Pro
     (!table.is_empty()).then(|| process_tree(&table, root, known))
 }
 
+#[cfg(target_os = "macos")]
 async fn processes() -> Vec<Process> {
     let Some(output) = system_output("/bin/ps", &["-axo", "pid=,ppid=,pgid=,rss=,lstart="]).await
     else {
@@ -1092,7 +1159,6 @@ async fn processes() -> Vec<Process> {
 /// Covers the installed desktop process and its owned descendants even when
 /// the local runtime is disabled. macOS WebKit XPC services are not descendants;
 /// sustained system pressure also stops the desktop without guessing XPC ownership.
-#[cfg(target_os = "macos")]
 pub fn supervise_desktop_memory(app: tauri::AppHandle, log: Log) {
     use tauri::Manager;
     tauri::async_runtime::spawn(async move {
@@ -1240,6 +1306,7 @@ async fn supervise(
             }
         }
     };
+    #[cfg(unix)]
     let snapshot = if matches!(
         outcome,
         Phase::MemoryPressure | Phase::MemoryMeasurementUnavailable
@@ -1250,6 +1317,7 @@ async fn supervise(
             .await
             .unwrap_or_default()
     };
+    #[cfg(unix)]
     if child.id().is_some() {
         // Give upstream's controller a chance to drain OpenAB and its sessions.
         unsafe {
@@ -1257,13 +1325,23 @@ async fn supervise(
         }
         let _ = tokio::time::timeout(Duration::from_secs(3), child.wait()).await;
     }
+    #[cfg(unix)]
     for process in owned_processes(child.id().map(|_| pid), &snapshot)
         .await
         .unwrap_or_default()
     {
         // Entries come from this host group or a verified descendant snapshot.
-        unsafe {
-            libc::kill(process.pid, libc::SIGKILL);
+        #[cfg(target_os = "linux")]
+        linux::signal(&process, libc::SIGKILL);
+        #[cfg(target_os = "macos")]
+        if process_identity(process.pid).is_some_and(|start| {
+            start == process.started
+                || (process.started % 1_000_000 == 0
+                    && start / 1_000_000 == process.started / 1_000_000)
+        }) {
+            unsafe {
+                libc::kill(process.pid, libc::SIGKILL);
+            }
         }
     }
     let _ = child.kill().await;
@@ -1334,6 +1412,27 @@ mod tests {
         use std::os::unix::process::ExitStatusExt;
         assert_eq!(exit.signal(), Some(libc::SIGUSR1));
         assert!(!control.panic_stop());
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[tokio::test]
+    async fn native_memory_and_process_identity_are_measurable() {
+        let pid = std::process::id() as i32;
+        let sample = memory().await.unwrap();
+        assert!(sample.ram_kib > 0);
+        let owned = owned_processes(Some(pid), &[]).await.unwrap();
+        assert!(
+            owned
+                .iter()
+                .any(|p| p.pid == pid && p.rss > 0 && p.started > 0)
+        );
+        assert!(Memory::from_available(0, 0, false).is_none());
+        assert_eq!(
+            Memory::from_available(1024 * 1024, 0, false)
+                .unwrap()
+                .pressure,
+            4
+        );
     }
 
     #[test]
@@ -1420,7 +1519,17 @@ mod tests {
         );
         let after_parent_exit = [
             process(10, 1, 10, 4_000_099),
-            process(12, 1, 12, 3_000_000), // Second-resolution ps fallback.
+            // Only macOS has a second-resolution ps fallback.
+            process(
+                12,
+                1,
+                12,
+                if cfg!(target_os = "macos") {
+                    3_000_000
+                } else {
+                    3_000_003
+                },
+            ),
             process(14, 1, 14, 4_000_099),
             process(21, 12, 21, 6_000_006),
         ];
@@ -1537,6 +1646,15 @@ mod tests {
 
     #[tokio::test]
     async fn stopping_the_owned_host_waits_for_the_process_to_exit() {
+        #[cfg(windows)]
+        let child = Command::new("ping.exe")
+            .args(["-n", "60", "127.0.0.1"])
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        #[cfg(windows)]
+        let _job = windows::bind(&child).unwrap();
+        #[cfg(unix)]
         let child = Command::new("/bin/sleep")
             .arg("60")
             .process_group(0)
@@ -1550,7 +1668,10 @@ mod tests {
         prepare_home(&home).unwrap();
         let log = Log::new(&home, Vec::new());
         assert!(supervise(child, pid, session("owner"), stop, log).await == Phase::Stopped);
+        #[cfg(unix)]
         assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+        #[cfg(windows)]
+        assert!(windows::tree(Some(pid), &[]).is_none());
         std::fs::remove_dir_all(home).unwrap();
     }
 

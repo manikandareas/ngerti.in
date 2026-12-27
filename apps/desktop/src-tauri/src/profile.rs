@@ -48,7 +48,8 @@ pub fn desktop_home() -> Result<PathBuf> {
 }
 
 pub fn prepare_home(home: &Path) -> Result<()> {
-    if !home.exists() {
+    let create = !home.exists();
+    if create {
         fs::create_dir_all(home)?;
         #[cfg(unix)]
         {
@@ -56,6 +57,8 @@ pub fn prepare_home(home: &Path) -> Result<()> {
             fs::set_permissions(home, fs::Permissions::from_mode(0o700))?;
         }
     }
+    #[cfg(windows)]
+    crate::windows_files::private(home, create)?;
     let meta = fs::symlink_metadata(home)?;
     if !meta.is_dir() || meta.file_type().is_symlink() {
         bail!("The desktop directory must be private.");
@@ -71,6 +74,8 @@ pub fn prepare_home(home: &Path) -> Result<()> {
 }
 
 pub fn private_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
+    #[cfg(windows)]
+    crate::windows_files::private(path, false)?;
     let meta = fs::symlink_metadata(path)?;
     if !meta.is_file() || meta.file_type().is_symlink() || meta.len() > 65536 {
         bail!("Private configuration has an invalid format.");
@@ -96,7 +101,15 @@ pub fn write_private<T: Serialize>(path: &Path, value: &T) -> Result<()> {
         options.mode(0o600);
     }
     let result = (|| -> Result<()> {
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            use windows_sys::Win32::Storage::FileSystem::{FILE_GENERIC_WRITE, WRITE_DAC};
+            options.access_mode(FILE_GENERIC_WRITE | WRITE_DAC);
+        }
         let mut file = options.open(&temporary)?;
+        #[cfg(windows)]
+        crate::windows_files::protect(&file, true)?;
         file.write_all(&serde_json::to_vec_pretty(value)?)?;
         file.sync_all()?;
         fs::rename(&temporary, path)?;
@@ -108,6 +121,22 @@ pub fn write_private<T: Serialize>(path: &Path, value: &T) -> Result<()> {
     result
 }
 
+fn preserve_profile(path: &Path, backup: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    {
+        fs::hard_link(path, backup)
+    }
+    #[cfg(windows)]
+    {
+        let mut original = fs::File::open(path)?;
+        let mut copy = fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(backup)?;
+        std::io::copy(&mut original, &mut copy)?;
+        copy.sync_all()
+    }
+}
 impl Profile {
     pub fn load_or_create(home: &Path) -> Result<Self> {
         let path = home.join("profile.json");
@@ -121,7 +150,7 @@ impl Profile {
                 }
                 // Keep the original before atomically creating a separate account profile.
                 let backup = home.join("profile-v1.json");
-                match fs::hard_link(&path, &backup) {
+                match preserve_profile(&path, &backup) {
                     Ok(()) => {}
                     Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                         anyhow::ensure!(
@@ -216,11 +245,11 @@ pub struct RuntimePaths {
 }
 impl RuntimePaths {
     pub fn resolve(profile: &Profile, resource: &Path) -> Result<Self> {
-        let executable = std::env::current_exe()?;
-        let packaged = executable
-            .parent()
-            .is_some_and(|path| path.ends_with("Contents/MacOS"))
-            && resource.join("web/index.html").is_file();
+        let packaged = resource.join("web/index.html").is_file();
+        anyhow::ensure!(
+            packaged || cfg!(debug_assertions),
+            "The application is missing its workspace resources. Reinstall Ngertiin."
+        );
         let assets = if packaged {
             resource.join("web")
         } else {

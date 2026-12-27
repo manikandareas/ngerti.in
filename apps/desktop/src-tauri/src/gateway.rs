@@ -33,7 +33,6 @@ use std::{
 use tokio::{io::AsyncReadExt, net::TcpListener, sync::Mutex};
 use tokio_util::{io::ReaderStream, sync::CancellationToken};
 
-#[cfg(target_os = "macos")]
 #[path = "cloud_export.rs"]
 mod cloud_export;
 
@@ -361,7 +360,6 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             Err(_) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
         };
     }
-    #[cfg(target_os = "macos")]
     if path == "/_workspace/desktop-cloud-export" {
         if request.method() != Method::POST
             || origin != Some(&state.origin)
@@ -370,6 +368,13 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             return StatusCode::FORBIDDEN.into_response();
         }
         return cloud_export::handle(&state, request).await.into_response();
+    }
+    #[cfg(not(target_os = "macos"))]
+    if matches!(
+        path,
+        "/_workspace/desktop-website-credentials" | "/_workspace/desktop-mac-permissions"
+    ) {
+        return StatusCode::NOT_IMPLEMENTED.into_response();
     }
     #[cfg(target_os = "macos")]
     if path == "/_workspace/desktop-website-credentials" {

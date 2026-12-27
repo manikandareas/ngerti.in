@@ -88,13 +88,18 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     ))?;
     let origin = gateway.origin.clone();
     let bridge = format!(
-        "(function (workspaceServerToken, localSessionsAvailable, workspaceWebBaseUrl, localSetupAvailable, desktopAppVersion) {{{}}})({}, {}, {}, {}, {});",
+        "(function (workspaceServerToken, localSessionsAvailable, workspaceWebBaseUrl, localSetupAvailable, desktopAppVersion, desktopPlatform) {{{}}})({}, {}, {}, {}, {}, {});",
         include_str!("bridge.js"),
         serde_json::to_string(&gateway.workspace_server_token)?,
         gateway.local_sessions_available,
         serde_json::to_string(&gateway.workspace_web_base_url)?,
         gateway.local_setup_available,
         serde_json::to_string(env!("CARGO_PKG_VERSION"))?,
+        serde_json::to_string(match std::env::consts::OS {
+            "windows" => "win32",
+            "macos" => "darwin",
+            other => other,
+        })?,
     );
     let geometry = private_json::<Geometry>(&home.join("window.json")).unwrap_or(Geometry {
         width: 1280.,
@@ -106,6 +111,8 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     let width = geometry.width.clamp(720., 10000.);
     let height = geometry.height.clamp(500., 10000.);
     let native_data = home.join("webkit");
+    #[cfg(not(target_os = "macos"))]
+    let native_data = native_data.join(&session.profile.manager_id);
     profile::prepare_home(&native_data)?;
     app.manage(Host {
         session: session.clone(),
@@ -133,7 +140,6 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
         .inner_size(width, height)
         .min_inner_size(720., 500.)
         .visible(true)
-        .background_color(tauri::window::Color(23, 23, 23, 255))
         .data_directory(native_data)
         .data_store_identifier(data_store)
         .disable_drag_drop_handler()
@@ -208,6 +214,7 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     #[cfg(target_os = "macos")]
     {
         builder = builder
+            .background_color(tauri::window::Color(23, 23, 23, 255))
             .title_bar_style(tauri::TitleBarStyle::Overlay)
             .hidden_title(true)
             .traffic_light_position(tauri::LogicalPosition::new(12., 32.));
@@ -245,8 +252,8 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     #[cfg(all(target_os = "macos", debug_assertions))]
     report_development_launch(&home)?;
     log.event("desktop.started", json!({"framework": "tauri", "version": tauri::VERSION, "packaged": session.paths.packaged}));
+    #[cfg(unix)]
     signals(app.handle());
-    #[cfg(target_os = "macos")]
     crate::local_runtime::supervise_desktop_memory(app.handle().clone(), log);
     Ok(())
 }
@@ -617,6 +624,7 @@ fn report_development_launch(home: &Path) -> Result<()> {
     Ok(())
 }
 
+#[cfg(unix)]
 fn signals(app: &tauri::AppHandle) {
     // Launch Services starts the debug app outside the launcher's process group.
     #[cfg(all(target_os = "macos", debug_assertions))]

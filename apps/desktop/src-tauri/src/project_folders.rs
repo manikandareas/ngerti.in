@@ -67,16 +67,52 @@ async fn read_cli_device_id() -> Option<String> {
     parse_cli_device_id(std::str::from_utf8(&output.stdout).ok()?)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
 async fn read_cli_device_id() -> Option<String> {
+    for path in ["/etc/machine-id", "/var/lib/dbus/machine-id"] {
+        if let Ok(key) = tokio::fs::read_to_string(path).await
+            && !key.trim().is_empty()
+        {
+            return device_hash(key.trim());
+        }
+    }
     None
+}
+
+#[cfg(windows)]
+async fn read_cli_device_id() -> Option<String> {
+    let reg = PathBuf::from(std::env::var_os("SystemRoot")?).join("System32/reg.exe");
+    let result = tokio::time::timeout(
+        std::time::Duration::from_secs(3),
+        tokio::process::Command::new(reg)
+            .args([
+                "query",
+                r"HKLM\SOFTWARE\Microsoft\Cryptography",
+                "/v",
+                "MachineGuid",
+                "/reg:64",
+            ])
+            .creation_flags(0x08000000)
+            .kill_on_drop(true)
+            .output(),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    result.status.success().then_some(())?;
+    let output = String::from_utf8_lossy(&result.stdout);
+    device_hash(output.split_once("REG_SZ")?.1.split_whitespace().next()?)
 }
 
 #[cfg(any(target_os = "macos", test))]
 fn parse_cli_device_id(ioreg: &str) -> Option<String> {
-    use sha2::{Digest, Sha256};
     let (_, tail) = ioreg.split_once("\"IOPlatformUUID\" = \"")?;
     let (key, _) = tail.split_once('"')?;
+    device_hash(key)
+}
+
+fn device_hash(key: &str) -> Option<String> {
+    use sha2::{Digest, Sha256};
     if key.is_empty() {
         return None;
     }

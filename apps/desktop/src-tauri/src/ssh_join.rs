@@ -162,7 +162,20 @@ async fn output(reader: impl AsyncRead + Unpin) -> io::Result<String> {
 }
 
 pub async fn run(args: Vec<String>, script: String, cancelled: &CancellationToken) -> JoinResult {
+    #[cfg(unix)]
     let mut ssh = Command::new("/usr/bin/ssh");
+    #[cfg(windows)]
+    let mut ssh = {
+        let path = std::env::var_os("SystemRoot")
+            .map(std::path::PathBuf::from)
+            .map(|dir| dir.join("System32/OpenSSH/ssh.exe"));
+        let Some(path) = path.filter(|p| p.is_file()) else {
+            return JoinResult::failed("missing_ssh");
+        };
+        let mut ssh = Command::new(path);
+        ssh.creation_flags(0x08000000);
+        ssh
+    };
     ssh.args(args);
     let work = tokio::time::timeout(TIMEOUT, execute(ssh, script));
     tokio::select! {
@@ -298,7 +311,17 @@ mod tests {
 
     #[tokio::test]
     async fn reads_device_id_from_ssh_stdout_and_caps_output() {
+        #[cfg(windows)]
+        let mut fixture = Command::new("powershell.exe");
+        #[cfg(windows)]
+        fixture.args([
+            "-NoProfile",
+            "-Command",
+            "if ([Console]::ReadLine() -eq 'one-time') { 'Device: device-1' }",
+        ]);
+        #[cfg(unix)]
         let mut fixture = Command::new("/bin/sh");
+        #[cfg(unix)]
         fixture.args([
             "-c",
             "read -r input; [ \"$input\" = one-time ] && printf 'Device: device-1\\n'",

@@ -1,10 +1,12 @@
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { access, lstat, open, readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { access, lstat, mkdtemp, open, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { localRuntimeStage, verifyLocalRuntime } from "./local-runtime";
 import { isWorkspaceRenderer } from "./renderer-identity";
-import { native, root } from "./toolchain";
+import { platform, verifyExecutable } from "./target";
+import { native, root, run } from "./toolchain";
 
 export async function fingerprint(path: string) {
   const hash = createHash("sha256");
@@ -90,12 +92,72 @@ export async function verifyPackagedAppCopy(source: string, destination: string)
   await compareResourceTree(source, destination, "application", "", true);
 }
 
-export async function verifyPackage(
-  bundle = join(native, "target/release/bundle/macos/Ngertiin.app/Contents"),
+export const bundleRoot = join(native, "target/release/bundle");
+export async function installer() {
+  const windows = process.platform === "win32";
+  const dir = join(bundleRoot, windows ? "nsis" : "deb");
+  const { version } = await Bun.file(join(native, "tauri.conf.json")).json();
+  const files = (await readdir(dir)).filter(
+    (file) => file.endsWith(windows ? "-setup.exe" : "_amd64.deb") && file.includes(`_${version}_`),
+  );
+  if (files.length !== 1) throw new Error("Expected one installer for this build.");
+  return join(dir, files[0]);
+}
+
+export async function verifyInstalled(directory: string) {
+  const os = platform();
+  const executable = join(
+    directory,
+    os === "linux-x64"
+      ? "usr/bin/ngertiin-desktop"
+      : os === "win32-x64"
+        ? "ngertiin-desktop.exe"
+        : "Contents/MacOS/ngertiin-desktop",
+  );
+  const resources = join(
+    directory,
+    os === "linux-x64" ? "usr/lib/Ngertiin" : os === "win32-x64" ? "." : "Contents/Resources",
+  );
+  await verifyExecutable(executable, os);
+  await verifyResources(resources, executable);
+  return executable;
+}
+
+export async function verifyPackage(bundle?: string, webDist?: string, runtimeDist?: string) {
+  if (bundle)
+    return verifyResources(
+      join(bundle, "Resources"),
+      join(bundle, "MacOS/ngertiin-desktop"),
+      webDist,
+      runtimeDist,
+    );
+  if (process.platform === "darwin") {
+    await verifyInstalled(join(bundleRoot, "macos/Ngertiin.app"));
+    return;
+  }
+  const source = await installer();
+  if (process.platform === "win32") {
+    // Validate staged resources before starting the interactive NSIS installer.
+    // The installed copy is checked independently after installation.
+    await verifyInstalled(join(native, "target/release"));
+    return;
+  }
+  const temporary = await mkdtemp(join(tmpdir(), "Ngertiin package "));
+  try {
+    await run(["dpkg-deb", "--extract", source, temporary]);
+    await verifyInstalled(temporary);
+  } finally {
+    await rm(temporary, { recursive: true, force: true });
+  }
+}
+
+async function verifyResources(
+  directory: string,
+  executable: string,
   webDist = join(root, "apps/web/dist-workspace"),
   runtimeDist = localRuntimeStage,
 ) {
-  const web = join(bundle, "Resources/web");
+  const web = join(directory, "web");
   if (!(await sameFile(join(webDist, "index.html"), join(web, "index.html"))))
     throw new Error("The bundle does not contain the current workspace renderer.");
   if (!isWorkspaceRenderer(await readFile(join(web, "index.html"), "utf8")))
@@ -106,18 +168,17 @@ export async function verifyPackage(
   }
   await compareResourceTree(webDist, web, "renderer");
   await rejectDevelopmentBuild(web);
-  const resources = await readdir(join(bundle, "Resources"));
-  const binaries = await readdir(join(bundle, "MacOS"));
-  if (resources.includes("runtime") || binaries.includes("bun"))
+  const resources = await readdir(directory);
+  const binaries = await readdir(dirname(executable));
+  if (resources.includes("runtime") || binaries.some((name) => /^bun(\.exe)?$/i.test(name)))
     throw new Error(
       "The client bundle contains a retired backend runtime. Clean the bundle and rebuild.",
     );
-  const executable = join(bundle, "MacOS/ngertiin-desktop");
   const executableInfo = await lstat(executable);
   if (!executableInfo.isFile() || executableInfo.size === 0)
     throw new Error("The packaged desktop executable is missing or invalid.");
   await access(executable, constants.X_OK);
-  const runtime = join(bundle, "Resources/local-runtime");
+  const runtime = join(directory, "local-runtime");
   await verifyLocalRuntime(runtime);
   await compareResourceTree(runtimeDist, runtime, "local runtime");
   console.log("Packaged account client contains the workspace renderer and OpenAB local runtime.");

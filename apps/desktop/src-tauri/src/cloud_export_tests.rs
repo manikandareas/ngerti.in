@@ -6,7 +6,9 @@ use axum::{
 };
 use futures_util::stream;
 use serde_json::json;
-use std::{fs, io, os::unix::fs::PermissionsExt};
+#[cfg(unix)]
+use std::os::unix::fs::PermissionsExt;
+use std::{fs, io};
 
 #[test]
 fn only_the_two_resource_ids_are_accepted() {
@@ -48,6 +50,7 @@ async fn saving_replaces_the_selected_file_only_after_flush() {
     assert_eq!(fs::read(&file).unwrap(), b"previous");
     pending.persist(&file).unwrap();
     assert_eq!(fs::read(&file).unwrap(), END);
+    #[cfg(unix)]
     assert_eq!(fs::metadata(&file).unwrap().permissions().mode() & 0o077, 0);
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }

@@ -47,6 +47,7 @@ const {
   signedIn,
   owner,
   connectBackend,
+  onLocalStop,
   onDesktopClosed,
 } = await openHostContext()
 let activeCuaLeases = 0
@@ -81,12 +82,14 @@ let tunnel: RuntimeTunnelClient | undefined
 
 // Immediate local Panic / Emergency Stop from Tauri (⌘⇧. or tray menu): kills CUA immediately
 // and notifies the backend / VPS run with an explicit `user_local_stop` frame.
-process.on('SIGUSR1', () => {
+function stopInput() {
   forceStopAllCuaHosts()
   activeCuaLeases = 0
-  tunnel?.sendUserLocalStop('Stopped by user via local Panic Stop (⌘⇧.)')
+  tunnel?.sendUserLocalStop('Stopped locally by the user.')
   notifyDesktopCuaLease(false)
-})
+}
+onLocalStop(stopInput)
+if (process.platform === 'darwin') process.on('SIGUSR1', stopInput)
 
 if (bridgeMode) {
   // Lightweight Device Bridge mode: opens a single capability-scoped reverse tunnel with zero

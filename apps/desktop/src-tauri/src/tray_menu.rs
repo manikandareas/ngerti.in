@@ -458,12 +458,22 @@ fn menu(
     let mut builder = MenuBuilder::new(app).item(&heading);
     if meta.cua_active {
         let host = app.state::<crate::host::Host>();
+        let indonesian = host
+            .gateway
+            .cua
+            .indonesian
+            .load(std::sync::atomic::Ordering::Acquire);
         let detail = crate::cua_guard::label(
             meta.cua_title.as_deref(),
             host.gateway.cua.shortcut().as_deref(),
             host.gateway.cua.pending(),
+            indonesian,
         );
-        let stop_label = format!("Stop now · {detail}");
+        let stop_label = if indonesian {
+            format!("Hentikan · {detail}")
+        } else {
+            format!("Stop now · {detail}")
+        };
         let stop_item = MenuItemBuilder::with_id("tray-cua-panic-stop", stop_label).build(app)?;
         builder = builder.separator().item(&stop_item);
     }

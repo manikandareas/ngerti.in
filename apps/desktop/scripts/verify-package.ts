@@ -104,7 +104,35 @@ export async function installer() {
   return join(dir, files[0]);
 }
 
-export async function verifyInstalled(directory: string) {
+// A second, clean runner has no build tree. Hash sorted relative names and
+// file contents on the builder and compare the installed assets there.
+async function treeDigest(directory: string) {
+  const hash = createHash("sha256");
+  async function visit(base: string, path: string) {
+    const entries = await readdir(base, { withFileTypes: true });
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name === b.name ? 0 : 1));
+    for (const entry of entries) {
+      const nested = join(base, entry.name);
+      const key = path + entry.name;
+      if (entry.isDirectory()) {
+        hash.update(JSON.stringify([key, "directory"]));
+        await visit(nested, `${key}/`);
+      } else {
+        if (!entry.isFile()) throw new Error("Unexpected link in packaged resources.");
+        hash.update(JSON.stringify([key, await fingerprint(nested)]));
+      }
+    }
+  }
+  await visit(directory, "");
+  return hash.digest("hex");
+}
+
+export async function resourceDigests(web: string, runtime: string) {
+  return { renderer: await treeDigest(web), localRuntime: await treeDigest(runtime) };
+}
+export type ResourceDigests = Awaited<ReturnType<typeof resourceDigests>>;
+
+export async function verifyInstalled(directory: string, expected?: ResourceDigests) {
   const os = platform();
   const executable = join(
     directory,
@@ -119,7 +147,21 @@ export async function verifyInstalled(directory: string) {
     os === "linux-x64" ? "usr/lib/Ngertiin" : os === "win32-x64" ? "." : "Contents/Resources",
   );
   await verifyExecutable(executable, os);
-  await verifyResources(resources, executable);
+  if (expected) {
+    const web = join(resources, "web");
+    const runtime = join(resources, "local-runtime");
+    const installed = await resourceDigests(web, runtime);
+    if (
+      installed.renderer !== expected.renderer ||
+      installed.localRuntime !== expected.localRuntime
+    )
+      throw new Error("The installed assets differ from the clean build.");
+    await verifyLocalRuntime(runtime);
+    if (!isWorkspaceRenderer(await readFile(join(web, "index.html"), "utf8")))
+      throw new Error("The installed workspace is invalid.");
+    await access(executable, constants.X_OK);
+    console.log("Installed renderer and runtime digests match the builder.");
+  } else await verifyResources(resources, executable);
   return executable;
 }
 

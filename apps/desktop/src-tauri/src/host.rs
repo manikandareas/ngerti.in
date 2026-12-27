@@ -506,7 +506,14 @@ fn menus(app: &tauri::App) -> Result<()> {
     let menu = MenuBuilder::new(app)
         .items(&[&application, &edit, &view, &development])
         .build()?;
+    #[cfg(target_os = "macos")]
     app.set_menu(menu)?;
+    // The workspace owns the desktop menus. A separate stop indicator must
+    // remain a single visible row even while the workspace is in the tray.
+    #[cfg(not(target_os = "macos"))]
+    app.get_webview_window("main")
+        .context("No workspace window")?
+        .set_menu(menu)?;
     app.on_menu_event(|app, event| match event.id().as_ref() {
         "show" => show(app),
         "cua-panic-stop" => crate::cua_guard::trigger_panic_stop(app),

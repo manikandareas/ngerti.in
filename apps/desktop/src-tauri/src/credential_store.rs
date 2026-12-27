@@ -92,6 +92,23 @@ impl CredentialStore for OsStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "Requires a missing session bus in a disposable test process."]
+    fn no_secret_service_fails_closed() {
+        assert_eq!(
+            std::env::var("DBUS_SESSION_BUS_ADDRESS").as_deref(),
+            Ok("unix:path=/dev/null")
+        );
+        let store = OsStore::new(
+            &uuid::Uuid::new_v4().to_string(),
+            "https://missing.fixture.invalid",
+        );
+        assert!(store.read().is_err());
+        assert!(store.write("test with no unlocked store").is_err());
+        assert!(store.clear().is_err());
+    }
+
     #[test]
     #[ignore = "Explicit native store probe; uses and removes a unique fixture entry."]
     fn native_store_is_private_persistent_and_origin_bound() {

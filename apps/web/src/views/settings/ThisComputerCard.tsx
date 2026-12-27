@@ -78,6 +78,9 @@ export function ThisComputerCard({
   })
   const bind = useMutation({
     mutationFn: async () => bridge?.controlStatus?.(true),
+    onSuccess: (result) => {
+      if (!result?.shortcut) toast.info(t('Control stays off until a shortcut works.'))
+    },
     onSettled: () => void controls.refetch(),
     onError: () => toast.error(t('Could not register the stop shortcut.')),
   })
@@ -250,7 +253,7 @@ export function ThisComputerCard({
                 })
               : controls.data?.session === 'wayland'
                 ? t(
-                    'Allow a global shortcut in the system dialog. Control stays off if this desktop lacks shortcut support.',
+                    'Allow the system shortcut or follow the GNOME keyboard test. Control stays off until a shortcut works.',
                   )
                 : t(
                     'Free Ctrl+Shift+F9 in other apps and try again. Control requires a working shortcut.',

@@ -547,7 +547,6 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         #[serde(rename_all = "camelCase")]
         struct TrayScopeRequest {
             team_id: Option<String>,
-            #[cfg(not(target_os = "macos"))]
             #[serde(default)]
             indonesian: bool,
         }
@@ -580,7 +579,6 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         #[cfg(target_os = "macos")]
         let changed =
             crate::tray_menu::observe_scope(app).is_none_or(|active| *active.borrow() != scope);
-        #[cfg(not(target_os = "macos"))]
         state
             .cua
             .indonesian

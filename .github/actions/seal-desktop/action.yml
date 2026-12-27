@@ -1,0 +1,30 @@
+name: Encrypt the desktop preview
+description: Transfer the preview only as age ciphertext for one day
+inputs:
+  os:
+    description: Build operating system
+    required: true
+  revision:
+    description: Current or reference build
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Fetch the disposable install runners' public recipients
+      if: env.NGERTIIN_FRESH_INSTALL == '1'
+      uses: actions/download-artifact@v4
+      with:
+        pattern: receiver-${{ inputs.os }}-${{ github.run_attempt }}-*
+        path: ${{ runner.temp }}/preview-recipients
+        merge-multiple: true
+    - name: Check package digests and encrypt
+      shell: bash
+      run: bun --no-env-file apps/desktop/scripts/seal-preview.ts ${{ inputs.revision == 'previous' && '--previous' || '' }}
+    - name: Transfer only ciphertext
+      uses: actions/upload-artifact@v4
+      with:
+        name: desktop-${{ inputs.revision }}-${{ inputs.os }}-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/desktop-candidate.tar.age
+        if-no-files-found: error
+        compression-level: 0
+        retention-days: 1

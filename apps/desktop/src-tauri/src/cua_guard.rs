@@ -81,15 +81,31 @@ pub fn trigger_panic_stop(app: &AppHandle) {
     }
 }
 
-pub(crate) fn label(title: Option<&str>, shortcut: Option<&str>, pending: bool) -> String {
+pub(crate) fn label(
+    title: Option<&str>,
+    shortcut: Option<&str>,
+    pending: bool,
+    indonesian: bool,
+) -> String {
     if pending {
-        return "Stopping remote control… Waiting for confirmation.".into();
+        return if indonesian {
+            "Menghentikan kendali jarak jauh… Menunggu konfirmasi."
+        } else {
+            "Stopping remote control… Waiting for confirmation."
+        }
+        .into();
     }
     let action = title
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(|s| format!(" ({s})"))
         .unwrap_or_default();
+    if indonesian {
+        let key = shortcut
+            .map(|s| format!(" · Tekan {s} untuk berhenti"))
+            .unwrap_or_default();
+        return format!("Kendali jarak jauh aktif{key}{action}");
+    }
     let stop = shortcut
         .map(|s| format!(" · {s} to stop"))
         .unwrap_or_default();
@@ -108,11 +124,12 @@ fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {
         let Some(host) = handle.try_state::<Host>() else {
             return;
         };
-        let label_text = label(title.as_deref(),host.gateway.cua.shortcut().as_deref(),host.gateway.cua.pending());
+        let indonesian=host.gateway.cua.indonesian.load(Ordering::Acquire);
+        let label_text = label(title.as_deref(),host.gateway.cua.shortcut().as_deref(),host.gateway.cua.pending(),indonesian);
         let url = format!("{}/_desktop/cua-hud", host.gateway.origin);
         if let Some(window) = handle.get_webview_window(HUD_LABEL) {
             let escaped = serde_json::to_string(&label_text).unwrap_or_else(|_| "\"\"".into());
-            let _ = window.eval(format!("window.__setCuaHudLabel?.({escaped})"));
+            let _ = window.eval(format!("window.__setCuaHudLabel?.({escaped},{indonesian})"));
             let _ = window.show();
             return;
         }
@@ -124,7 +141,7 @@ fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {
         let Ok(token)=serde_json::to_string(&host.gateway.workspace_server_token) else{return};
         let Ok(text)=serde_json::to_string(&label_text) else{return};
         let init=format!(r#"if(window===window.top)window.addEventListener("DOMContentLoaded",()=>{{
-           window.__setCuaHudLabel?.({text});
+           window.__setCuaHudLabel?.({text},{indonesian});
            document.getElementById("stop")?.addEventListener("click",()=>{{
              fetch("/_desktop/cua-panic-stop",{{method:"POST",headers:{{"x-ngertiin-desktop":{token}}}}}).catch(()=>{{}});
            }});
@@ -191,7 +208,11 @@ pub fn hud_html() -> &'static str {
   <button id="stop" type="button">Stop now</button>
   <script>
     const labelEl = document.getElementById("label");
-    window.__setCuaHudLabel = (text) => { labelEl.textContent = text; };
+    window.__setCuaHudLabel = (text, indonesian) => {
+      labelEl.textContent = text;
+      document.documentElement.lang = indonesian ? "id" : "en";
+      document.getElementById("stop").textContent = indonesian ? "Hentikan" : "Stop now";
+    };
     window.__setCuaHudLabel("Ngertiin");
   </script>
 </body>
@@ -345,10 +366,14 @@ mod tests {
     #[test]
     fn hud_only_claims_a_registered_shortcut_and_contains_no_gateway_secret() {
         assert!(
-            super::label(Some("Editor"), Some("Ctrl+Shift+F9"), false).contains("Ctrl+Shift+F9")
+            super::label(Some("Editor"), Some("Ctrl+Shift+F9"), false, false)
+                .contains("Ctrl+Shift+F9")
         );
-        assert!(!super::label(None, None, false).contains("⌘"));
-        assert!(super::label(None, None, true).contains("Waiting for confirmation"));
+        assert!(!super::label(None, None, false, false).contains("⌘"));
+        assert!(super::label(None, None, true, false).contains("Waiting for confirmation"));
+        assert!(
+            super::label(None, Some("Ctrl+Shift+F9"), false, true).contains("Tekan Ctrl+Shift+F9")
+        );
         let html = hud_html();
         assert!(html.contains("Stop now"));
         assert!(!html.contains("x-ngertiin-desktop"));

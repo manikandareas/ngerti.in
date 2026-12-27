@@ -143,7 +143,6 @@ pub(crate) struct ChildChannel {
 #[derive(Default)]
 pub struct CuaControl {
     child: std::sync::Mutex<Option<Arc<ChildChannel>>>,
-    #[cfg(not(target_os = "macos"))]
     pub indonesian: std::sync::atomic::AtomicBool,
     #[cfg(not(target_os = "macos"))]
     pub leases: crate::native_control::Interlock,
@@ -652,7 +651,10 @@ impl LocalRuntime {
         let trace = std::env::var_os("NGERTIIN_DESKTOP_STARTUP_TRACE").as_deref()
             == Some(std::ffi::OsStr::new("1"));
         if trace {
-            command.stderr(Stdio::piped());
+            log.event("desktop.host.start", serde_json::json!({}));
+            command
+                .env("NGERTIIN_DESKTOP_STARTUP_TRACE", "1")
+                .stderr(Stdio::piped());
         }
         let bridge_local_files = self.preference.files_enabled();
         if bridge_local_files {
@@ -687,6 +689,13 @@ impl LocalRuntime {
                 let _ = limited.read_to_end(&mut bytes).await;
                 let message = String::from_utf8_lossy(&bytes);
                 for (key, event) in [
+                    ("desktop.stage.entry", "entry"),
+                    ("desktop.stage.record", "record"),
+                    ("desktop.stage.parent", "parent"),
+                    ("desktop.stage.control_closed", "control_closed"),
+                    ("desktop.stage.identity", "identity"),
+                    ("desktop.stage.joined", "joined"),
+                    ("ERR_INVALID_FILE_URL", "url"),
                     ("ENOENT", "path"),
                     ("EACCES", "permissions"),
                     ("EPERM", "access"),
@@ -1403,9 +1412,10 @@ async fn supervise(
         tokio::select! {
             biased;
             _ = stop.cancelled() => break Phase::Stopped,
-            exited = child.wait() => break match exited.ok().and_then(|status| status.code()) {
-                Some(78) => Phase::Disconnected,
-                _ => Phase::Failed,
+            exited = child.wait() => {
+                let code=exited.ok().and_then(|status| status.code());
+                log.event("desktop.host.exited",serde_json::json!({"code":code}));
+                break if code==Some(78){Phase::Disconnected}else{Phase::Failed};
             },
             _ = pressure.tick() => {
                 let last_rss = (!known.is_empty())

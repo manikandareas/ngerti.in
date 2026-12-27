@@ -5,8 +5,10 @@ import { dirname, join, resolve } from "node:path";
 import { packagedApp } from "./install-package";
 import { backend, freePort, stopChild, until } from "./installed-fixture";
 import { installedScreen } from "./installed-screen";
+import { afterShutdown, checkUpgrade } from "./installed-upgrade";
+import { runner, verifiedCandidate } from "./preview-exchange";
 import { run } from "./toolchain";
-import { installer, verifyInstalled } from "./verify-package";
+import { fingerprint, installer, verifyInstalled } from "./verify-package";
 
 type Fixture = Awaited<ReturnType<typeof backend>>;
 const windows = process.platform === "win32";
@@ -29,23 +31,46 @@ const destination = external
       ? join(folder, "Ngertiin installed")
       : "/";
 let installed = false;
+const transferred = !external && process.env.NGERTIIN_FRESH_INSTALL === "1";
+const checkVersions = transferred || Boolean(external && process.env.NGERTIIN_REFERENCE_ROOT);
 
-async function prepare() {
+async function prepare(previous = false) {
+  const name = previous ? "previous" : "current";
+  if (external && previous) {
+    if (!process.env.NGERTIIN_REFERENCE_ROOT || process.platform !== "linux")
+      throw new Error("A locally installed Linux comparison build is required.");
+    return join(resolve(process.env.NGERTIIN_REFERENCE_ROOT), "usr/bin/ngertiin-desktop");
+  }
+  const receipt = transferred
+    ? await verifiedCandidate(
+        join(runner().temp, `preview-${name}`),
+        previous ? (process.env.NGERTIIN_PREVIOUS_SHA ?? "") : runner().sha,
+      )
+    : undefined;
   if (!external) {
-    if (mac) await run(["/usr/bin/ditto", packagedApp, destination], folder);
-    else if (windows) {
+    if (mac) {
+      if (receipt) {
+        if (installed) await rm(destination, { recursive: true });
+        await run(["/usr/bin/ditto", "-x", "-k", receipt.file, folder], folder);
+        // ditto preserves the executable's signature and resource forks.
+        await run(["/usr/bin/codesign", "--verify", "--strict", destination], folder);
+      } else await run(["/usr/bin/ditto", packagedApp, destination], folder);
+    } else if (windows) {
       // NSIS consumes the remainder of the command line after /D=, without quotes.
-      const result = spawnSync(await installer(), ["/S", `/D=${destination}`], {
+      const result = spawnSync(receipt?.file ?? (await installer()), ["/S", `/D=${destination}`], {
         cwd: folder,
         windowsVerbatimArguments: true,
         timeout: 180000,
       });
       if (result.status !== 0) throw new Error("NSIS installation failed.");
     } else
-      await run(["sudo", "apt-get", "install", "-y", "--reinstall", await installer()], folder);
+      await run(
+        ["sudo", "apt-get", "install", "-y", "--reinstall", receipt?.file ?? (await installer())],
+        folder,
+      );
     installed = true;
   }
-  const app = await verifyInstalled(destination);
+  const app = await verifyInstalled(destination, receipt?.resources);
   if (mac && (await realpath(app)) !== app)
     throw new Error("The test app must launch from its physical path.");
   const resources = mac
@@ -78,7 +103,7 @@ async function secondLaunch(app: string, home: string) {
   console.log("Second launch exited without starting another host.");
 }
 
-async function checkMac(app: string, fixture: Fixture) {
+async function checkMac(app: string, fixture: Fixture, previousCookie?: string) {
   // WKWebView has no desktop WebDriver. Exercise the installed gateway here.
   const child = Bun.spawn([app], {
     cwd: folder,
@@ -132,6 +157,12 @@ async function checkMac(app: string, fixture: Fixture) {
       body: JSON.stringify(body),
     });
   }
+  if (previousCookie) {
+    if (!(await api("me", undefined, previousCookie)).ok)
+      throw new Error("Saved Mac session was rejected.");
+    await stopChild(child);
+    return previousCookie;
+  }
   if (!(await api("email/request-code", { email })).ok)
     throw new Error("Mac test inbox unavailable");
   const result = await api("email/verify-code", { email, code: await fixture.readCode(email) });
@@ -139,6 +170,8 @@ async function checkMac(app: string, fixture: Fixture) {
   if (!result.ok || !cookie || !(await api("me", undefined, cookie)).ok)
     throw new Error("Mac account verification failed");
   console.log("The installed Mac account gateway completed HTTPS sign-in.");
+  await stopChild(child);
+  return cookie;
 }
 
 async function checkWebview(app: string, fixture: Fixture) {
@@ -199,9 +232,9 @@ async function checkWebview(app: string, fixture: Fixture) {
     }
     return result.value;
   }
-  async function start() {
+  async function start(program = app) {
     const session = await rpc("/session", {
-      capabilities: { alwaysMatch: { "tauri:options": { application: app, args: [] } } },
+      capabilities: { alwaysMatch: { "tauri:options": { application: program, args: [] } } },
     });
     const path = `/session/${session.sessionId}`;
     const evaluate = (script: string, ...args: unknown[]) =>
@@ -314,10 +347,11 @@ async function checkWebview(app: string, fixture: Fixture) {
     };
   }
   const first = await start();
+  let teamId: string;
   try {
     await secondLaunch(app, fixture.home);
     await first.login("one@example.test");
-    const teamId = await first.runAsync(`
+    teamId = await first.runAsync(`
       const result=await fetch("/_workspace/teams",{method:"POST",headers:{"x-ngertiin-client":"workspace","content-type":"application/json"},body:JSON.stringify({name:"Installed client"})});
       if (!result.ok) return null;
       return (await result.json()).team.id;`);
@@ -396,11 +430,7 @@ async function checkWebview(app: string, fixture: Fixture) {
   } finally {
     await first.close();
   }
-  await until("shutdown of the first webview", async () =>
-    fetch(fixture.gateway)
-      .then(() => false)
-      .catch(() => true),
-  );
+  await afterShutdown(fixture.gateway);
   const second = await start();
   try {
     if ((await second.request("/auth/me")) !== 401)
@@ -409,20 +439,35 @@ async function checkWebview(app: string, fixture: Fixture) {
   } finally {
     await second.close();
   }
+  if (checkVersions) await checkUpgrade(folder, fixture, teamId, start, prepare);
 }
 
 try {
   const app = await prepare();
   const fixture = await backend(folder, owned);
   console.log("Disposable replica set and HTTPS account service ready.");
-  if (mac) await checkMac(app, fixture);
-  else await checkWebview(app, fixture);
+  if (mac) {
+    const saved = await checkMac(app, fixture);
+    if (checkVersions) {
+      const profile = join(fixture.home, "profile.json");
+      const before = await fingerprint(profile);
+      for (const step of ["previous", "upgrade", "rollback"]) {
+        await afterShutdown(fixture.gateway);
+        await checkMac(await prepare(step !== "upgrade"), fixture, saved);
+        if (before !== (await fingerprint(profile)))
+          throw new Error(`Mac profile changed on ${step}.`);
+        console.log(`Verified Mac ${step} profile and account gateway session.`);
+      }
+    }
+  } else await checkWebview(app, fixture);
 } catch (error) {
   const log = join(folder, "Private account with spaces", "tauri.log");
   const entries = await readFile(log, "utf8").catch(() => "");
   const names = entries.split("\n").flatMap((s) => {
     try {
-      const name = JSON.parse(s).event;
+      const { event: name, detail } = JSON.parse(s);
+      if (name === "desktop.host.exited" && Number.isInteger(JSON.parse(detail)?.code))
+        return [`desktop.host.exited (${Number(JSON.parse(detail).code)})`];
       return typeof name === "string" && /^desktop\.[a-z_.]+$/.test(name) ? [name] : [];
     } catch {
       return [];

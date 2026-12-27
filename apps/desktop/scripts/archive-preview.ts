@@ -5,7 +5,13 @@ import { packagedApp } from "./install-package";
 import { localRuntimeStage } from "./local-runtime";
 import { platform } from "./target";
 import { native, root, run } from "./toolchain";
-import { fingerprint, installer, verifyPackage, verifyPackagedAppCopy } from "./verify-package";
+import {
+  fingerprint,
+  installer,
+  resourceDigests,
+  verifyPackage,
+  verifyPackagedAppCopy,
+} from "./verify-package";
 
 export async function archivePreview(directory: string) {
   await verifyPackage();
@@ -60,7 +66,7 @@ export async function archivePreview(directory: string) {
   await writeFile(join(output, `${asset}.sha256`), `${sha256}  ${asset}\n`);
   await writeFile(
     join(output, "desktop-preview.json"),
-    JSON.stringify(
+    `${JSON.stringify(
       {
         version,
         identifier,
@@ -74,10 +80,15 @@ export async function archivePreview(directory: string) {
         asset,
         sha256,
         runtime,
+        resources: await resourceDigests(join(root, "apps/web/dist-workspace"), localRuntimeStage),
+        signing:
+          target === "darwin-arm64" && process.env.NGERTIIN_BUILD_MAC_PREVIEW === "1"
+            ? "ad-hoc"
+            : "unsigned",
       },
       null,
       2,
-    ) + "\n",
+    )}\n`,
   );
   console.log(`Verified developer preview archive: ${archive}`);
 }

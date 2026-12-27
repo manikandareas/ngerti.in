@@ -5,14 +5,23 @@ use tauri::{AppHandle, Manager};
 use tokio_util::sync::CancellationToken;
 
 pub(super) async fn consent(app: &AppHandle, message: String, id: bool) -> Result<()> {
-    let main = app
-        .get_webview_window("main")
-        .context("No workspace window")?;
     let (yes, no) = if id {
         ("Izinkan sekali", "Tolak")
     } else {
         ("Allow once", "Deny")
     };
+    ask(app, message, yes, no).await
+}
+
+pub(crate) async fn ask(
+    app: &AppHandle,
+    message: String,
+    yes: &'static str,
+    no: &'static str,
+) -> Result<()> {
+    let main = app
+        .get_webview_window("main")
+        .context("No workspace window")?;
     let (send, receive) = tokio::sync::oneshot::channel();
     let cancel = CancellationToken::new();
     let _dismiss = cancel.clone().drop_guard();
@@ -34,7 +43,9 @@ pub(super) async fn consent(app: &AppHandle, message: String, id: bool) -> Resul
                 &message,
             );
             dialog.set_title("Ngertiin · Computer Use");
-            dialog.add_button(yes, gtk::ResponseType::Accept);
+            if !yes.is_empty() {
+                dialog.add_button(yes, gtk::ResponseType::Accept);
+            }
             dialog.add_button(no, gtk::ResponseType::Cancel);
             dialog.set_default_response(gtk::ResponseType::Cancel);
             gtk::glib::MainContext::default().spawn_local(async move {

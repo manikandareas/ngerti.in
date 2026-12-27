@@ -1,7 +1,7 @@
 //! The desktop runtime can request a single bounded OS operation or relay
 //! a viewer. Only Tauri can open a consent dialog or grant physical input.
 mod application;
-mod prompt;
+pub(crate) mod prompt;
 use prompt::consent;
 pub(crate) mod screen;
 #[cfg(windows)]

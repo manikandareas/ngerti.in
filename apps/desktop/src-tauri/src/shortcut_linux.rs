@@ -10,6 +10,9 @@ use x11rb::{
     },
     rust_connection::RustConnection,
 };
+#[path = "gnome_shortcut.rs"]
+mod gnome;
+
 const ACTION: &str = "ngertiin-stop";
 const F9: u32 = 0xffc6;
 
@@ -26,7 +29,15 @@ pub(super) fn session() -> &'static str {
 pub(super) fn listen(mut listener: Listener, ask: bool) {
     if session() == "wayland" {
         tauri::async_runtime::spawn(async move {
-            let _ = portal(&mut listener, ask).await;
+            if ask && gnome::only_custom_shortcuts().await {
+                // GSettings is owned by this thread for the lifetime of the
+                // binding. The desktop event loop stays free for consent.
+                std::thread::spawn(move || {
+                    let _ = tauri::async_runtime::block_on(gnome::listen(&mut listener));
+                });
+            } else {
+                let _ = portal(&mut listener, ask).await;
+            }
         });
     } else {
         std::thread::spawn(move || {

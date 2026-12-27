@@ -322,6 +322,11 @@ fn launch(
         ))?;
         let mut startup = STARTUPINFOEXW::default();
         startup.StartupInfo.cb = size_of_val(&startup) as u32;
+        // With redirected parent streams Windows can duplicate the host's
+        // handles even if bInheritHandles is false. Explicit null standard
+        // handles let the client attach all three streams to the console.
+        // https://github.com/microsoft/terminal/issues/11276
+        startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
         startup.lpAttributeList = ptr;
         let mut child = PROCESS_INFORMATION::default();
         checked(CreateProcessW(

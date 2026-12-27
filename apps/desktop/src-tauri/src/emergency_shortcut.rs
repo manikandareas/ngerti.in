@@ -128,7 +128,9 @@ pub async fn status(app: &AppHandle, ask: bool, session: CancellationToken) -> R
         let Some(window) = app.get_webview_window("main") else {
             return StatusCode::FORBIDDEN.into_response();
         };
-        if !window.is_focused().unwrap_or(false)
+        if host.gateway.cua.pending()
+            || crate::cua_guard::is_active(app)
+            || !window.is_focused().unwrap_or(false)
             || session.is_cancelled()
             || crate::power::inactive(app)
         {

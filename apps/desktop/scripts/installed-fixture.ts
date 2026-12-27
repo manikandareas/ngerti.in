@@ -80,7 +80,7 @@ async function mongoServer(folder: string) {
   return join(folder, item, "bin", process.platform === "win32" ? "mongod.exe" : "mongod");
 }
 
-async function testCertificate(folder: string) {
+export async function testCertificate(folder: string) {
   const openssl = process.env.NGERTIIN_TEST_OPENSSL ?? "openssl";
   const cert = join(folder, "server.pem");
   const key = join(folder, "key.pem");
@@ -121,7 +121,7 @@ async function testCertificate(folder: string) {
   ]);
   await writeFile(
     join(folder, "extensions.cnf"),
-    "subjectAltName=IP:127.0.0.1\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n",
+    "subjectAltName=IP:127.0.0.1,DNS:localhost\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n",
   );
   await command(folder, [
     openssl,

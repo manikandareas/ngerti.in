@@ -1,0 +1,61 @@
+name: Exercise the installed desktop on a disposable account
+description: Exercise the installed desktop on a disposable account
+runs:
+  using: composite
+  steps:
+    - name: Install test service dependencies
+      shell: bash
+      working-directory: apps/server
+      run: bun install --frozen-lockfile
+    - name: Install virtual display and WebKit driver
+      if: runner.os == 'Linux' && env.NGERTIIN_FRESH_INSTALL == '1'
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y webkit2gtk-driver xvfb xauth xdotool dbus-x11
+    - name: Install Tauri WebDriver
+      shell: bash
+      if: runner.os != 'macOS'
+      run: cargo install tauri-driver --version 2.2.0 --locked
+    - name: Install the WebView2 runtime's matching Edge WebDriver
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $runtime = Get-Item "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe" | Sort-Object { [version]$_.VersionInfo.FileVersion } -Descending | Select-Object -First 1
+        $version = $runtime.VersionInfo.FileVersion
+        if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw "WebView2 runtime version unavailable" }
+        $path = Join-Path $env:RUNNER_TEMP 'edgedriver'
+        Invoke-WebRequest -Uri "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile "$path.zip"
+        Expand-Archive -Path "$path.zip" -DestinationPath $path
+        $signature = Get-AuthenticodeSignature (Join-Path $path 'msedgedriver.exe')
+        if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "CN=Microsoft Corporation,") { throw "The Edge driver signature is invalid" }
+        $path | Out-File -FilePath $env:GITHUB_PATH -Append
+    - name: Prepare a standard-user Windows installer test
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $zip = Join-Path $env:RUNNER_TEMP 'gsudo.zip'
+        Invoke-WebRequest 'https://github.com/gerardog/gsudo/releases/download/v2.6.1/gsudo.portable.zip' -OutFile $zip
+        if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '21130bf178d7b9891207f00bff56f05b6b363ce9cec7b2d084e45fb12ee51f44') { throw "Unexpected test utility digest" }
+        Expand-Archive -Path $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'gsudo')
+    - name: Test installed Windows client
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        # The hosted agent is elevated. The installer, WebView2 and driver
+        # need the same standard integrity level as an ordinary account.
+        $env:NGERTIIN_TEST_DISPLAY = "1"
+        & "$env:RUNNER_TEMP\gsudo\x64\gsudo.exe" --direct --integrity Medium --wait bun --no-env-file apps/desktop/scripts/installed-smoke.ts
+        if ($LASTEXITCODE) { throw "Standard-user Windows install check failed ($LASTEXITCODE)" }
+    - name: Test installed Ubuntu client
+      if: runner.os == 'Linux'
+      shell: bash
+      run: xvfb-run -a -s "-screen 0 1480x960x24 -nolisten tcp" dbus-run-session -- bun --no-env-file apps/desktop/scripts/installed-smoke.ts
+      env:
+        NGERTIIN_TEST_DISPLAY: '1'
+        LIBGL_ALWAYS_SOFTWARE: '1'
+        WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+    - name: Test installed macOS client
+      if: runner.os == 'macOS'
+      shell: bash
+      run: NGERTIIN_TEST_OPENSSL="$(brew --prefix openssl@3)/bin/openssl" bun --no-env-file apps/desktop/scripts/installed-smoke.ts

@@ -37,6 +37,7 @@
           "polkitd",
           "libatspi2.0-0t64",
           "at-spi2-core",
+          "libglib2.0-bin",
           "gstreamer1.0-plugins-good",
           "gstreamer1.0-pipewire",
           "xdg-desktop-portal",

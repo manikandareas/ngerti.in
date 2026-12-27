@@ -56,6 +56,7 @@ async fn staged_bridge_observes_stop_and_parent_exit() -> Result<()> {
         .arg(bundle.join("host.mjs"))
         .current_dir(dir.path())
         .env("NGERTIIN_AGENT_HOME", dir.path())
+        .env("NGERTIIN_DESKTOP_STARTUP_TRACE", "1")
         .env("NGERTIIN_LOCAL_RUNTIME_DIR", &bundle)
         .env("NGERTIIN_API_URL", origin)
         .env("NGERTIIN_DESKTOP_RUNTIME", "1")
@@ -102,6 +103,12 @@ async fn staged_bridge_observes_stop_and_parent_exit() -> Result<()> {
             .await;
         let error = String::from_utf8_lossy(&bytes);
         for class in [
+            "desktop.stage.entry",
+            "desktop.stage.record",
+            "desktop.stage.parent",
+            "desktop.stage.control_closed",
+            "desktop.stage.identity",
+            "desktop.stage.joined",
             "EACCES",
             "EPERM",
             "ENOENT",

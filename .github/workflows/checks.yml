@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  NGERTIIN_PREVIOUS_SHA: 14a805539dae7e43a68c7409b9fe536b3b3515fb
+
 concurrency:
   group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
@@ -86,6 +89,10 @@ jobs:
         run: docker build -f deploy/compose/Web.Dockerfile -t ngertiin-web:check .
 
   desktop:
+    env:
+      NGERTIIN_FRESH_INSTALL: >-
+        ${{ github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' && contains(github.event.head_commit.message, 'Desktop-Fresh: upgrade') && '1' || '0' }}
+      NGERTIIN_BUILD_MAC_PREVIEW: '1'
     name: Desktop (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -97,25 +104,9 @@ jobs:
         if: runner.os == 'Windows'
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 24.18.0
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
-      - name: Verify MSVC and Windows SDK
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          if (!$vs -or !(Test-Path "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\rc.exe")) { throw "MSVC or Windows SDK unavailable" }
-      - name: Install desktop prerequisites
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkit2gtk-driver xvfb xdotool libatspi2.0-dev at-spi2-core libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-pipewire
-      - run: rustup toolchain install 1.99.0 --profile minimal --component clippy,rustfmt
-      - run: rustup default 1.99.0
+          persist-credentials: false
+      - uses: ./.github/actions/desktop-build-tools
       - run: bun install --frozen-lockfile
       - run: bun install --frozen-lockfile
         working-directory: apps/web
@@ -133,10 +124,25 @@ jobs:
       - name: Test desktop
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: bun run test:desktop
-      - name: Verify Bridge boot, local stop and parent exit with the staged runtime
+      - name: Rotate and revoke a test issuer session using the native credential store
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        working-directory: apps/desktop/src-tauri
-        run: cargo test --locked --lib staged_bridge_observes_stop -- --ignored
+        shell: bash
+        timeout-minutes: 4
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --lib no_secret_service_fails_closed -- --ignored
+            umask 077
+            export XDG_RUNTIME_DIR="$(mktemp -d)" XDG_DATA_HOME="$(mktemp -d)" XDG_CONFIG_HOME="$(mktemp -d)"
+            dbus-run-session -- bash -euc 'openssl rand -hex 32 | gnome-keyring-daemon --unlock --components=secrets >/dev/null; timeout 140 bun --no-env-file apps/desktop/scripts/native-renewal.ts'
+          else
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              export NGERTIIN_TEST_OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+            fi
+            bun --no-env-file apps/desktop/scripts/native-renewal.ts
+          fi
+      - name: Test the SSH bootstrap with a disposable OpenSSH host
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Linux' }}
+        run: NGERTIIN_TEST_SESSION=1 bash apps/desktop/tests/native/test-ssh.sh
       - name: Check competing desktop shortcuts on Windows
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Windows' }}
         working-directory: apps/desktop/src-tauri
@@ -174,59 +180,20 @@ jobs:
       - name: Build installer and verify packaged resources
         id: package
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' }}
-        env:
-          NGERTIIN_BUILD_MAC_PREVIEW: '1'
         run: bun run package:desktop
-      - name: Install test service dependencies
-        id: service
+      - name: Transfer only the requested encrypted candidate
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && (runner.os != 'Linux' || env.NGERTIIN_FRESH_INSTALL == '1') && contains(github.event.head_commit.message, 'Desktop-Recipient') }}
+        uses: ./.github/actions/seal-desktop
+        with:
+          os: ${{ matrix.os }}
+          revision: current
+      - name: Verify Bridge boot, local stop and parent exit with the staged runtime
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
-        working-directory: apps/server
-        run: bun install --frozen-lockfile
-      - name: Install Tauri WebDriver
-        id: driver
-        if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os != 'macOS' }}
-        run: cargo install tauri-driver --version 2.2.0 --locked
-      - name: Install the WebView2 runtime's matching Edge WebDriver
-        id: webview
-        if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os == 'Windows' }}
-        shell: pwsh
-        run: |
-          $runtime = Get-Item "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe" | Sort-Object { [version]$_.VersionInfo.FileVersion } -Descending | Select-Object -First 1
-          $version = $runtime.VersionInfo.FileVersion
-          if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw "WebView2 runtime version unavailable" }
-          $path = Join-Path $env:RUNNER_TEMP 'edgedriver'
-          Invoke-WebRequest -Uri "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile "$path.zip"
-          Expand-Archive -Path "$path.zip" -DestinationPath $path
-          $signature = Get-AuthenticodeSignature (Join-Path $path 'msedgedriver.exe')
-          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "CN=Microsoft Corporation,") { throw "The Edge driver signature is invalid" }
-          $path | Out-File -FilePath $env:GITHUB_PATH -Append
-      - name: Prepare a standard-user Windows installer test
-        if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os == 'Windows' }}
-        shell: pwsh
-        run: |
-          $zip = Join-Path $env:RUNNER_TEMP 'gsudo.zip'
-          Invoke-WebRequest 'https://github.com/gerardog/gsudo/releases/download/v2.6.1/gsudo.portable.zip' -OutFile $zip
-          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '21130bf178d7b9891207f00bff56f05b6b363ce9cec7b2d084e45fb12ee51f44') { throw "Unexpected test utility digest" }
-          Expand-Archive -Path $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'gsudo')
-      - name: Test installed Windows client
-        if: ${{ !cancelled() && steps.service.outcome == 'success' && steps.driver.outcome == 'success' && steps.webview.outcome == 'success' && runner.os == 'Windows' }}
-        shell: pwsh
-        run: |
-          # The hosted agent is elevated. The installer, WebView2 and driver
-          # need the same standard integrity level as an ordinary account.
-          $env:NGERTIIN_TEST_DISPLAY = "1"
-          & "$env:RUNNER_TEMP\gsudo\x64\gsudo.exe" --direct --integrity Medium --wait bun --no-env-file apps/desktop/scripts/installed-smoke.ts
-          if ($LASTEXITCODE) { throw "Standard-user Windows install check failed ($LASTEXITCODE)" }
-      - name: Test installed Ubuntu client
-        if: ${{ !cancelled() && steps.service.outcome == 'success' && steps.driver.outcome == 'success' && runner.os == 'Linux' }}
-        run: xvfb-run -a dbus-run-session -- bun --no-env-file apps/desktop/scripts/installed-smoke.ts
-        env:
-          NGERTIIN_TEST_DISPLAY: '1'
-          LIBGL_ALWAYS_SOFTWARE: '1'
-          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
-      - name: Test installed macOS client
-        if: ${{ !cancelled() && steps.service.outcome == 'success' && runner.os == 'macOS' }}
-        run: NGERTIIN_TEST_OPENSSL="$(brew --prefix openssl@3)/bin/openssl" bun --no-env-file apps/desktop/scripts/installed-smoke.ts
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked --lib staged_bridge_observes_stop -- --ignored
+      - name: Test the installer on its native builder
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && env.NGERTIIN_FRESH_INSTALL != '1' }}
+        uses: ./.github/actions/test-installed-desktop
       - name: Exercise the packaged project worker on disposable repositories
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         run: node --test apps/web/local-runtime/projects/packaged.test.mjs
@@ -244,19 +211,105 @@ jobs:
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         working-directory: apps/runtime/openab
         run: cargo test --locked -p openab-gateway --lib --no-default-features runtime_terminal
-      - name: Encrypt the requested private test package
-        id: seal
-        if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os != 'Linux' && contains(github.event.head_commit.message, 'Desktop-Recipient') }}
-        run: bun --no-env-file apps/desktop/scripts/seal-preview.ts
-      - name: Transfer only ciphertext for one day
-        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
+
+  # Trusted candidate pushes only. The previous revision is pinned in this
+  # workflow. No tag, release, deployment or signing key is involved.
+  desktop-reference:
+    name: Reference desktop (${{ matrix.os }})
+    if: >-
+      ${{ github.repository == 'manikandareas/ngerti.in' && github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' && contains(github.event.head_commit.message, 'Desktop-Fresh: upgrade') && contains(github.event.head_commit.message, 'Desktop-Recipient: age1') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    env:
+      NGERTIIN_FRESH_INSTALL: '1'
+      NGERTIIN_BUILD_MAC_PREVIEW: '1'
+    steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.NGERTIIN_PREVIOUS_SHA }}
+          path: .dev/desktop-prior
+          persist-credentials: false
+      - uses: ./.github/actions/desktop-build-tools
+      - run: bun install --frozen-lockfile
+        working-directory: .dev/desktop-prior
+      - run: bun install --frozen-lockfile
+        working-directory: .dev/desktop-prior/apps/web
+      - run: bun run package:desktop
+        working-directory: .dev/desktop-prior
+      - run: bun --no-env-file apps/desktop/scripts/archive-preview.ts
+        working-directory: .dev/desktop-prior
+        env:
+          NGERTIIN_RELEASE_DIR: ${{ runner.temp }}/reference-preview
+      - uses: ./.github/actions/seal-desktop
+        with:
+          os: ${{ matrix.os }}
+          revision: previous
+
+  # Start these jobs alongside the builders. Each recipient identity exists
+  # only for this job. Both Ubuntu sessions consume the same 24.04 package.
+  desktop-installed:
+    name: Fresh installation (${{ matrix.target }})
+    if: >-
+      ${{ github.repository == 'manikandareas/ngerti.in' && github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' && contains(github.event.head_commit.message, 'Desktop-Fresh: upgrade') && contains(github.event.head_commit.message, 'Desktop-Recipient: age1') }}
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: macos-15, builder: macos-15}
+          - {target: windows-2025, builder: windows-2025}
+          - {target: ubuntu-24.04, builder: ubuntu-24.04}
+          - {target: ubuntu-26.04, builder: ubuntu-24.04}
+    runs-on: ${{ matrix.target }}
+    timeout-minutes: 100
+    env:
+      NGERTIIN_FRESH_INSTALL: '1'
+      NGERTIIN_TEST_OS: ${{ matrix.target }}
+      NGERTIIN_BUILD_OS: ${{ matrix.builder }}
+    steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun --no-env-file apps/desktop/scripts/preview-exchange.ts prepare
+      - name: Provide only this test runner's public recipient
         uses: actions/upload-artifact@v4
         with:
-          name: private-desktop-${{ matrix.os }}
-          path: ${{ runner.temp }}/desktop-candidate.tar.age
-          if-no-files-found: error
-          compression-level: 0
+          name: receiver-${{ matrix.builder }}-${{ github.run_attempt }}-${{ matrix.target }}
+          path: ${{ runner.temp }}/${{ matrix.target }}.pub
           retention-days: 1
+          if-no-files-found: error
+      - run: bun install --frozen-lockfile
+        working-directory: apps/web
+      - name: Wait for both encrypted builds from this run
+        run: bun --no-env-file apps/desktop/scripts/preview-exchange.ts wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-current-${{ matrix.builder }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sealed-current
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-previous-${{ matrix.builder }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sealed-previous
+      - name: Verify both packages before installing
+        run: bun --no-env-file apps/desktop/scripts/preview-exchange.ts open
+      - uses: ./.github/actions/test-installed-desktop
 
   runtime-and-cli:
     runs-on: ubuntu-24.04

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, read, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, read, readFileSync, readSync, writeFileSync, writeSync } from 'node:fs'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 
@@ -29,31 +29,48 @@ function takeJoinToken(desktop: { joinToken: string | null } | null) {
   if (fromHost) return fromHost
 }
 
+// Emit only a fixed milestone. Never write a bootstrap record, OS path or
+// device credential to diagnostics.
+function milestone(
+  stage: 'entry' | 'record' | 'parent' | 'control_closed' | 'identity' | 'joined',
+) {
+  if (process.env.NGERTIIN_DESKTOP_STARTUP_TRACE === '1') {
+    writeSync(2, `desktop.stage.${stage}\n`)
+  }
+}
+
 // Rust's redirected stdin on Windows is a synchronous pipe. Read through
 // the file descriptor on a worker, without assuming an overlapped pipe or
 // waiting for EOF before returning the one-line bootstrap record.
 async function* windowsControl(): AsyncGenerator<string> {
   let pending = Buffer.alloc(0)
   const buffer = Buffer.alloc(4096)
+  let received = false
   for (;;) {
-    const n = await new Promise<number>((resolve, reject) => {
-      read(0, buffer, 0, buffer.length, null, (error, count) => {
-        if (error) reject(error)
-        else resolve(count)
-      })
-    })
+    // No other work can run before the parent supplies the identity.
+    // Subsequent stop requests must leave the event loop free.
+    const n = !received
+      ? readSync(0, buffer, 0, buffer.length, null)
+      : await new Promise<number>((resolve, reject) => {
+          read(0, buffer, 0, buffer.length, null, (error, count) => {
+            if (error) reject(error)
+            else resolve(count)
+          })
+        })
     if (n === 0) return
     pending = Buffer.concat([pending, buffer.subarray(0, n)])
     if (pending.length > 32_768) throw new Error('Invalid desktop bootstrap record.')
     for (let end = pending.indexOf(10); end !== -1; end = pending.indexOf(10)) {
       const line = pending.subarray(0, end).toString('utf8')
       pending = pending.subarray(end + 1)
+      received = true
       yield line
     }
   }
 }
 
 export async function openHostContext() {
+  milestone('entry')
   const bundleRoot = process.env.NGERTIIN_LOCAL_RUNTIME_DIR ?? path.dirname(process.argv[1] ?? '.')
   const dataDir = process.env.NGERTIIN_AGENT_HOME ?? ''
 
@@ -82,6 +99,7 @@ export async function openHostContext() {
       : readFileSync(0, 'utf8')
     : null
   if (isDesktop && !bootstrap) process.exit(1)
+  milestone('record')
   const desktop = bootstrap
     ? (JSON.parse(bootstrap) as {
         userId: string
@@ -102,6 +120,7 @@ export async function openHostContext() {
       process.ppid !== desktop.parentPid)
   )
     process.exit(1)
+  milestone('parent')
   const bridgeMode =
     desktop?.mode === 'bridge' || process.env.NGERTIIN_DESKTOP_MODE === 'device_bridge'
   const bridgeLocalFiles = desktop
@@ -119,8 +138,12 @@ export async function openHostContext() {
         if (localStop) localStop()
         else stopPending = true
       }
+      milestone('control_closed')
       desktopClosed()
-    })().catch(() => desktopClosed())
+    })().catch(() => {
+      milestone('control_closed')
+      desktopClosed()
+    })
   } else if (desktop)
     setInterval(() => {
       if (process.ppid !== desktop.parentPid) desktopClosed()
@@ -150,6 +173,7 @@ export async function openHostContext() {
   }
 
   const device = deviceIdentity()
+  milestone('identity')
   const bundle = () => readBundle(bundleRoot)
   // From `ngertiin agent` (the keychain trusts the CLI, not node); kept from the agents.
   const launchToken = process.env.NGERTIIN_SESSION_TOKEN || null
@@ -190,6 +214,7 @@ export async function openHostContext() {
     console.error('The local runtime needs a device credential.')
     process.exit(1)
   }
+  milestone('joined')
   const deviceId = deviceCredential?.deviceId ?? device.deviceId
   // Signed out or signed in again since (the token changed): the agents stop.
   const signedIn = deviceCredential ? null : currentToken()

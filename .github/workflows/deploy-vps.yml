@@ -52,7 +52,7 @@ jobs:
 
   deploy:
     needs: images
-    if: vars.NGN_VPS_DEPLOY == 'enabled'
+    if: vars.NGN_VPS_DEPLOY == 'enabled' || vars.NGN_VPS_DEPLOY == 'stage'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     permissions:
@@ -61,6 +61,7 @@ jobs:
       packages: read
     steps:
       - name: Check the exact revision before deployment
+        if: vars.NGN_VPS_DEPLOY == 'enabled'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -76,6 +77,7 @@ jobs:
       - name: Deploy immutable images through the restricted SSH command
         env:
           GH_TOKEN: ${{ github.token }}
+          MODE: ${{ vars.NGN_VPS_DEPLOY }}
           KEY: ${{ secrets.NGN_VPS_DEPLOY_KEY }}
           HOST: ${{ secrets.NGN_VPS_HOST }}
           HOST_KEY: ${{ secrets.NGN_VPS_HOST_KEY }}
@@ -91,4 +93,4 @@ jobs:
           printf '%s %s\n' "$HOST" "$HOST_KEY" > "$dir/known_hosts"
           printf '%s\n' "$GITHUB_ACTOR" "$GH_TOKEN" "$SERVER" "$WEB" "$ADMIN" |
             ssh -T -i "$dir/id" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
-              -o UserKnownHostsFile="$dir/known_hosts" -o ConnectTimeout=20 "manik@$HOST" "deploy $GITHUB_SHA"
+              -o UserKnownHostsFile="$dir/known_hosts" -o ConnectTimeout=20 "manik@$HOST" "$MODE $GITHUB_SHA"

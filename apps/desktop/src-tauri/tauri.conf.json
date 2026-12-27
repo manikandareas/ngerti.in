@@ -35,6 +35,8 @@
           "libayatana-appindicator3-1",
           "libxdo3",
           "polkitd",
+          "libatspi2.0-0t64",
+          "at-spi2-core",
           "gstreamer1.0-plugins-good",
           "gstreamer1.0-plugins-bad",
           "gstreamer1.0-libav",

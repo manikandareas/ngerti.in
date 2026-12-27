@@ -24,6 +24,7 @@ import { LocalExecStream } from './exec-stream.ts'
 import { withHostProvider } from './host-provider.ts'
 import { cliMacScreenHost, enableMacScreen, macScreenDeps } from './mac-screen.ts'
 import { bundledModelProbe } from './model-probe.ts'
+import { nativeDesktop } from './native-desktop.ts'
 import { windowsProjects } from './project-connector.ts'
 import { OpenabProcess } from './openab-process.ts'
 import { RuntimeTunnelClient } from './tunnel-client.ts'
@@ -83,13 +84,17 @@ async function handleCuaLeaseChange(active: boolean, info?: { session: string; t
   activeCuaLeases = Math.max(0, activeCuaLeases + (active ? 1 : -1))
   return notifyDesktopCuaLease(activeCuaLeases > 0, info)
 }
-const connectCua =
-  process.platform === 'darwin' ? createCuaStreamFactory(handleCuaLeaseChange) : undefined
 const log = (message: string, data?: Record<string, unknown>) => {
   if (process.env.NGERTIIN_DEBUG) console.error(`[agent] ${message}`, data ?? '')
 }
 let stopping = false
 let tunnel: RuntimeTunnelClient | undefined
+const native = nativeDesktop(desktop, () => tunnel?.sendStatus())
+const cua = native
+  ? { nativeCua: () => native.ready, connectCua: native.connectCua }
+  : process.platform === 'darwin'
+    ? { connectCua: createCuaStreamFactory(handleCuaLeaseChange) }
+    : {}
 
 // Immediate local Panic / Emergency Stop from Tauri (⌘⇧. or tray menu): kills CUA immediately
 // and notifies the backend / VPS run with an explicit `user_local_stop` frame.
@@ -154,7 +159,7 @@ if (bridgeMode) {
       exitRevoked()
     },
     connectRuntime: () => null,
-    ...(connectCua ? { connectCua } : {}),
+    ...cua,
     ...cliBrowser(dataDir, findBrowser()),
     ...(bridgeLocalFiles ? bridgeFileConnectors(bundleRoot, desktop) : {}),
     status: () => ({
@@ -216,7 +221,7 @@ const deps: ConstructorParameters<typeof LocalRuntimeController>[0] = {
       ...localFileConnectors(() => controller.state(), bundleRoot),
       ...(projects ? { projectProtocol: 'windows-v1' as const } : {}),
       connectExec: () => new LocalExecStream(undefined, projects),
-      ...(connectCua ? { connectCua } : {}),
+      ...cua,
       ...cliBrowser(dataDir, findBrowser()),
       connectRuntime: (purpose, provider, instanceId) => {
         const running = runtime(provider, instanceId)

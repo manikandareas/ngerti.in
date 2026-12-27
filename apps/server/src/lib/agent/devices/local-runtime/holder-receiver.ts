@@ -74,6 +74,21 @@ export function createHolderReceiver({
 
       return
     }
+    if (
+      (message.purpose === 'cua' &&
+        (message.cuaProtocol !== status?.cuaProtocol || status?.localCua !== true)) ||
+      (message.cuaProtocol !== undefined &&
+        (message.cuaProtocol !== 'native-v1' ||
+          message.actorId !== userId ||
+          message.purpose !== 'cua'))
+    ) {
+      await toStream(message.s, {
+        t: 'close',
+        code: 4400,
+        reason: 'This computer does not support the requested control protocol.',
+      })
+      return
+    }
     const requiredCap = capabilityForPurpose(message.purpose)
 
     if (

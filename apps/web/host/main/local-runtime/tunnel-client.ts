@@ -267,11 +267,13 @@ export class RuntimeTunnelClient {
         this.send({ t: 'data', s, d: event.data })
       }
     })
-    runtime.addEventListener('close', () => {
+    runtime.addEventListener('close', (event) => {
       if (this.streams.get(s) !== stream) return
       this.streams.delete(s)
       this.deps.activity?.close(s)
-      this.send({ t: 'close', s })
+      if (purpose === 'cua' && event.code === 4499)
+        this.send({ t: 'user_local_stop', s, reason: 'user_local_stop' })
+      else this.send({ t: 'close', s })
     })
   }
 }

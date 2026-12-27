@@ -15,6 +15,7 @@ export type DeviceStreamTarget = {
   teamId: string
   purpose: TunnelPurpose
   projectProtocol?: 'windows-v1'
+  cuaProtocol?: 'native-v1'
   provider?: LocalAgentProvider
   instanceId?: string
 }
@@ -41,6 +42,13 @@ export function deviceStreamRefusal(
   }
   if (target.projectProtocol && (target.purpose !== 'exec' || !supportsWindowsProjects(status)))
     return 'capability_missing'
+  if (
+    target.purpose === 'cua' &&
+    (target.cuaProtocol !== status?.cuaProtocol ||
+      (target.cuaProtocol && target.actorId !== target.userId))
+  )
+    return 'capability_missing'
+  if (target.cuaProtocol && target.purpose !== 'cua') return 'capability_missing'
   const capability = CAPABILITY[target.purpose]
 
   // The per-purpose flag stays mandatory (e.g. `terminal` never rides on `localExec`);

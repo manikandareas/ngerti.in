@@ -1,0 +1,248 @@
+//! The desktop runtime can request a single bounded OS operation or relay
+//! a viewer. Only Tauri can open a consent dialog or grant physical input.
+mod application;
+#[cfg(windows)]
+mod windows_session;
+pub(crate) mod worker;
+
+use crate::{
+    cua_guard,
+    host::Host,
+    local_runtime::{self, ChildChannel, CuaControl, DesktopMode, Session},
+    power, tray_menu,
+};
+use anyhow::{Context, Result, ensure};
+use axum::extract::ws::{Message, WebSocket};
+use serde::{Deserialize, Serialize};
+use std::{
+    collections::HashSet,
+    path::PathBuf,
+    sync::{Arc, Mutex, atomic::Ordering},
+    time::{Duration, Instant},
+};
+use tauri::{AppHandle, Manager};
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+pub struct Owner {
+    pub session: Session,
+    home: PathBuf,
+    pub mode: DesktopMode,
+    probe: tokio::sync::Mutex<Option<(Instant, bool)>>,
+}
+
+impl Owner {
+    pub fn new(session: Session, home: PathBuf, mode: DesktopMode) -> Self {
+        Self {
+            session,
+            home,
+            mode,
+            probe: Default::default(),
+        }
+    }
+    fn device(&self) -> Option<String> {
+        local_runtime::device_id(&self.home, &self.session)
+    }
+    fn scope(&self, app: &AppHandle) -> Option<tray_menu::Scope> {
+        tray_menu::observe_scope(app)?
+            .borrow()
+            .clone()
+            .filter(|s| s.cookie == self.session.cookie && !power::inactive(app))
+    }
+    pub async fn status(&self, app: &AppHandle, cua: &CuaControl) -> serde_json::Value {
+        let bound = self.mode != DesktopMode::ClientOnly
+            && cua.shortcut().is_some()
+            && self.scope(app).is_some()
+            && self.device().is_some();
+        let ready = if bound {
+            let mut cache = self.probe.lock().await;
+            if cache.is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(30)) {
+                *cache = Some((Instant::now(), worker::available().await));
+            }
+            cache.is_some_and(|(_, ready)| ready)
+        } else {
+            false
+        };
+        serde_json::json!({"native":ready,"screen":false})
+    }
+}
+
+#[derive(Default)]
+pub struct Interlock(Mutex<Holders>);
+#[derive(Default)]
+struct Holders {
+    viewers: HashSet<Uuid>,
+    bot: Option<(String, CancellationToken)>,
+    human: Option<Uuid>,
+    stopped: HashSet<String>,
+    stop: CancellationToken,
+}
+impl Holders {
+    fn active(&self) -> bool {
+        self.bot.is_some() || !self.viewers.is_empty()
+    }
+    fn cancel(&mut self) {
+        if let Some((run, _)) = &self.bot {
+            self.stopped.insert(run.clone());
+        }
+        self.stop.cancel();
+        self.stop = CancellationToken::new();
+    }
+}
+impl Interlock {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Holders> {
+        self.0.lock().unwrap_or_else(|e| e.into_inner())
+    }
+    pub fn cancel(&self) {
+        self.lock().cancel();
+    }
+}
+
+struct Guard {
+    app: AppHandle,
+    cua: Arc<CuaControl>,
+    binding: Arc<ChildChannel>,
+    scope: tray_menu::Scope,
+    stop: CancellationToken,
+    run: Option<String>,
+    holding: bool,
+}
+impl Guard {
+    fn new(app: AppHandle, binding: Arc<ChildChannel>) -> Result<Self> {
+        let cua = app.state::<Host>().gateway.cua.clone();
+        let stop = cua.leases.lock().stop.child_token();
+        let scope = binding.owner.scope(&app).context("Inactive desktop")?;
+        Ok(Self {
+            app,
+            cua,
+            binding,
+            scope,
+            stop,
+            run: None,
+            holding: false,
+        })
+    }
+    fn current(&self) -> bool {
+        !self.stop.is_cancelled()
+            && !self.binding.stop.is_cancelled()
+            && self.binding.owner.scope(&self.app).as_ref() == Some(&self.scope)
+    }
+    fn indonesian(&self) -> bool {
+        self.cua.indonesian.load(Ordering::Acquire)
+    }
+    fn bot(&mut self, run: &str, label: &str) -> Result<()> {
+        {
+            let mut locks = self.cua.leases.lock();
+            ensure!(self.current() && self.cua.shortcut().is_some() && !self.cua.pending());
+            ensure!(locks.bot.is_none() && locks.human.is_none() && !locks.stopped.contains(run));
+            locks.bot = Some((run.to_owned(), self.stop.clone()));
+            self.holding = true;
+            self.cua.set_active(true);
+        }
+        cua_guard::set_lease(&self.app, true, None, Some(label.to_owned()));
+        Ok(())
+    }
+}
+impl Drop for Guard {
+    fn drop(&mut self) {
+        if self.run.is_none() {
+            return;
+        }
+        let mut locks = self.cua.leases.lock();
+        if self.stop.is_cancelled() {
+            locks.stopped.insert(self.run.take().unwrap_or_default());
+        }
+        if !self.holding {
+            return;
+        }
+        locks.bot = None;
+        let active = locks.active();
+        if !active {
+            self.cua.set_active(false);
+        }
+        drop(locks);
+        cua_guard::set_lease(&self.app, active, None, None);
+    }
+}
+
+async fn consent(app: &AppHandle, message: String, id: bool) -> Result<()> {
+    let main = app
+        .get_webview_window("main")
+        .context("No workspace window")?;
+    let (yes, no) = if id {
+        ("Izinkan sekali", "Tolak")
+    } else {
+        ("Allow once", "Deny")
+    };
+    let (send, receive) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .message(message)
+        .title("Ngertiin · Computer Use")
+        .parent(&main)
+        .buttons(MessageDialogButtons::OkCancelCustom(yes.into(), no.into()))
+        .show_with_result(move |choice| {
+            let _ = send.send(choice);
+        });
+    let choice = receive.await?;
+    ensure!(
+        matches!(choice, MessageDialogResult::Ok)
+            || matches!(choice,MessageDialogResult::Custom(value) if value==yes)
+    );
+    Ok(())
+}
+
+async fn receive<T: for<'a> Deserialize<'a>>(ws: &mut WebSocket) -> Result<T> {
+    let Some(Ok(Message::Text(body))) = ws.recv().await else {
+        anyhow::bail!("Disconnected")
+    };
+    ensure!(body.len() <= 32 * 1024);
+    Ok(serde_json::from_str(body.as_str())?)
+}
+async fn send(ws: &mut WebSocket, body: impl Serialize) -> Result<()> {
+    ws.send(Message::Text(serde_json::to_string(&body)?.into()))
+        .await?;
+    Ok(())
+}
+
+pub async fn serve<F: Future<Output = bool>>(
+    app: AppHandle,
+    binding: Arc<ChildChannel>,
+    mut ws: WebSocket,
+    owner_valid: impl Fn() -> F,
+) {
+    let Ok(mut guard) = Guard::new(app, binding) else {
+        return;
+    };
+    let stop = guard.stop.clone();
+    let channel = guard.binding.stop.clone();
+    let mut driver = None;
+    let completed = tokio::select! {
+        biased;
+        _=stop.cancelled()=>None,
+        _=channel.cancelled()=>None,
+        reply=tokio::time::timeout(Duration::from_secs(220),application::execute(&mut guard,&mut ws,&mut driver,owner_valid))=>reply.ok(),
+    };
+    // Keep the HUD and input reservation until wait confirms native exit.
+    if let Some(driver) = driver
+        && driver.finish().await.is_err()
+    {
+        return;
+    }
+    if !guard.current() {
+        let _ = ws
+            .send(Message::Close(Some(axum::extract::ws::CloseFrame {
+                code: 4499,
+                reason: "user_local_stop".into(),
+            })))
+            .await;
+        return;
+    }
+    let result = match completed {
+        Some(Ok(value)) => serde_json::json!({"content":[{"type":"text","text":value}]}),
+        _ => {
+            serde_json::json!({"isError":true,"content":[{"type":"text","text":"The operation was declined or the approved control was unavailable. Check the result with the owner before any further action."}]})
+        }
+    };
+    let _ = send(&mut ws, serde_json::json!({"t":"result","result":result})).await;
+}

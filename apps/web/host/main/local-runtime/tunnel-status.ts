@@ -5,9 +5,10 @@ export function tunnelStatus(deps: TunnelClientDeps) {
   const base = deps.status()
   const mode = deps.mode ?? base.mode ?? 'full_runtime'
   const harnessHost = mode === 'bridge' ? false : (base.harnessHost ?? true)
+  const canControl = Boolean(deps.connectCua) && (deps.nativeCua?.() ?? true)
   const capabilities: TunnelCapability[] = [
     ...(base.capabilities ?? []),
-    ...(deps.connectCua ? (['cua'] as const) : []),
+    ...(canControl ? (['cua'] as const) : []),
     ...(deps.connectBrowser || deps.connectBrowserView || deps.connectProjectBrowser
       ? (['browser'] as const)
       : []),
@@ -33,7 +34,8 @@ export function tunnelStatus(deps: TunnelClientDeps) {
     localUpload: Boolean(deps.connectUpload),
     localDownload: Boolean(deps.connectDownload),
     localTerminal: Boolean(deps.connectTerminal),
-    localCua: Boolean(deps.connectCua),
+    localCua: canControl,
+    ...(deps.nativeCua && canControl ? { cuaProtocol: 'native-v1' as const } : {}),
     localBrowser: Boolean(deps.connectBrowser),
     localBrowserView: Boolean(deps.connectBrowserView),
     localProjectBrowser: Boolean(deps.connectProjectBrowser),

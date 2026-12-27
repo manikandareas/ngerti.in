@@ -28,7 +28,7 @@ use tokio_util::sync::CancellationToken;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(windows)]
-mod windows;
+pub(crate) mod windows;
 
 const RESUME_PREFERENCE: &str = "resume-on-open.json";
 const MODE_PREFERENCE: &str = "desktop-mode.json";
@@ -130,8 +130,10 @@ pub struct Session {
 // A freshly random capability per child. The renderer never receives this
 // token. Stopping a mode invalidates pending native requests immediately.
 pub(crate) struct ChildChannel {
+    #[cfg(not(target_os = "macos"))]
+    pub owner: crate::native_control::Owner,
     token: uuid::Uuid,
-    stop: CancellationToken,
+    pub stop: CancellationToken,
     #[cfg(not(target_os = "macos"))]
     pub bridge: Option<crate::bridge_transfer::Bridge>,
 }
@@ -141,6 +143,8 @@ pub struct CuaControl {
     child: std::sync::Mutex<Option<Arc<ChildChannel>>>,
     #[cfg(not(target_os = "macos"))]
     pub indonesian: AtomicBool,
+    #[cfg(not(target_os = "macos"))]
+    pub leases: crate::native_control::Interlock,
     input_epoch: AtomicU64,
     active: AtomicBool,
     pending: AtomicBool,
@@ -186,6 +190,7 @@ impl CuaControl {
 
     #[cfg(not(target_os = "macos"))]
     pub fn invalidate_input(&self) {
+        self.leases.cancel();
         self.input_epoch.fetch_add(1, Ordering::AcqRel);
     }
 
@@ -227,6 +232,8 @@ impl CuaControl {
         if self.active.load(Ordering::Acquire) {
             self.pending.store(true, Ordering::Release);
         }
+        #[cfg(not(target_os = "macos"))]
+        self.leases.cancel();
         self.interrupt()
     }
     #[cfg(not(target_os = "macos"))]
@@ -681,6 +688,8 @@ impl LocalRuntime {
         let cua = self.cua.clone();
         let channel = Arc::new(ChildChannel {
             token: control_token,
+            #[cfg(not(target_os = "macos"))]
+            owner: crate::native_control::Owner::new(session.clone(), home.clone(), mode),
             stop: stop.clone(),
             #[cfg(not(target_os = "macos"))]
             bridge: bridge_local_files.then(|| {
@@ -883,7 +892,7 @@ fn cli_agent_in_process_list(ps_output: &str, desktop_pid: i32) -> bool {
     })
 }
 
-fn device_id(home: &Path, session: &Session) -> Option<String> {
+pub(crate) fn device_id(home: &Path, session: &Session) -> Option<String> {
     let saved = private_json::<DeviceCredential>(&home.join("device-credential.json")).ok()?;
     (saved.api_url == session.origin
         && saved.user_id == session.user_id

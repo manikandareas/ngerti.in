@@ -14,6 +14,16 @@ fn main() {
             .file("src/process_table.c")
             .compile("process_table");
     }
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
+        println!("cargo:rerun-if-changed=src/native_control/atspi.c");
+        let atspi = pkg_config::Config::new()
+            .probe("atspi-2")
+            .expect("libatspi2.0-dev");
+        cc::Build::new()
+            .includes(atspi.include_paths)
+            .file("src/native_control/atspi.c")
+            .compile("desktop_accessibility");
+    }
     tauri_build::build();
     // tauri-winres attaches the Common Controls v6 manifest only to binaries.
     // The library test harness also links TaskDialogIndirect and needs it.

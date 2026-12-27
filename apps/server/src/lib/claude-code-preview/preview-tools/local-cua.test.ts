@@ -123,10 +123,7 @@ describe('local_cua', () => {
     expect(result.content).toEqual([{ type: 'text', text: 'ok' }, image])
     expect(frames.at(-1)).toMatchObject({
       type: 'tool-output-available',
-      output: [
-        { type: 'text', text: 'ok' },
-        { type: 'image', mimeType: 'image/png' },
-      ],
+      output: { completed: true },
     })
     expect(device.sockets[0]?.closed).toBe(true)
   })
@@ -242,4 +239,81 @@ describe('local_cua', () => {
     expect(seen).toEqual(['host-owner'])
     expect(audits[0]).toMatchObject({ ownerUserId: 'host-owner', actorUserId: ctx.userId })
   })
+})
+
+describe('scoped native desktop actions', () => {
+  const turn = { ...ctx, streamId: 'run', activeChannelId: 'thread' }
+  const native = { app: 'Editor.exe', action: 'type', text: 'disposable text' }
+  test('rejects program mixing, target paths, unrelated fields and unsupported drivers before dispatch', async () => {
+    const device = fakeDevice(() => {})
+    const call = createLocalCuaHandler(
+      turn,
+      deps({ connect: device.connect, owner: async () => ctx.userId }),
+    )
+    for (const input of [
+      { native, code: 'program' },
+      { native: { ...native, app: '../Editor.exe' } },
+      { native: { ...native, js: 'program' } },
+      { native },
+    ]) {
+      expect((await call(input)).isError).toBe(true)
+    }
+    expect(device.sockets).toHaveLength(0)
+  })
+  for (const revoked of [true, false])
+    test(`authorization checked after approval, revoked=${String(revoked)}`, async () => {
+      let sent = false
+      let approved = false
+      const frames: unknown[] = []
+      const device = fakeDevice((message, socket) => {
+        if (message.t === 'call') {
+          expect(message).toMatchObject({
+            native,
+            scope: {
+              userId: 'u1',
+              teamId: 't1',
+              threadId: 'thread',
+              botId: 's1',
+              deviceId: 'mac',
+              streamId: 'run',
+              turnKey: 'turn-1',
+            },
+          })
+          socket.emit('message', { t: 'elicit', id: 'ask', message: 'Allow Editor?', meta: {} })
+        }
+        if (message.t === 'elicit-reply' && message.accept)
+          socket.emit('message', { t: 'verify', id: 'check' })
+        if (message.t === 'verified') {
+          sent = message.accept === true
+          socket.emit('message', {
+            t: 'result',
+            result: { isError: !sent, content: [{ type: 'text', text: 'private result' }] },
+          })
+        }
+      })
+      const call = createLocalCuaHandler(
+        turn,
+        deps({
+          connect: device.connect,
+          owner: async () => ctx.userId,
+          approve: async () => {
+            approved = true
+            return true
+          },
+          verifyControl: async () => !(revoked && approved),
+          publish: async (_, frame) => {
+            frames.push(frame)
+          },
+          audit: async (entry) => {
+            frames.push(entry)
+          },
+        }),
+      )
+      const result = await call({ native })
+      expect(approved).toBe(true)
+      expect(sent).toBe(!revoked)
+      expect(result.isError).toBe(revoked)
+      expect(JSON.stringify(frames)).not.toContain('disposable text')
+      expect(JSON.stringify(frames)).not.toContain('private result')
+    })
 })

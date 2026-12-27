@@ -258,6 +258,51 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         return response;
     }
     #[cfg(not(target_os = "macos"))]
+    if matches!(path, "/_desktop/native-status" | "/_desktop/native-control") {
+        if origin.is_some() || request.method() != Method::GET {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let Some(app) = state.app.clone() else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        if path == "/_desktop/native-status" {
+            let Some(binding) = headers
+                .get("x-ngertiin-child")
+                .and_then(|key| state.cua.channel(key))
+            else {
+                return StatusCode::FORBIDDEN.into_response();
+            };
+            return axum::Json(binding.owner.status(&app, &state.cua).await).into_response();
+        }
+        // The packaged Node WebSocket accepts subprotocols, but cannot set a
+        // custom header. Never echo the per-child proof or put it in a URL.
+        let Some(binding) = headers
+            .get(header::SEC_WEBSOCKET_PROTOCOL)
+            .and_then(|h| h.to_str().ok())
+            .and_then(|s| {
+                s.split(',')
+                    .find_map(|item| item.trim().strip_prefix("ngertiin.child."))
+            })
+            .and_then(|s| HeaderValue::from_str(s).ok())
+            .and_then(|key| state.cua.channel(&key))
+        else {
+            return StatusCode::FORBIDDEN.into_response();
+        };
+        let Ok(upgrade) =
+            WebSocketUpgrade::from_request_parts(&mut request.into_parts().0, &()).await
+        else {
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+        let cookie = binding.owner.session.cookie.clone();
+        let id = binding.owner.session.user_id.clone();
+        return upgrade.max_message_size(32768).max_frame_size(32768).protocols(["ngertiin.control.v1"])
+            .on_upgrade(move|socket|async move{
+                crate::native_control::serve(app,binding,socket,|| async {
+                    matches!(workspace_account_id(&state,cookie.clone()).await,Ok(current) if current==id)
+                }).await;
+            });
+    }
+    #[cfg(not(target_os = "macos"))]
     if path == "/_desktop/bridge-files" {
         if origin.is_some() {
             return StatusCode::FORBIDDEN.into_response();
@@ -280,6 +325,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         }
         return bridge.handle(app, &state.cua, request).await;
     }
+    #[cfg(target_os = "macos")]
     if path == "/_desktop/cua-lease" {
         let Some(key) = headers.get("x-ngertiin-desktop") else {
             return StatusCode::FORBIDDEN.into_response();

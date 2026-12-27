@@ -14,7 +14,7 @@ use windows_sys::Win32::{
 
 // The trusted node entry point blocks on its bootstrap pipe. Assign the job
 // before delivering it, so all OpenAB, adapter and shell children inherit it.
-pub(super) fn bind(child: &tokio::process::Child) -> io::Result<OwnedHandle> {
+pub(crate) fn bind(child: &tokio::process::Child) -> io::Result<OwnedHandle> {
     let handle = child
         .raw_handle()
         .ok_or_else(|| io::Error::other("Local host exited before bootstrap."))?;

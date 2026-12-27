@@ -131,13 +131,31 @@ fn preserve_profile(path: &Path, backup: &Path) -> std::io::Result<()> {
     }
     #[cfg(windows)]
     {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_GENERIC_WRITE, FILE_READ_ATTRIBUTES, WRITE_DAC, WRITE_OWNER,
+        };
         let mut original = fs::File::open(path)?;
-        let mut copy = fs::OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(backup)?;
+        crate::windows_files::protect(&original, false)?;
+        // An elevated account may otherwise leave a backup owned by the
+        // Administrators group. Apply the same per-user ACL before any write.
+        let dir = backup.parent().ok_or(std::io::ErrorKind::InvalidInput)?;
+        let mut copy = tempfile::Builder::new()
+            .prefix(".profile-")
+            .make_in(dir, |path| {
+                fs::OpenOptions::new()
+                    .create_new(true)
+                    .access_mode(
+                        FILE_GENERIC_WRITE | FILE_READ_ATTRIBUTES | WRITE_DAC | WRITE_OWNER,
+                    )
+                    .open(path)
+            })?;
+        crate::windows_files::protect(copy.as_file(), true)?;
         std::io::copy(&mut original, &mut copy)?;
-        copy.sync_all()
+        copy.as_file().sync_all()?;
+        copy.persist_noclobber(backup)
+            .map(|_| ())
+            .map_err(|e| e.error)
     }
 }
 impl Profile {

@@ -2519,6 +2519,7 @@ dependencies = [
  "objc2-user-notifications",
  "open",
  "percent-encoding",
+ "pkg-config",
  "regex",
  "reqwest 0.12.28",
  "security-framework",

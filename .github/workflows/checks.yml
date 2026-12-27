@@ -113,7 +113,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkit2gtk-driver xvfb libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-pipewire
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev webkit2gtk-driver xvfb xdotool libatspi2.0-dev at-spi2-core libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev gstreamer1.0-pipewire
       - run: rustup toolchain install 1.99.0 --profile minimal --component clippy,rustfmt
       - run: rustup default 1.99.0
       - run: bun install --frozen-lockfile
@@ -143,6 +143,29 @@ jobs:
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Linux' }}
         working-directory: apps/desktop/src-tauri
         run: NGERTIIN_TEST_X11=1 xvfb-run -a cargo test --locked --lib x11_hotkey -- --ignored
+      - name: Exercise scoped AT-SPI input in a disposable GTK editor
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Linux' }}
+        run: NGERTIIN_TEST_SESSION=1 dbus-run-session -- xvfb-run -a bash apps/desktop/tests/native/test-atspi.sh
+      - name: Exercise scoped UI Automation in a disposable Windows editor
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Windows' }}
+        working-directory: apps/desktop/src-tauri
+        shell: pwsh
+        env:
+          NGERTIIN_TEST_SESSION: '1'
+        run: |
+          $file = Join-Path $env:RUNNER_TEMP "ngertiin-test-editor.exe"
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/out:$file" ..\tests\native\editor.cs
+          if ($LASTEXITCODE) { throw "The fixture editor did not compile" }
+          $editor = Start-Process $file -PassThru
+          try {
+            if (!$editor.WaitForInputIdle(15000)) { throw "No editor input session" }
+            Start-Sleep -Seconds 1
+            cargo test --locked --lib native_editor_input_and_scope -- --ignored
+            if ($LASTEXITCODE) { throw "UI Automation could not verify the editor" }
+          } finally {
+            if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
+            Remove-Item -LiteralPath $file
+          }
       - name: Build installer and verify packaged resources
         id: package
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' }}
@@ -172,9 +195,22 @@ jobs:
           $signature = Get-AuthenticodeSignature (Join-Path $path 'msedgedriver.exe')
           if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "CN=Microsoft Corporation,") { throw "The Edge driver signature is invalid" }
           $path | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Prepare a standard-user Windows installer test
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os == 'Windows' }}
+        shell: pwsh
+        run: |
+          $zip = Join-Path $env:RUNNER_TEMP 'gsudo.zip'
+          Invoke-WebRequest 'https://github.com/gerardog/gsudo/releases/download/v2.6.1/gsudo.portable.zip' -OutFile $zip
+          if ((Get-FileHash $zip -Algorithm SHA256).Hash -ne '21130bf178d7b9891207f00bff56f05b6b363ce9cec7b2d084e45fb12ee51f44') { throw "Unexpected test utility digest" }
+          Expand-Archive -Path $zip -DestinationPath (Join-Path $env:RUNNER_TEMP 'gsudo')
       - name: Test installed Windows client
         if: ${{ !cancelled() && steps.service.outcome == 'success' && steps.driver.outcome == 'success' && steps.webview.outcome == 'success' && runner.os == 'Windows' }}
-        run: bun --no-env-file apps/desktop/scripts/installed-smoke.ts
+        shell: pwsh
+        run: |
+          # The hosted agent is elevated. The installer, WebView2 and driver
+          # need the same standard integrity level as an ordinary account.
+          & "$env:RUNNER_TEMP\gsudo\x64\gsudo.exe" --direct --integrity Medium --wait bun --no-env-file apps/desktop/scripts/installed-smoke.ts
+          if ($LASTEXITCODE) { throw "Standard-user Windows install check failed ($LASTEXITCODE)" }
       - name: Test installed Ubuntu client
         if: ${{ !cancelled() && steps.service.outcome == 'success' && steps.driver.outcome == 'success' && runner.os == 'Linux' }}
         run: dbus-run-session -- xvfb-run -a bun --no-env-file apps/desktop/scripts/installed-smoke.ts

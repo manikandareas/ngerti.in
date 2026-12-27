@@ -13,6 +13,7 @@ path = "src/main.rs"
 
 [build-dependencies]
 cc = "1"
+pkg-config = "0.3"
 tauri-build = { version = "=2.7.4", features = [] }
 
 [dependencies]
@@ -82,11 +83,11 @@ webkit2gtk = { version = "2", features = ["v2_40"] }
 windows-native-keyring-store = "1"
 windows-future = "0.3"
 jpeg-encoder = "0.7"
-windows = { version = "0.62", features = ["UI_Notifications", "Data_Xml_Dom", "Foundation", "Security_Credentials_UI", "Win32_Foundation", "Win32_System_WinRT"] }
+windows = { version = "0.62", features = ["UI_Notifications", "Data_Xml_Dom", "Foundation", "Security_Credentials_UI", "Win32_Foundation", "Win32_System_WinRT", "Win32_System_Com", "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging"] }
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_Security", "Win32_Security_Authorization",
     "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_SystemInformation",
     "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus", "Win32_System_Memory",
-    "Win32_System_RemoteDesktop", "Win32_UI_Shell",
+    "Win32_System_RemoteDesktop", "Win32_System_StationsAndDesktops", "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse",
 ] }

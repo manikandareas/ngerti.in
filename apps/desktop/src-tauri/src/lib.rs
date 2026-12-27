@@ -16,6 +16,8 @@ mod local_sessions;
 mod local_setup;
 mod log;
 mod native_auth;
+#[cfg(not(target_os = "macos"))]
+mod native_control;
 #[cfg_attr(not(target_os = "macos"), path = "device_notifications.rs")]
 mod notifications;
 #[cfg(not(target_os = "macos"))]
@@ -48,6 +50,13 @@ fn startup(stage: &'static str) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(not(target_os = "macos"))]
+    if native_control::worker::requested() {
+        if native_control::worker::run().is_err() {
+            std::process::exit(1)
+        }
+        return;
+    }
     startup("main");
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())

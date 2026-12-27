@@ -34,8 +34,9 @@ export type TunnelClientDeps = {
   connectExec?: () => SocketLike
   connectUpload?: () => SocketLike
   connectDownload?: () => SocketLike
-  /** Computer Use, only where the Codex App can provide it. */
-  connectCua?: () => SocketLike
+  /** Native hosts refuse new calls when the OS control path is unavailable. */
+  nativeCua?: () => boolean
+  connectCua?: () => SocketLike | null
   connectBrowser?: () => SocketLike
   /** A phone watching one of a conversation's dock browser tabs (`browser-view.ts`). */
   connectBrowserView?: () => SocketLike

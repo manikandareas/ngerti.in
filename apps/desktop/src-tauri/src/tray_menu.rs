@@ -601,6 +601,10 @@ pub(crate) fn set_scope(app: &AppHandle, scope: Option<Scope>) {
         })
     {
         #[cfg(not(target_os = "macos"))]
+        if let Some(host) = app.try_state::<Host>() {
+            host.gateway.cua.invalidate_input();
+        }
+        #[cfg(not(target_os = "macos"))]
         if scope.is_none() {
             set_mode(app, DesktopMode::ClientOnly);
             crate::emergency_shortcut::clear(app);

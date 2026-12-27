@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { packagedApp } from "./install-package";
@@ -13,7 +13,11 @@ const mac = process.platform === "darwin";
 const external = process.env.NGERTIIN_INSTALLED_ROOT;
 if (!external && process.env.RUNNER_ENVIRONMENT !== "github-hosted")
   throw new Error("Set NGERTIIN_INSTALLED_ROOT to a disposable installed copy outside hosted CI.");
-const folder = await mkdtemp(join(tmpdir(), "Ngertiin installed "));
+// Tauri rejects an executable launched through any symlink on macOS.
+// The hosted runner's /var/folders temporary path is under /private/var.
+const folder = await mkdtemp(
+  join(mac ? await realpath(tmpdir()) : tmpdir(), "Ngertiin installed "),
+);
 const owned: Bun.Subprocess[] = [];
 const env = { ...process.env };
 const destination = external
@@ -41,6 +45,8 @@ async function prepare() {
     installed = true;
   }
   const app = await verifyInstalled(destination);
+  if (mac && (await realpath(app)) !== app)
+    throw new Error("The test app must launch from its physical path.");
   const resources = mac
     ? join(destination, "Contents", "Resources")
     : windows
@@ -168,10 +174,28 @@ async function checkWebview(app: string, fixture: Fixture) {
       signal: AbortSignal.timeout(90_000),
     });
     const result = await response.json();
-    if (!response.ok)
+    if (!response.ok) {
+      // Use an allowlist of known startup diagnostics. Raw driver output can
+      // include browser arguments, paths and workspace request bodies.
+      const hint =
+        path === "/session"
+          ? [
+              "DevToolsActivePort",
+              "cannot connect",
+              "not reachable",
+              "failed to start",
+              "user data directory",
+              "only supports",
+              "cannot find",
+              "no such window",
+            ].find((text) =>
+              String(result.value?.message).toLowerCase().includes(text.toLowerCase()),
+            )
+          : undefined;
       throw new Error(
-        `WebDriver ${path.split("/").pop()} failed (${response.status}, ${result.value?.error ?? "unknown"}).`,
+        `WebDriver ${path.split("/").pop()} failed (${response.status}, ${result.value?.error ?? "unknown"}${hint ? `, ${hint}` : ""}).`,
       );
+    }
     return result.value;
   }
   async function start() {

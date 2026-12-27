@@ -213,6 +213,8 @@ export async function attachRuntimeTunnel(
             status !== undefined &&
             (nextMode !== tunnelModeOf(status) ||
               reported.projectProtocol !== status.projectProtocol ||
+              reported.cuaProtocol !== status.cuaProtocol ||
+              reported.localCua !== status.localCua ||
               reported.localExec !== status.localExec ||
               JSON.stringify(reported.capabilities ?? []) !==
                 JSON.stringify(status.capabilities ?? []))

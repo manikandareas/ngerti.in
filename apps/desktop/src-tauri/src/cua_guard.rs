@@ -93,7 +93,7 @@ pub(crate) fn label(title: Option<&str>, shortcut: Option<&str>, pending: bool) 
     let stop = shortcut
         .map(|s| format!(" · {s} to stop"))
         .unwrap_or_default();
-    format!("Remote control is active{action}{stop}")
+    format!("Remote control is active{stop}{action}")
 }
 
 fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {

@@ -149,6 +149,7 @@ fn environment(session: &str, executable: &Path) -> io::Result<Vec<u16>> {
     }
     let mut vars = BTreeMap::new();
     for key in [
+        "SYSTEMDRIVE",
         "SYSTEMROOT",
         "WINDIR",
         "COMSPEC",
@@ -163,6 +164,11 @@ fn environment(session: &str, executable: &Path) -> io::Result<Vec<u16>> {
             vars.insert(key, value);
         }
     }
+    let home_text = home.to_str().ok_or(io::ErrorKind::InvalidInput)?;
+    // The validated drive path is private to this session, including for
+    // Windows tools which resolve ~ via HOMEDRIVE and HOMEPATH.
+    vars.insert("HOMEDRIVE", home_text[..2].into());
+    vars.insert("HOMEPATH", home_text[2..].into());
     let mut paths = vec![
         home.join(".local/bin"),
         executable.parent().unwrap().to_path_buf(),
@@ -221,6 +227,10 @@ fn environment(session: &str, executable: &Path) -> io::Result<Vec<u16>> {
         ("NGERTIIN_SESSION_ID", session),
     ] {
         vars.insert(key, value.into());
+    }
+    #[cfg(test)]
+    if session == "console-1" {
+        vars.insert("PS1", "ngertiin-ready> ".into());
     }
     let mut block = Vec::new();
     for (key, value) in vars {
@@ -376,8 +386,6 @@ pub(super) fn start(
         )));
     }
     let console = Console(handle);
-    drop(read_in);
-    drop(write_out);
     // Closing ConPTY can flush output synchronously on older Windows builds.
     // Even after a reader detaches, keep draining until the console signals EOF.
     let (send_data, mut data) = mpsc::channel(8);
@@ -398,6 +406,9 @@ pub(super) fn start(
         }
     });
     let process = launch(&console, &job, &cwd, session, shell)?;
+    // Keep both original pipe handles until CreateProcessW completes.
+    drop(read_in);
+    drop(write_out);
     let (writer, mut writes) = mpsc::channel::<String>(16);
     tokio::task::spawn_blocking(move || {
         while let Some(text) = writes.blocking_recv() {
@@ -442,7 +453,12 @@ pub(super) fn start(
                         Some(PtyCommand::Resize{rows,cols})=>{
                             if let Some(pty)=&console {
                                 // SAFETY: ownership stays on this task until the exit branch.
-                                if unsafe{ ResizePseudoConsole(pty.0,dimensions(rows,cols)) }<0 {break;}
+                                let hr = unsafe { ResizePseudoConsole(pty.0,dimensions(rows,cols)) };
+                                // A transient resize failure must not terminate an active shell.
+                                #[cfg(test)]
+                                assert!(hr>=0,"ResizePseudoConsole returned {hr:#x}");
+                                #[cfg(not(test))]
+                                let _ = hr;
                             }
                         }
                     }
@@ -466,6 +482,8 @@ pub(super) fn start(
             Some(status) => status,
             None => exited.await.unwrap_or(-1),
         };
+        #[cfg(test)]
+        eprintln!("ConPTY process exited with status {code:#x}, {sent} frames");
         drop(permit);
         output.send(PtyFrame::Exit(json!({"jsonrpc":"2.0","method":FRAME_METHOD,"params":{"terminalId":id,"frame":{"type":"exit","code":code}}}).to_string()));
     });
@@ -489,6 +507,30 @@ mod tests {
         }
     }
 
+    // Do not include raw terminal frames or filesystem paths in CI output.
+    fn diagnosis(data: &[u8]) -> &'static str {
+        let s = String::from_utf8_lossy(data).to_lowercase();
+        [
+            "fatal error",
+            "cygheap",
+            "permission denied",
+            "no such file",
+            "fork",
+            "bad file descriptor",
+            "could not",
+            "invalid",
+            "tty",
+            "msys",
+            "not found",
+            "ngertiin-ready",
+            "hello",
+            "error",
+        ]
+        .into_iter()
+        .find(|word| s.contains(word))
+        .unwrap_or("no diagnostic matched")
+    }
+
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn conpty_resize_reconnect_interrupt_and_exit() {
         let _serial = super::super::super::runtime_login::TEST_GUARD.lock().await;
@@ -501,10 +543,38 @@ mod tests {
         let mut first = Terminals::new();
         let (out, mut frames) = mpsc::unbounded_channel();
         first.request("/start", &params, out.clone()).unwrap();
-        let first_frame = tokio::time::timeout(Duration::from_secs(12), frames.recv())
-            .await
-            .unwrap()
-            .unwrap();
+        // The initial ConPTY escape sequences can precede attachment
+        // of the shell. Wait for its actual prompt before resizing it.
+        let (first_frame, mut transcript) = tokio::time::timeout(Duration::from_secs(18), async {
+            let mut first_frame = None;
+            let mut bytes = Vec::new();
+            loop {
+                let message = frames.recv().await.unwrap();
+                let value: Value = serde_json::from_str(&message).unwrap();
+                let frame = &value["params"]["frame"];
+                assert_ne!(
+                    frame["type"],
+                    "exit",
+                    "Shell failed to initialize ({}) after {} bytes; {}",
+                    frame["code"],
+                    bytes.len(),
+                    diagnosis(&bytes)
+                );
+                first_frame.get_or_insert(message);
+                let data = base64::engine::general_purpose::STANDARD
+                    .decode(frame["data"].as_str().unwrap())
+                    .unwrap();
+                bytes.extend(data);
+                assert!(bytes.len() < 65536);
+                params["sequence"] = frame["sequence"].clone();
+                first.request("/ack", &params, out.clone()).unwrap();
+                if bytes.windows(15).any(|part| part == b"ngertiin-ready>") {
+                    break (first_frame.unwrap(), bytes);
+                }
+            }
+        })
+        .await
+        .expect("Missing interactive shell prompt");
         params["rows"] = json!(36);
         params["cols"] = json!(99);
         first.request("/resize", &params, out.clone()).unwrap();
@@ -514,16 +584,14 @@ mod tests {
         let mut wrong = params.clone();
         wrong["binding"] = json!("b".repeat(32));
         assert!(reader.request("/attach", &wrong, next.clone()).is_err());
-        reader.request("/attach", &params, next.clone()).unwrap();
+        let attachment = reader.request("/attach", &params, next.clone()).unwrap();
+        assert_eq!(attachment["exited"], false, "Shell exited during resize");
         assert_eq!(replay.try_recv().unwrap(), first_frame);
         params["sequence"] = serde_json::from_str::<Value>(&first_frame).unwrap()["params"]
             ["frame"]["sequence"]
             .clone();
         reader.request("/ack", &params, next.clone()).unwrap();
-        let mut transcript = Vec::new();
         params["data"] = json!("printf 'Hello 世界' > written.txt; sleep 45\r");
-        // Allow ConPTY to attach the shell before sending the first line.
-        tokio::time::sleep(Duration::from_millis(300)).await;
         reader.request("/input", &params, next.clone()).unwrap();
         // Consume and acknowledge echo and prompt frames while the shell
         // runs. An unacknowledged reader deliberately stalls after eight frames.
@@ -532,7 +600,7 @@ mod tests {
             assert!(
                 tokio::time::Instant::now() < deadline,
                 "Missing UTF-8 checkout output, synthetic PTY response {:?}",
-                String::from_utf8_lossy(&transcript)
+                diagnosis(&transcript)
             );
             if let Ok(message) =
                 tokio::time::timeout(Duration::from_millis(50), replay.recv()).await
@@ -544,7 +612,7 @@ mod tests {
                     "exit",
                     "Premature exit {:?}, synthetic PTY response {:?}",
                     frame["code"],
-                    String::from_utf8_lossy(&transcript)
+                    diagnosis(&transcript)
                 );
                 let bytes = base64::engine::general_purpose::STANDARD
                     .decode(frame["data"].as_str().unwrap())

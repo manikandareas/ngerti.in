@@ -15,7 +15,7 @@ export type TunnelMode = (typeof TUNNEL_MODES)[number]
 export const TUNNEL_CAPABILITIES = ['cua', 'browser', 'files', 'exec', 'harness'] as const
 export type TunnelCapability = (typeof TUNNEL_CAPABILITIES)[number]
 
-/** Close code emitted when the user triggers local Panic / Emergency Stop on their Mac. */
+/** Close code emitted when the user triggers local Panic / Emergency Stop on their device. */
 export const TUNNEL_STREAM_USER_LOCAL_STOP = 4499
 
 export const localRuntimeStatusSchema = z.object({
@@ -44,6 +44,8 @@ export const localRuntimeStatusSchema = z.object({
   localMetrics: z.boolean().optional(),
   localTerminal: z.boolean().optional(),
   localCua: z.boolean().optional(),
+  // Absent on older Codex hosts. Never infer a JavaScript host from native input.
+  cuaProtocol: z.literal('native-v1').optional(),
   /** This computer's Desktop drives its workspace browser tabs for `local_browser`. */
   localBrowser: z.boolean().optional(),
   /** This computer's Desktop streams a dock browser tab to its owner's phone. */
@@ -149,6 +151,7 @@ export type HolderMessage =
       /** Who opened the stream; the tunnel's owner only routes it. */
       actorId: string
       projectProtocol?: 'windows-v1'
+      cuaProtocol?: 'native-v1'
       purpose: TunnelPurpose
       provider?: LocalAgentProvider
       instanceId?: string

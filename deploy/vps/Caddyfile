@@ -1,0 +1,78 @@
+{
+	admin off
+	auto_https off
+}
+
+(public) {
+	http://127.0.0.1:3001 {
+		handle /health/ready {
+			reverse_proxy {$CLOUD_API:server:3000}
+		}
+		respond 404
+	}
+
+	:3000 {
+		header {
+			X-Content-Type-Options nosniff
+			Referrer-Policy no-referrer
+			-Server
+		}
+		@app host {$CLOUD_APP_HOST}
+		# The Computer uses per-run model access and a signed, team-scoped skill bundle.
+		@managed {
+			host {$CLOUD_APP_HOST}
+			method POST
+			path /internal/llm-proxy/managed/custom-openai/chat/completions
+		}
+		@skills {
+			host {$CLOUD_APP_HOST}
+			method GET
+			path_regexp skills ^/internal/claude-code-runtime-skills/[0-9a-f]{24}$
+		}
+		@upload {
+			host {$CLOUD_FILES_HOST}
+			method PUT OPTIONS
+			path /cloud-transfers/transfers/*
+		}
+		route {
+			handle @managed {
+				reverse_proxy {$CLOUD_API:server:3000}
+			}
+			handle @skills {
+				reverse_proxy {$CLOUD_API:server:3000}
+			}
+			handle @upload {
+				reverse_proxy {$CLOUD_STORAGE:rustfs:9000}
+			}
+			handle @app {
+				root * /srv/web
+				@blocked path /admin /admin/* /_dev/* /internal/* /teams/*/box-billing/* /teams/*/migration/* /teams/migration/*
+				@page {
+					method GET HEAD
+					path / /teams /teams/* /invitations/*
+					header Accept *text/html*
+				}
+				route {
+					respond @blocked 404
+					rewrite / /index.html
+					rewrite @page /index.html
+					@static file
+					file_server @static
+					reverse_proxy {$CLOUD_API:server:3000} {
+						flush_interval -1
+					}
+				}
+			}
+			respond 404
+		}
+	}
+}
+
+(private) {
+	https://admin.ngerti.in:8443 {
+		tls /private/admin.pem /private/admin-key.pem
+		reverse_proxy 127.0.0.1:3010
+	}
+}
+
+import {$CADDY_ROLE:public}

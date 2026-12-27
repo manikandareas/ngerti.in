@@ -1,0 +1,94 @@
+name: Deploy Cloud VPS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - apps/server/**
+      - apps/web/**
+      - apps/admin/**
+      - apps/cli/install.sh
+      - packages/**
+      - deploy/vps/**
+      - deploy/compose/Web.Dockerfile
+      - deploy/compose/Caddyfile
+      - .dockerignore
+      - .bun-version
+      - .github/workflows/deploy-vps.yml
+permissions:
+  contents: read
+concurrency:
+  group: ngertiin-cloud-vps
+  cancel-in-progress: false
+
+jobs:
+  images:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      server: ${{ steps.publish.outputs.server }}
+      web: ${{ steps.publish.outputs.web }}
+      admin: ${{ steps.publish.outputs.admin }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Log in to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+      - id: publish
+        run: deploy/vps/scripts/images.sh
+      - name: Check the production routing configuration
+        env:
+          WEB_IMAGE: ${{ steps.publish.outputs.web }}
+        run: |
+          docker run --rm --network none -v "$PWD/deploy/vps/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -e CLOUD_APP_HOST=app.ngerti.in -e CLOUD_FILES_HOST=files.ngerti.in \
+            --entrypoint caddy "$WEB_IMAGE" validate --config /etc/caddy/Caddyfile
+
+  deploy:
+    needs: images
+    if: vars.NGN_VPS_DEPLOY == 'enabled'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: read
+      packages: read
+    steps:
+      - name: Check the exact revision before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in {1..120}; do
+            state=$(gh run list -R "$GITHUB_REPOSITORY" -w checks.yml -b main --event push --commit "$GITHUB_SHA" --limit 1 --json conclusion --jq '.[0].conclusion // ""')
+            case "$state" in
+              success) exit 0 ;;
+              '') sleep 12 ;;
+              *) echo "Required checks ended with $state"; exit 1 ;;
+            esac
+          done
+          exit 1
+      - name: Deploy immutable images through the restricted SSH command
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: ${{ secrets.NGN_VPS_DEPLOY_KEY }}
+          HOST: ${{ secrets.NGN_VPS_HOST }}
+          HOST_KEY: ${{ secrets.NGN_VPS_HOST_KEY }}
+          SERVER: ${{ needs.images.outputs.server }}
+          WEB: ${{ needs.images.outputs.web }}
+          ADMIN: ${{ needs.images.outputs.admin }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf -- "$dir"' EXIT
+          printf '%s\n' "$KEY" > "$dir/id"
+          printf '%s %s\n' "$HOST" "$HOST_KEY" > "$dir/known_hosts"
+          printf '%s\n' "$GITHUB_ACTOR" "$GH_TOKEN" "$SERVER" "$WEB" "$ADMIN" |
+            ssh -T -i "$dir/id" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
+              -o UserKnownHostsFile="$dir/known_hosts" -o ConnectTimeout=20 "manik@$HOST" "deploy $GITHUB_SHA"

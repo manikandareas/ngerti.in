@@ -66,6 +66,7 @@ afterEach(() => {
 
 async function setup(
   options: {
+    bridge?: boolean
     capability?: boolean
     member?: boolean
     onData?: (data: string, reply: (value: unknown) => void) => void
@@ -112,7 +113,12 @@ async function setup(
   tunnel.receive(
     JSON.stringify({
       t: 'status',
-      status: { agents: {}, localExec: true, localUpload: options.capability !== false },
+      status: {
+        agents: {},
+        localExec: !options.bridge,
+        localUpload: options.capability !== false,
+        ...(options.bridge ? { mode: 'bridge', capabilities: ['files'] } : {}),
+      },
     }),
   )
   tunnel.receive(JSON.stringify({ t: 'pong' }))
@@ -384,6 +390,36 @@ test('an upload that never reaches storage is reported as failed by the pull', a
   } finally {
     await server.stop(true)
     await rm(dir, { recursive: true, force: true })
+  }
+})
+
+test('a private Bridge routes an owner upload to native consent with shell access off', async () => {
+  const bridge: AgentDevice = { ...target, box: undefined, mode: 'bridge', allowLocalExec: false }
+  const owner = bridge.userId
+  for (const [capability, allowLocalExec] of [
+    [false, true],
+    [true, false],
+    [true, true],
+  ] as const) {
+    // Joined desktops retain the Full Local grant even while in Bridge.
+    const devices = { ...access, getDevice: async () => ({ ...bridge, allowLocalExec }) }
+    const deps = await setup({
+      bridge: true,
+      capability,
+      onData: (_, reply) => reply({ t: 'error', error: 'transfer_denied' }),
+    })
+    const options = { deps, access: devices }
+    await expect(
+      dispatchLocalUpload('user', 'd1', '/fixture', scope, options),
+    ).rejects.toMatchObject({ status: 404 })
+    expect(deps.requests()).toBe(0)
+    expect(
+      await dispatchLocalUpload(owner, 'd1', '/fixture', { ...scope, userId: owner }, options),
+    ).toEqual({
+      error: capability ? 'transfer_denied' : 'device_disconnected_or_update_required',
+    })
+    expect(deps.requests()).toBe(capability ? 1 : 0)
+    deps.tunnel.closed()
   }
 })
 

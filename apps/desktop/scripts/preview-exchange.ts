@@ -3,7 +3,7 @@
 import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { platform } from "./target";
-import { run } from "./toolchain";
+import { run, tarProgram } from "./toolchain";
 import { fingerprint, type ResourceDigests } from "./verify-package";
 
 const tools = {
@@ -64,7 +64,7 @@ export async function transferTool(stage: string) {
   );
   if ((await fingerprint(archive)) !== digest)
     throw new Error("The transfer tool checksum does not match.");
-  await run(["tar", "-xf", archive], stage);
+  await run([tarProgram, "-xf", archive], stage);
   const executable = (name: string) =>
     join(stage, "age", process.platform === "win32" ? `${name}.exe` : name);
   return { age: executable("age"), keygen: executable("age-keygen") };
@@ -198,7 +198,7 @@ if (import.meta.main) {
           await run([age, "-d", "-i", identity, "-o", archive, encrypted], stage);
           const dir = join(temp, `preview-${name}`);
           await mkdir(dir);
-          await run(["tar", "-xf", archive], dir);
+          await run([tarProgram, "-xf", archive], dir);
           const meta = await verifiedCandidate(dir, revision);
           console.log(
             `Verified ${name} candidate ${meta.asset} at ${meta.commit} with SHA-256 ${meta.sha256}`,

@@ -11,6 +11,8 @@ mod gateway;
 mod host;
 #[cfg(target_os = "linux")]
 mod linux_microphone;
+#[cfg(target_os = "linux")]
+mod linux_portal;
 mod local_runtime;
 mod local_sessions;
 mod local_setup;

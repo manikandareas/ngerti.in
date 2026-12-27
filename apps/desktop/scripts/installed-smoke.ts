@@ -1,13 +1,15 @@
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { packagedApp } from "./install-package";
 import { backend, freePort, stopChild, until } from "./installed-fixture";
+import { checkRuntimeLifetime } from "./installed-lifetime";
+import { checkTasks } from "./installed-project";
 import { installedScreen } from "./installed-screen";
 import { afterShutdown, checkUpgrade } from "./installed-upgrade";
 import { runner, verifiedCandidate } from "./preview-exchange";
-import { run } from "./toolchain";
+import { desktop, run } from "./toolchain";
 import { fingerprint, installer, verifyInstalled } from "./verify-package";
 
 type Fixture = Awaited<ReturnType<typeof backend>>;
@@ -23,6 +25,9 @@ const folder = await mkdtemp(
 );
 const owned: Bun.Subprocess[] = [];
 const env = { ...process.env };
+// Redirect the entire Linux desktop environment into the disposable home.
+// Windows uses the hosted runner's native known folder for Downloads.
+if (process.platform === "linux") env.HOME = folder;
 const destination = external
   ? resolve(external)
   : mac
@@ -34,7 +39,7 @@ let installed = false;
 const transferred = !external && process.env.NGERTIIN_FRESH_INSTALL === "1";
 const checkVersions = transferred || Boolean(external && process.env.NGERTIIN_REFERENCE_ROOT);
 
-async function prepare(previous = false) {
+async function prepare(previous = false, initial = false) {
   const name = previous ? "previous" : "current";
   if (external && previous) {
     if (!process.env.NGERTIIN_REFERENCE_ROOT || process.platform !== "linux")
@@ -86,6 +91,7 @@ async function prepare(previous = false) {
       PATH: windows ? join(env.SystemRoot ?? "C:\\Windows", "System32") : "/usr/bin:/bin",
     });
   }
+  if (initial) await checkRuntimeLifetime(runtime, folder);
   console.log("Installed resource checks and bundled executable probes passed.");
   return app;
 }
@@ -175,6 +181,23 @@ async function checkMac(app: string, fixture: Fixture, previousCookie?: string) 
 }
 
 async function checkWebview(app: string, fixture: Fixture) {
+  const bin = join(folder, ".local", "bin");
+  await mkdir(bin, { recursive: true });
+  const program = join(bin, windows ? "opencode.exe" : "opencode");
+  await run(
+    [
+      process.execPath,
+      "build",
+      "--compile",
+      "--no-compile-autoload-dotenv",
+      "--no-compile-autoload-bunfig",
+      join(desktop, "tests/native/offline-acp.mjs"),
+      "--outfile",
+      program,
+    ],
+    folder,
+  );
+  env.PATH = bin + delimiter + env.PATH;
   const port = await freePort();
   const nativePort = await freePort();
   const local = `http://127.0.0.1:${port}`;
@@ -284,19 +307,20 @@ async function checkWebview(app: string, fixture: Fixture) {
       });
       await success("/auth/me", "GET");
     };
-    const mode = async (next?: string) => {
+    const mode = async (next?: string, files = false) => {
       const status = await runAsync(
         `
-        const state=await window.ngertiinDesktop.localRuntime(arguments[0]?{action:"set_mode",mode:arguments[0],bridgeLocalFiles:false}:"status");
+        const state=await window.ngertiinDesktop.localRuntime(arguments[0]?{action:"set_mode",mode:arguments[0],bridgeLocalFiles:arguments[1]}:"status");
         return {phase:state.phase,mode:state.mode,files:state.bridgeLocalFiles};`,
         next,
+        files,
       );
       const expected = next ?? "client_only";
       const thin = expected === "client_only";
       if (
         status.mode !== expected ||
         status.phase !== (thin ? "stopped" : "running") ||
-        status.files
+        Boolean(status.files) !== files
       )
         throw new Error(`Unexpected runtime state for ${expected} (${status.phase}).`);
       let observed = "";
@@ -384,6 +408,9 @@ async function checkWebview(app: string, fixture: Fixture) {
       ],
       project,
     );
+    await run(["git", "branch", "terminal-test"], project);
+    await run(["git", "config", "user.name", "Local tester"], project);
+    await run(["git", "config", "user.email", "fixture@example.test"], project);
     const checkProject = async (bridge: boolean) => {
       const state = await first.runAsync(
         `
@@ -399,7 +426,7 @@ async function checkWebview(app: string, fixture: Fixture) {
         const base=url+"/"+encodeURIComponent(project.id);
         const files=await fetch(base+"/files"+query,{headers});
         const choices=await fetch(base+"/checkouts"+query,{headers});
-        return {status:response.status,files:files.ok && (await files.json()).paths.includes("Notes 日本.txt"),checkouts:choices.ok && (await choices.json()).canWorktree};`,
+        return {status:response.status,id:project.id,files:files.ok && (await files.json()).paths.includes("Notes 日本.txt"),checkouts:choices.ok && (await choices.json()).canWorktree};`,
         teamId,
         project,
         bridge,
@@ -413,12 +440,51 @@ async function checkWebview(app: string, fixture: Fixture) {
           ? "The installed Bridge refused project execution."
           : "The installed Full Local tunnel inspected Git and indexed a Unicode file.",
       );
+      return state.id;
     };
+    const tunnel = async (step: "bridge" | "disabled" | "full") => {
+      const name = crypto.randomUUID();
+      const downloads = join(windows ? homedir() : folder, "Downloads");
+      await mkdir(downloads, { recursive: true });
+      const sample = join(downloads, "Ngertiin", `Test 日本 ${name}.txt`);
+      const target = await first.runAsync(
+        `
+        await window.ngertiinDesktop.trayScope(arguments[0]);
+        const {id:userId} = await (await fetch("/_workspace/auth/me",{headers:{"x-ngertiin-client":"workspace"}})).json();
+        const {deviceId}=await window.ngertiinDesktop.localRuntime("status");
+        const state=await window.ngertiinDesktop.controlStatus();
+        return {userId,deviceId,unavailable:!state.ownerVerification};`,
+        teamId,
+      );
+      const proof = await fixture.testTunnel({ step, teamId, name, ...target });
+      if (step === "bridge") {
+        if ((await readFile(sample, "utf8")) !== "Desktop transfer · 雪")
+          throw new Error("Incorrect downloaded content.");
+        await rm(sample);
+        if (proof.missingBrowser) {
+          if (!external) throw new Error("A native test browser is missing from this runner.");
+          console.log("No standalone browser in this test environment.");
+        } else
+          console.log(
+            "Verified isolated browser tabs, navigation, input, network recording and video replay.",
+          );
+        if (target.unavailable)
+          console.log(
+            "The installed Bridge refused upload and replacement without owner verification.",
+          );
+      }
+      console.log(`Verified installed file policy for ${step}.`);
+    };
+    let reopenTasks: (() => Promise<void>) | undefined;
     for (let cycle = 0; cycle < 2; cycle++) {
-      await first.mode("device_bridge");
+      await first.mode("device_bridge", cycle === 0);
       if (cycle === 0) await checkProject(true);
+      await tunnel(cycle === 0 ? "bridge" : "disabled");
       await first.mode("full_local_runtime");
-      await checkProject(false);
+      const projectId = await checkProject(false);
+      if (cycle === 0) reopenTasks = await checkTasks(first.runAsync, teamId, project, projectId);
+      else await reopenTasks?.();
+      if (cycle === 0) await tunnel("full");
       if (cycle === 0) await installedScreen(app, teamId, first.evaluate, first.runAsync);
       await first.mode("client_only");
     }
@@ -443,7 +509,7 @@ async function checkWebview(app: string, fixture: Fixture) {
 }
 
 try {
-  const app = await prepare();
+  const app = await prepare(false, true);
   const fixture = await backend(folder, owned);
   console.log("Disposable replica set and HTTPS account service ready.");
   if (mac) {

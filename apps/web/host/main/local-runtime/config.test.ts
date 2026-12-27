@@ -68,6 +68,7 @@ test('openab listens on loopback only, with a control key it cannot confuse with
   const env = openabEnv(launch)
 
   assert.equal(env.GATEWAY_LISTEN, '127.0.0.1:43210')
+  assert.equal(env.OPENAB_DESKTOP_LIFETIME, 'stdin')
   assert.equal(env.OPENAB_ACP_AUTH_KEY, launch.authKey)
   assert.notEqual(env.OPENAB_ACP_CONTROL_KEY, launch.authKey)
   const transportKey = launch.authKey

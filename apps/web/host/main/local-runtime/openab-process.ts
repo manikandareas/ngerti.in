@@ -73,41 +73,28 @@ function listProcesses(): ProcessEntry[] {
   }
 }
 
-/** Sends `sig` if the process still exists; signal 0 only asks whether it does. */
-function signal(pid: number, sig: NodeJS.Signals | 0): boolean {
-  try {
-    process.kill(pid, sig)
-
-    return true
-  } catch {
-    return false
-  }
-}
-
-const alive = (pid: number) => signal(pid, 0)
-
 /**
- * A host that died without stopping openab (a crash, SIGKILL, the OOM killer) leaves
- * it serving this config, with every agent it spawned. openab reaps its agents on
- * SIGTERM, so the next start stops that earlier run instead of adding another.
+ * Older launches have no lifetime pipe. Allow an earlier runtime to drain,
+ * but never signal a PID inferred from a command line. New runtimes also
+ * claim an exclusive lock in their own private home before starting.
  */
-export async function stopStaleOpenab(
+export async function waitForPreviousRuntime(
   configPath: string,
   list: () => ProcessEntry[] = listProcesses,
+  graceMs = STOP_GRACE_MS,
 ): Promise<void> {
-  // Windows supervises each OpenAB instance and its descendants with an
-  // unnamed Job Object. Losing our private stdin writer ends that tree.
   if (process.platform === 'win32') return
-  const stale = list()
-    .filter(({ pid, args }) => pid !== process.pid && args.endsWith(`openab run -c ${configPath}`))
-    .map(({ pid }) => pid)
+  const deadline = Date.now() + graceMs
 
-  for (const pid of stale) signal(pid, 'SIGTERM')
-  const deadline = Date.now() + STOP_GRACE_MS
-
-  while (stale.some(alive) && Date.now() < deadline)
+  while (
+    list().some(
+      ({ pid, args }) => pid !== process.pid && args.endsWith(`openab run -c ${configPath}`),
+    )
+  ) {
+    if (Date.now() >= deadline)
+      throw new Error('A previous runtime still owns this configuration. Close it before retrying.')
     await new Promise((resolve) => setTimeout(resolve, 100))
-  for (const pid of stale) signal(pid, 'SIGKILL')
+  }
 }
 
 /**
@@ -188,7 +175,7 @@ export class OpenabProcess {
     const launch: LocalRuntimeLaunch = { ...options, ...this.machine, port, authKey }
     const configPath = path.join(options.logDir, 'openab.toml')
 
-    await stopStaleOpenab(configPath)
+    await waitForPreviousRuntime(configPath)
     for (const dir of [options.logDir, options.workspace, options.openabHome])
       mkdirSync(dir, { recursive: true, mode: 0o700 })
     writeFileSync(configPath, openabConfigToml(launch), { mode: 0o600 })
@@ -206,7 +193,7 @@ export class OpenabProcess {
       windowsHide: true,
     })
 
-    if (process.platform !== 'win32') child.stdin.end()
+    // Keep the private lifetime pipe open. On a launcher crash the OS closes the only writer.
     this.child = child
     child.stdout.pipe(log, { end: false })
     child.stderr.pipe(log, { end: false })

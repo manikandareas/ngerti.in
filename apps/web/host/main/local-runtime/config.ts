@@ -201,7 +201,7 @@ export function openabEnv(launch: LocalRuntimeLaunch): Record<string, string> {
   return {
     ...agentLoginEnv(launch),
     PATH: envValue(launch.env, 'PATH') ?? process.env.PATH ?? '',
-    ...(process.platform === 'win32' ? { OPENAB_DESKTOP_LIFETIME: 'stdin' } : {}),
+    OPENAB_DESKTOP_LIFETIME: 'stdin',
     ...(launch.env.USER ? { USER: launch.env.USER } : {}),
     ...(launch.env.SystemRoot ? { SystemRoot: launch.env.SystemRoot } : {}),
     // openab keeps its thread map under $HOME/.openab. The adapter starts with

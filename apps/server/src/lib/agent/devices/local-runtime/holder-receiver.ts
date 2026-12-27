@@ -89,6 +89,15 @@ export function createHolderReceiver({
       })
       return
     }
+    // A transfer can be disabled while the open request waits on team
+    // membership. The shared files capability also covers other operations.
+    if (
+      (message.purpose === 'upload' && status?.localUpload !== true) ||
+      (message.purpose === 'download' && status?.localDownload !== true)
+    ) {
+      await toStream(message.s, { t: 'close', code: 4400, reason: 'File transfer is disabled.' })
+      return
+    }
     const requiredCap = capabilityForPurpose(message.purpose)
 
     if (

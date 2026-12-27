@@ -11,7 +11,7 @@ import {
   transferTool,
   verifiedCandidate,
 } from "./preview-exchange";
-import { root, run } from "./toolchain";
+import { root, run, tarProgram } from "./toolchain";
 import { resourceDigests } from "./verify-package";
 
 const { temp, sha } = runner();
@@ -44,7 +44,7 @@ try {
   if (process.env.NGERTIIN_FRESH_INSTALL === "1") keys.push(...(await testRecipients(temp)));
   const { age } = await transferTool(stage);
   const tar = join(stage, "candidate.tar");
-  await run(["tar", "-cf", tar, asset, `${asset}.sha256`, "desktop-preview.json"], dir);
+  await run([tarProgram, "-cf", tar, asset, `${asset}.sha256`, "desktop-preview.json"], dir);
   await run(
     [age, ...keys.flatMap((k) => ["-r", k]), "-o", join(temp, "desktop-candidate.tar.age"), tar],
     stage,

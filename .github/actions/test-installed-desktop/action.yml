@@ -12,7 +12,11 @@ runs:
       shell: bash
       run: |
         sudo apt-get update -qq
-        sudo apt-get install -y webkit2gtk-driver xvfb xauth xdotool dbus-x11
+        driver=webkit2gtk-driver
+        if apt-cache show webkitgtk-webdriver 2>/dev/null | grep '^Package: webkitgtk-webdriver$'; then
+          driver=webkitgtk-webdriver
+        fi
+        sudo apt-get install -y "$driver" xvfb xauth xdotool dbus-x11
     - name: Install Tauri WebDriver
       shell: bash
       if: runner.os != 'macOS'

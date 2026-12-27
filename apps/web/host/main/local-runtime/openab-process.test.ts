@@ -5,26 +5,32 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 
-import { AGENT_SLICE, OpenabProcess, openabCommand, stopStaleOpenab } from './openab-process.ts'
+import {
+  AGENT_SLICE,
+  OpenabProcess,
+  openabCommand,
+  waitForPreviousRuntime,
+} from './openab-process.ts'
 
 import type { OpenabProcessOptions } from './openab-process.ts'
 
 // Stands in for openab (`node <root>/openab run -c <config>`): like openab it starts
-// its agent in a process group of its own and reaps that agent on SIGTERM.
+// its agent in a process group of its own and reaps that agent when its private launcher pipe closes.
 const FAKE_OPENAB = `
 const { spawn } = require('node:child_process')
 const { writeFileSync } = require('node:fs')
 const path = require('node:path')
 const agent = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'ignore' })
 writeFileSync(path.join(path.dirname(process.argv[4]), 'agent.pid'), String(agent.pid))
-process.on('SIGTERM', () => { process.kill(-agent.pid, 'SIGKILL'); process.exit(0) })
+process.stdin.resume()
+process.stdin.on('end', () => { agent.kill('SIGTERM'); agent.on('exit', () => process.exit(0)) })
 setInterval(() => {}, 1000)
 `
 
 // Stands in for the host: starts openab as a plain child and reports its pid.
 const FAKE_HOST = `
 const { spawn } = require('node:child_process')
-const openab = spawn(process.execPath, process.argv.slice(1), { stdio: 'ignore' })
+const openab = spawn(process.execPath, process.argv.slice(1), { stdio: ['pipe','ignore','ignore'] })
 process.stdout.write(String(openab.pid))
 setInterval(() => {}, 1000)
 `
@@ -56,8 +62,8 @@ function readPid(file: string): number {
   }
 }
 
-/** A host that started openab for `config`, then was killed with SIGKILL. */
-async function orphanedOpenab(root: string, config: string, pids: number[]) {
+/** A host with its own runtime and adapter, ready for a simulated crash. */
+async function ownedOpenab(root: string, config: string, hosts: ReturnType<typeof spawn>[]) {
   const host = spawn(
     process.execPath,
     ['-e', FAKE_HOST, path.join(root, 'openab'), 'run', '-c', config],
@@ -65,51 +71,46 @@ async function orphanedOpenab(root: string, config: string, pids: number[]) {
   )
   let openab = 0
 
-  pids.push(host.pid ?? 0)
+  hosts.push(host)
   host.stdout.on('data', (data) => {
     openab = Number(String(data))
   })
   await until(() => openab > 0)
-  pids.push(openab)
   const agentFile = path.join(path.dirname(config), 'agent.pid')
 
   await until(() => readPid(agentFile) > 0)
   const agent = readPid(agentFile)
 
-  pids.push(agent)
-  host.kill('SIGKILL')
-  await until(() => !alive(host.pid ?? 0))
-
-  return { openab, agent }
+  return { host, openab, agent }
 }
 
 test(
-  'starting openab stops the run a killed host left for the same config, and its agent',
+  'loss of the host closes only its own lifetime pipe and reaps the agent',
   { skip: process.platform === 'win32', timeout: 30_000 },
   async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'stale-openab-'))
     const mine = path.join(root, 'mine', 'openab.toml')
     const other = path.join(root, 'other', 'openab.toml')
-    const pids: number[] = []
+    const hosts: ReturnType<typeof spawn>[] = []
 
     try {
       writeFileSync(path.join(root, 'openab'), FAKE_OPENAB)
       for (const config of [mine, other]) mkdirSync(path.dirname(config))
-      const stale = await orphanedOpenab(root, mine, pids)
-      const unrelated = await orphanedOpenab(root, other, pids)
+      const stale = await ownedOpenab(root, mine, hosts)
+      const unrelated = await ownedOpenab(root, other, hosts)
 
       assert.ok(alive(stale.openab) && alive(stale.agent))
-      await stopStaleOpenab(mine)
+      const list = () => [{ pid: unrelated.openab, args: `openab run -c ${mine}` }]
+      await assert.rejects(waitForPreviousRuntime(mine, list, 0), /previous runtime/)
+      assert.ok(alive(unrelated.openab), 'a matching argv is not an owned process')
+      stale.host.kill('SIGKILL')
       await until(() => !alive(stale.openab) && !alive(stale.agent))
       assert.ok(alive(unrelated.openab), 'another config’s openab is left alone')
+      unrelated.host.kill('SIGKILL')
+      await until(() => !alive(unrelated.openab) && !alive(unrelated.agent))
     } finally {
-      for (const pid of pids) {
-        try {
-          if (pid > 0) process.kill(pid, 'SIGKILL')
-        } catch {
-          // Already gone.
-        }
-      }
+      for (const host of hosts)
+        if (host.exitCode === null && host.signalCode === null) host.kill('SIGKILL')
       rmSync(root, { recursive: true, force: true })
     }
   },
@@ -165,6 +166,6 @@ test("a Box runs openab in the memory-capped agents cgroup, keeping openab's own
 
   assert.equal(command, '/usr/bin/systemd-run')
   assert.ok(args.slice(0, 5).includes(`--slice=${AGENT_SLICE}`))
-  // stopStaleOpenab finds a stale run by this suffix; `--scope` execs openab in place.
+  // Earlier launches are detected by this suffix; `--scope` execs openab in place.
   assert.ok(args.join(' ').endsWith('openab run -c /l/openab.toml'))
 })

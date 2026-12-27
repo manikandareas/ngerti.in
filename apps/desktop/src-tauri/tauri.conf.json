@@ -47,6 +47,7 @@
           "xdg-utils"
         ],
         "files": {
+          "/usr/share/applications/in.ngertiin.desktop.tauri.desktop": "assets/in.ngertiin.desktop.tauri.desktop",
           "/usr/share/polkit-1/actions/in.ngertiin.desktop.policy": "assets/in.ngertiin.desktop.policy"
         }
       }

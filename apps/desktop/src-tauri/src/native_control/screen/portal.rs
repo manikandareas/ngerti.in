@@ -97,6 +97,7 @@ pub(super) fn select() -> Result<Box<dyn Surface>> {
     // SAFETY: only probes the installed GStreamer factories, in the worker.
     ensure!(unsafe { ng_pw_available() != 0 });
     let rt = Builder::new_current_thread().enable_all().build()?;
+    rt.block_on(crate::linux_portal::register());
     let cast = rt.block_on(Screencast::new())?;
     ensure!(
         rt.block_on(cast.available_source_types())?

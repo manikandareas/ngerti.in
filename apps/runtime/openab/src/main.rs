@@ -48,7 +48,51 @@ use tracing::{error, info, warn};
 #[cfg(feature = "feishu")]
 const FEISHU_IDENTITY_RESOLUTION_TIMEOUT_SECS: u64 = 15;
 
-/// Wait for SIGINT (ctrl_c) or, on unix, SIGTERM.
+/// OpenAB data belongs to one launcher at a time, including during crash
+/// recovery. Kernel ownership ends when the process exits, even after SIGKILL.
+fn claim_desktop_home() -> anyhow::Result<Option<std::fs::File>> {
+    if std::env::var("OPENAB_DESKTOP_LIFETIME").as_deref() != Ok("stdin") {
+        return Ok(None);
+    }
+    let home = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .ok_or_else(|| anyhow::anyhow!("Missing local runtime home"))?;
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(home.join(".ngertiin-runtime.lock"))?;
+    lock.try_lock().map_err(|_| {
+        anyhow::anyhow!("The local runtime home is already in use or cannot be locked")
+    })?;
+    Ok(Some(lock))
+}
+
+/// The local launcher owns the only writer. A blocking Tokio stdin read
+/// would keep the executor alive on a normal signal-driven shutdown.
+#[cfg(unix)]
+async fn launcher_closed() {
+    use std::io::Read;
+    if std::env::var("OPENAB_DESKTOP_LIFETIME").as_deref() != Ok("stdin") {
+        return std::future::pending().await;
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    if let Err(error) = std::thread::Builder::new()
+        .name("launcher-lifetime".into())
+        .spawn(move || {
+            let _ = std::io::stdin().read(&mut [0]);
+            let _ = tx.send(());
+        })
+    {
+        error!(%error, "could not supervise the desktop launcher");
+        return;
+    }
+    let _ = rx.await;
+}
+
+/// Wait for a requested shutdown or the loss of the private launcher pipe.
 async fn shutdown_signal() {
     #[cfg(unix)]
     {
@@ -57,13 +101,17 @@ async fn shutdown_signal() {
             Ok(s) => s,
             Err(e) => {
                 warn!(error = %e, "failed to install SIGTERM handler, falling back to ctrl_c only");
-                let _ = tokio::signal::ctrl_c().await;
+                tokio::select! {
+                    _ = tokio::signal::ctrl_c() => {}
+                    _ = launcher_closed() => {}
+                }
                 return;
             }
         };
         tokio::select! {
             _ = tokio::signal::ctrl_c() => {}
             _ = term.recv() => { info!("SIGTERM received"); }
+            _ = launcher_closed() => { info!("desktop launcher closed"); }
         }
     }
     #[cfg(not(unix))]
@@ -337,6 +385,7 @@ async fn main() -> anyhow::Result<()> {
     }
     #[cfg(all(windows, feature = "acp"))]
     let _desktop_lifetime = openab_gateway::windows_job::supervise_desktop_runtime()?;
+    let _desktop_home = claim_desktop_home()?;
     let _ = PROCESS_STARTED.set(std::time::Instant::now());
     tracing_subscriber::fmt()
         .with_env_filter(

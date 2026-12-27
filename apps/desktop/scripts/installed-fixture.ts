@@ -6,7 +6,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { prepareHome, writePrivate } from "./profile";
 import { platform } from "./target";
-import { root } from "./toolchain";
+import { root, tarProgram } from "./toolchain";
 
 const mongo = {
   "win32-x64": [
@@ -74,7 +74,7 @@ async function mongoServer(folder: string) {
   for await (const chunk of Bun.file(name).stream()) hash.update(chunk);
   if (hash.digest("hex") !== digest)
     throw new Error("The MongoDB archive checksum does not match.");
-  await command(folder, ["tar", "-xf", name]);
+  await command(folder, [tarProgram, "-xf", name]);
   const item = (await readdir(folder)).find((x) => x.startsWith("mongodb-"));
   if (!item) throw new Error("MongoDB could not be extracted");
   return join(folder, item, "bin", process.platform === "win32" ? "mongod.exe" : "mongod");
@@ -221,7 +221,16 @@ export async function backend(folder: string, owned: Bun.Subprocess[]) {
   const port = await freePort();
   const origin = `https://127.0.0.1:${port}`;
   const codes = new Map<string, string>();
-  const api = Bun.spawn([process.execPath, "--no-env-file", "src/index.ts"], {
+  let response: ((result: { probe: string; missingBrowser?: boolean }) => void) | undefined;
+  const preload = join(root, "apps/desktop/tests/native/tunnel.mjs");
+  const api = Bun.spawn([process.execPath, "--no-env-file", "--preload", preload, "src/index.ts"], {
+    ipc(event: unknown) {
+      if (event && typeof event === "object" && "probe" in event && typeof event.probe === "string")
+        response?.({
+          probe: event.probe,
+          missingBrowser: "missingBrowser" in event && event.missingBrowser === true,
+        });
+    },
     cwd: server,
     env: {
       ...env,
@@ -229,6 +238,7 @@ export async function backend(folder: string, owned: Bun.Subprocess[]) {
       NODE_ENV: "development",
       NGERTIIN_BIND_HOST: "127.0.0.1",
       NGERTIIN_LOCAL_STACK: "true",
+      NGERTIIN_TEST_TUNNEL: "1",
       NGERTIIN_JWT_SECRET: randomBytes(32).toString("hex"),
       DATABASE_CREDENTIAL_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
       DATABASE_CREDENTIAL_ENCRYPTION_KEY_ID: "local-dev-v1",
@@ -287,6 +297,28 @@ export async function backend(folder: string, owned: Bun.Subprocess[]) {
   return {
     home,
     gateway: `http://127.0.0.1:${uiPort}`,
+    async testTunnel(message: object) {
+      const result = await new Promise<{ probe: string; missingBrowser?: boolean }>(
+        (resolve, reject) => {
+          const timer = setTimeout(
+            () => reject(new Error("The installed tunnel did not return a result.")),
+            90000,
+          );
+          response = (value) => {
+            clearTimeout(timer);
+            resolve(value);
+          };
+          api.send(message);
+        },
+      ).finally(() => {
+        response = undefined;
+      });
+      if (result.probe !== "ok") {
+        const step = /^[a-z_-]{2,30}$/.test(result.probe) ? result.probe : "unknown";
+        throw new Error(`The installed tunnel failed the ${step} check.`);
+      }
+      return result;
+    },
     async readCode(email: string) {
       const code = await until("the development inbox", async () => codes.get(email));
       codes.delete(email);

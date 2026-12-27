@@ -150,11 +150,41 @@ fn trigger_name(shortcuts: &[Shortcut]) -> Option<String> {
     (!trigger.is_empty()
         && !trigger.eq_ignore_ascii_case("disabled")
         && !trigger.chars().any(char::is_control))
-    .then(|| trigger.to_owned())
+    .then(|| shortcut_label(trigger))
+}
+
+// GNOME can return a complete localized instruction containing a GTK
+// accelerator. Settings and the HUD already supply their own instruction.
+fn shortcut_label(trigger: &str) -> String {
+    let Some((_, keys)) = trigger.split_once('<') else {
+        return trigger.strip_prefix("Press ").unwrap_or(trigger).to_owned();
+    };
+    let mut parts = keys.split('>');
+    let key = parts.next_back().unwrap_or_default();
+    if key.is_empty() || !key.chars().all(|ch| ch.is_alphanumeric() || ch == '_') {
+        return trigger.to_owned();
+    }
+    let mut label = Vec::new();
+    for modifier in parts {
+        label.push(match modifier.trim_start_matches('<') {
+            "Control" | "Ctrl" | "Primary" => "Ctrl",
+            "Shift" => "Shift",
+            "Alt" => "Alt",
+            "Super" => "Super",
+            "Meta" => "Meta",
+            _ => return trigger.to_owned(),
+        });
+    }
+    if label.is_empty() {
+        return trigger.to_owned();
+    }
+    label.push(key);
+    label.join("+")
 }
 
 async fn portal(listener: &mut Listener, ask: bool) -> Result<()> {
     let stop = listener.stop.clone();
+    crate::linux_portal::register().await;
     let portal = GlobalShortcuts::new().await?;
     let session = portal.create_session().await?;
     let result = tokio::select! {
@@ -209,6 +239,15 @@ mod tests {
         xproto::{KEY_PRESS_EVENT, KEY_RELEASE_EVENT},
         xtest::ConnectionExt as _,
     };
+
+    #[test]
+    fn portal_label_preserves_the_actual_key_without_a_second_instruction() {
+        assert_eq!(shortcut_label("Press <Shift><Control>F9"), "Shift+Ctrl+F9");
+        assert_eq!(shortcut_label("Tekan <Super>F11"), "Super+F11");
+        assert_eq!(shortcut_label("Meta+K"), "Meta+K");
+        assert_eq!(shortcut_label("Press F11"), "F11");
+        assert_eq!(shortcut_label("<Hyper>F9"), "<Hyper>F9");
+    }
 
     // Run only on the private test server. This exercises a competing X client
     // and real XTEST delivery, without touching a developer's keyboard.

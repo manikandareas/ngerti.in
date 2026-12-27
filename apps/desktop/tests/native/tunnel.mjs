@@ -1,0 +1,212 @@
+// Test process only. The installed app talks to its real API and tunnel. This
+// fixture sends a fixed sequence through the server using its parent IPC pipe.
+// Only the synthetic page and storage objects are served on loopback.
+
+import { randomUUID } from "node:crypto";
+import { readFile, unlink } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+
+if (
+  process.env.NGERTIIN_TEST_TUNNEL !== "1" ||
+  !process.send ||
+  process.env.MONGODB_DB !== "desktop_candidate" ||
+  process.env.NGERTIIN_BIND_HOST !== "127.0.0.1"
+)
+  throw new Error("The tunnel test requires the isolated candidate API.");
+
+const sample = "Desktop transfer · 雪";
+const size = Buffer.byteLength(sample);
+const check = (value) => {
+  if (!value) throw Error("Test condition failed.");
+};
+const devices = "../../../server/src/lib/agent/devices/";
+let active = false;
+
+async function probe({ step, userId, deviceId, teamId, unavailable, name }, report) {
+  const { getAgentDevice, isActiveTeamMember } = await import(`${devices}store.ts`);
+  const { runtimePresenceStore } = await import(`${devices}local-runtime/presence.ts`);
+  const { DeviceRuntimeSocket } = await import(`${devices}local-runtime/socket.ts`);
+  const { tunnelBus } = await import(`${devices}local-runtime/bus.ts`);
+  const { dispatchLocalDownload } = await import(`${devices}download.ts`);
+  const { dispatchLocalUpload } = await import(`${devices}upload.ts`);
+  const { ObjectId } = createRequire(join(process.cwd(), "package.json"))("mongodb");
+  const presence = runtimePresenceStore();
+  const owner = await getAgentDevice(userId, deviceId);
+  check(
+    owner && !owner.box && owner.userId === userId && (await isActiveTeamMember(userId, teamId)),
+  );
+  check(["bridge", "disabled", "full"].includes(step) && /^[a-f0-9-]{36}$/.test(name));
+  const status = (await presence.get(userId, deviceId))?.status;
+  const full = step === "full";
+  check(status?.mode === (full ? "full_runtime" : "bridge"));
+  check(status.localExec === full);
+  if (!full) check(status.harnessHost === false && !status.localTerminal && !status.desktopOpen);
+  const session = `candidate-${name}`;
+  const scope = { teamId: new ObjectId(teamId), userId, sessionId: session };
+  let reads = 0,
+    uploaded = false,
+    video = 0,
+    finalized = false;
+  const store = Bun.serve({
+    hostname: "127.0.0.1",
+    port: 0,
+    async fetch(req) {
+      const path = new URL(req.url).pathname;
+      if (path === "/sample" && req.method === "GET") {
+        reads++;
+        return new Response(sample);
+      }
+      if (path === "/upload" && req.method === "PUT") {
+        uploaded = (await req.text()) === sample;
+        return new Response("", { status: uploaded ? 200 : 400 });
+      }
+      if (path === "/movie" && req.method === "PUT") {
+        const data = Buffer.from(await req.arrayBuffer());
+        if (
+          data.subarray(4, 8).toString() === "ftyp" ||
+          data.subarray(0, 4).toString("hex") === "1a45dfa3"
+        )
+          video = data.length;
+        return new Response("", { status: video ? 200 : 400 });
+      }
+      return new Response(
+        `<!doctype html><title>Installed preview</title><h1>Bridge test</h1>
+    <button onclick="document.querySelector('p').textContent='Verified control'">Apply</button><p>Initial</p>`,
+        { headers: { "content-type": "text/html" } },
+      );
+    },
+  });
+  const url = store.url.origin;
+  const file = full
+    ? join(process.env.HOME, `full-${name}.txt`)
+    : `~/Downloads/Ngertiin/Test 日本 ${name}.txt`;
+  const groupId = new ObjectId().toHexString();
+  const download = (overwrite) =>
+    dispatchLocalDownload(userId, deviceId, { path: file, groupId, overwrite }, scope, {
+      transfers: {
+        resolve: async () => ({
+          files: [{ downloadUrl: `${url}/sample`, size, fileName: "test.txt" }],
+        }),
+      },
+    });
+  const upload = () =>
+    dispatchLocalUpload(userId, deviceId, file, scope, {
+      timeoutMs: 15000,
+      transfers: {
+        create: async (_, _direction, files) => ({
+          groupId,
+          files: files.map((item) => ({ ...item, uploadUrl: `${url}/upload` })),
+        }),
+        finalize: async () => {
+          finalized = uploaded;
+          return { status: uploaded ? "ready" : "failed" };
+        },
+      },
+    });
+  try {
+    if (step === "disabled") {
+      report("opt-out");
+      check(
+        !status.localUpload && !status.localDownload && !status.capabilities?.includes("files"),
+      );
+      check((await download(false)).error === "update_required");
+      check((await upload()).error === "device_disconnected_or_update_required");
+      check(!reads && !uploaded);
+      return;
+    }
+    report("save");
+    check(status.localDownload && status.localUpload && status.capabilities.includes("files"));
+    const result = await download(false);
+    check(!result.error && result.size === size && reads === 1);
+    report("existing");
+    check((await download(false)).error === "file_exists" && reads === 1);
+    if (!full && unavailable) {
+      report("deny-replace");
+      const replaced = await download(true);
+      if (replaced.error !== "transfer_denied") report(`replace-${replaced.error ?? "saved"}`);
+      check(replaced.error === "transfer_denied" && reads === 1);
+      report("deny-upload");
+      const result = await upload();
+      if (result.error !== "transfer_denied") report(`upload-${result.error ?? "saved"}`);
+      check(result.error === "transfer_denied" && !uploaded);
+    }
+    if (full) {
+      report("upload");
+      check((await readFile(file, "utf8")) === sample);
+      check((await upload()).size === size);
+      for (let i = 0; i < 100 && !finalized; i++) await Bun.sleep(80);
+      check(uploaded && finalized);
+      await unlink(file);
+      return;
+    }
+    if (!status.localBrowser) return { missingBrowser: true };
+    const call = (action, options = {}) =>
+      new Promise((resolve, reject) => {
+        report(action);
+        const socket = new DeviceRuntimeSocket(
+          { userId, actorId: userId, teamId, deviceId, purpose: "browser" },
+          { bus: tunnelBus(), presence },
+        );
+        const timer = setTimeout(() => {
+          socket.close();
+          reject(Error());
+        }, 30000);
+        socket.addEventListener("open", () =>
+          socket.send(JSON.stringify({ t: "call", team: teamId, session, action, ...options })),
+        );
+        socket.addEventListener("message", (event) => {
+          const { t, result } = JSON.parse(event.data);
+          if (t !== "result") return;
+          if (result?.isError) reject(Error());
+          else resolve(result);
+          socket.close();
+        });
+        socket.addEventListener("close", () => {
+          clearTimeout(timer);
+          reject(Error());
+        });
+        socket.connect().catch(reject);
+      });
+    const open = await call("open", { url });
+    const tab = JSON.parse(open.content[0].text).tab;
+    check(Number.isInteger(tab));
+    check(JSON.parse((await call("tabs")).content[0].text).length === 1);
+    check(
+      JSON.parse((await call("tabs", { session: `${session}-other` })).content[0].text).length ===
+        0,
+    );
+    await call("record_start", { tab });
+    await call("navigate", { tab, url: `${url}/preview` });
+    check(JSON.parse((await call("record_stop", { tab })).content[0].text).requests > 0);
+    const replayRun = randomUUID();
+    await call("replay_start", { tab, replayRun });
+    await call("click", { tab, selector: "button", replayRun });
+    const view = await call("read", { tab, replayRun });
+    check(view.content.some((x) => x.text?.includes("Verified control")));
+    await Bun.sleep(750);
+    const replay = await call("replay_stop", { tab, replayRun });
+    check(replay.replayFile.size > 0);
+    await call("replay_upload", { tab, replayRun, url: `${url}/movie` });
+    check(video === replay.replayFile.size);
+    await call("close", { tab });
+  } finally {
+    await store.stop(true);
+  }
+}
+
+process.on("message", async (message) => {
+  if (active) return;
+  active = true;
+  let stage = "access";
+  try {
+    const result = await probe(message, (value) => {
+      stage = value;
+    });
+    process.send({ probe: "ok", missingBrowser: !!result?.missingBrowser });
+  } catch {
+    process.send({ probe: stage });
+  } finally {
+    active = false;
+  }
+});

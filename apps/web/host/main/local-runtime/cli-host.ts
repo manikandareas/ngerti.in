@@ -101,6 +101,7 @@ const cua = native
 function stopInput() {
   if (inputStopping) return
   inputStopping = true
+  native?.screen.invalidate()
   const stopped = forceStopAllCuaHosts()
   tunnel?.sendUserLocalStop('Stopped locally by the user.')
   void stopped.then(async () => {
@@ -264,6 +265,7 @@ const autoUpdate = cliAutoUpdate(apiUrl, () => tunnel?.sendStatus())
 /** The tunnel's desktops, whose holders ride along with the agents' status. */
 function desktops(status: () => LocalRuntimeTunnelStatus, instances?: Instances) {
   if (macScreen) return macScreenDeps(macScreen, status, macScreenHost, instances)
+  if (native) return native.screen.deps(owner, status, instances)
   if (!desktopPool) return {}
 
   return {

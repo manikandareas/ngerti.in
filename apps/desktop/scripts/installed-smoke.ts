@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { packagedApp } from "./install-package";
 import { backend, freePort, stopChild, until } from "./installed-fixture";
+import { installedScreen } from "./installed-screen";
 import { run } from "./toolchain";
 import { installer, verifyInstalled } from "./verify-package";
 
@@ -154,7 +155,7 @@ async function checkWebview(app: string, fixture: Fixture) {
     ],
     {
       cwd: folder,
-      env: { ...env, NGERTIIN_DESKTOP_HOME: fixture.home },
+      env: { ...env, NGERTIIN_DESKTOP_HOME: fixture.home, NGERTIIN_DESKTOP_STARTUP_TRACE: "1" },
       stdout: "ignore",
       stderr: "ignore",
     },
@@ -265,12 +266,30 @@ async function checkWebview(app: string, fixture: Fixture) {
         status.files
       )
         throw new Error(`Unexpected runtime state for ${expected} (${status.phase}).`);
+      let observed = "";
       await until(
         `the server to observe ${expected}`,
         async () => {
           const devices = await request("/agent/devices");
           if (!Array.isArray(devices) || devices.length > 1)
             throw new Error("Unexpected device registration count.");
+          const local = await runAsync(`
+           const { phase, deviceId } = await window.ngertiinDesktop.localRuntime("status");
+           return { phase, saved: !!deviceId };`);
+          const device = devices[0];
+          const progress = JSON.stringify({
+            phase: local.phase,
+            saved: local.saved,
+            count: devices.length,
+            online: !!device?.online,
+            matchesHost: device?.platform === process.platform,
+            bridge: device?.mode === "bridge",
+            exec: !!device?.allowLocalExec,
+          });
+          if (progress !== observed) {
+            console.log("Local registration", progress);
+            observed = progress;
+          }
           if (thin) return !devices[0]?.online;
           const full = expected === "full_local_runtime";
           return (
@@ -366,6 +385,7 @@ async function checkWebview(app: string, fixture: Fixture) {
       if (cycle === 0) await checkProject(true);
       await first.mode("full_local_runtime");
       await checkProject(false);
+      if (cycle === 0) await installedScreen(app, teamId, first.evaluate, first.runAsync);
       await first.mode("client_only");
     }
     await first.mode("device_bridge");
@@ -408,7 +428,7 @@ try {
       return [];
     }
   });
-  console.error("Recent desktop events (names only)", names.slice(-8));
+  console.error("Desktop startup events (names only)", [...new Set(names)].slice(-24));
   throw error;
 } finally {
   for (const child of owned.reverse()) await stopChild(child);

@@ -8,7 +8,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::{
-    io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
+    io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
     process::{Child, ChildStdout, Command},
 };
 
@@ -92,7 +92,7 @@ pub(crate) fn requested() -> bool {
     std::env::args_os().nth(1).is_some_and(|a| a == FLAG)
 }
 
-fn input() -> Result<Vec<u8>> {
+pub(super) fn input() -> Result<Vec<u8>> {
     let mut line = Vec::new();
     let n = std::io::stdin()
         .lock()
@@ -101,7 +101,7 @@ fn input() -> Result<Vec<u8>> {
     ensure!(n > 1 && line.pop() == Some(b'\n'));
     Ok(line)
 }
-fn report(value: &str) -> Result<()> {
+pub(super) fn report(value: &str) -> Result<()> {
     ensure!(value.len() <= 64 * 1024);
     let mut out = std::io::stdout().lock();
     serde_json::to_writer(&mut out, value)?;
@@ -112,9 +112,15 @@ fn report(value: &str) -> Result<()> {
 pub(crate) fn run() -> Result<()> {
     native::verify_parent()?;
     let request = input()?;
-    if request == b"probe" {
-        native::probe()?;
-        return report("ready");
+    if request == b"probe" || request == b"capabilities" {
+        let available = Availability {
+            native: native::probe().is_ok(),
+            screen: request == b"capabilities" && super::screen::probe(),
+        };
+        return report(&serde_json::to_string(&available)?);
+    }
+    if request == b"screen" {
+        return super::screen::run();
     }
     let action: Action = serde_json::from_slice(&request)?;
     action.validate()?;
@@ -175,6 +181,16 @@ impl Worker {
         ensure!(response.len() < 256 * 1024 && response.ends_with('\n'));
         Ok(serde_json::from_str(&response)?)
     }
+    pub async fn frame(&mut self, full: bool) -> Result<Vec<u8>> {
+        let pipe = self.child.stdin.as_mut().context("No control pipe")?;
+        pipe.write_all(if full { b"full\n" } else { b"frame\n" })
+            .await?;
+        let length = self.out.read_u32().await? as usize;
+        ensure!(length <= super::screen::MAX_FRAME);
+        let mut data = vec![0; length];
+        self.out.read_exact(&mut data).await?;
+        Ok(data)
+    }
     pub async fn finish(mut self) -> Result<()> {
         if self.child.try_wait()?.is_none() {
             let _ = self.child.start_kill();
@@ -184,13 +200,28 @@ impl Worker {
     }
 }
 
-pub(super) async fn available() -> bool {
+#[derive(Default, Clone, Copy, Deserialize, Serialize)]
+pub(super) struct Availability {
+    pub native: bool,
+    pub screen: bool,
+}
+
+pub(super) async fn available(screen: bool) -> Availability {
     let Ok(mut worker) = Worker::launch() else {
-        return false;
+        return Availability::default();
     };
-    let probe =
-        tokio::time::timeout(Duration::from_secs(4), worker.exchange(b"probe".to_vec())).await;
-    worker.finish().await.is_ok() && matches!(probe,Ok(Ok(s)) if s=="ready")
+    let command = if screen { "capabilities" } else { "probe" };
+    let probe = tokio::time::timeout(
+        Duration::from_secs(4),
+        worker.exchange(command.as_bytes().to_vec()),
+    )
+    .await;
+    if worker.finish().await.is_ok()
+        && let Ok(Ok(s)) = probe
+    {
+        return serde_json::from_str(&s).unwrap_or_default();
+    }
+    Availability::default()
 }
 
 #[cfg(test)]
@@ -243,6 +274,12 @@ mod live {
         target.apply(&button, target.prepare(&button)?)?;
         std::thread::sleep(Duration::from_millis(150));
         ensure!(target.apply(&read, target.prepare(&read)?)? == "Clicked");
+        if std::env::var("NGERTIIN_TEST_DISPLAY").as_deref() == Ok("1") {
+            crate::native_control::screen::test_disposable_screen(|| target.active())?;
+            std::thread::sleep(Duration::from_millis(150));
+            let actual = target.apply(&read, target.prepare(&read)?)?;
+            ensure!(actual.replace("Clicked", "") == "x");
+        }
         #[cfg(target_os = "linux")]
         {
             let prior = target.prepare(&write)?;

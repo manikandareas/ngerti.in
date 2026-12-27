@@ -49,6 +49,10 @@ fn wide(value: &OsStr) -> io::Result<Vec<u16>> {
 // A project action is an sh command. Git for Windows supplies that shell.
 // Never pass it through cmd.exe or pretend another dialect is compatible.
 fn shell(name: &str) -> Option<PathBuf> {
+    #[cfg(test)]
+    if name == "native-fixture" {
+        return Some(env::current_exe().ok()?);
+    }
     if !matches!(name, "sh" | "bash") {
         return None;
     }
@@ -72,7 +76,7 @@ fn shell(name: &str) -> Option<PathBuf> {
         .filter(|dir| dir.is_absolute())
         // The bin launcher delegates to a different process. Bind the job,
         // exit code and Ctrl+C to the actual MSYS shell in usr/bin.
-        .map(|dir| dir.join("usr/bin").join(format!("{name}.exe")))
+        .map(|dir| dir.join("usr/bin/bash.exe"))
         .find(|exe| exe.is_file())
 }
 
@@ -281,7 +285,20 @@ fn launch(
     let env = environment(session, &executable)?;
     let cwd = wide(cwd.as_os_str())?;
     let application = wide(executable.as_os_str())?;
-    let mut line = wide(OsStr::new(&format!("\"{}\" -i", executable.display())))?;
+    // Use the same Git Bash executable for both dialects. Select POSIX
+    // mode explicitly for sh and keep system and user startup files out
+    // of the per-session terminal.
+    let arguments = match name {
+        "sh" => "--noprofile --norc --posix -i",
+        "bash" => "--noprofile --norc -i",
+        #[cfg(test)]
+        "native-fixture" => "--ignored --nocapture conpty_console_client",
+        _ => return Err(io::ErrorKind::InvalidInput.into()),
+    };
+    let mut line = wide(OsStr::new(&format!(
+        "\"{}\" {arguments}",
+        executable.display()
+    )))?;
     // SAFETY: the attribute list has the size requested by the OS. The
     // pseudoconsole, argument, environment and cwd buffers live through spawn.
     unsafe {
@@ -512,13 +529,22 @@ mod tests {
         let s = String::from_utf8_lossy(data).to_lowercase();
         [
             "fatal error",
+            "logout",
+            "exit",
+            "signal",
+            "console",
+            "warning",
+            "denied",
+            "failed",
+            "cannot",
+            "invalid",
+            "usage",
             "cygheap",
             "permission denied",
             "no such file",
             "fork",
             "bad file descriptor",
             "could not",
-            "invalid",
             "tty",
             "msys",
             "not found",
@@ -529,6 +555,75 @@ mod tests {
         .into_iter()
         .find(|word| s.contains(word))
         .unwrap_or("no diagnostic matched")
+    }
+
+    // A native Windows client isolates the ConPTY handles and Job Object
+    // from Git for Windows, MSYS and shell start-up.
+    #[test]
+    #[ignore = "spawned by conpty_native_client_round_trip"]
+    fn conpty_console_client() {
+        use std::io::IsTerminal;
+        if env::var("NGERTIIN_SESSION_ID").as_deref() != Ok("console-fixture") {
+            return;
+        }
+        assert!(io::stdin().is_terminal() && io::stdout().is_terminal());
+        println!("native-console-ready");
+        let mut line = String::new();
+        io::stdin().read_line(&mut line).unwrap();
+        assert_eq!(line.trim(), "ping");
+        println!("native-console-replied");
+        std::process::exit(7);
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn conpty_native_client_round_trip() {
+        let _serial = super::super::super::runtime_login::TEST_GUARD.lock().await;
+        let root = env::temp_dir().join(format!("Console 日本語 {}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        env::set_var("OPENAB_RUNTIME_TERMINAL_HOME", &root);
+        let params = json!({"sessionId":"console-fixture","cwd":root,"shell":"native-fixture"});
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let input = start("fixture", &params, Output::Replay(tx)).unwrap();
+        tokio::time::timeout(Duration::from_secs(15), async {
+            let mut bytes = Vec::new();
+            let mut sent = false;
+            loop {
+                match rx.recv().await.unwrap() {
+                    PtyFrame::Data { sequence, json } => {
+                        let v: Value = serde_json::from_str(&json).unwrap();
+                        bytes.extend(
+                            base64::engine::general_purpose::STANDARD
+                                .decode(v["params"]["frame"]["data"].as_str().unwrap())
+                                .unwrap(),
+                        );
+                        let _ = input.send(PtyCommand::Ack(sequence)).await;
+                        if !sent && String::from_utf8_lossy(&bytes).contains("native-console-ready")
+                        {
+                            sent = true;
+                            input
+                                .send(PtyCommand::Input("ping\r".into()))
+                                .await
+                                .unwrap();
+                        }
+                    }
+                    PtyFrame::Exit(json) => {
+                        let value: Value = serde_json::from_str(&json).unwrap();
+                        assert_eq!(
+                            value["params"]["frame"]["code"],
+                            7,
+                            "Input sent: {sent}; {}",
+                            diagnosis(&bytes)
+                        );
+                        assert!(String::from_utf8_lossy(&bytes).contains("native-console-replied"));
+                        break;
+                    }
+                }
+            }
+        })
+        .await
+        .expect("The console did not answer");
+        env::remove_var("OPENAB_RUNTIME_TERMINAL_HOME");
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

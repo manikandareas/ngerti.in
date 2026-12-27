@@ -113,3 +113,14 @@ test('an ARD answer is sized by the key length the server announced', () => {
 test('a security type this does not know ends the stream', () => {
   expect(clientInputFilter().push(Buffer.concat([version, Buffer.from([16, 0])]), true)).toBeNull()
 })
+
+test('a partial key from an earlier lease cannot become new input after taking control', () => {
+  const filter = clientInputFilter()
+
+  expect(filter.push(handshake, false)).toEqual(handshake)
+  for (const held of [false, true]) {
+    expect(filter.push(key.subarray(0, 5), held)).toEqual(Buffer.alloc(0))
+    filter.transition()
+    expect(filter.push(Buffer.concat([key.subarray(5), pointer]), true)).toEqual(pointer)
+  }
+})

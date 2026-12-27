@@ -144,6 +144,7 @@ fn preserve_profile(path: &Path, backup: &Path) -> std::io::Result<()> {
             .prefix(".profile-")
             .make_in(dir, |path| {
                 fs::OpenOptions::new()
+                    .write(true)
                     .create_new(true)
                     .access_mode(
                         FILE_GENERIC_WRITE | FILE_READ_ATTRIBUTES | WRITE_DAC | WRITE_OWNER,

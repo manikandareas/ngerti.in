@@ -23,6 +23,17 @@ fn main() {
             .includes(atspi.include_paths)
             .file("src/native_control/atspi.c")
             .compile("desktop_accessibility");
+        println!("cargo:rerun-if-changed=src/native_control/screen/pipewire.c");
+        let mut capture = cc::Build::new();
+        for package in ["gstreamer-app-1.0", "gstreamer-video-1.0"] {
+            let library = pkg_config::Config::new()
+                .probe(package)
+                .expect("libgstreamer-plugins-base1.0-dev");
+            capture.includes(library.include_paths);
+        }
+        capture
+            .file("src/native_control/screen/pipewire.c")
+            .compile("desktop_pipewire");
     }
     tauri_build::build();
     // tauri-winres attaches the Common Controls v6 manifest only to binaries.

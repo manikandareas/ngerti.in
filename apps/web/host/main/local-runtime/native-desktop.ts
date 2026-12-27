@@ -1,3 +1,5 @@
+import { personalScreen } from './native-screen.ts'
+
 import type { SocketLike } from './tunnel-streams.ts'
 
 type Control = { controlUrl?: string; controlToken?: string }
@@ -38,6 +40,7 @@ export function nativeDesktop(
     const next = { native: result?.native === true, screen: result?.screen === true }
     if (next.native !== state.native || next.screen !== state.screen) {
       state = next
+      if (!next.screen) screen.invalidate()
       changed()
     }
     timer = setTimeout(() => void refresh(), 5000)
@@ -48,8 +51,14 @@ export function nativeDesktop(
     url.protocol = 'ws:'
     return new WebSocket(url, ['ngertiin.control.v1', `ngertiin.child.${token}`])
   }
+  const screen = personalScreen(
+    () => socket('/_desktop/native-screen'),
+    () => state.screen && !closed,
+    changed,
+  )
   void refresh()
   return {
+    screen,
     get ready() {
       return state.native
     },
@@ -57,6 +66,7 @@ export function nativeDesktop(
     close: () => {
       closed = true
       clearTimeout(timer)
+      screen.invalidate()
       state = { native: false, screen: false }
     },
   }

@@ -133,6 +133,10 @@ jobs:
       - name: Test desktop
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: bun run test:desktop
+      - name: Verify Bridge boot, local stop and parent exit with the staged runtime
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked --lib staged_bridge_observes_stop -- --ignored
       - name: Check competing desktop shortcuts on Windows
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Windows' }}
         working-directory: apps/desktop/src-tauri
@@ -145,13 +149,14 @@ jobs:
         run: NGERTIIN_TEST_X11=1 xvfb-run -a cargo test --locked --lib x11_hotkey -- --ignored
       - name: Exercise scoped AT-SPI input in a disposable GTK editor
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Linux' }}
-        run: NGERTIIN_TEST_SESSION=1 dbus-run-session -- xvfb-run -a bash apps/desktop/tests/native/test-atspi.sh
+        run: NGERTIIN_TEST_SESSION=1 NGERTIIN_TEST_DISPLAY=1 xvfb-run -a dbus-run-session -- bash apps/desktop/tests/native/test-atspi.sh
       - name: Exercise scoped UI Automation in a disposable Windows editor
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Windows' }}
         working-directory: apps/desktop/src-tauri
         shell: pwsh
         env:
           NGERTIIN_TEST_SESSION: '1'
+          NGERTIIN_TEST_DISPLAY: '1'
         run: |
           $file = Join-Path $env:RUNNER_TEMP "ngertiin-test-editor.exe"
           & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/out:$file" ..\tests\native\editor.cs
@@ -209,12 +214,14 @@ jobs:
         run: |
           # The hosted agent is elevated. The installer, WebView2 and driver
           # need the same standard integrity level as an ordinary account.
+          $env:NGERTIIN_TEST_DISPLAY = "1"
           & "$env:RUNNER_TEMP\gsudo\x64\gsudo.exe" --direct --integrity Medium --wait bun --no-env-file apps/desktop/scripts/installed-smoke.ts
           if ($LASTEXITCODE) { throw "Standard-user Windows install check failed ($LASTEXITCODE)" }
       - name: Test installed Ubuntu client
         if: ${{ !cancelled() && steps.service.outcome == 'success' && steps.driver.outcome == 'success' && runner.os == 'Linux' }}
-        run: dbus-run-session -- xvfb-run -a bun --no-env-file apps/desktop/scripts/installed-smoke.ts
+        run: xvfb-run -a dbus-run-session -- bun --no-env-file apps/desktop/scripts/installed-smoke.ts
         env:
+          NGERTIIN_TEST_DISPLAY: '1'
           LIBGL_ALWAYS_SOFTWARE: '1'
           WEBKIT_DISABLE_DMABUF_RENDERER: '1'
       - name: Test installed macOS client

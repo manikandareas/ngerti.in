@@ -1,6 +1,9 @@
 //! The desktop runtime can request a single bounded OS operation or relay
 //! a viewer. Only Tauri can open a consent dialog or grant physical input.
 mod application;
+mod prompt;
+use prompt::consent;
+pub(crate) mod screen;
 #[cfg(windows)]
 mod windows_session;
 pub(crate) mod worker;
@@ -21,7 +24,6 @@ use std::{
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -29,7 +31,7 @@ pub struct Owner {
     pub session: Session,
     home: PathBuf,
     pub mode: DesktopMode,
-    probe: tokio::sync::Mutex<Option<(Instant, bool)>>,
+    probe: tokio::sync::Mutex<Option<(Instant, worker::Availability)>>,
 }
 
 impl Owner {
@@ -52,19 +54,21 @@ impl Owner {
     }
     pub async fn status(&self, app: &AppHandle, cua: &CuaControl) -> serde_json::Value {
         let bound = self.mode != DesktopMode::ClientOnly
-            && cua.shortcut().is_some()
             && self.scope(app).is_some()
             && self.device().is_some();
         let ready = if bound {
             let mut cache = self.probe.lock().await;
             if cache.is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(30)) {
-                *cache = Some((Instant::now(), worker::available().await));
+                *cache = Some((
+                    Instant::now(),
+                    worker::available(self.mode == DesktopMode::FullLocalRuntime).await,
+                ));
             }
-            cache.is_some_and(|(_, ready)| ready)
+            cache.map(|(_, ready)| ready).unwrap_or_default()
         } else {
-            false
+            worker::Availability::default()
         };
-        serde_json::json!({"native":ready,"screen":false})
+        serde_json::json!({"native":ready.native && cua.shortcut().is_some(),"screen":ready.screen})
     }
 }
 
@@ -73,6 +77,9 @@ pub struct Interlock(Mutex<Holders>);
 #[derive(Default)]
 struct Holders {
     viewers: HashSet<Uuid>,
+    session: Option<String>,
+    authorizing: Option<Uuid>,
+    claiming: Option<Uuid>,
     bot: Option<(String, CancellationToken)>,
     human: Option<Uuid>,
     stopped: HashSet<String>,
@@ -106,6 +113,7 @@ struct Guard {
     scope: tray_menu::Scope,
     stop: CancellationToken,
     run: Option<String>,
+    viewer: Option<Uuid>,
     holding: bool,
 }
 impl Guard {
@@ -120,6 +128,7 @@ impl Guard {
             scope,
             stop,
             run: None,
+            viewer: None,
             holding: false,
         })
     }
@@ -135,7 +144,13 @@ impl Guard {
         {
             let mut locks = self.cua.leases.lock();
             ensure!(self.current() && self.cua.shortcut().is_some() && !self.cua.pending());
-            ensure!(locks.bot.is_none() && locks.human.is_none() && !locks.stopped.contains(run));
+            ensure!(
+                locks.bot.is_none()
+                    && locks.human.is_none()
+                    && locks.claiming.is_none()
+                    && locks.authorizing.is_none()
+                    && !locks.stopped.contains(run)
+            );
             locks.bot = Some((run.to_owned(), self.stop.clone()));
             self.holding = true;
             self.cua.set_active(true);
@@ -146,17 +161,32 @@ impl Guard {
 }
 impl Drop for Guard {
     fn drop(&mut self) {
-        if self.run.is_none() {
-            return;
-        }
         let mut locks = self.cua.leases.lock();
-        if self.stop.is_cancelled() {
-            locks.stopped.insert(self.run.take().unwrap_or_default());
-        }
-        if !self.holding {
+        if let Some(id) = self.viewer {
+            locks.viewers.remove(&id);
+            if locks.authorizing == Some(id) {
+                locks.authorizing = None;
+            }
+            if locks.claiming == Some(id) {
+                locks.claiming = None;
+            }
+            if locks.human == Some(id) {
+                locks.human = None;
+            }
+            if locks.viewers.is_empty() {
+                locks.session = None;
+            }
+        } else if let Some(run) = self.run.take() {
+            if self.stop.is_cancelled() {
+                locks.stopped.insert(run);
+            }
+            if !self.holding {
+                return;
+            }
+            locks.bot = None;
+        } else {
             return;
         }
-        locks.bot = None;
         let active = locks.active();
         if !active {
             self.cua.set_active(false);
@@ -164,32 +194,6 @@ impl Drop for Guard {
         drop(locks);
         cua_guard::set_lease(&self.app, active, None, None);
     }
-}
-
-async fn consent(app: &AppHandle, message: String, id: bool) -> Result<()> {
-    let main = app
-        .get_webview_window("main")
-        .context("No workspace window")?;
-    let (yes, no) = if id {
-        ("Izinkan sekali", "Tolak")
-    } else {
-        ("Allow once", "Deny")
-    };
-    let (send, receive) = tokio::sync::oneshot::channel();
-    app.dialog()
-        .message(message)
-        .title("Ngertiin · Computer Use")
-        .parent(&main)
-        .buttons(MessageDialogButtons::OkCancelCustom(yes.into(), no.into()))
-        .show_with_result(move |choice| {
-            let _ = send.send(choice);
-        });
-    let choice = receive.await?;
-    ensure!(
-        matches!(choice, MessageDialogResult::Ok)
-            || matches!(choice,MessageDialogResult::Custom(value) if value==yes)
-    );
-    Ok(())
 }
 
 async fn receive<T: for<'a> Deserialize<'a>>(ws: &mut WebSocket) -> Result<T> {

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, read, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { createInterface } from 'node:readline'
 
@@ -29,6 +29,30 @@ function takeJoinToken(desktop: { joinToken: string | null } | null) {
   if (fromHost) return fromHost
 }
 
+// Rust's redirected stdin on Windows is a synchronous pipe. Read through
+// the file descriptor on a worker, without assuming an overlapped pipe or
+// waiting for EOF before returning the one-line bootstrap record.
+async function* windowsControl(): AsyncGenerator<string> {
+  let pending = Buffer.alloc(0)
+  const buffer = Buffer.alloc(4096)
+  for (;;) {
+    const n = await new Promise<number>((resolve, reject) => {
+      read(0, buffer, 0, buffer.length, null, (error, count) => {
+        if (error) reject(error)
+        else resolve(count)
+      })
+    })
+    if (n === 0) return
+    pending = Buffer.concat([pending, buffer.subarray(0, n)])
+    if (pending.length > 32_768) throw new Error('Invalid desktop bootstrap record.')
+    for (let end = pending.indexOf(10); end !== -1; end = pending.indexOf(10)) {
+      const line = pending.subarray(0, end).toString('utf8')
+      pending = pending.subarray(end + 1)
+      yield line
+    }
+  }
+}
+
 export async function openHostContext() {
   const bundleRoot = process.env.NGERTIIN_LOCAL_RUNTIME_DIR ?? path.dirname(process.argv[1] ?? '.')
   const dataDir = process.env.NGERTIIN_AGENT_HOME ?? ''
@@ -46,7 +70,9 @@ export async function openHostContext() {
   // on Windows where process.ppid is not updated when the parent exits.
   const control =
     isDesktop && process.env.NGERTIIN_DESKTOP_CONTROL_PIPE === '1'
-      ? createInterface({ input: process.stdin, terminal: false, crlfDelay: Infinity })
+      ? process.platform === 'win32'
+        ? windowsControl()
+        : createInterface({ input: process.stdin, terminal: false, crlfDelay: Infinity })
       : null
   delete process.env.NGERTIIN_DESKTOP_CONTROL_PIPE
   const records = control?.[Symbol.asyncIterator]()

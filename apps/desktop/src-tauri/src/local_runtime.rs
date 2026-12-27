@@ -14,7 +14,7 @@ use std::{
     process::Stdio,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicU8, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -25,6 +25,8 @@ use tokio::{
 };
 use tokio_util::sync::CancellationToken;
 
+#[cfg(test)]
+mod bridge_probe;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(windows)]
@@ -142,12 +144,11 @@ pub(crate) struct ChildChannel {
 pub struct CuaControl {
     child: std::sync::Mutex<Option<Arc<ChildChannel>>>,
     #[cfg(not(target_os = "macos"))]
-    pub indonesian: AtomicBool,
+    pub indonesian: std::sync::atomic::AtomicBool,
     #[cfg(not(target_os = "macos"))]
     pub leases: crate::native_control::Interlock,
     input_epoch: AtomicU64,
-    active: AtomicBool,
-    pending: AtomicBool,
+    input_state: AtomicU8,
     shortcut: std::sync::Mutex<Option<String>>,
     // Only held while publishing or signalling the current child, never across await.
     #[cfg(target_os = "macos")]
@@ -177,6 +178,10 @@ fn process_identity(pid: i32) -> Option<u64> {
     Some(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
 }
 
+const INPUT_IDLE: u8 = 0;
+const INPUT_ACTIVE: u8 = 1;
+const INPUT_STOPPING: u8 = 2;
+
 impl CuaControl {
     pub(crate) fn channel(&self, token: &HeaderValue) -> Option<Arc<ChildChannel>> {
         let token = uuid::Uuid::parse_str(token.to_str().ok()?).ok()?;
@@ -200,24 +205,27 @@ impl CuaControl {
     pub fn set_shortcut(&self, value: Option<String>) {
         *self.shortcut.lock().unwrap_or_else(|e| e.into_inner()) = value;
     }
+    fn input_active(&self) -> bool {
+        self.input_state.load(Ordering::Acquire) != INPUT_IDLE
+    }
     pub fn pending(&self) -> bool {
-        self.pending.load(Ordering::Acquire)
+        self.input_state.load(Ordering::Acquire) == INPUT_STOPPING
     }
 
     pub fn set_active(&self, active: bool) {
-        if !active {
-            self.pending.store(false, Ordering::Release);
-        }
-        self.active.store(active, Ordering::Release);
         if active {
+            // Another active notification cannot confirm a pending stop.
+            self.input_state.fetch_max(INPUT_ACTIVE, Ordering::AcqRel);
             self.input_epoch.fetch_add(1, Ordering::AcqRel);
+        } else {
+            self.input_state.store(INPUT_IDLE, Ordering::Release);
         }
     }
 
     // Even a short Computer Use lease invalidates an open native input dialog.
     pub fn input_epoch(&self) -> Option<u64> {
         let epoch = self.input_epoch.load(Ordering::Acquire);
-        (!self.active.load(Ordering::Acquire)).then_some(epoch)
+        (!self.input_active()).then_some(epoch)
     }
 
     #[cfg(target_os = "macos")]
@@ -229,9 +237,13 @@ impl CuaControl {
 
     pub fn panic_stop(&self) -> bool {
         self.input_epoch.fetch_add(1, Ordering::AcqRel);
-        if self.active.load(Ordering::Acquire) {
-            self.pending.store(true, Ordering::Release);
-        }
+        // Do not leave a stale pending flag if completion raced the hotkey.
+        let _ = self.input_state.compare_exchange(
+            INPUT_ACTIVE,
+            INPUT_STOPPING,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
         #[cfg(not(target_os = "macos"))]
         self.leases.cancel();
         self.interrupt()
@@ -464,7 +476,7 @@ impl LocalRuntime {
         self.run.is_none()
             && self.preference.mode == DesktopMode::ClientOnly
             && !self.preference.bridge_local_files.unwrap_or(false)
-            && !self.cua.active.load(Ordering::Acquire)
+            && !self.cua.input_active()
             && system_output("/bin/ps", &["-axo", "pid=,ppid=,args="])
                 .await
                 .is_some_and(|list| !website_observer_present(&list))
@@ -499,7 +511,7 @@ impl LocalRuntime {
             bridge_local_files: preference.files_enabled(),
             device_id: owner.and_then(|(session, home)| self.device_cache.get(home, session)),
             cli_conflict: owner.and_then(|_| self.cli_conflict.clone()),
-            cua_lease_active: owner.is_some() && self.cua.active.load(Ordering::Acquire),
+            cua_lease_active: owner.is_some() && self.cua.input_active(),
             stop_shortcut: self.cua.shortcut(),
             stop_pending: owner.is_some() && self.cua.pending(),
         }
@@ -508,13 +520,11 @@ impl LocalRuntime {
     // The caller can release the lifecycle lock while the child drains its own sessions.
     pub fn begin_stop(&self) -> Option<CancellationToken> {
         let run = self.run.as_ref()?;
-        self.cua.set_active(false);
         run.stop.cancel();
         Some(run.finished.clone())
     }
 
     pub async fn stop(&mut self) {
-        self.cua.set_active(false);
         if let Some(run) = self.run.take() {
             run.stop.cancel();
             self.phase = Some(run.task.await.unwrap_or(Phase::Failed));
@@ -639,6 +649,11 @@ impl LocalRuntime {
                     DesktopMode::ClientOnly => "client_only",
                 },
             );
+        let trace = std::env::var_os("NGERTIIN_DESKTOP_STARTUP_TRACE").as_deref()
+            == Some(std::ffi::OsStr::new("1"));
+        if trace {
+            command.stderr(Stdio::piped());
+        }
         let bridge_local_files = self.preference.files_enabled();
         if bridge_local_files {
             command.env("NGERTIIN_BRIDGE_LOCAL_FILES", "1");
@@ -661,6 +676,40 @@ impl LocalRuntime {
         let pid = child.id().context("No local runtime process id.")? as i32;
         #[cfg(windows)]
         let job = windows::bind(&child)?;
+        if let Some(stderr) = child.stderr.take() {
+            let trace_log = log.clone();
+            tokio::spawn(async move {
+                use tokio::io::AsyncReadExt;
+                let mut bytes = Vec::new();
+                // Never log child output. Only classify a startup failure for
+                // an explicitly requested diagnostic, then drain the pipe.
+                let mut limited = stderr.take(128 * 1024);
+                let _ = limited.read_to_end(&mut bytes).await;
+                let message = String::from_utf8_lossy(&bytes);
+                for (key, event) in [
+                    ("ENOENT", "path"),
+                    ("EACCES", "permissions"),
+                    ("EPERM", "access"),
+                    ("EBADF", "descriptor"),
+                    ("EINVAL", "argument"),
+                    ("fetch failed", "network"),
+                    ("ERR_", "node"),
+                    ("TypeError", "type"),
+                    ("SyntaxError", "syntax"),
+                    ("ERR_MODULE_NOT_FOUND", "module"),
+                    ("ReferenceError", "reference"),
+                    ("certificate", "certificate"),
+                    ("join Ngertiin", "join"),
+                    ("device credential", "registration"),
+                    ("process.stdin", "pipe"),
+                ] {
+                    if message.contains(key) {
+                        trace_log.event(&format!("desktop.host.{event}"), serde_json::json!({}));
+                    }
+                }
+                let _ = tokio::io::copy(&mut limited.into_inner(), &mut tokio::io::sink()).await;
+            });
+        }
         let mut stdin = child
             .stdin
             .take()
@@ -723,7 +772,6 @@ impl LocalRuntime {
                 {
                     cua.control.lock().unwrap_or_else(|e| e.into_inner()).take();
                     control_task.abort();
-                    cua.set_active(false);
                 }
                 phase
             }),
@@ -1465,6 +1513,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn stop_request_stays_visible_until_the_lease_is_released() {
+        let control = CuaControl::default();
+        let epoch = control.input_epoch().unwrap();
+        control.set_active(true);
+        assert!(!control.panic_stop()); // No signal target to confirm the stop.
+        assert!(control.pending() && control.input_active());
+        control.set_active(true);
+        assert!(control.pending());
+        control.set_active(false);
+        assert!(!control.pending());
+        assert!(control.input_epoch().unwrap() > epoch);
+        assert!(!control.panic_stop());
+        assert!(!control.pending() && !control.input_active());
+    }
+
     #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn panic_stop_signals_the_bound_child_while_lifecycle_is_locked() {
@@ -1481,7 +1545,8 @@ mod tests {
         control.set_active(true);
         let start = std::time::Instant::now();
         assert!(control.panic_stop());
-        assert!(!control.active.load(Ordering::Acquire));
+        assert!(control.input_active() && control.pending());
+        assert_eq!(control.input_epoch(), None);
         let exit = tokio::time::timeout(Duration::from_secs(1), child.wait())
             .await
             .unwrap()
@@ -1489,6 +1554,9 @@ mod tests {
         eprintln!("panic stop with lifecycle lock held: {:?}", start.elapsed());
         use std::os::unix::process::ExitStatusExt;
         assert_eq!(exit.signal(), Some(libc::SIGUSR1));
+        // Mirror the supervisor unbinding a confirmed child exit.
+        control.bind(None);
+        assert!(!control.input_active() && !control.pending());
         assert!(!control.panic_stop());
     }
 

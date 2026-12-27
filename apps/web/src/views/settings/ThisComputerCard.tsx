@@ -281,7 +281,7 @@ export function ThisComputerCard({
                       'Set up Windows Hello or a PIN in Sign-in options. Only new downloads in the Ngertiin folder work without verification.',
                     )
                   : t(
-                      'Start a polkit authentication agent in your desktop session. Only new downloads in the Ngertiin folder work without verification.',
+                      'Enable polkit authentication in your desktop session. Only new downloads in the Ngertiin folder work without verification.',
                     )
               }
             />

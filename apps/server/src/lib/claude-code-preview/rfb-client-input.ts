@@ -74,6 +74,7 @@ function messageSize(bytes: Buffer): number | null {
 
 export type ClientInputFilter = {
   /** The bytes to forward, or null when the client broke the protocol. */
+  transition(): void
   push(bytes: Buffer, allowInput: boolean): Buffer | null
   /** What the server sent; only its handshake is kept. */
   server(bytes: Buffer): void
@@ -84,8 +85,13 @@ export function clientInputFilter(): ClientInputFilter {
   let server = Buffer.alloc(0)
   let phase: 'version' | 'security' | 'auth' | 'init' | 'messages' = 'version'
   let scheme = NONE
+  let discard = false
 
   return {
+    // An event split across a handoff can never acquire a later grant.
+    transition() {
+      if (phase === 'messages' && buffer.length && INPUT.has(buffer[0] ?? -1)) discard = true
+    },
     push(bytes, allowInput) {
       buffer = Buffer.concat([buffer, bytes])
       if (buffer.length > MAX_PENDING) return null
@@ -111,10 +117,15 @@ export function clientInputFilter(): ClientInputFilter {
           phase = scheme === NONE ? 'init' : 'auth'
         } else if (phase === 'auth') phase = 'init'
         else if (phase === 'init') phase = 'messages'
-        else if (INPUT.has(message[0] ?? -1) && !allowInput) continue
+        else if (INPUT.has(message[0] ?? -1) && (!allowInput || discard)) {
+          discard = false
+          continue
+        }
         out.push(message)
       }
 
+      if (!allowInput && phase === 'messages' && buffer.length && INPUT.has(buffer[0] ?? -1))
+        discard = true
       return Buffer.concat(out)
     },
     server(bytes) {

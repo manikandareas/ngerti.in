@@ -258,7 +258,10 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         return response;
     }
     #[cfg(not(target_os = "macos"))]
-    if matches!(path, "/_desktop/native-status" | "/_desktop/native-control") {
+    if matches!(
+        path,
+        "/_desktop/native-status" | "/_desktop/native-control" | "/_desktop/native-screen"
+    ) {
         if origin.is_some() || request.method() != Method::GET {
             return StatusCode::FORBIDDEN.into_response();
         }
@@ -288,6 +291,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         else {
             return StatusCode::FORBIDDEN.into_response();
         };
+        let screen = path == "/_desktop/native-screen";
         let Ok(upgrade) =
             WebSocketUpgrade::from_request_parts(&mut request.into_parts().0, &()).await
         else {
@@ -295,11 +299,17 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         };
         let cookie = binding.owner.session.cookie.clone();
         let id = binding.owner.session.user_id.clone();
-        return upgrade.max_message_size(32768).max_frame_size(32768).protocols(["ngertiin.control.v1"])
+        let limit = if screen { 65536 } else { 32768 };
+        return upgrade.max_message_size(limit).max_frame_size(limit).protocols(["ngertiin.control.v1"])
             .on_upgrade(move|socket|async move{
-                crate::native_control::serve(app,binding,socket,|| async {
+                let owner_valid=|| async {
                     matches!(workspace_account_id(&state,cookie.clone()).await,Ok(current) if current==id)
-                }).await;
+                };
+                if screen{
+                    crate::native_control::screen::serve(app,binding,socket,owner_valid).await;
+                }else{
+                    crate::native_control::serve(app,binding,socket,owner_valid).await;
+                }
             });
     }
     #[cfg(not(target_os = "macos"))]

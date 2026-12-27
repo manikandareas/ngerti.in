@@ -204,7 +204,7 @@ impl Remote {
         };
         self.save(&mut state, tokens).await
     }
-    async fn launch_browser(&self, authorize: String) -> Result<()> {
+    pub(crate) async fn launch_browser(&self, authorize: String) -> Result<()> {
         #[cfg(test)]
         if let Some(browser) = &self.test_browser {
             return browser

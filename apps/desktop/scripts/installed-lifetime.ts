@@ -67,8 +67,12 @@ inherit_env = []
             async () => second.child.exitCode !== null,
             12000,
           );
-          if (!second.child.exitCode || !(await second.diagnostic) || !(await active.ready()))
-            throw Error("Conflicting runtime ownership.");
+          if (!second.child.exitCode)
+            throw Error("The second runtime did not reject the occupied home.");
+          if (!(await second.diagnostic))
+            throw Error("The second runtime did not report the profile lock.");
+          if (!(await active.ready()))
+            throw Error("The original runtime was disturbed by the second launch.");
         } finally {
           await stopChild(second.child);
         }

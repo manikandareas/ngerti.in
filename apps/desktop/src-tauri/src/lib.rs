@@ -37,6 +37,7 @@ mod tray_menu;
 mod windows_files;
 mod workspace_html;
 mod workspace_local_files;
+mod workspace_login;
 
 use std::sync::atomic::Ordering;
 use tauri::Manager;

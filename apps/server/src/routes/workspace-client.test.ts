@@ -788,6 +788,46 @@ test('the renderer can establish a cookie session without receiving its bearer t
   expect(requests).toHaveLength(2)
 })
 
+test('only a native return can exchange the desktop login code for a workspace cookie', async () => {
+  const requests: Request[] = []
+  const app = new Hono().route(
+    '/_workspace',
+    workspaceClient((request) => {
+      requests.push(request)
+
+      return Response.json({ token: 'fixture-token', user: { id: 'member' } })
+    }),
+  )
+  const exchange = (extra: Record<string, string>) =>
+    app.request('https://workspace.test/_workspace/auth/native/session/redeem', {
+      method: 'POST',
+      body: '{}',
+      headers: {
+        'content-type': 'application/json',
+        'x-ngertiin-client': 'desktop-login',
+        ...extra,
+      },
+    })
+
+  for (const extra of [
+    { 'sec-fetch-site': 'same-origin' },
+    { origin: 'https://workspace.test' },
+    { referer: 'https://workspace.test/' },
+    { 'content-type': 'text/plain' },
+  ] as Record<string, string>[]) {
+    expect((await exchange(extra)).status).toBe(403)
+  }
+  expect(requests).toHaveLength(0)
+  const response = await exchange({})
+
+  expect(await response.json()).toEqual({ id: 'member' })
+  expect(response.headers.get('set-cookie')).toContain('HttpOnly')
+  expect(response.headers.get('cache-control')).toBe('no-store')
+  expect(requests).toHaveLength(1)
+  expect(new URL(requests[0]!.url).pathname).toBe('/auth/native/session/redeem')
+  expect(requests[0]!.headers.has('x-ngertiin-client')).toBe(false)
+})
+
 test('account switching keeps both verified sessions and ends the selected sessions at sign-out', async () => {
   const accounts = new Map<string, string>()
   const cookies = new Map<string, string>()

@@ -18,6 +18,9 @@ use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
+#[path = "workspace_login_tests.rs"]
+mod workspace_login_tests;
+
 #[derive(Default)]
 struct MemoryStore(SyncMutex<Option<String>>);
 impl CredentialStore for MemoryStore {

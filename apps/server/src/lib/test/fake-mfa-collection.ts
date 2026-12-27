@@ -67,12 +67,18 @@ export class FakeCollection {
 
     return hit ?? null
   }
-  async findOneAndUpdate(filter: Doc, update: Record<string, Doc>) {
+  async findOneAndUpdate(
+    filter: Doc,
+    update: Record<string, Doc>,
+    options?: { returnDocument?: 'before' | 'after' },
+  ) {
     const hit = this.docs.find((d) => matches(d, filter))
+    if (!hit) return null
+    const before = structuredClone(hit)
+    const result = await this.updateOne(filter, update)
+    if (!result.matchedCount) return null
 
-    if (hit) await this.updateOne({ _id: hit._id }, update)
-
-    return hit ? structuredClone(hit) : null
+    return options?.returnDocument === 'before' ? before : structuredClone(hit)
   }
   async updateOne(filter: Doc, update: Record<string, Doc>) {
     // Yield first, as a round trip would, so parallel requests interleave.

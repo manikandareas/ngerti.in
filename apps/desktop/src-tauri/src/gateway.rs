@@ -12,6 +12,7 @@ use crate::project_folders::ProjectFolders;
 use crate::ssh_join::{self, SshJoins};
 use crate::workspace_html::{HtmlFile, HtmlPreviews};
 use crate::workspace_local_files::{FILES_PATH, FileRequest, LocalFiles};
+use crate::workspace_login;
 use anyhow::{Context, Result};
 use axum::{
     Router,
@@ -79,6 +80,7 @@ struct GatewayState {
     local_setup: Arc<Mutex<LocalSetup>>,
     local_sessions: Option<LocalSessions>,
     workspace_streams: Mutex<CancellationToken>,
+    workspace_login: Mutex<CancellationToken>,
     tray_session: Mutex<TraySession>,
     workspace_html: Arc<HtmlPreviews>,
     local_files: LocalFiles,
@@ -193,6 +195,7 @@ pub async fn start(
         local_setup: local_setup.clone(),
         local_sessions,
         workspace_streams: Mutex::new(CancellationToken::new()),
+        workspace_login: Mutex::new(CancellationToken::new()),
         tray_session: Mutex::new(TraySession::Unobserved),
         workspace_html: Arc::new(HtmlPreviews::default()),
         local_files: LocalFiles::default(),
@@ -879,21 +882,109 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             return StatusCode::FORBIDDEN.into_response();
         }
         let backend = state.session.remote.origin.clone();
+        let browser_login = path == workspace_login::PATH;
+        if path == workspace_login::REDEEM || path.starts_with("/_workspace/desktop-passkey") {
+            // Only the native loopback flow may send this request.
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        if browser_login {
+            if !has_desktop_token(&state, headers)
+                || (request.method() != Method::GET && origin != Some(&state.origin))
+                || *state.server_changed.lock().await
+            {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            match *request.method() {
+                Method::GET => {
+                    return match workspace_login::providers(&state.session.remote).await {
+                        Ok(options) => ([(header::CACHE_CONTROL, "no-store")], axum::Json(options))
+                            .into_response(),
+                        Err(_) => unavailable(StatusCode::BAD_GATEWAY),
+                    };
+                }
+                Method::DELETE => {
+                    state.workspace_login.lock().await.cancel();
+                    return StatusCode::NO_CONTENT.into_response();
+                }
+                Method::POST
+                    if headers
+                        .get(header::CONTENT_TYPE)
+                        .is_some_and(|v| v == "application/json") => {}
+                _ => return StatusCode::BAD_REQUEST.into_response(),
+            }
+        }
         let account_change = workspace_account_path(path)
             && matches!(*request.method(), Method::POST | Method::DELETE);
-        if matches!(
-            (request.method(), path),
-            (&Method::DELETE, "/_workspace/auth/sessions/current")
-                | (
-                    &Method::POST,
-                    "/_workspace/auth/email/verify-code" | "/_workspace/auth/mfa/verify"
-                )
-        ) || account_change
+        if request.method() == Method::POST && path == "/_workspace/auth/email/request-code" {
+            state.workspace_login.lock().await.cancel();
+        }
+        if browser_login
+            || matches!(
+                (request.method(), path),
+                (&Method::DELETE, "/_workspace/auth/sessions/current")
+                    | (
+                        &Method::POST,
+                        "/_workspace/auth/email/verify-code" | "/_workspace/auth/mfa/verify"
+                    )
+            )
+            || account_change
         {
             let previous_cookie = workspace_session_cookie(headers);
+            let attempt = state.shutdown.child_token();
+            {
+                let mut pending = state.workspace_login.lock().await;
+                pending.cancel();
+                if browser_login {
+                    *pending = attempt.clone();
+                }
+            }
+            let request = if browser_login {
+                let (mut parts, body) = request.into_parts();
+                let Ok(bytes) = to_bytes(body, 256).await else {
+                    return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+                };
+                let Ok(selection) = serde_json::from_slice::<workspace_login::Selection>(&bytes)
+                else {
+                    return StatusCode::BAD_REQUEST.into_response();
+                };
+                let passkey = matches!(selection, workspace_login::Selection::Passkey { .. });
+                let (destination, body) = tokio::select! {
+                    biased;
+                    _ = attempt.cancelled() => return StatusCode::CONFLICT.into_response(),
+                    result = workspace_login::authorize(&state.session.remote, selection, attempt.clone()) => match result {
+                        Ok(body) => body,
+                        Err(_) if passkey => return (StatusCode::BAD_GATEWAY, axum::Json(json!({"error":{
+                            "code":"passkey_unavailable","message":"Passkey sign-in could not finish. Use your authenticator or a recovery code."
+                        }}))).into_response(),
+                        Err(_) => return (StatusCode::BAD_GATEWAY, axum::Json(json!({"error": {
+                            "code":"sign_in_failed", "message":"Sign-in could not finish. Return to Ngertiin and try again."
+                        }}))).into_response(),
+                    }
+                };
+                parts.uri = axum::http::Uri::from_static(destination);
+                parts.headers.remove(header::CONTENT_LENGTH);
+                if destination == workspace_login::REDEEM {
+                    parts.headers.clear();
+                    parts.headers.insert(
+                        header::CONTENT_TYPE,
+                        HeaderValue::from_static("application/json"),
+                    );
+                    parts.headers.insert(
+                        "x-ngertiin-client",
+                        HeaderValue::from_static("desktop-login"),
+                    );
+                    if let Some(cookie) = previous_cookie.clone() {
+                        parts.headers.insert(header::COOKIE, cookie);
+                    }
+                }
+                Request::from_parts(parts, body)
+            } else {
+                request
+            };
             let mut streams = state.workspace_streams.lock().await;
             let response = tokio::select! {
-                _ = state.shutdown.cancelled() => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+                biased;
+                _ = attempt.cancelled() => StatusCode::CONFLICT.into_response(),
                 result = tokio::time::timeout(std::time::Duration::from_secs(10), proxy(&state, request, &backend, false)) =>
                     result.unwrap_or_else(|_| unavailable(StatusCode::GATEWAY_TIMEOUT)),
             };
@@ -1637,6 +1728,7 @@ async fn workspace_server(state: &GatewayState, request: Request<Body>) -> Respo
     {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
+    state.workspace_login.lock().await.cancel();
     *changed = true;
     axum::Json(json!({"origin": selected_origin, "changed": true})).into_response()
 }
@@ -1740,6 +1832,7 @@ fn clean_headers(headers: &mut HeaderMap) {
         "transfer-encoding",
         "upgrade",
         "x-forwarded-host",
+        "x-ngertiin-desktop",
         "x-forwarded-for",
         "authorization",
     ] {

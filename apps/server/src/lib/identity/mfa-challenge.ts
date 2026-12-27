@@ -16,6 +16,15 @@ type MfaChallengeDoc = {
   expiresAt: Date
   /** Set when the app asks to answer with a passkey. */
   passkeyChallenge?: string
+  /** One browser ceremony. The browser never receives the MFA token. */
+  desktop?: {
+    redirectUri: string
+    clientState: string
+    handleHash?: string
+    options?: Awaited<ReturnType<typeof passkeyAssertionOptions>>
+    deliveryHash?: string
+    assertion?: object
+  }
   /** Started by localhost's server, so the session is recorded as `startSession` would. */
   viaWebsite?: boolean
 }
@@ -23,6 +32,10 @@ type MfaChallengeDoc = {
 const mfaChallenges = () => db().collection<MfaChallengeDoc>('mfa_challenges')
 
 export async function setupMfaChallengeIndexes(): Promise<void> {
+  await mfaChallenges().createIndex(
+    { 'desktop.handleHash': 1 },
+    { sparse: true, name: 'desktop_passkey_handle' },
+  )
   await mfaChallenges().createIndex(
     { expiresAt: 1 },
     { expireAfterSeconds: 0, name: 'mfa_challenges_ttl' },
@@ -66,7 +79,7 @@ export async function mfaChallengePasskeyOptions(mfaToken: unknown) {
 
   await mfaChallenges().updateOne(
     { _id: challenge._id },
-    { $set: { passkeyChallenge: options.challenge } },
+    { $set: { passkeyChallenge: options.challenge }, $unset: { desktop: '' } },
   )
 
   return options
@@ -87,4 +100,96 @@ export async function verifyMfaChallenge(
   }
 
   return { userId: challenge.userId, viaWebsite: challenge.viaWebsite === true }
+}
+
+const expired = () =>
+  new AppError(401, 'mfa_challenge_expired', 'This sign-in has expired. Sign in again.')
+
+const opaque = (value: unknown): value is string =>
+  typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value)
+
+// A browser handle, a return code delivered on this computer, and the MFA
+// challenge retained by the app each have a different purpose. The browser
+// can only deposit a signed assertion, never obtain a session.
+export async function startDesktopPasskey(
+  mfaToken: unknown,
+  redirectUri: unknown,
+  clientState: unknown,
+) {
+  if (
+    !opaque(mfaToken) ||
+    !opaque(clientState) ||
+    typeof redirectUri !== 'string' ||
+    !/^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}\/callback$/.test(redirectUri) ||
+    !URL.canParse(redirectUri) ||
+    Number(new URL(redirectUri).port) < 1024
+  )
+    throw new AppError(400, 'invalid_request', 'Invalid desktop sign-in request.')
+  const options = await mfaChallengePasskeyOptions(mfaToken)
+  const handle = generateOpaqueToken()
+  const result = await mfaChallenges().updateOne(
+    {
+      _id: hashToken(mfaToken),
+      expiresAt: { $gt: new Date() },
+      passkeyChallenge: options.challenge,
+    },
+    { $set: { desktop: { handleHash: hashToken(handle), redirectUri, clientState, options } } },
+  )
+  if (!result.matchedCount) throw expired()
+
+  return { handle }
+}
+
+export async function desktopPasskeyOptions(handle: unknown) {
+  if (!opaque(handle)) throw expired()
+  const record = await mfaChallenges().findOne({
+    'desktop.handleHash': hashToken(handle),
+    expiresAt: { $gt: new Date() },
+  })
+  if (!record?.desktop?.options) throw expired()
+
+  return record.desktop.options
+}
+
+export async function returnDesktopPasskey(handle: unknown, assertion: object | null) {
+  if (!opaque(handle)) throw expired()
+  const delivery = generateOpaqueToken()
+  const record = await mfaChallenges().findOneAndUpdate(
+    { 'desktop.handleHash': hashToken(handle), expiresAt: { $gt: new Date() } },
+    assertion
+      ? {
+          $unset: { 'desktop.handleHash': '', 'desktop.options': '' },
+          $set: { 'desktop.deliveryHash': hashToken(delivery), 'desktop.assertion': assertion },
+        }
+      : { $unset: { desktop: '', passkeyChallenge: '' } },
+    { returnDocument: 'before' },
+  )
+  if (!record?.desktop) throw expired()
+  const url = new URL(record.desktop.redirectUri)
+
+  url.searchParams.set('state', record.desktop.clientState)
+  if (assertion) url.searchParams.set('code', delivery)
+  else url.searchParams.set('error', 'sign_in_failed')
+
+  return { redirect: url.href }
+}
+
+// The original verifier still checks the WebAuthn origin, RP, challenge,
+// credential, signature and counter. A return code alone never satisfies MFA.
+export async function takeDesktopPasskey(mfaToken: unknown, delivery: unknown) {
+  if (!opaque(mfaToken) || !opaque(delivery)) throw expired()
+  const record = await mfaChallenges().findOneAndUpdate(
+    {
+      _id: hashToken(mfaToken),
+      'desktop.deliveryHash': hashToken(delivery),
+      expiresAt: { $gt: new Date() },
+    },
+    { $unset: { desktop: '' } },
+    { returnDocument: 'before' },
+  )
+  const assertion = record?.desktop?.assertion
+
+  if (!assertion || typeof assertion !== 'object' || Array.isArray(assertion)) throw expired()
+
+  return assertion
 }

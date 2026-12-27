@@ -5,6 +5,7 @@ import { delimiter, dirname, join, resolve } from "node:path";
 import { packagedApp } from "./install-package";
 import { backend, freePort, stopChild, until } from "./installed-fixture";
 import { checkRuntimeLifetime } from "./installed-lifetime";
+import { enrollFactor } from "./installed-mfa";
 import { checkTasks } from "./installed-project";
 import { installedScreen } from "./installed-screen";
 import { afterShutdown, checkUpgrade } from "./installed-upgrade";
@@ -36,6 +37,7 @@ const destination = external
       ? join(folder, "Ngertiin installed")
       : "/";
 let installed = false;
+let lifetimeFailure: Error | undefined;
 const transferred = !external && process.env.NGERTIIN_FRESH_INSTALL === "1";
 const checkVersions = transferred || Boolean(external && process.env.NGERTIIN_REFERENCE_ROOT);
 
@@ -91,7 +93,16 @@ async function prepare(previous = false, initial = false) {
       PATH: windows ? join(env.SystemRoot ?? "C:\\Windows", "System32") : "/usr/bin:/bin",
     });
   }
-  if (initial) await checkRuntimeLifetime(runtime, folder);
+  if (initial) {
+    try {
+      await checkRuntimeLifetime(runtime, folder);
+    } catch (error) {
+      // Run independent installed UI checks even if the disposable launcher
+      // probe failed. The job still requires both checks to succeed.
+      lifetimeFailure = error instanceof Error ? error : new Error("Runtime lifetime test failed.");
+      console.error(lifetimeFailure.message);
+    }
+  }
   console.log("Installed resource checks and bundled executable probes passed.");
   return app;
 }
@@ -370,6 +381,7 @@ async function checkWebview(app: string, fixture: Fixture) {
       close: () => rpc(path, undefined, "DELETE"),
     };
   }
+  const checkFactor = await enrollFactor(fixture);
   const first = await start();
   let teamId: string;
   try {
@@ -502,6 +514,7 @@ async function checkWebview(app: string, fixture: Fixture) {
     if ((await second.request("/auth/me")) !== 401)
       throw new Error("Logout was not preserved across restart.");
     console.log("Reopened the installed application after logout.");
+    await checkFactor(second.runAsync);
   } finally {
     await second.close();
   }
@@ -526,6 +539,7 @@ try {
       }
     }
   } else await checkWebview(app, fixture);
+  if (lifetimeFailure) throw lifetimeFailure;
 } catch (error) {
   const log = join(folder, "Private account with spaces", "tauri.log");
   const entries = await readFile(log, "utf8").catch(() => "");

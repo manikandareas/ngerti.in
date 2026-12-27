@@ -52,7 +52,7 @@ pub struct Flow {
     deadline: Instant,
     consumed: bool,
 }
-fn random() -> Result<String> {
+pub(crate) fn random() -> Result<String> {
     let mut bytes = [0u8; 32];
     getrandom::fill(&mut bytes)
         .map_err(|_| anyhow::anyhow!("The native random source is unavailable."))?;
@@ -132,15 +132,25 @@ impl Flow {
         listener: TcpListener,
         cancelled: CancellationToken,
     ) -> Result<Vec<(String, String)>> {
-        let expected = url::Url::parse(&self.metadata.redirect_uri)?;
-        let host = format!("127.0.0.1:{}", expected.port().unwrap());
-        let deadline = tokio::time::Instant::from_std(self.deadline);
+        listen_loopback(listener, cancelled, self.deadline, |url| {
+            self.exchange(url).ok()
+        })
+        .await
+    }
+}
+
+/// Both sign-in protocols use a dedicated loopback socket. Each validates its
+/// own callback parameters and redemption separately.
+pub(crate) async fn listen_loopback<T>(
+    listener: TcpListener,
+    cancelled: CancellationToken,
+    deadline: Instant,
+    mut accept: impl FnMut(&str) -> Option<T>,
+) -> Result<T> {
+    let host = format!("127.0.0.1:{}", listener.local_addr()?.port());
+    let receive = async {
         loop {
-            let accepted = tokio::select! {
-                _ = cancelled.cancelled() => anyhow::bail!("Native login was cancelled."),
-                result = tokio::time::timeout_at(deadline, listener.accept()) => result??,
-            };
-            let (mut socket, _) = accepted;
+            let (mut socket, _) = listener.accept().await?;
             let mut bytes = vec![0; 8192];
             let received = tokio::time::timeout(Duration::from_secs(2), async {
                 let mut length = 0;
@@ -158,6 +168,9 @@ impl Flow {
             })
             .await;
             let Ok(Ok(length)) = received else { continue };
+            if !bytes[..length].windows(4).any(|w| w == b"\r\n\r\n") {
+                continue;
+            }
             let text = String::from_utf8_lossy(&bytes[..length]);
             let lines: Vec<_> = text.split("\r\n").collect();
             let request: Vec<_> = lines[0].split(' ').collect();
@@ -173,7 +186,7 @@ impl Flow {
                 && hosts.len() == 1
                 && hosts[0].1.trim() == host
             {
-                self.exchange(&format!("http://{host}{}", request[1])).ok()
+                accept(&format!("http://{host}{}", request[1]))
             } else {
                 None
             };
@@ -198,6 +211,11 @@ impl Flow {
                 return Ok(form);
             }
         }
+    };
+    tokio::select! {
+        biased;
+        _ = cancelled.cancelled() => anyhow::bail!("Native login was cancelled."),
+        result = tokio::time::timeout_at(deadline.into(), receive) => result?,
     }
 }
 

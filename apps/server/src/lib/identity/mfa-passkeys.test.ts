@@ -182,6 +182,53 @@ describe('adding a passkey', () => {
 })
 
 describe('answering with a passkey', () => {
+  test('the desktop callback needs the original login and a fresh signed answer', async () => {
+    await enroll()
+    await addPasskey()
+    const { createMfaChallenge, desktopPasskeyOptions, startDesktopPasskey, returnDesktopPasskey } =
+      await import('@/lib/identity/mfa-challenge')
+    const mfaToken = await createMfaChallenge(USER_ID)
+    const second = await createMfaChallenge(USER_ID)
+    const state = 's'.repeat(43)
+    const local = 'http://127.0.0.1:40321/callback'
+    for (const invalid of [
+      'https://example.com/callback',
+      local + '?state=other',
+      local.replace('40321', '70000'),
+      local.replace('40321', '1000'),
+    ]) {
+      await expect(startDesktopPasskey(mfaToken, invalid, state)).rejects.toThrow()
+    }
+    const first = await startDesktopPasskey(mfaToken, local, state)
+    const cancelled = await startDesktopPasskey(mfaToken, local, state)
+    await expect(desktopPasskeyOptions(first.handle)).rejects.toThrow()
+    const denied = new URL((await returnDesktopPasskey(cancelled.handle, null)).redirect)
+    expect(denied.searchParams.get('state')).toBe(state)
+    expect(denied.searchParams.has('code')).toBe(false)
+    expect(sessionsStarted).toEqual([])
+    const submit = (mfaToken: string, desktopCode: string) =>
+      call('POST', '/auth/mfa/verify', { mfaToken, desktopCode }, '')
+    const rejected = await startDesktopPasskey(mfaToken, local, state)
+    const stale = new URL(
+      (await returnDesktopPasskey(rejected.handle, { id: 'key-1', signed: 'old' })).redirect,
+    )
+    expect((await submit(mfaToken, stale.searchParams.get('code') ?? '')).status).toBe(401)
+    const { handle } = await startDesktopPasskey(mfaToken, local, state)
+    const { challenge } = await desktopPasskeyOptions(handle)
+    const signed = { id: 'key-1', signed: challenge }
+    const result = new URL((await returnDesktopPasskey(handle, signed)).redirect)
+    expect(result.origin + result.pathname).toBe(local)
+    expect(result.searchParams.get('state')).toBe(state)
+    await expect(returnDesktopPasskey(handle, signed)).rejects.toThrow()
+    const code = result.searchParams.get('code') ?? ''
+    expect((await submit(second, code)).status).toBe(401)
+    expect((await submit(mfaToken, state)).status).toBe(401)
+    expect(sessionsStarted).toEqual([])
+    expect((await submit(mfaToken, code)).status).toBe(200)
+    expect((await submit(mfaToken, code)).status).toBe(401)
+    expect(sessionsStarted).toEqual([USER_ID])
+  })
+
   test('finishes a sign-in, bound to that sign-in’s challenge', async () => {
     await enroll()
     await addPasskey()

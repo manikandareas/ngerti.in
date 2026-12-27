@@ -153,7 +153,11 @@ export async function stopChild(child: Bun.Subprocess) {
   }
 }
 
-export async function backend(folder: string, owned: Bun.Subprocess[]) {
+export async function backend(
+  folder: string,
+  owned: Bun.Subprocess[],
+  login?: { issuer: string; secret: string },
+) {
   const bin = await mongoServer(folder);
   const { ca, cert, key } = await testCertificate(folder);
   const db = join(folder, "db");
@@ -240,6 +244,16 @@ export async function backend(folder: string, owned: Bun.Subprocess[]) {
       NGERTIIN_LOCAL_STACK: "true",
       NGERTIIN_TEST_TUNNEL: "1",
       NGERTIIN_JWT_SECRET: randomBytes(32).toString("hex"),
+      LINODE_BYOK_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
+      ...(login
+        ? {
+            NGERTIIN_WORKSPACE_ORIGIN: `https://localhost:${port}`,
+            OIDC_ISSUER: login.issuer,
+            OIDC_CLIENT_ID: "desktop-candidate",
+            OIDC_CLIENT_SECRET: login.secret,
+            OIDC_DISPLAY_NAME: "Test Workspace",
+          }
+        : {}),
       DATABASE_CREDENTIAL_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
       DATABASE_CREDENTIAL_ENCRYPTION_KEY_ID: "local-dev-v1",
       NGERTIIN_AUTH_BASE_URL: origin,
@@ -296,6 +310,8 @@ export async function backend(folder: string, owned: Bun.Subprocess[]) {
   });
   return {
     home,
+    origin,
+    trust,
     gateway: `http://127.0.0.1:${uiPort}`,
     async testTunnel(message: object) {
       const result = await new Promise<{ probe: string; missingBrowser?: boolean }>(

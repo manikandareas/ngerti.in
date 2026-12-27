@@ -32,6 +32,35 @@
   window.addEventListener?.("pagehide", () => {
     for (const notice of notices.values()) notice.close();
   });
+  let signInAttempt = 0;
+  let pendingLogin = false;
+  async function browserSignIn(method, selection) {
+    const attempt = method === "GET" ? signInAttempt : ++signInAttempt;
+    if (method !== "GET") pendingLogin = method === "POST";
+    try {
+      const reply = await fetch("/_workspace/desktop-login", {
+        method,
+        cache: "no-store",
+        redirect: "error",
+        headers: {
+          "content-type": "application/json",
+          "x-ngertiin-client": "workspace",
+          "x-ngertiin-desktop": workspaceServerToken,
+        },
+        body: method === "POST" ? JSON.stringify(selection) : undefined,
+        signal: AbortSignal.timeout(method === "POST" ? 345000 : 15000),
+        keepalive: method === "DELETE",
+      });
+      if (method === "POST" && (attempt !== signInAttempt || reply.status === 409))
+        throw new DOMException("Sign-in cancelled.", "AbortError");
+      return reply;
+    } finally {
+      if (method === "POST" && attempt === signInAttempt) pendingLogin = false;
+    }
+  }
+  window.addEventListener?.("pagehide", () => {
+    if (pendingLogin) void browserSignIn("DELETE").catch(() => {});
+  });
   const sshJoins = new Map();
   const sshJoinRequest = (method, body, signal) =>
     fetch("/_workspace/desktop-ssh-join", {
@@ -56,6 +85,7 @@
     value: Object.freeze({
       platform: desktopPlatform,
       appVersion: desktopAppVersion,
+      browserSignIn,
       websiteHeartbeat: desktopPlatform === "darwin",
       async saveCloudExport(teamId, exportId, signal) {
         await trayScopeUpdate;

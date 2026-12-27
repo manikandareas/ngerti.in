@@ -383,9 +383,12 @@ async fn main() -> anyhow::Result<()> {
         let result = openab_gateway::windows_job::run_project_worker().await?;
         std::process::exit(result);
     }
+    // Claim the home before entering the Windows kill-on-close job. A
+    // rejected second process must be able to report the lock error before
+    // its last job handle is closed. No adapters can start before both guards.
+    let _desktop_home = claim_desktop_home()?;
     #[cfg(all(windows, feature = "acp"))]
     let _desktop_lifetime = openab_gateway::windows_job::supervise_desktop_runtime()?;
-    let _desktop_home = claim_desktop_home()?;
     let _ = PROCESS_STARTED.set(std::time::Instant::now());
     tracing_subscriber::fmt()
         .with_env_filter(

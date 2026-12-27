@@ -1,13 +1,14 @@
 import { faApple, faGoogle } from '@fortawesome/free-brands-svg-icons'
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
 import { KeyRound as KeyRoundIcon, ArrowRight as ArrowRightIcon } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import { api } from '../api'
 import { Button } from '../components/ui/button'
 import { toast } from '../components/ui/toast'
 import { UiIcon } from '../components/ui/ui-icon'
 import { t } from '../i18n'
+import { workspaceDesktopBridge } from '../workspace-oauth'
 
 import type { SocialOption, SocialProvider, UserInfo } from '../types'
 
@@ -26,22 +27,35 @@ export function LoginSocialButtons({
   // 'failed' means the server could not be asked, which is not the same as offering none.
   const [offered, setOffered] = useState<SocialOption[] | 'failed'>([])
 
+  const pending = useRef(0)
+  const [waiting, setWaiting] = useState(false)
+
   function load() {
     void api.authSocialProviders().then(setOffered, () => setOffered('failed'))
   }
 
   useEffect(load, [])
 
-  // No in-flight guard: each click re-launches the auth flow so the user can
-  // retry freely (e.g. after closing the browser window without finishing).
+  function cancel() {
+    pending.current += 1
+    setWaiting(false)
+    void api.authCancel()
+  }
+
   async function signIn(provider: SocialProvider) {
+    const attempt = ++pending.current
+    if (workspaceDesktopBridge()?.browserSignIn) setWaiting(true)
     try {
       onLogin(await api.authLogin(provider))
     } catch (e) {
+      if (attempt !== pending.current || (e instanceof DOMException && e.name === 'AbortError'))
+        return
       if (onMfaRequired(e)) return
       toast.apiError(t('Sign-in failed'), e, {
         fallback: t('Check your internet connection and try again.'),
       })
+    } finally {
+      if (attempt === pending.current) setWaiting(false)
     }
   }
 
@@ -49,7 +63,22 @@ export function LoginSocialButtons({
 
   return (
     <>
-      {offered === 'failed' ? (
+      {waiting ? (
+        <div className="flex w-full flex-col items-center gap-2.5">
+          <span className="text-[13px] text-secondary" role="status">
+            {t('Finish signing in in your browser…')}
+          </span>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={cancel}
+            className="titlebar-no-drag"
+          >
+            {t('Cancel sign-in')}
+          </Button>
+        </div>
+      ) : offered === 'failed' ? (
         <div className="w-full flex items-center justify-between gap-3">
           <span className="text-[13px] text-secondary">{t("Couldn't load sign-in options.")}</span>
           <Button variant="secondary" size="sm" onClick={load} className="titlebar-no-drag">

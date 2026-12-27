@@ -1,6 +1,7 @@
 import type { AgentPersistedMessage } from './api/agent-types'
 import type { LocalAgentSessionInfo, LocalSessionSource } from './api/app-types'
 import type { SshJoinResult } from './api/device-types'
+import type { SocialProvider } from './types/team'
 
 export type OAuthFlow = { provider: string; state: string }
 export type OAuthCallback = OAuthFlow & { code?: string | null; error?: string | null }
@@ -57,6 +58,10 @@ export type WebsiteDevice = {
 
 type WorkspaceDesktopBridge = {
   platform?: 'darwin' | 'win32' | 'linux'
+  browserSignIn?: (
+    method: 'GET' | 'POST' | 'DELETE',
+    selection?: { provider: SocialProvider } | { mfaToken: string },
+  ) => Promise<Response>
   websiteHeartbeat?: boolean
   websiteCredentials?(
     options: {

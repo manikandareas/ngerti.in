@@ -46,6 +46,7 @@ import { polarWebhooks } from '@/routes/polar-webhook'
 import { webhooksRoutes } from '@/routes/webhooks'
 import { composioWebhookRoutes } from '@/routes/composio-webhook'
 import { internalWellKnownRoutes, wellKnownRoutes } from '@/routes/well-known'
+import { desktopPasskey } from '@/routes/desktop-passkey'
 import { sessionCookie, workspaceClient } from '@/routes/workspace-client'
 import { workspaceStreams } from '@/routes/workspace-streams'
 
@@ -109,6 +110,7 @@ app.get('/_workspace/cloud-download', async (c) => {
 
   return redeemDownload(c.req.raw, actor.user.id)
 })
+app.route('/_workspace/desktop-passkey', desktopPasskey)
 app.route('/_workspace/streams/teams/:teamId', workspaceStreams())
 app.route(
   '/_workspace',

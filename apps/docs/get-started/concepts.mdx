@@ -4,21 +4,21 @@ description: Learn the words used across Ngertiin, and where each piece of your 
 icon: shapes
 ---
 
-Ngertiin has one clear boundary. The **Ngertiin server** owns your workspace: accounts, chats, schedules, files and permissions. A **computer** does the work: it runs the AI harness, shell commands, Git operations and file edits.
+Ngertiin has one clear boundary. The **Ngertiin server** owns your workspace: accounts, chats, schedules, files and permissions. On Ngertiin Cloud that server is run for you at app.ngerti.in; when you self-host, it's yours. A **computer** does the work: it runs the AI harness, shell commands, Git operations and file edits.
 
 ## The pieces
 
 | Concept | What it is | Lives on |
 | --- | --- | --- |
-| **Organization** (workspace, team) | Everyone who works together on one Ngertiin server. A `single_org` server hosts exactly one. | Server |
+| **Workspace** (organization, team) | Your private space in Ngertiin, with its Bots, Tasks and settings. A self-hosted team server can hold several members in one workspace. | Server |
 | **Member** | A person in the organization, with the role **Admin**, **Editor** or **Viewer**. | Server |
 | **Bot** | A persistent coworker with a name, a face and standing instructions. It stays the same Bot in its private chat and in group chats. | Server |
 | **Chief of Staff** | Your one coordinating Bot. It assigns work to other Bots and brings updates to your private chat. | Server |
 | **Group chat** | People and several Bots in one chat. A **Group Lead** answers when nobody is addressed. | Server |
 | **Task** | One piece of work with its own conversation and transcript. A Task can stand alone or belong to a Bot. | Server |
-| **Computer** | A machine where work runs: a cloud computer, the organization's shared runtime, or your own Mac or Linux machine. | Your infrastructure |
+| **Computer** | A machine where work runs: your private cloud computer, your own Mac or Linux machine, or a self-hosted team's shared runtime. | Cloud or your machine |
 | **Runtime** | An AI harness on a computer, such as Claude Code, Codex, OpenCode or Pi. | Computer |
-| **AI provider** | Who serves the model and bills for it: a subscription signed in on a computer, or an API key added in Ngertiin. | Computer or server |
+| **AI provider** | Who serves the model and bills for it: Ngertiin AI from your plan, a subscription signed in on a computer, or an API key added in Ngertiin. | Computer or server |
 | **Project** | A folder or Git repository on a computer that Tasks work in. | Computer |
 | **Board** | Tickets in columns. Moving an assigned ticket into an auto-start column starts its Bot. | Server |
 | **Goal** | An outcome a Bot keeps working toward across sessions. | Server |
@@ -60,12 +60,12 @@ flowchart TB
 
 | Kind | Who uses it | Best for |
 | --- | --- | --- |
-| **[Cloud computer](/computers/ngertiin-computers)** | One member | Your own Claude or ChatGPT plan without a machine of your own |
-| **[Org runtime](/computers/org-runtime)** | The whole organization, with team AI access | Chatting right after sign-in, Routines and Goals |
+| **[Cloud computer](/computers/ngertiin-computers)** | You | Work that keeps going while your laptop is closed, with Ngertiin AI or your own Claude or ChatGPT plan |
 | **Your own computer** ([Mac](/computers/mac) or [Linux](/computers/linux)) | Its owner | Your local repositories, files and tools |
+| **[Org runtime](/self-hosting/org-runtime)** (self-hosted teams) | The whole organization, with team API keys | Chatting right after sign-in, shared Routines and Goals |
 
 <Warning>
-  The org runtime is **shared** by the organization. It is not private between members. Keep private sign-ins and files on your own computer.
+  On a self-hosted team server, the org runtime is **shared** by the organization and not private between members. Keep private sign-ins and files on your own computer.
 </Warning>
 
 ## Rules Ngertiin keeps

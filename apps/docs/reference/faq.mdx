@@ -6,36 +6,66 @@ icon: circle-help
 
 ## Frequently asked questions
 
+### Plans and billing
+
 <AccordionGroup>
-  <Accordion title="Does Ngertiin run my code on its own servers?">
-    No. Work runs on a computer: your organization's org runtime, a cloud computer on your organization's server, or your own Mac or Linux machine. The Ngertiin server stores accounts, chats and schedules.
+  <Accordion title="How much does Ngertiin cost?" icon="badge-dollar-sign">
+    The Personal plan is Rp149.000 a month and includes 60 Computer hours and 150 AI credits. Invited founders get the first 30 days free, with no card required. See [Plans & pricing](/get-started/plans-and-pricing).
   </Accordion>
-  <Accordion title="Can I use my own Claude or ChatGPT subscription?">
-    Yes. Sign it in on your own computer or a cloud computer; see [Runtimes](/computers/runtimes). Subscriptions are never swapped for API keys.
+  <Accordion title="Do I need an API key or my own AI subscription?" icon="key-round">
+    No. Your plan includes Ngertiin AI. If you already pay for Claude or ChatGPT, you can sign it in and Bots that use it don't spend your credits. See [Runtimes](/computers/runtimes).
   </Accordion>
-  <Accordion title="Who pays for API keys?">
-    API keys an administrator adds are billed to the organization, and usage is recorded per member. Subscriptions are billed to whoever signed them in.
+  <Accordion title="What happens when my hours or credits run out?" icon="hourglass">
+    Tasks and Routines that need them pause, and nothing is charged automatically. Switch to your own subscription or wait for the next period. See [Plan & billing](/account/plan-and-billing).
   </Accordion>
-  <Accordion title="Can my teammates see my chats?">
-    Every new conversation is private until you share it. Runs started by a trigger are team-wide from the start. Group chats are visible to their participants, and team memories to everyone. In team-wide views such as usage, administrators see a conversation's name unless its owner made it private; other members only see that it exists.
+  <Accordion title="Will the free trial charge me when it ends?" icon="calendar-check">
+    No. The trial ends without a charge. You subscribe only if you choose to.
   </Accordion>
-  <Accordion title="Is the org runtime private?">
-    No. It is shared execution for the organization. Keep private files and sign-ins on your own computer.
+  <Accordion title="How do I cancel?" icon="circle-x">
+    Click **Manage subscription** in **Settings → Plan & usage** and cancel in Polar's customer portal. Access continues until the paid period ends.
   </Accordion>
-  <Accordion title="What happens when my computer goes offline mid-task?">
+</AccordionGroup>
+
+### Using Ngertiin
+
+<AccordionGroup>
+  <Accordion title="Where does my Bots' work run?" icon="monitor">
+    On a computer. With Ngertiin Cloud, that's your private cloud computer, which keeps working while your laptop is closed. You can also connect your own Mac or Linux machine. See [Computers overview](/computers/overview).
+  </Accordion>
+  <Accordion title="Can I use my own Claude or ChatGPT subscription?" icon="sparkles">
+    Yes. Sign it in on your cloud computer or your own machine; see [Runtimes](/computers/runtimes). Subscriptions are never swapped for paid credits or API keys on their own.
+  </Accordion>
+  <Accordion title="Who can see my chats?" icon="lock">
+    Every new conversation is private until you share it. Runs started by a trigger are workspace-wide from the start. Group chats are visible to their participants, and workspace memories to everyone in the workspace.
+  </Accordion>
+  <Accordion title="What happens when my computer goes offline mid-task?" icon="wifi-off">
     The Task stops with `runtime_offline` and keeps its transcript. Bring the computer back or move the Task to another runtime, then send again.
   </Accordion>
-  <Accordion title="Does Stop cancel my Routine or Goal?">
+  <Accordion title="Does Stop cancel my Routine or Goal?" icon="square">
     No. Stop ends the reply in progress. Pause the Routine or the Goal to stop future work.
   </Accordion>
-  <Accordion title="Which platforms are supported?">
-    Web: modern Chromium, Safari and Firefox. Desktop: macOS 14+ on Apple Silicon (developer preview, not notarized). CLI: macOS and Linux on x86_64 and arm64. Self-hosting: Linux x86_64 with Docker. Windows and Intel Mac desktop apps are not offered.
-  </Accordion>
-  <Accordion title="Can a Bot act without me asking?">
+  <Accordion title="Can a Bot act without me asking?" icon="bell-ring">
     Yes, through Goals, Routines, the Board and your Chief of Staff's proactive updates, always within the access of its conversation. To change when it may message you, tell it in chat, for example "Only message me between 9:00 and 18:00". See [Proactive Bots](/using/proactive-bots).
   </Accordion>
-  <Accordion title="Can I read these docs as Markdown?">
+  <Accordion title="Which platforms are supported?" icon="laptop">
+    Web: modern Chromium, Safari and Firefox, on your laptop or phone. Desktop: macOS 14+ on Apple Silicon (developer preview, not notarized). CLI: macOS and Linux on x86_64 and arm64. Windows and Intel Mac desktop apps are not offered.
+  </Accordion>
+  <Accordion title="Can I read these docs as Markdown?" icon="file-text">
     Yes. Use the page menu to copy a page as Markdown, view it, or open it in ChatGPT or Claude.
+  </Accordion>
+</AccordionGroup>
+
+### Self-hosting
+
+<AccordionGroup>
+  <Accordion title="Can I run Ngertiin on my own server?" icon="server">
+    Yes. Ngertiin is open source under Apache-2.0 and self-hosts as one Docker Compose stack on Linux x86_64. See [Cloud or self-hosted?](/self-hosting/cloud-vs-self-hosted).
+  </Accordion>
+  <Accordion title="Who pays for API keys on a self-hosted server?" icon="receipt">
+    API keys an administrator adds are billed to the organization, and usage is recorded per member. Subscriptions are billed to whoever signed them in.
+  </Accordion>
+  <Accordion title="Is the org runtime private?" icon="users">
+    No. On a self-hosted team server it is shared execution for the organization. Keep private files and sign-ins on your own computer. See [Org runtime](/self-hosting/org-runtime).
   </Accordion>
 </AccordionGroup>
 
@@ -45,13 +75,13 @@ icon: circle-help
 
 #### "Ask an administrator of this organization to invite you"
 
-**Cause:** the server hosts one organization, and your email is neither invited nor on an allowed domain.
-**Fix:** ask an administrator to invite your exact address.
+**Cause:** your email hasn't been invited yet.
+**Fix:** on Ngertiin Cloud, sign in with the exact address that got the invitation, or join the [waitlist](https://ngerti.in/#start). On a self-hosted server, ask an administrator to invite your address.
 
 #### The code never arrives
 
 **Cause:** spam filtering, or the server cannot send email.
-**Fix:** check spam. If you see `email_not_configured`, tell your administrator.
+**Fix:** check spam, then resend. On a self-hosted server, `email_not_configured` means the operator hasn't set up email yet.
 
 #### "Too many codes requested — try again later"
 
@@ -72,8 +102,13 @@ icon: circle-help
 
 #### "Connect a computer in Settings → Computers to get started."
 
-**Cause:** no API key is shared with you and you have no computer.
-**Fix:** ask an administrator to share an API key, or add a computer in **Settings → Computers → Connect account**.
+**Cause:** you have no computer or AI account yet.
+**Fix:** add one in **Settings → Computers → Connect account**: your cloud computer, or your own Mac or Linux machine.
+
+#### "AI credits used up"
+
+**Cause:** your plan's Ngertiin AI credits ran out for this period.
+**Fix:** pick your own Claude or ChatGPT account for the Task, or wait for the next period. See [Plan & billing](/account/plan-and-billing).
 
 #### Rate limit or quota errors
 
@@ -105,7 +140,8 @@ icon: circle-help
 ## Still stuck?
 
 - Look up the code in [Error codes](/reference/error-codes).
-- Operators: [Self-hosting troubleshooting](/self-hosting/troubleshooting).
+- Contact support from [Support & policies](https://ngerti.in/policies/). Leave passwords, sign-in codes and private work out of your message.
+- Self-hosted: [Self-hosting troubleshooting](/self-hosting/troubleshooting).
 - Report bugs at [GitHub Issues](https://github.com/manikandareas/ngerti.in/issues). Never include `.env` files, tokens or transcripts.
 
 ## Next steps

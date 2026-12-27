@@ -29,35 +29,39 @@ The sealed audit journal redacts secrets and fingerprints them when the operator
 
 ## What is stored where
 
+On Ngertiin Cloud, the Ngertiin server is run for you by Ngertiin with its cloud providers. On a self-hosted install, it is your own server.
+
 | Data | Stored on | Who can see it |
 | --- | --- | --- |
-| Accounts, memberships, invitations | Your organization's server | Administrators; you for your own account |
-| Chats, Tasks, Goals, Routine | Your organization's server | Members with access to that conversation |
-| Personal memories and instructions | Your organization's server | You |
-| Team memories and instructions | Your organization's server | Everyone in the team |
-| API keys and connection credentials | Your organization's server, encrypted at rest | Nobody reads them back; runtimes get short-lived proxy tokens |
-| Files in transit | Your organization's file storage, 24 hours | The Task's participants |
+| Accounts, memberships, invitations | The Ngertiin server | Administrators; you for your own account |
+| Chats, Tasks, Goals, Routine | The Ngertiin server | Members with access to that conversation |
+| Personal memories and instructions | The Ngertiin server | You |
+| Team memories and instructions | The Ngertiin server | Everyone in the team |
+| API keys and connection credentials | The Ngertiin server, encrypted at rest | Nobody reads them back; runtimes get short-lived proxy tokens |
+| Files in transit | The Ngertiin file storage, 24 hours | The Task's participants |
 | Files, repositories and sign-ins on your computers | **Your computer** | You |
-| Files on the org runtime | The org runtime | Shared team work |
-| Usage records | Your organization's server | The team, with other members' private Tasks grouped into one row. See [Usage](/account/usage) |
+| Files on the org runtime (self-hosted teams) | The org runtime | Shared team work |
+| Usage records | The Ngertiin server | The team, with other members' private Tasks grouped into one row. See [Usage](/account/usage) |
 
-Operators: the full storage map, backups and retention are in [Data & privacy](/self-hosting/data-and-privacy).
+When you use Ngertiin AI, its model provider processes your task instructions and relevant content. See [Plan & billing](/account/plan-and-billing#ngertiin-ai-consent).
+
+Self-hosted: the full storage map, backups and retention are in [Data & privacy](/self-hosting/data-and-privacy).
 
 ## Telemetry
 
-Your organization's server sends no telemetry unless the operator sets `NGERTIIN_TELEMETRY_URL` and `NGERTIIN_TELEMETRY_KEY`.
+The Ngertiin server sends no telemetry unless the operator sets `NGERTIIN_TELEMETRY_URL` and `NGERTIIN_TELEMETRY_KEY`.
 
 ## Your rights
 
 - **Delete a conversation** to remove it from the server.
-- **Ask your administrator to delete your account.** Deletion is an API request (`POST /auth/account-deletion`); there is no button in the app yet.
+- **Ask to delete your account.** On Ngertiin Cloud, email support from [Support & policies](https://ngerti.in/policies/#privacy). On a self-hosted server, ask your administrator. There is no button in the app yet.
 - **Remove a computer** to revoke its credential. Files on it stay with you.
 - **Disconnect a connection** in [Marketplace](/using/marketplace) to revoke its access on the next action.
 
 ## Next steps
 
 <Columns cols={2}>
-  <Card title="Data & privacy for operators" icon="database" href="/self-hosting/data-and-privacy">
+  <Card title="Data & privacy (self-hosted)" icon="database" href="/self-hosting/data-and-privacy">
     Storage, backups and retention.
   </Card>
   <Card title="Members & access" icon="users" href="/account/members">

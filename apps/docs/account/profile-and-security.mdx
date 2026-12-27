@@ -21,9 +21,9 @@ Open **Settings → Profile** to change your **Profile picture** (PNG, JPEG or W
 | Method | Available when |
 | --- | --- |
 | **Email code** | The server can send email. 6 digits, single use, valid 10 minutes |
-| **Google** | The operator configured Google sign-in |
-| **Apple** | The operator configured Sign in with Apple |
-| **SSO** (any OpenID Connect provider) | The operator configured `OIDC_ISSUER`; the button shows the operator's chosen name |
+| **Google** | Google sign-in is turned on for your server |
+| **Apple** | Sign in with Apple is turned on for your server |
+| **SSO** (any OpenID Connect provider) | A self-hosted operator set up SSO; the button shows the name they chose |
 
 Use the same method you signed up with. Email codes are limited to one new code per 60 seconds, 10 per address per day, and 5 attempts per code.
 
@@ -90,7 +90,7 @@ Website logins your Bots can use live in **Settings → Credentials**. See [Cred
 | --- | --- | --- |
 | **Leave workspace** | **Settings → General**, under **Danger zone** | "You'll lose access until someone invites you back." Computers you shared stop being shared |
 | **Log out** | **Settings → Profile** | Ends the session on this computer |
-| **Delete account** | No button yet; ask your administrator | Files a deletion request (`POST /auth/account-deletion`) due within 30 days. An operator completes it from `/admin/account-deletions` |
+| **Delete account** | No button yet. On Ngertiin Cloud, email support; on a self-hosted server, ask your administrator | Files a deletion request due within 30 days |
 
 ## Troubleshooting
 

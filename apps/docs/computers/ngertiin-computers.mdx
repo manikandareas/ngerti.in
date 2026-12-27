@@ -1,16 +1,16 @@
 ---
 title: Cloud computer
-description: Get a private Linux computer on your organization's server that keeps working while your laptop sleeps.
+description: Your private Linux computer in the cloud, which keeps working while your laptop sleeps.
 icon: server
 ---
 
-A **cloud computer** is a private Linux computer your organization's server runs for you, with Claude Code, Codex, OpenCode and more already on it. It works like your own machine: you sign your own accounts in, and its sign-ins and files stay on its own disk. Use it when Bots should keep running without a laptop open.
+A **cloud computer** is a private Linux computer that Ngertiin runs for you, with Claude Code, Codex, OpenCode and more already on it. It works like your own machine: you sign your own accounts in, and its sign-ins and files stay on its own disk. Use it when Bots should keep running without a laptop open.
 
 ## Add one
 
 <Steps>
   <Step title="Open Settings → Computers">
-    Click **Connect account**, then **Use a private cloud computer**. If you already have a computer, click **Add computer** first.
+    Click **Connect account**, then **Rent a computer from Ngertiin** (on a self-hosted server: **Use a private cloud computer**). If you already have a computer, click **Add computer** first.
   </Step>
   <Step title="Wait for it to start">
     Ngertiin shows **Creating computer…**, then **Waiting for the computer to connect…**. The first start takes a little while.
@@ -20,7 +20,7 @@ A **cloud computer** is a private Linux computer your organization's server runs
   </Step>
 </Steps>
 
-You can have one cloud computer per team. On hosted plans the same choice reads **Rent a computer from Ngertiin**, and **Plan & usage** in the Computers **Settings** tab shows how much of your plan's vCPU is running.
+You can have one cloud computer per workspace. Its running time counts against your plan's Computer hours, which you can check in **Settings → Plan & usage**. See [Plan & billing](/account/plan-and-billing).
 
 <Tip>
   When your team has API keys, the first chat may offer **Use team AI** instead. It creates the same private cloud computer, where the team API keys shared with you are ready to use.
@@ -32,9 +32,7 @@ You can have one cloud computer per team. On hosted plans the same choice reads 
 | --- | --- |
 | Starts | When a message or Routine needs it |
 | Stops | After 15 idle minutes. Its disk stays |
-| Resources | Set by your operator. Defaults: 1.5 CPU, 2 GiB memory, 256 processes |
-| How many run at once | Capped by the operator (default 8) |
-| AI access | Your own sign-ins, plus any team API keys shared with you on its Pi runtime |
+| AI access | Ngertiin AI from your plan, your own sign-ins, and on team servers any team API keys shared with you |
 
 ## Manage it
 
@@ -63,7 +61,7 @@ Choose **Delete** in its menu. "This permanently deletes the computer, its files
 | `box_updating` | It is updating and starts again on its own | Wait |
 | `box_gone` | It was deleted while being created | Add it again |
 | `box_unsupported` ("A cloud computer does not run this command") | The command is meant for a desktop computer | Run it on your Mac instead |
-| Didn't start | The server is at its running limit, or out of resources | Choose **Retry** later, or ask your operator |
+| Didn't start | No capacity right now, or your Computer hours ran out | Choose **Retry** later, or check **Plan & usage** |
 
 ## Next steps
 
@@ -72,6 +70,6 @@ Choose **Delete** in its menu. "This permanently deletes the computer, its files
     Sign in your subscriptions.
   </Card>
   <Card title="Enable cloud computers" icon="server-cog" href="/self-hosting/ngertiin-computers">
-    For operators: turn cloud computers on.
+    Self-hosted: turn cloud computers on.
   </Card>
 </Columns>

@@ -6,6 +6,10 @@ icon: users
 
 Administrators decide who is in the team and what they can do, from **Settings → Members** and **Settings → General**.
 
+<Note>
+  The Personal plan on Ngertiin Cloud is for one person. Members, roles and domain joining matter on workspaces with several people, such as a [self-hosted](/self-hosting/cloud-vs-self-hosted) team server.
+</Note>
+
 ## Roles
 
 | Role | Can |
@@ -30,7 +34,7 @@ Administrators decide who is in the team and what they can do, from **Settings �
 
 A pending invitation shows **Invited** in the list. Its row menu has **Resend email**, **Copy invite link** and **Cancel invite**. The link "works for the invited address only", so it is safe to send yourself. If the server could not send the email, Ngertiin says "Invited, but no email went out"; copy the link and send it instead.
 
-In `single_org` mode, sign-up is open only to invited addresses and your allowed domain; everyone else gets `signup_not_allowed`.
+Sign-up is open only to invited addresses and your allowed domain; everyone else gets `signup_not_allowed`.
 
 ## Let your email domain join
 
@@ -64,7 +68,7 @@ You can't change your own role or remove yourself here; use **Leave workspace** 
 Admins and editors can change the name and icon. "Import always creates a new team; accounts and computers must be reconnected."
 
 <Warning>
-  In `single_org` mode, deleting the only organization does not reopen setup. The operator has to reset the instance; see [Configuration](/self-hosting/configuration).
+  On a self-hosted `single_org` server, deleting the only organization does not reopen setup. The operator has to reset the instance; see [Configuration](/self-hosting/configuration).
 </Warning>
 
 ## Next steps

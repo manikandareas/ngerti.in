@@ -1,72 +1,66 @@
 ---
 title: Quickstart
-description: Sign in, finish onboarding, chat with your first Bot and run your first Task.
+description: Accept your invitation, create your workspace, meet your first Bot and finish your first Task.
 icon: zap
 ---
 
-This is the shortest real path from an invitation to finished work. It assumes your administrator already runs a Ngertiin server. If you are that administrator, start with [Self-hosting](/self-hosting/overview) and come back here.
+This is the shortest path from an invitation to finished work. It takes about ten minutes, and you don't need to install anything.
 
 <div className="ng-pixel-stage">
   <img src="/images/pixel/get-started.svg" alt="Pixel art of a person meeting their first Bot" className="ng-pixel" noZoom />
 </div>
 
-## 1. Sign in
+<Note>
+  Running Ngertiin on your own server? Deploy it first with [Self-hosting](/self-hosting/overview), then follow this page on your own address instead of `app.ngerti.in`.
+</Note>
 
-You can create an account when an administrator invited your email address, or when your email domain is allowed to join (**Allowed email domains**). Anyone else sees `signup_not_allowed`: "Ask an administrator of this organization to invite you".
+## 1. Get your invitation
+
+Ngertiin is in early access, and founders are let in one at a time.
 
 <Steps>
-  <Step title="Open your organization's address">
-    Open the HTTPS address your administrator gave you, for example `https://app.example.com`. In Ngertiin Desktop, enter it as the **Server URL** on the **Workspace server** screen.
+  <Step title="Join the waitlist">
+    Leave your email on [ngerti.in](https://ngerti.in/#start). Joining is free.
   </Step>
-  <Step title="Choose a sign-in method">
-    - **Continue with email:** enter your email, then the 6-digit code from your inbox and **Verify code**. A code works once and expires after 10 minutes. **Resend code** works again after 60 seconds.
-    - **Google, Apple or SSO:** shown only when your administrator set them up. Use the same method you signed up with.
+  <Step title="Watch your inbox">
+    When your turn comes, you get an invitation email. An invitation doesn't start a subscription, but it does expire, so create your workspace before then.
+  </Step>
+</Steps>
+
+## 2. Sign in
+
+<Steps>
+  <Step title="Open app.ngerti.in">
+    Go to [app.ngerti.in](https://app.ngerti.in) in any modern browser, with the email address that was invited.
+  </Step>
+  <Step title="Continue with email">
+    Enter your email, then the 6-digit code from your inbox, and click **Verify code**. A code works once and expires after 10 minutes. **Resend code** works again after 60 seconds.
   </Step>
   <Step title="Pass two-factor, if you turned it on">
-    Confirm with your passkey or authenticator code.
+    Confirm with your passkey or authenticator code. You can turn it on later in [Profile & security](/account/profile-and-security).
   </Step>
 </Steps>
 
-## 2. Finish onboarding
-
-What you see next depends on whether you are joining a workspace or creating one.
-
-<Tabs>
-  <Tab title="Joining your organization">
-    A screen greets you by name and asks you to **Choose your teams**. It lists the workspaces you were invited to and the ones open to your email domain.
-
-    1. Select one or more workspaces.
-    2. Click **Continue**. You land on [Home](/using/home).
-  </Tab>
-  <Tab title="Creating the first workspace">
-    This is for the first administrator on a new server. On a `single_org` server, members cannot create a second workspace (`team_creation_disabled`).
-
-    1. Name the workspace and click **Create workspace**.
-    2. On **Create your first Bot** (**Get started with …** when an account is already connected), pick a face and a name.
-    3. Pick an **AI account** and a **Model** if you have one, then click **Create & start chat**. No account yet? Click **Create … without an account** (it shows your Bot's name) and connect one later.
-
-    This Bot becomes your Chief of Staff and opens your private chat, so you can skip to step 4.
-  </Tab>
-</Tabs>
-
-## 3. Meet your first Bot
-
-Every member gets a **Chief of Staff**: the Bot that coordinates your work and talks to you in a private chat. If it has not introduced itself yet, Home shows **Meet** followed by its name.
+## 3. Create your workspace and first Bot
 
 <Steps>
-  <Step title="Check the account">
-    Choose the AI account it should use. If the list is empty, click **Connect account** and pick where your Bots run:
-    - **Use team AI** when your organization provides AI access.
-    - **Use a private cloud computer** on your team's server.
-    - **This computer**, in Ngertiin Desktop on your Mac.
-    - **Your own computer**: a laptop or server you connect with a one-time command.
-
-    See [Computers overview](/computers/overview) for the differences.
+  <Step title="Name your workspace">
+    Give your workspace a name and click **Create workspace**. Your **30-day free trial starts now**, cloud computer and Ngertiin AI included.
   </Step>
-  <Step title="Start the chat">
-    Click **Start chat**. Your Chief of Staff introduces itself in your private chat. Tell it what you work on and how you like to be updated.
+  <Step title="Create your first Bot">
+    On **Create your first Bot**, pick a face and a name. This Bot becomes your **Chief of Staff**: the one that coordinates your work and talks to you in a private chat.
+  </Step>
+  <Step title="Choose its AI account">
+    The **AI account** list offers your free trial, with its credits and Computer time. Pick it, or connect your own Claude or ChatGPT subscription instead (see [Runtimes](/computers/runtimes)). Then click **Create & start chat**.
+  </Step>
+  <Step title="Allow Ngertiin AI, the first time">
+    Before your first request on Ngertiin AI, a card explains which model provider processes your messages. Review it and click **Agree & send**. You can withdraw consent later in **Plan & usage**.
   </Step>
 </Steps>
+
+<Tip>
+  Sending a message uses AI credits. Computer time counts while your cloud computer is awake, even when idle, and it sleeps on its own after 15 idle minutes. See [Plans & pricing](/get-started/plans-and-pricing).
+</Tip>
 
 ## 4. Run your first Task
 
@@ -75,9 +69,6 @@ A **Task** is one piece of work with its own conversation.
 <Steps>
   <Step title="Open a new Task">
     Click **+** beside **Tasks** in the sidebar, or press <kbd>⌘</kbd> <kbd>N</kbd>. The composer asks **What should we work on today?**
-  </Step>
-  <Step title="Check the account">
-    The account picker shows **Choose account** until you pick one. After your first message, new Tasks start with the account, model and settings of the chat you last sent a message in.
   </Step>
   <Step title="Send something small">
     ```text
@@ -89,17 +80,19 @@ A **Task** is one piece of work with its own conversation.
   </Step>
 </Steps>
 
-You're done when the reply ends without an error card and the Task is still in the sidebar after you reload.
+<Check>
+  You're done when the reply ends without an error card and the Task is still in the sidebar after you reload.
+</Check>
 
 ## If something goes wrong
 
 | Symptom | Fix |
 | --- | --- |
-| `signup_not_allowed` | Ask an administrator to invite your exact email address |
-| No code arrives | Check spam. If the error says `email_not_configured`, tell your administrator |
+| `signup_not_allowed` | Sign in with the exact address that was invited, or wait for your invitation |
+| No code arrives | Check spam, then click **Resend code** after 60 seconds |
 | `otp_cooldown` | Wait 60 seconds. One address can request at most 10 codes a day |
 | "Incorrect or expired code" (`otp_invalid`) | Request a new code |
-| The account list says "Connect a computer in Settings → Computers to get started." | Click **Connect account**, or ask an administrator for team AI access |
+| "AI credits used up" | Your plan's credits ran out. See [Plan & billing](/account/plan-and-billing), or pick your own subscription |
 | Reply ends with `runtime_login_required` | Sign the runtime in, see [Runtimes](/computers/runtimes) |
 | Reply ends with `runtime_offline` | Wake or restart the computer, or pick another account |
 
@@ -113,7 +106,7 @@ More answers in the [FAQ](/reference/faq).
 | Start a Task | **+** beside **Tasks** |
 | Create a Bot or group chat | **+** beside **Bots** |
 | Connect apps | **Marketplace** at the bottom of the sidebar |
-| Profile, sign-in methods, two-factor | **Settings → Profile**, **Settings → Security** |
+| Check hours and credits | **Settings → Plan & usage** |
 | Your standing instructions | **Settings → Instructions**, **Personal** tab |
 | Connect a computer | **Settings → Computers** |
 
@@ -128,8 +121,8 @@ Open **Settings** from the account menu at the bottom of the sidebar.
   <Card title="Bots & group chats" icon="bot" href="/using/bots">
     Create Bots, give them roles and bring them into group chats.
   </Card>
-  <Card title="Marketplace" icon="store" href="/using/marketplace">
-    Connect GitHub, Linear, Google and more.
+  <Card title="Routine" icon="alarm-clock" href="/using/routine">
+    Let a Bot start work on a schedule.
   </Card>
   <Card title="Learning path" icon="map" href="/get-started/learning-path">
     What to read next, in order.

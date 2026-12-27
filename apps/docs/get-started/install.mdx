@@ -1,24 +1,25 @@
 ---
-title: Install Desktop & CLI
+title: Apps: web, desktop & CLI
+sidebarTitle: Web, desktop & CLI
 description: Use Ngertiin in the browser, in the macOS desktop app, or from the terminal, and decide whether this machine runs Tasks.
 icon: download
 ---
 
-You do not need to install anything to use Ngertiin: the web workspace works in any modern browser. Install the desktop app or the CLI when you want your own computer to run Tasks, or when you prefer the terminal.
+You don't need to install anything to use Ngertiin: the web workspace at [app.ngerti.in](https://app.ngerti.in) works in any modern browser, on your laptop or your phone. Install the desktop app or the CLI when you want your own computer to run Tasks, or when you prefer the terminal.
 
 | Client | Platforms | Install | Runs Tasks on this machine |
 | --- | --- | --- | --- |
 | **Web** | Chromium, Safari, Firefox | Nothing | No |
-| **Desktop** | macOS 14+ on Apple Silicon | Download link from your administrator, or build from source | Only in **Full local** mode |
+| **Desktop** | macOS 14+ on Apple Silicon | Download link in the workspace, when offered, or build from source | Only in **Full local** mode |
 | **CLI** (`ngertiin`) | macOS and Linux (x86_64, arm64) | One-line script | Yes, with `ngertiin agent` |
 
 ## Web
 
-Open your organization's HTTPS address, for example `https://app.example.com`, and sign in. See the [Quickstart](/get-started/quickstart).
+Open [app.ngerti.in](https://app.ngerti.in) and sign in. On a self-hosted server, open your own HTTPS address instead. See the [Quickstart](/get-started/quickstart).
 
 ## Desktop
 
-Ngertiin Desktop is a Tauri app for macOS on Apple Silicon. It signs in to your server and shows your workspace. It can also run your Mac's Claude Code and Codex as runtimes for your Tasks, once you choose that execution mode.
+Ngertiin Desktop is a Tauri app for macOS on Apple Silicon. It signs in to your workspace and shows it in a native window. It can also run your Mac's Claude Code and Codex as runtimes for your Tasks, once you choose that execution mode.
 
 <Warning>
   The desktop app is a **developer preview**. It is not signed with an Apple Developer ID or notarized. Keep Gatekeeper and System Integrity Protection on; do not disable macOS security to open it.
@@ -26,7 +27,7 @@ Ngertiin Desktop is a Tauri app for macOS on Apple Silicon. It signs in to your 
 
 <Tabs>
   <Tab title="Download">
-    If your administrator set `NGERTIIN_DESKTOP_DOWNLOAD_URL`, the workspace offers a download link. Open the archive, move **Ngertiin.app** to `~/Applications`, and open it.
+    When a desktop download is available, the workspace offers a link. Open the archive, move **Ngertiin.app** to `~/Applications`, and open it.
   </Tab>
   <Tab title="Build from source">
     **Requirements:** Apple Silicon Mac on macOS 14 or newer, Xcode Command Line Tools (`xcode-select --install`), Bun `1.4.3`, Node `24.18.0`, and Rust `1.99.0`.
@@ -57,7 +58,7 @@ Ngertiin Desktop is a Tauri app for macOS on Apple Silicon. It signs in to your 
 
 <Steps>
   <Step title="Enter your server">
-    On **Workspace server**, type your organization's address as the **Server URL** and click **Save server**. Typing `app.example.com` becomes `https://app.example.com`. To switch servers later, click **Change** next to the server name on the sign-in screen.
+    On **Workspace server**, type `app.ngerti.in` (or your self-hosted address) as the **Server URL** and click **Save server**. Typing `app.ngerti.in` becomes `https://app.ngerti.in`. To switch servers later, click **Change** next to the server name on the sign-in screen.
   </Step>
   <Step title="Sign in">
     Sign in as in the [Quickstart](/get-started/quickstart).
@@ -69,8 +70,8 @@ Ngertiin Desktop is a Tauri app for macOS on Apple Silicon. It signs in to your 
 
 | Execution mode | What happens |
 | --- | --- |
-| **Thin client** (default) | Bots run on a cloud computer or your team's server. This Mac only displays your workspace. |
-| **Device bridge** | Bots running on your team's server can control this Mac and its browser. AI credentials stay on the server. |
+| **Thin client** (default) | Bots run on your cloud computer or another computer. This Mac only displays your workspace. |
+| **Device bridge** | Bots running in the cloud can control this Mac and its browser. AI credentials stay in the cloud. |
 | **Full local** | Bots run directly on this Mac with its Claude Code and Codex. Keep the Mac awake while they work. |
 
 With **Full local**, sign in the runtimes you want to use. See [Mac](/computers/mac) and [Runtimes](/computers/runtimes).
@@ -85,10 +86,10 @@ With **Full local**, sign in the runtimes you want to use. See [Mac](/computers/
 The `ngertiin` CLI is a terminal client: with no command it opens an interactive TUI, and every TUI action is also a command you can script. It can also host your machine as a computer with `ngertiin agent`.
 
 ```bash
-curl -fsSL https://app.example.com/cli/install | NGERTIIN_API_URL=https://app.example.com sh
+curl -fsSL https://app.ngerti.in/cli/install | NGERTIIN_API_URL=https://app.ngerti.in sh
 ```
 
-The script asks your server for the newest CLI version, installs it to `~/.local/bin`, and adds that folder to your shell profile. It stops with `Set NGERTIIN_API_URL to your server` if the variable is missing, and the server answers `No CLI release is configured on this server` (HTTP 503) until the administrator sets [`NGERTIIN_CLI_VERSION`](/reference/environment-variables). Options:
+On a self-hosted server, use your own address in both places. The script asks the server for the newest CLI version, installs it to `~/.local/bin`, and adds that folder to your shell profile. It stops with `Set NGERTIIN_API_URL to your server` if the variable is missing, and a self-hosted server answers `No CLI release is configured on this server` (HTTP 503) until its operator sets [`NGERTIIN_CLI_VERSION`](/reference/environment-variables). Options:
 
 | Variable | Effect |
 | --- | --- |
@@ -115,9 +116,9 @@ Update later with `ngertiin update`. Full command list: [CLI reference](/referen
 | --- | --- | --- |
 | `xcrun: error: unable to find utility "swiftc"` | Xcode Command Line Tools missing | `xcode-select --install` |
 | Rust version mismatch while packaging | Wrong toolchain | `rustup toolchain install 1.99.0 --profile minimal && rustup default 1.99.0` |
-| Desktop cannot reach the server | Wrong URL, or not HTTPS | Use the `https://` address; `https://<host>/health/ready` should return `{"status":"ok"}` |
+| Desktop cannot reach the server | Wrong URL, or not HTTPS | Use the `https://` address, such as `https://app.ngerti.in` |
 | `ngertiin install: unsupported system` | Windows or another OS | Build from source in `apps/cli` |
-| `No CLI release is configured on this server` | The server has no CLI release | Ask your administrator to set `NGERTIIN_CLI_VERSION`, or pin `NGERTIIN_VERSION` |
+| `No CLI release is configured on this server` | The server has no CLI release | Pin `NGERTIIN_VERSION`, or on a self-hosted server set `NGERTIIN_CLI_VERSION` |
 | `the TUI needs a terminal` | Running the TUI from a script or pipe | Use `ngertiin exec` instead |
 
 ## Next steps

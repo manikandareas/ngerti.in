@@ -1,10 +1,24 @@
 ---
 title: AI providers
-description: Add team API keys, share them with members, and know who pays for each turn.
+description: Know which AI account each turn uses and who pays: Ngertiin AI, your own sign-in, or a team API key.
 icon: key-round
 ---
 
-Bots reach a model in one of two ways: a member's own sign-in on a computer, or a **team API key** an administrator adds. Both show in the account picker with who pays, so billing never surprises anyone.
+Bots reach a model through the account you pick in the chat, and the picker always shows who pays, so billing never surprises anyone.
+
+<Columns cols={3}>
+  <Card title="Ngertiin AI" icon="sparkles" href="/account/plan-and-billing">
+    Included in your Ngertiin Cloud plan, paid with AI credits. Shows as **Ngertiin AI**.
+  </Card>
+  <Card title="Your own sign-in" icon="user-round" href="/computers/runtimes">
+    Your Claude or ChatGPT plan, or your own key, signed in on a computer.
+  </Card>
+  <Card title="Team API key" icon="key-round">
+    A key an administrator adds for the whole team, on self-hosted team servers.
+  </Card>
+</Columns>
+
+The rest of this page compares your own sign-ins with team API keys.
 
 | | Your own sign-in | Team API key |
 | --- | --- | --- |

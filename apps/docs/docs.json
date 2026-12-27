@@ -2,7 +2,7 @@
   "$schema": "https://mintlify.com/docs.json",
   "theme": "mint",
   "name": "Ngertiin",
-  "description": "Persistent Bots for your organization: chats, Tasks, Projects, Goals and Routine on computers you control.",
+  "description": "Build a team of AI Bots that chat with you, run Tasks on a private cloud computer, and keep Goals and Routines going while you sleep.",
   "colors": {
     "primary": "#C64635",
     "light": "#FF826D",
@@ -40,6 +40,10 @@
   "navbar": {
     "links": [
       {
+        "label": "Pricing",
+        "href": "https://ngerti.in/#pricing"
+      },
+      {
         "label": "Website",
         "href": "https://ngerti.in"
       },
@@ -51,16 +55,21 @@
     "primary": {
       "type": "button",
       "label": "Open Ngertiin",
-      "href": "https://demo.ngerti.in"
+      "href": "https://app.ngerti.in"
     }
   },
   "navigation": {
     "global": {
       "anchors": [
         {
-          "anchor": "Releases",
-          "icon": "tag",
-          "href": "https://github.com/manikandareas/ngerti.in/releases"
+          "anchor": "Join the waitlist",
+          "icon": "sparkles",
+          "href": "https://ngerti.in/#start"
+        },
+        {
+          "anchor": "Support & policies",
+          "icon": "life-buoy",
+          "href": "https://ngerti.in/policies/"
         },
         {
           "anchor": "Report an issue",
@@ -71,7 +80,7 @@
     },
     "tabs": [
       {
-        "tab": "Guides",
+        "tab": "Documentation",
         "icon": "book-open",
         "groups": [
           {
@@ -81,6 +90,7 @@
               "index",
               "get-started/quickstart",
               "get-started/concepts",
+              "get-started/plans-and-pricing",
               "get-started/install",
               "get-started/learning-path"
             ]
@@ -118,39 +128,53 @@
             ]
           },
           {
-            "group": "Computers & runtimes",
+            "group": "Computers & AI",
             "icon": "monitor",
             "pages": [
               "computers/overview",
+              "computers/ngertiin-computers",
               "computers/mac",
               "computers/linux",
-              "computers/ngertiin-computers",
-              "computers/org-runtime",
               "computers/runtimes"
             ]
           },
           {
-            "group": "Account & organization",
-            "icon": "building-2",
+            "group": "Account & billing",
+            "icon": "receipt",
             "pages": [
+              "account/plan-and-billing",
+              "account/usage",
               "account/profile-and-security",
               "account/members",
               "account/ai-providers",
-              "account/usage",
               "account/audit-and-privacy"
+            ]
+          },
+          {
+            "group": "Help",
+            "icon": "life-buoy",
+            "pages": [
+              "reference/faq"
             ]
           }
         ]
       },
       {
-        "tab": "Self-hosting",
+        "tab": "Self-hosted",
         "icon": "server",
         "groups": [
+          {
+            "group": "Start here",
+            "icon": "compass",
+            "pages": [
+              "self-hosting/cloud-vs-self-hosted",
+              "self-hosting/overview"
+            ]
+          },
           {
             "group": "Deploy",
             "icon": "rocket",
             "pages": [
-              "self-hosting/overview",
               "self-hosting/requirements",
               "self-hosting/install",
               "self-hosting/first-run"
@@ -162,7 +186,9 @@
             "pages": [
               "self-hosting/configuration",
               "self-hosting/ngertiin-computers",
-              "self-hosting/topologies"
+              "self-hosting/org-runtime",
+              "self-hosting/topologies",
+              "reference/environment-variables"
             ]
           },
           {
@@ -187,17 +213,16 @@
             "icon": "library",
             "pages": [
               "reference/cli",
-              "reference/environment-variables",
               "reference/error-codes",
               "reference/limits",
               "reference/glossary"
             ]
           },
           {
-            "group": "Help",
-            "icon": "life-buoy",
+            "group": "Releases",
+            "icon": "tag",
             "pages": [
-              "reference/faq"
+              "changelog"
             ]
           }
         ]
@@ -213,13 +238,6 @@
               "developers/architecture",
               "developers/local-development",
               "developers/contributing"
-            ]
-          },
-          {
-            "group": "Releases",
-            "icon": "tag",
-            "pages": [
-              "changelog"
             ]
           }
         ]
@@ -278,6 +296,10 @@
     {
       "source": "/connectors/chat-apps",
       "destination": "/using/marketplace"
+    },
+    {
+      "source": "/computers/org-runtime",
+      "destination": "/self-hosting/org-runtime"
     }
   ],
   "footer": {

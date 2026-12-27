@@ -1,66 +1,84 @@
 ---
 title: Ngertiin documentation
 sidebarTitle: Introduction
-description: Work with persistent Bots that chat with you, run Tasks on computers you control, and keep Goals and Routines going.
+description: Build a team of AI Bots that chat with you, work on a private cloud computer, and keep going while you sleep.
 icon: house
 ---
 
-Ngertiin is a workspace where your organization works with **Bots**: AI coworkers that keep their name, face and instructions, answer you in chat, run **Tasks** on a computer, and keep long-running work going through **Goals** and **Routines**.
+Ngertiin gives you a team of **Bots**: AI coworkers with a name, a face and standing instructions. They answer you in chat, run **Tasks** on a computer, and keep long-running work going through **Goals** and **Routines**, even when your laptop is closed.
 
 <div className="ng-pixel-stage ng-pixel-hero">
   <img src="/images/pixel/hero.svg" alt="Pixel art of Bots working together in a shared workspace" className="ng-pixel" noZoom />
 </div>
 
-Your organization runs its own Ngertiin server. The server keeps accounts, chats, schedules and files. The work itself runs on computers: a cloud computer on your team's server, your organization's shared runtime, or your own Mac or Linux machine.
+You use Ngertiin at [app.ngerti.in](https://app.ngerti.in). Your workspace comes with a private cloud computer and Ngertiin AI, so there is nothing to install and no API key to bring. If you already pay for Claude or ChatGPT, your Bots can use that subscription too.
 
-## Start where you are
+<Info>
+  Ngertiin is in **early access**. Join the waitlist on [ngerti.in](https://ngerti.in/#start). Once you're invited, your first 30 days are free, with no card required. See [Plans & pricing](/get-started/plans-and-pricing).
+</Info>
 
-| You are… | Start here | Then |
-| --- | --- | --- |
-| A member who was just invited | [Quickstart](/get-started/quickstart) | [Home](/using/home), [Tasks & chats](/using/tasks) |
-| Someone who wants Bots to use your own Claude or ChatGPT plan | [Computers overview](/computers/overview) | [Runtimes](/computers/runtimes) |
-| A developer who wants Bots in your repositories | [Flow & Code](/using/flow-and-code) | [Projects](/using/projects) |
-| An administrator setting up your organization | [Self-hosting overview](/self-hosting/overview) | [Members](/account/members), [AI providers](/account/ai-providers) |
-| A contributor to Ngertiin itself | [Architecture](/developers/architecture) | [Local development](/developers/local-development) |
-
-Not sure? Follow the [Learning path](/get-started/learning-path).
-
-## Explore the guides
+## Start here
 
 <Columns cols={3}>
-  <Card title="Get started" icon="rocket" href="/get-started/quickstart">
-    Sign in, meet your first Bot and finish a Task in a few minutes.
+  <Card title="Quickstart" icon="zap" href="/get-started/quickstart">
+    From invitation to your first finished Task in a few minutes.
   </Card>
-  <Card title="Everyday work" icon="messages-square" href="/using/home">
-    Home, Tasks, Bots, Inbox, Board, Goals and Routines.
+  <Card title="Concepts" icon="shapes" href="/get-started/concepts">
+    Bots, Tasks, Goals, Routines and computers on one page.
   </Card>
-  <Card title="Flow & Code" icon="git-branch" href="/using/flow-and-code">
-    Switch between everyday chats and a full coding workspace.
-  </Card>
-  <Card title="Make Bots yours" icon="sparkles" href="/using/marketplace">
-    Marketplace apps, Skills, memories, instructions and website logins.
-  </Card>
-  <Card title="Computers & runtimes" icon="monitor" href="/computers/overview">
-    Choose where Tasks run and which AI account they use.
-  </Card>
-  <Card title="Account & organization" icon="building-2" href="/account/members">
-    Members, AI providers, usage, audit log and privacy.
+  <Card title="Plans & pricing" icon="badge-dollar-sign" href="/get-started/plans-and-pricing">
+    What your plan includes, and what happens when it runs out.
   </Card>
 </Columns>
 
-## Run and extend Ngertiin
+## What your Bots can do
 
 <Columns cols={2}>
-  <Card title="Self-hosting" icon="server" href="/self-hosting/overview">
-    Run Ngertiin for your organization on one Linux server with Docker Compose.
+  <Card title="Chat and hand off work" icon="messages-square" href="/using/tasks">
+    Ask in plain words. Each request becomes a Task with its own conversation, files and approvals.
   </Card>
-  <Card title="CLI reference" icon="terminal" href="/reference/cli">
-    Every `ngertiin` command, for the terminal and for scripts.
+  <Card title="Work while you're away" icon="alarm-clock" href="/using/routine">
+    Routines start work on a schedule or an event, and Goals keep a Bot on an outcome for days.
+  </Card>
+  <Card title="Brief you first" icon="sunrise" href="/using/proactive-bots">
+    Your Chief of Staff sends updates and asks when something needs you.
+  </Card>
+  <Card title="Write and ship code" icon="git-branch" href="/using/flow-and-code">
+    Switch to Code for files, diffs and a terminal beside the chat.
+  </Card>
+  <Card title="Plan on a Board" icon="kanban" href="/using/board">
+    Queue tickets for Bots. Moving one into an auto-start column puts its Bot to work.
+  </Card>
+  <Card title="Connect your apps" icon="store" href="/using/marketplace">
+    GitHub, Linear, Google and more, plus Skills and ready-made Bot Templates.
+  </Card>
+</Columns>
+
+## Find your way
+
+| You want to… | Read |
+| --- | --- |
+| Get started today | [Quickstart](/get-started/quickstart), then [Home](/using/home) and [Tasks & chats](/using/tasks) |
+| Use your own Claude or ChatGPT plan | [Computers overview](/computers/overview), then [Runtimes](/computers/runtimes) |
+| Let Bots work in your repositories | [Flow & Code](/using/flow-and-code), then [Projects](/using/projects) |
+| Check your hours, credits or bill | [Plan & billing](/account/plan-and-billing), then [Usage](/account/usage) |
+| Follow an ordered route | [Learning path](/get-started/learning-path) |
+
+## Prefer your own server?
+
+Ngertiin is open source. You can run the whole platform on your own Linux server instead of using the hosted service.
+
+<Columns cols={2}>
+  <Card title="Cloud or self-hosted?" icon="scale" href="/self-hosting/cloud-vs-self-hosted">
+    Compare the two before you decide.
+  </Card>
+  <Card title="Self-hosting guide" icon="server" href="/self-hosting/overview">
+    Deploy, configure and operate Ngertiin with Docker Compose.
   </Card>
 </Columns>
 
 ## Help and feedback
 
 - Search these docs with <kbd>⌘</kbd> <kbd>K</kbd>. The page menu copies any page as Markdown or opens it in ChatGPT or Claude.
-- Stuck? Read the [FAQ](/reference/faq) or look up an error in [Error codes](/reference/error-codes).
-- Report bugs at [GitHub Issues](https://github.com/manikandareas/ngerti.in/issues). Never attach `.env` files, tokens or private chat transcripts.
+- Stuck? Read the [FAQ](/reference/faq), look up an error in [Error codes](/reference/error-codes), or contact support from [Support & policies](https://ngerti.in/policies/).
+- Report bugs at [GitHub Issues](https://github.com/manikandareas/ngerti.in/issues). Never attach tokens, sign-in codes or private chat transcripts.

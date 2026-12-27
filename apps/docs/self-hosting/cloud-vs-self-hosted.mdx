@@ -1,0 +1,50 @@
+---
+title: Cloud or self-hosted?
+description: Compare the hosted Ngertiin at app.ngerti.in with running the open-source platform on your own server.
+icon: scale
+---
+
+Ngertiin comes two ways. **Ngertiin Cloud** is the hosted workspace at [app.ngerti.in](https://app.ngerti.in), with a cloud computer and AI included. **Self-hosted** is the same open-source platform running on a Linux server you control. The features you use every day are the same in both.
+
+<div className="ng-pixel-stage">
+  <img src="/images/pixel/self-hosting.svg" alt="A Bot tending its own server" className="ng-pixel" noZoom />
+</div>
+
+## Side by side
+
+| | Ngertiin Cloud | Self-hosted |
+| --- | --- | --- |
+| **Who it's for** | One person who wants a Bot team today | Teams and organizations that want everything on their own infrastructure |
+| **Setup** | Accept an invitation and sign in | Install the Docker Compose stack on a Linux server |
+| **Price** | Rp149.000 a month, first 30 days free. See [Plans & pricing](/get-started/plans-and-pricing) | Free under Apache-2.0. You pay for your servers and AI accounts |
+| **Cloud computer** | Included: 60 Computer hours a month | Runs on your server, sized by you |
+| **AI** | Ngertiin AI included: 150 credits a month, or your own subscription | Your own subscriptions, or API keys your administrators add |
+| **Members** | One private workspace | Invite members with roles, shared org runtime, team API keys |
+| **Data** | Stored by Ngertiin with its cloud providers | Stays on your server |
+| **Upgrades and backups** | Handled for you | You run them. See [Upgrades](/self-hosting/upgrades) and [Backups](/self-hosting/backups) |
+| **Support** | Email support | Community, through [GitHub Issues](https://github.com/manikandareas/ngerti.in/issues), best effort |
+
+## Choose Cloud when
+
+- You want to start in minutes, with nothing to install or maintain.
+- You don't have an API key or a spare server, and want AI and a cloud computer included.
+- You work alone, or as a one-person company.
+
+## Choose self-hosted when
+
+- Your data has to stay on infrastructure you own.
+- You run Ngertiin for a team, with roles, a shared org runtime and team API keys.
+- You want to change the platform itself, or run it in your own network.
+
+<Columns cols={2}>
+  <Card title="Start on Cloud" icon="cloud" href="/get-started/quickstart">
+    Join the waitlist and sign in at app.ngerti.in.
+  </Card>
+  <Card title="Self-host Ngertiin" icon="server" href="/self-hosting/overview">
+    What you run, and the order to set it up in.
+  </Card>
+</Columns>
+
+<Note>
+  Everything under **Documentation** applies to both. Where a page mentions roles, administrators, team API keys or the org runtime, that part is for team servers, which today means self-hosted.
+</Note>

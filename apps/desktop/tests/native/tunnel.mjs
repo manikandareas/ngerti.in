@@ -36,6 +36,27 @@ async function probe({ step, userId, deviceId, teamId, unavailable, name, downlo
   check(
     owner && !owner.box && owner.userId === userId && (await isActiveTeamMember(userId, teamId)),
   );
+  if (step === "harness") {
+    // Registration precedes CLI discovery, login probes and OpenAB startup.
+    // Wait for the actual user-selected local harness, never a remote fallback.
+    const deadline = Date.now() + 60000;
+    while (Date.now() < deadline) {
+      const current = (await presence.get(userId, deviceId))?.status;
+      report("full-mode");
+      check(current?.mode === "full_runtime" && current.localExec);
+      const agent = current.agents?.opencode;
+      report("local-provider");
+      if (agent) {
+        report("local-provider-version");
+        check(agent.version === "opencode 2.0.0");
+        report("local-provider-login");
+        check(agent.cli?.installed && agent.cli.loggedIn);
+        return;
+      }
+      await Bun.sleep(250);
+    }
+    throw Error();
+  }
   check(["bridge", "disabled", "full"].includes(step) && /^[a-f0-9-]{36}$/.test(name));
   const status = (await presence.get(userId, deviceId))?.status;
   const full = step === "full";
@@ -240,7 +261,10 @@ process.on("message", async (message) => {
   active = true;
   let stage = "access";
   try {
-    const result = await probe(message, (value) => {
+    const handle = message.step?.startsWith("box-")
+      ? (await import("./remote-box.mjs")).remoteBox
+      : probe;
+    const result = await handle(message, (value) => {
       stage = value;
     });
     process.send({ probe: "ok", missingBrowser: !!result?.missingBrowser });

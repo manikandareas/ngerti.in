@@ -68,6 +68,9 @@ export function ThisComputerCard({
   const cuaActive = liveCuaActive || status?.cuaLeaseActive === true
   const cliConflict = status?.phase === 'cli-conflict' && status.cliConflict?.detected
 
+  const sharesCliId = Boolean(
+    status?.deviceId && status.deviceId === status.cliConflict?.cliDeviceId,
+  )
   const running = status?.phase === 'running' && activeMode !== 'client_only'
   const controls = useQuery({
     queryKey: ['desktop-controls', userId, teamId, activeMode, status?.deviceId],
@@ -128,12 +131,14 @@ export function ThisComputerCard({
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-warning" />
           <div className="min-w-0 flex-1">
             <p className="font-medium text-main">
-              {t('Ngertiin CLI is already active on this computer')}
+              {sharesCliId
+                ? t('Desktop and CLI share this device ID')
+                : t('Ngertiin CLI is already active on this computer')}
             </p>
             <p className="mt-0.5 text-[12px] text-tertiary">
-              {t(
-                'Desktop paused starting its tunnel so it does not silently disconnect your CLI session. Choose whether to take over with Desktop or keep using CLI.',
-              )}
+              {sharesCliId
+                ? t('Starting Desktop can disconnect the CLI session on this device.')
+                : t('The CLI has its own device ID. Starting Desktop keeps the CLI connected.')}
             </p>
             <div className="mt-2.5 flex flex-wrap gap-2">
               <Button
@@ -147,7 +152,7 @@ export function ThisComputerCard({
                   })
                 }
               >
-                {t('Use Desktop (take over)')}
+                {sharesCliId ? t('Use Desktop (take over)') : t('Start Desktop too')}
               </Button>
               <Button
                 variant="secondary"
@@ -155,7 +160,7 @@ export function ThisComputerCard({
                 disabled={modeMutation.isPending}
                 onClick={() => modeMutation.mutate({ action: 'set_mode', mode: 'client_only' })}
               >
-                {t('Keep CLI active (Thin Client)')}
+                {t('Stay in Thin Client mode')}
               </Button>
             </div>
           </div>

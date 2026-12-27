@@ -154,13 +154,8 @@ export async function stopChild(child: Bun.Subprocess) {
   }
 }
 
-export async function backend(
-  folder: string,
-  owned: Bun.Subprocess[],
-  login?: { issuer: string; secret: string },
-) {
+export async function disposableDatabase(folder: string, owned: Bun.Subprocess[]) {
   const bin = await mongoServer(folder);
-  const { ca, cert, key } = await testCertificate(folder);
   const db = join(folder, "db");
   await mkdir(db);
   const dbPort = await freePort();
@@ -223,6 +218,16 @@ export async function backend(
     ],
     env,
   );
+  return { server, env };
+}
+
+export async function backend(
+  folder: string,
+  owned: Bun.Subprocess[],
+  login?: { issuer: string; secret: string },
+) {
+  const { server, env } = await disposableDatabase(folder, owned);
+  const { ca, cert, key } = await testCertificate(folder);
   const port = await freePort();
   const origin = `https://127.0.0.1:${port}`;
   const uiPort = await freePort();
@@ -247,6 +252,7 @@ export async function backend(
       NGERTIIN_BIND_HOST: "127.0.0.1",
       NGERTIIN_LOCAL_STACK: "true",
       NGERTIIN_TEST_TUNNEL: "1",
+      NGERTIIN_TEST_BOX: process.env.NGERTIIN_TEST_BOX,
       NGERTIIN_JWT_SECRET: randomBytes(32).toString("hex"),
       LINODE_BYOK_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
       ...(login

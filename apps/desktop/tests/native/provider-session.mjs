@@ -71,8 +71,21 @@ export async function exerciseSession({ launch, env, context, modelServer, step 
     const pair = pending.get(msg.id);
     if (!pair) return;
     pending.delete(msg.id);
-    if (msg.error) pair.reject(Error());
-    else pair.resolve(msg.result);
+    if (msg.error) {
+      // Do not expose vendor messages, arguments, paths or API keys.
+      const detail = String(msg.error.message ?? "");
+      const reason = detail.includes("could not complete the turn")
+        ? "turn failure"
+        : detail.includes("outcome of this Muse Code turn")
+          ? "interrupted"
+          : detail.includes("verify the selected model")
+            ? "model check"
+            : detail.includes("requires text input")
+              ? "input"
+              : "RPC error";
+      console.error("Adapter request stage", reason);
+      pair.reject(Error());
+    } else pair.resolve(msg.result);
   });
   async function request(method, params) {
     const id = ++next;
@@ -114,7 +127,10 @@ export async function exerciseSession({ launch, env, context, modelServer, step 
       response = "";
       const text = modelServer.prepare(kind);
       const result = await prompt(text);
-      if (result.stopReason !== "end_turn" || !response.includes("offline-verified")) throw Error();
+      step("turn termination");
+      if (result.stopReason !== "end_turn") throw Error();
+      step("model content");
+      if (!response.includes("offline-verified")) throw Error();
       step("model, key and attachment");
       modelServer.verify();
     }

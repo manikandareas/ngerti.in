@@ -4,14 +4,7 @@ import { desktop, run } from "./toolchain";
 
 type Execute = (script: string, ...args: unknown[]) => Promise<unknown>;
 
-export async function installedScreen(
-  app: string,
-  teamId: string,
-  execute: Execute,
-  runAsync: Execute,
-) {
-  // This flag is set only for a disposable runner desktop or isolated Xvfb.
-  if (process.env.NGERTIIN_TEST_DISPLAY !== "1") return;
+export async function viewerScript() {
   const fixture = join(desktop, "tests/native");
   const result = await Bun.build({
     entrypoints: [join(fixture, "viewer.mjs")],
@@ -21,7 +14,19 @@ export async function installedScreen(
   });
   if (!result.success || result.outputs.length !== 1)
     throw new Error("Could not bundle the test viewer.");
-  const bundle = await result.outputs[0].text();
+  return result.outputs[0].text();
+}
+
+export async function installedScreen(
+  app: string,
+  teamId: string,
+  execute: Execute,
+  runAsync: Execute,
+) {
+  // This flag is set only for a disposable runner desktop or isolated Xvfb.
+  if (process.env.NGERTIIN_TEST_DISPLAY !== "1") return;
+  const fixture = join(desktop, "tests/native");
+  const bundle = await viewerScript();
   const h264 = await runAsync(`${bundle}
     return await window.installedDisplay.decode();`);
   console.log("Decoded two synthetic Open H.264 rectangles in noVNC", h264 === true);

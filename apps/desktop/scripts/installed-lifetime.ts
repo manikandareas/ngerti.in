@@ -5,6 +5,8 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { freePort, stopChild, until } from "./installed-fixture";
 
+import { checkInstalledJobs, jobEnvironment } from "./installed-jobs";
+
 export async function checkRuntimeLifetime(runtime: string, folder: string) {
   const home = join(folder, "Runtime lifetime");
   await mkdir(home);
@@ -25,6 +27,7 @@ inherit_env = []
     const port = await freePort();
     const host = `127.0.0.1:${port}`;
     const env = {
+      ...jobEnvironment(runtime, node, home),
       HOME: home,
       USERPROFILE: home,
       TEMP: home,
@@ -53,13 +56,19 @@ inherit_env = []
         .then((r) => r.status < 500)
         .catch(() => false);
     };
-    return { child, diagnostic, ready };
+    return {
+      child,
+      diagnostic,
+      ready,
+      jobs: () => checkInstalledJobs(host, env.OPENAB_ACP_CONTROL_KEY, node, home),
+    };
   }
   for (let index = 0; index < 2; index++) {
     const active = await start();
     try {
       await until("a live packaged runtime", active.ready, 25000);
       if (index === 0) {
+        await active.jobs();
         const second = await start();
         try {
           await until(

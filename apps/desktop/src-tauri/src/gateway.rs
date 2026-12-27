@@ -1,7 +1,7 @@
 use crate::desktop_session::DesktopSession;
 use crate::local_runtime::{
-    CuaControl, DesktopMode, LocalRuntime, ModePreference, Session as RuntimeSession,
-    detect_cli_conflict,
+    CliConflict, CuaControl, DesktopMode, LocalRuntime, ModePreference, Session as RuntimeSession,
+    cli_identity,
 };
 use crate::local_sessions::{
     LocalSessions, Output as LocalSessionOutput, Query as LocalSessionQuery,
@@ -52,6 +52,8 @@ pub struct Gateway {
     pub local_runtime: Arc<Mutex<LocalRuntime>>,
     pub cua: Arc<CuaControl>,
     pub downloads: reqwest::Client,
+    #[cfg(target_os = "linux")]
+    pub(crate) download_names: Arc<crate::download_names::DownloadNames>,
     pub local_setup: Arc<Mutex<LocalSetup>>,
     pub local_setup_available: bool,
 }
@@ -84,6 +86,8 @@ struct GatewayState {
     tray_session: Mutex<TraySession>,
     workspace_html: Arc<HtmlPreviews>,
     local_files: LocalFiles,
+    #[cfg(target_os = "linux")]
+    download_names: Arc<crate::download_names::DownloadNames>,
 }
 
 enum TraySession {
@@ -199,6 +203,8 @@ pub async fn start(
         tray_session: Mutex::new(TraySession::Unobserved),
         workspace_html: Arc::new(HtmlPreviews::default()),
         local_files: LocalFiles::default(),
+        #[cfg(target_os = "linux")]
+        download_names: Arc::default(),
     });
     let router = Router::new().fallback(handle).with_state(state.clone());
     let cancellation = shutdown.clone();
@@ -212,6 +218,8 @@ pub async fn start(
         state,
         cua,
         downloads,
+        #[cfg(target_os = "linux")]
+        download_names: state.download_names.clone(),
         origin,
         workspace_web_base_url,
         shutdown,
@@ -754,7 +762,15 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             )
             .await
         {
-            Ok(response) => response,
+            Ok(response) => {
+                #[cfg(target_os = "linux")]
+                if response.status().is_success() {
+                    state
+                        .download_names
+                        .remember(request.uri(), response.headers());
+                }
+                response
+            }
             Err(status) => status.into_response(),
         };
     }
@@ -1211,6 +1227,46 @@ async fn mac_permissions(bundle: &Path, body: &[u8]) -> Response {
     }
 }
 
+// Look up the effective CLI device on this account. The CLI replaces its
+// launcher with Node, so neither an executable name nor a process list can
+// identify its tunnel. An existing shared id always requires an explicit choice.
+async fn cli_conflict(
+    state: &GatewayState,
+    home: &Path,
+    owner: &RuntimeSession,
+) -> Option<CliConflict> {
+    #[derive(serde::Deserialize)]
+    struct Devices {
+        devices: Vec<Computer>,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Computer {
+        device_id: String,
+        online: bool,
+    }
+    let id = match cli_identity(owner) {
+        Some(id) => id,
+        None => state.project_folders.cli_device_id().await?.to_owned(),
+    };
+    let same = crate::local_runtime::device_id(home, owner).as_ref() == Some(&id);
+    let online = workspace_json::<Devices>(
+        state,
+        Method::GET,
+        "/agent/devices",
+        StatusCode::OK,
+        owner.cookie.clone(),
+        None,
+    )
+    .await
+    .is_some_and(|list| list.devices.iter().any(|d| d.device_id == id && d.online));
+    (same || online).then_some(CliConflict {
+        detected: true,
+        cli_device_id: Some(id),
+        cli_running: online,
+    })
+}
+
 async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> Response {
     if request.method() != Method::POST {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
@@ -1396,13 +1452,12 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
     // explicitly chose to take over.
     let conflict = if target_mode != DesktopMode::ClientOnly && !command.force_takeover {
         drop(runtime);
-        let cli_id = state.project_folders.cli_device_id().await;
-        let conflict = detect_cli_conflict(&home, &session, cli_id).await;
+        let conflict = cli_conflict(state, &home, &session).await;
         runtime = match current().await {
             Ok(runtime) => runtime,
             Err(response) => return response,
         };
-        conflict.detected.then_some(conflict)
+        conflict
     } else {
         None
     };
@@ -1622,9 +1677,10 @@ async fn workspace_json<T: DeserializeOwned>(
         result = async {
             let mut reply = request.send().await.ok()?;
             if reply.status() != status { return None; }
+            let limit = if path == "/agent/devices" { 1024 * 1024 } else { 8192 };
             let mut bytes = Vec::new();
             while let Some(chunk) = reply.chunk().await.ok()? {
-                if bytes.len() + chunk.len() > 8192 { return None; }
+                if bytes.len() + chunk.len() > limit { return None; }
                 bytes.extend_from_slice(&chunk);
             }
             serde_json::from_slice(&bytes).ok()
@@ -2015,6 +2071,10 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
         state.session.remote.invalidate(access).await;
     }
     let mut headers = reply.headers().clone();
+    #[cfg(target_os = "linux")]
+    if workspace && path.starts_with("/_workspace/file-bytes/") && status.is_success() {
+        state.download_names.remember(&parts.uri, &headers);
+    }
     clean_headers(&mut headers);
     headers.remove(header::ACCESS_CONTROL_ALLOW_ORIGIN);
     let workspace_cookies: Vec<_> = if workspace {

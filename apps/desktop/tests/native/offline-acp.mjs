@@ -9,17 +9,27 @@ import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 
 const args = process.argv.slice(2);
+// Report only reached stages in this temporary test executable's directory.
+function mark(stage) {
+  if (/^opencode(?:\.exe)?$/.test(basename(process.execPath))) {
+    writeFileSync(join(dirname(process.execPath), `.test-${stage}`), stage);
+  }
+}
+
 if (args[0] === "--version") {
+  mark("version");
   console.log("2.0.0");
   process.exit(0);
 }
 if (args[0] === "auth" && args[1] === "list") {
+  mark("auth");
   console.log(
     JSON.stringify([{ name: "Installed offline fixture", connections: [{ name: "Synthetic" }] }]),
   );
   process.exit(0);
 }
 if (args[0] !== "acp") process.exit(2);
+mark("acp");
 const send = (body) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...body })}\n`);
 const respond = (id, result) => send({ id, result });
 const text = (sessionId, content) =>
@@ -148,6 +158,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     continue;
   }
   if (method === "initialize") {
+    mark("init");
     respond(id, {
       protocolVersion: 1,
       agentCapabilities: {
@@ -159,6 +170,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       authMethods: [],
     });
   } else if (["session/new", "session/load", "session/resume"].includes(method)) {
+    mark("session");
     const sessionId = params.sessionId ?? randomUUID();
     if (method !== "session/new") resumed.add(sessionId);
     tools.set(
@@ -181,6 +193,7 @@ for await (const line of createInterface({ input: process.stdin })) {
       ],
     });
   } else if (method === "session/prompt" && sessions.has(params.sessionId)) {
+    mark("prompt");
     const sessionId = params.sessionId;
     const payload =
       params.prompt
@@ -249,9 +262,7 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
   } else if (method === "session/cancel") {
     if (prompts.has(params.sessionId)) {
-      if (process.execPath.endsWith("opencode") || process.execPath.endsWith("opencode.exe")) {
-        writeFileSync(join(dirname(process.execPath), ".test-cancelled"), "cancelled");
-      }
+      mark("cancelled");
       end(params.sessionId, "cancelled");
     }
     if (id !== undefined) respond(id, {});

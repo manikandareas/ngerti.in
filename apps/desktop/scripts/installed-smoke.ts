@@ -1,17 +1,22 @@
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
-import { delimiter, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { packagedApp } from "./install-package";
+import { checkRemoteBox } from "./installed-box";
+import { checkCli } from "./installed-cli";
 import { checkDownload } from "./installed-download";
 import { backend, freePort, stopChild, until } from "./installed-fixture";
 import { checkRuntimeLifetime } from "./installed-lifetime";
 import { enrollFactor } from "./installed-mfa";
+import { offlineProvider } from "./installed-offline";
 import { checkTasks } from "./installed-project";
 import { installedScreen } from "./installed-screen";
 import { checkSessions } from "./installed-sessions";
+import { linuxShell } from "./installed-shell";
 import { afterShutdown, checkUpgrade } from "./installed-upgrade";
 import { runner, verifiedCandidate } from "./preview-exchange";
+import { prepareHome } from "./profile";
 import { desktop, run } from "./toolchain";
 import { fingerprint, installer, verifyInstalled } from "./verify-package";
 
@@ -214,27 +219,10 @@ async function checkMac(app: string, fixture: Fixture, previousCookie?: string) 
 }
 
 async function checkWebview(app: string, fixture: Fixture) {
-  const bin = join(folder, ".local", "bin");
-  await mkdir(bin, { recursive: true });
-  const program = join(bin, windows ? "opencode.exe" : "opencode");
-  await run(
-    [
-      process.execPath,
-      "build",
-      "--compile",
-      "--no-compile-autoload-dotenv",
-      "--no-compile-autoload-bunfig",
-      join(desktop, "tests/native/offline-acp.mjs"),
-      "--outfile",
-      program,
-    ],
-    folder,
-  );
-  // A Windows process can supply "Path" instead of "PATH". Spreading
-  // process.env loses case-insensitive lookup. Never emit both keys.
-  const searchPath = Object.keys(env).find((key) => key.toUpperCase() === "PATH");
-  if (!searchPath || !env[searchPath]) throw Error("Missing test executable search path.");
-  env[searchPath] = bin + delimiter + env[searchPath];
+  const bin = await offlineProvider(folder, env);
+  const cli = prepareHome(join(folder, "Standalone CLI"));
+  env.NGERTIIN_AGENT_HOME = cli;
+  const shell = await linuxShell(folder, owned);
   const nativeDriver = process.env.NGERTIIN_TEST_NATIVE_DRIVER;
   const port = await freePort();
   const nativePort = await freePort();
@@ -427,6 +415,36 @@ async function checkWebview(app: string, fixture: Fixture) {
     if (!ok) throw new Error("The window icon did not survive a change and reset.");
   };
   let importsVerified = false;
+  const failed = new Set<string>();
+  async function independently(name: string, check: () => Promise<unknown>) {
+    if (failed.has(name)) return;
+    try {
+      await check();
+    } catch (err) {
+      failed.add(name);
+      // Only these test-owned stages may be reported. Never print request
+      // payloads, paths, OS error messages or native observations.
+      const stage =
+        err instanceof Error &&
+        /^(Installed [a-z]+ failed at [a-zA-Z -]+\.|Task browser failed at [a-zA-Z -]+\.|The installed tunnel failed the [a-z_-]+ check\.|Timed out waiting for the [A-Za-z -]+ action\.)$/.test(
+          err.message,
+        )
+          ? err.message
+          : "Check did not complete.";
+      const origin =
+        err instanceof Error ? err.stack?.match(/installed-[a-z-]+\.ts:\d+:\d+/g)?.slice(0, 3) : [];
+      console.error("Installed check failed", name, stage, origin);
+      if (name === "conversation") {
+        const markers = ["version", "auth", "acp", "init", "session", "prompt", "cancelled"];
+        const reached = await Promise.all(
+          markers.map(
+            async (item) => (await Bun.file(join(bin, `.test-${item}`)).exists()) && item,
+          ),
+        );
+        console.error("Offline CLI stages", reached.filter(Boolean));
+      }
+    }
+  }
   const first = await start();
   let teamId: string;
   try {
@@ -448,6 +466,10 @@ async function checkWebview(app: string, fixture: Fixture) {
     );
     await first.mode();
     await verifyIcon(first, false);
+    await shell?.(first, teamId);
+    await independently("remote Box", () =>
+      checkRemoteBox(folder, teamId, fixture.testTunnel, first.evaluate, first.runAsync),
+    );
     const checkSwitched = await checkSessions(first.runAsync, folder, teamId).catch((error) => {
       // Independent mode, transfer and terminal tests must still run. Keep
       // any failure fatal, including a reader missing from the installation.
@@ -583,17 +605,31 @@ echo 'Created preview'
       if (cycle === 0) await checkProject(true);
       await tunnel(cycle === 0 ? "bridge" : "disabled");
       await first.mode("full_local_runtime");
-      for (const scenario of cycle === 0
-        ? ["stream", "attachment", "stop", "deny", "allow", "tracking", "dm", "group"]
-        : ["restart"])
-        await exercise(scenario);
-      const projectId = await checkProject(false);
-      if (cycle === 0)
-        reopenTasks = await checkTasks(first.runAsync, teamId, project, projectId, browser);
-      else await reopenTasks?.();
+      await independently("conversation", async () => {
+        const scope = await first.runAsync(`
+          const {deviceId} = await window.ngertiinDesktop.localRuntime("status");
+          const {id:userId} = await (await fetch("/_workspace/auth/me",{headers:{"x-ngertiin-client":"workspace"}})).json();
+          return {userId,deviceId};
+        `);
+        await fixture.testTunnel({ ...scope, teamId, step: "harness" });
+        console.log("Verified the installed local CLI, login and OpenAB registration.");
+        for (const scenario of cycle === 0
+          ? ["stream", "attachment", "stop", "deny", "allow", "tracking", "dm", "group"]
+          : ["restart"])
+          await exercise(scenario);
+      });
+      await independently("projects", async () => {
+        const projectId = await checkProject(false);
+        if (cycle === 0)
+          reopenTasks = await checkTasks(first.runAsync, teamId, project, projectId, browser);
+        else await reopenTasks?.();
+      });
       if (cycle === 0) await tunnel("full");
-      if (cycle === 0) await installedScreen(app, teamId, first.evaluate, first.runAsync);
-      if (cycle === 1) {
+      if (cycle === 0)
+        await independently("personal screen", () =>
+          installedScreen(app, teamId, first.evaluate, first.runAsync),
+        );
+      if (cycle === 1 && !failed.has("conversation") && !failed.has("projects")) {
         const workspace = await readFile(join(desktop, "tests/native/workspace.mjs"), "utf8");
         const result = await first.runAsync(
           `${workspace}
@@ -607,6 +643,16 @@ return await window.testWorkspace(arguments[0]);`,
       }
       await first.mode("client_only");
     }
+    await independently("standalone CLI", () =>
+      checkCli(
+        first,
+        folder,
+        join(destination, windows ? "" : "usr/lib/Ngertiin", "local-runtime"),
+        cli,
+        fixture.origin,
+      ),
+    );
+    await first.mode("client_only");
     await first.mode("device_bridge");
     await first.login("two@example.test");
     await checkSwitched?.();
@@ -630,6 +676,7 @@ return await window.testWorkspace(arguments[0]);`,
     await second.close();
   }
   if (checkVersions) await checkUpgrade(folder, fixture, teamId, start, prepare);
+  if (failed.size) throw Error(`Installed checks failed for ${[...failed].join(", ")}`);
   if (!importsVerified) throw Error("Installed session import or setup sync failed.");
 }
 

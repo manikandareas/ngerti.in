@@ -100,13 +100,13 @@ async function decode() {
 }
 
 let stream;
-async function open(teamId) {
+async function open(teamId, box = false) {
   const { devices } = await window.api.boxListDevices({ teamId });
-  const device = devices.find((item) => item.online && !item.box && item.desktopRuntimeId);
+  const device = devices.find((item) => item.online && !!item.box === box && item.desktopRuntimeId);
   if (!device) return false;
   const sessionId = `runtime/${device.desktopRuntimeId}`;
   const { display } = await window.api.openSessionDesktop(teamId, sessionId);
-  if (display !== 0) throw new Error("Expected a personal screen.");
+  if (display !== (box ? 7 : 0)) throw new Error("Unexpected desktop source.");
   const target = mount();
   const channel = new IpcVncChannel(crypto.randomUUID()).open({ teamId, sessionId, display });
   const view = new RFB(target, channel, { shared: true });
@@ -162,6 +162,7 @@ window.installedDisplay = {
     return count;
   },
   control: (owner) => stream.channel.control(owner),
+  point: () => stream.channel.send(new Uint8Array([5, 0, 0, 44, 0, 66])),
   close: () => {
     stream?.view.disconnect();
     stream?.channel.close();

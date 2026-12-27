@@ -441,7 +441,8 @@ pub(super) fn start(
     let (writer, mut writes) = mpsc::channel::<PtyCommand>(64);
     let control = Arc::downgrade(&console);
     tokio::task::spawn_blocking(move || {
-        let mut ready = StdInstant::now() + StdDuration::from_millis(250);
+        let mut ready = StdInstant::now() + StdDuration::from_millis(350);
+        let mut last_input: Option<StdInstant> = None;
         while let Some(command) = writes.blocking_recv() {
             if writes.is_closed() {
                 break;
@@ -452,9 +453,29 @@ pub(super) fn start(
                     if now < ready {
                         std::thread::sleep(ready - now);
                     }
-                    if writes.is_closed() || input.write_all(text.as_bytes()).is_err() {
+                    if writes.is_closed() {
                         break;
                     }
+                    // MSYS can lose the leading key when several key-down
+                    // events arrive together on its first console read. Give
+                    // it a separate read for that key after a pause or resize.
+                    // Never split a VT sequence, UTF-8 scalar or control key.
+                    let mut bytes = text.as_bytes();
+                    if bytes.len() > 1
+                        && bytes[0].is_ascii_graphic()
+                        && last_input
+                            .is_none_or(|last| last.elapsed() >= StdDuration::from_millis(160))
+                    {
+                        if input.write_all(&bytes[..1]).is_err() {
+                            break;
+                        }
+                        bytes = &bytes[1..];
+                        std::thread::sleep(StdDuration::from_millis(35));
+                    }
+                    if writes.is_closed() || input.write_all(bytes).is_err() {
+                        break;
+                    }
+                    last_input = Some(StdInstant::now());
                 }
                 PtyCommand::Resize { rows, cols } => {
                     let Some(pty) = control.upgrade() else {
@@ -467,7 +488,8 @@ pub(super) fn start(
                     assert!(hr >= 0, "ResizePseudoConsole returned {hr:#x}");
                     // A transient resize failure must not end a shell.
                     if hr >= 0 {
-                        ready = ready.max(StdInstant::now() + StdDuration::from_millis(120));
+                        ready = ready.max(StdInstant::now() + StdDuration::from_millis(180));
+                        last_input = None;
                     }
                 }
                 PtyCommand::Ack(_) => unreachable!(),
@@ -665,12 +687,12 @@ mod tests {
         let _serial = super::super::super::runtime_login::TEST_GUARD.lock().await;
         // Input immediately after resize used to intermittently drop a key.
         // Exercise independent console processes, not a retry after failure.
-        for _ in 0..4 {
-            resized_shell().await;
+        for count in 0..16 {
+            resized_shell(count).await;
         }
     }
 
-    async fn resized_shell() {
+    async fn resized_shell(count: usize) {
         let root = env::temp_dir().join(format!("Terminal 日本語 {}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
         env::set_var("OPENAB_RUNTIME_TERMINAL_CWD", &root);
@@ -714,9 +736,11 @@ mod tests {
         })
         .await
         .expect("Missing interactive shell prompt");
-        params["rows"] = json!(36);
-        params["cols"] = json!(99);
-        first.request("/resize", &params, out.clone()).unwrap();
+        for index in 0..=count % 4 {
+            params["rows"] = json!(36 + index);
+            params["cols"] = json!(99 + index);
+            first.request("/resize", &params, out.clone()).unwrap();
+        }
         first.request("/detach", &params, out).unwrap();
         let mut reader = Terminals::new();
         let (next, mut replay) = mpsc::unbounded_channel();

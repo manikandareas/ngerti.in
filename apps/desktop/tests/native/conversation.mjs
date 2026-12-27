@@ -43,6 +43,15 @@ window.testConversation = async (teamId, runtimeId, scenario, previous) => {
   const settled = (sid, result, previousReply) =>
     wait("saved response", async () => {
       const chat = await get(sid);
+      stage = chat.activeRun
+        ? "waiting for run"
+        : chat.runtimeId !== runtimeId
+          ? "runtime selection"
+          : chat.messages.at(-1)?.role !== "assistant"
+            ? "missing assistant"
+            : chat.messages.at(-1).id === previousReply
+              ? "no new response"
+              : "response content";
       return (
         !chat.activeRun &&
         chat.runtimeId === runtimeId &&

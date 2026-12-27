@@ -159,6 +159,9 @@ async function check(provider) {
       probe.version,
       "with local model responses, attachment reference, one-time refusal and approval, active cancellation and process restart.",
     );
+  } catch (error) {
+    console.error("Model endpoint stages", modelServer.stages());
+    throw error;
   } finally {
     modelServer.close();
   }

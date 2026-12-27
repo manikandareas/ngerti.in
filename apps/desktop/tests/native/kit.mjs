@@ -38,6 +38,7 @@ const inputs = new Set([
     "allow-screen.ps1",
     "allow-screen.sh",
     "conversation.mjs",
+    "linux-shell.py",
     "offline-acp.mjs",
     "tunnel.mjs",
     "workspace.mjs",
@@ -45,7 +46,9 @@ const inputs = new Set([
 ]);
 for (const target of ["browser", "node"]) {
   const names =
-    target === "browser" ? ["terminal", "viewer", "draft", "project-preview"] : ["providers"];
+    target === "browser"
+      ? ["terminal", "viewer", "draft", "project-preview"]
+      : ["providers", "remote-box"];
   const result = await Bun.build({
     entrypoints: names.map((name) => `apps/desktop/tests/native/${name}.mjs`),
     target,

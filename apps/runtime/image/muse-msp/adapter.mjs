@@ -1,7 +1,8 @@
 // OpenAB owns the outer session. Only the official Muse SDK talks to the
 // native host, including resume, approval, model selection and interruption.
 import { MuseClient } from '@muse-code/sdk'
-import { realpathSync } from 'node:fs'
+import { mkdirSync, realpathSync } from 'node:fs'
+import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { museEndpoint } from './proxy.mjs'
 
@@ -140,6 +141,33 @@ async function verifyModel(expected) {
   model = current.modelId
 }
 
+// The SDK passes env as a replacement. A Windows host must be able to
+// resolve the system shell without falling back to the signed-in user's
+// profile, AppData, credentials or temporary directory.
+function windowsSessionEnv(home) {
+  if (process.platform !== 'win32') return {}
+  const result = {
+    USERPROFILE: home,
+    APPDATA: join(home, 'AppData', 'Roaming'),
+    LOCALAPPDATA: join(home, 'AppData', 'Local'),
+    TMP: join(home, 'AppData', 'Local', 'Temp'),
+  }
+  for (const dir of [result.APPDATA, result.TMP]) mkdirSync(dir, { recursive: true })
+  result.TEMP = result.TMP
+  for (const key of [
+    'SystemRoot',
+    'SystemDrive',
+    'WINDIR',
+    'ComSpec',
+    'PATHEXT',
+    'ProgramFiles',
+    'ProgramFiles(x86)',
+    'ProgramW6432',
+  ])
+    if (env[key]) result[key] = env[key]
+  return result
+}
+
 async function open(params) {
   check(!client && !session, 'Muse Code already has a session.')
   const home = env.NGERTIIN_SESSION_HOME
@@ -175,6 +203,7 @@ async function open(params) {
     ],
     cwd: home,
     env: {
+      ...windowsSessionEnv(home),
       HOME: home,
       PATH: env.PATH,
       USER: env.USER,

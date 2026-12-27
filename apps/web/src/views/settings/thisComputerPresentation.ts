@@ -34,9 +34,7 @@ export const MODES: {
 ]
 
 export const HOST_MESSAGES: Partial<Record<DesktopRuntimeStatus['phase'], string>> = {
-  'cli-conflict': t(
-    'Ngertiin CLI is already active on this computer. Choose which app should stay connected.',
-  ),
+  'cli-conflict': t('Check the CLI connection in Settings before starting Desktop.'),
   'memory-pressure': t('Local runtime stopped because this computer is low on memory.'),
   'memory-measurement-unavailable': t(
     'Local runtime is off because memory usage could not be measured.',

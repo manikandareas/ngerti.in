@@ -102,6 +102,8 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     log.event("desktop.gateway.ready", json!({}));
     crate::startup("gateway");
     let origin = gateway.origin.clone();
+    #[cfg(target_os = "linux")]
+    let download_names = gateway.download_names.clone();
     let bridge = format!(
         "(function (workspaceServerToken, localSessionsAvailable, workspaceWebBaseUrl, localSetupAvailable, desktopAppVersion, desktopPlatform) {{{}}})({}, {}, {}, {}, {}, {});",
         include_str!("bridge.js"),
@@ -199,6 +201,8 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
                             .file_name()
                             .unwrap_or_default()
                             .to_string_lossy();
+                        #[cfg(target_os = "linux")]
+                        let name = download_names.take(&url, &name).map(std::borrow::Cow::Owned).unwrap_or(name);
                         *destination = unique_destination(&directory, &name);
                     } else {
                         return false;

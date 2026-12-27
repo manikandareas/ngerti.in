@@ -36,7 +36,9 @@ export async function endpoint(launch, env, context) {
   const attachment = join(workspace, "Sample 雪.txt");
   writeFileSync(attachment, "Synthetic text", { flag: "wx" });
   const uri = pathToFileURL(attachment).href;
+  const reached = new Set();
   const server = createServer(async (req, res) => {
+    reached.add("request");
     try {
       const p = req.url.split("?")[0];
       const catalog =
@@ -45,6 +47,7 @@ export async function endpoint(launch, env, context) {
       const selected =
         req.headers.authorization === `Bearer ${key}` || req.headers["x-api-key"] === key;
       if (!selected) return res.writeHead(401).end();
+      reached.add(catalog ? "catalog" : "authenticated");
       if (catalog) return reply({ p, req, res, model });
       let body = "";
       for await (const chunk of req) {
@@ -54,7 +57,9 @@ export async function endpoint(launch, env, context) {
       const data = JSON.parse(body);
       if (data.model !== model) return res.writeHead(400).end();
       const matched = turn && body.includes(turn.nonce);
+      reached.add("model");
       if (matched) {
+        reached.add("turn");
         turn.attached ||= body.includes(uri);
         if (turn.kind === "pending") {
           const active = turn;
@@ -67,6 +72,7 @@ export async function endpoint(launch, env, context) {
       }
       const action = requestedAction(launch, matched ? turn : undefined, data);
       reply({ p, req, res, data, model, provider, action });
+      reached.add("response");
     } catch {
       res.destroy();
     }
@@ -119,6 +125,7 @@ export async function endpoint(launch, env, context) {
     throw Error();
   }
   return {
+    stages: () => [...reached].join(",") || "none",
     get asking() {
       return turn?.issued === true;
     },
@@ -129,6 +136,7 @@ export async function endpoint(launch, env, context) {
       return turn.closed;
     },
     prepare(kind) {
+      reached.clear();
       const nonce = randomUUID();
       turn = { kind, nonce, attached: false, pending: false, closed: false };
       // OpenAB sends a text attachment as a Markdown file reference.

@@ -821,41 +821,44 @@ pub fn read_mode_preference(home: &Path) -> ModePreference {
     ModePreference::default()
 }
 
-/// Detects an active standalone Ngertiin CLI agent/tunnel or matching `deviceId` on this Mac
-/// so Desktop can surface a clear status choice instead of silently superseding it.
-pub async fn detect_cli_conflict(
-    desktop_home: &Path,
-    session: &Session,
-    cli_device_id: Option<&str>,
-) -> CliConflict {
-    let desktop_device_id = device_id(desktop_home, session);
-    let cli_home = std::env::var_os("NGERTIIN_CLI_HOME")
-        .map(PathBuf::from)
-        .or_else(|| dirs::home_dir().map(|home| home.join(".ngertiin")));
-    let cli_saved_device = cli_home.as_deref().and_then(|dir| {
-        device_id(dir, session).or_else(|| {
-            #[derive(Deserialize)]
-            #[serde(rename_all = "camelCase")]
-            struct Identity {
-                device_id: String,
-            }
-            private_json::<Identity>(&dir.join("device-identity.json"))
-                .ok()
-                .map(|id| id.device_id)
-        })
-    });
-    let effective_cli_id = cli_saved_device.or_else(|| cli_device_id.map(ToOwned::to_owned));
-    let same_device_id = desktop_device_id
-        .as_deref()
-        .zip(effective_cli_id.as_deref())
-        .is_some_and(|(desktop_id, cli_id)| desktop_id == cli_id);
-    let cli_running = is_cli_agent_running().await;
-    let detected = same_device_id || (cli_running && effective_cli_id.is_some());
-    CliConflict {
-        detected,
-        cli_device_id: effective_cli_id,
-        cli_running,
+/// A joined CLI receives an opaque server id. An account-based CLI uses its
+/// saved installation identity. Never copy a CLI credential to Desktop.
+pub(crate) fn cli_identity(session: &Session) -> Option<String> {
+    let home = dirs::home_dir();
+    [
+        std::env::var_os("NGERTIIN_AGENT_HOME").map(PathBuf::from),
+        std::env::var_os("NGERTIIN_CLI_HOME").map(PathBuf::from),
+        home.as_ref()
+            .map(|base| base.join(".local/share/ngertiin/agent")),
+        home.as_ref().map(|base| base.join(".ngertiin")),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|path| path.is_absolute())
+    .find_map(|dir| cli_identity_in(&dir, session))
+}
+
+fn cli_identity_in(dir: &Path, session: &Session) -> Option<String> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Identity {
+        device_id: String,
     }
+    if dir.join("device-credential.json").exists() {
+        return device_id(dir, session);
+    }
+    let id = private_json::<Identity>(&dir.join("device-identity.json"))
+        .ok()?
+        .device_id;
+    valid_device_id(&id).then_some(id)
+}
+
+fn valid_device_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
 }
 
 // This is an extra refusal on a dedicated, operator-provisioned host.
@@ -930,43 +933,12 @@ fn website_observer_list_is_fail_closed() {
     }
 }
 
-async fn is_cli_agent_running() -> bool {
-    let Some(output) = system_output("/bin/ps", &["-axo", "pid=,ppid=,args="]).await else {
-        return false;
-    };
-    let my_pid = std::process::id() as i32;
-    cli_agent_in_process_list(&output, my_pid)
-}
-
-fn cli_agent_in_process_list(ps_output: &str, desktop_pid: i32) -> bool {
-    ps_output.lines().any(|line| {
-        let mut fields = line.split_whitespace();
-        let Some(pid) = fields.next().and_then(|s| s.parse::<i32>().ok()) else {
-            return false;
-        };
-        let Some(ppid) = fields.next().and_then(|s| s.parse::<i32>().ok()) else {
-            return false;
-        };
-        if pid == desktop_pid || ppid == desktop_pid {
-            return false;
-        }
-        let args = fields.collect::<Vec<_>>().join(" ");
-        (args.contains("ngertiin agent") || args.contains("cli-host.ts"))
-            && !args.contains("NGERTIIN_DESKTOP_RUNTIME")
-    })
-}
-
 pub(crate) fn device_id(home: &Path, session: &Session) -> Option<String> {
     let saved = private_json::<DeviceCredential>(&home.join("device-credential.json")).ok()?;
     (saved.api_url == session.origin
         && saved.user_id == session.user_id
         && !saved.box_device.unwrap_or(false)
-        && !saved.device_id.is_empty()
-        && saved.device_id.len() <= 128
-        && saved
-            .device_id
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c)))
+        && valid_device_id(&saved.device_id))
     .then_some(saved.device_id)
 }
 
@@ -1839,7 +1811,7 @@ mod tests {
     }
 
     #[test]
-    fn desktop_mode_defaults_to_client_only_and_detects_standalone_cli_processes() {
+    fn desktop_mode_defaults_to_client_only_and_preserves_scoped_cli_identity() {
         let profile = std::env::temp_dir().join(format!("ngertiin-mode-{}", uuid::Uuid::new_v4()));
         prepare_home(&profile).unwrap();
         let owner = session("owner");
@@ -1873,13 +1845,24 @@ mod tests {
         let pref = read_mode_preference(&home);
         assert_eq!(pref.mode, DesktopMode::DeviceBridge);
         assert!(pref.files_enabled());
-        // Standalone CLI agent process is detected; Desktop's own children are ignored.
-        let ps = "100 1 /usr/local/bin/ngertiin agent\n200 50 /app/node host.mjs\n";
-        assert!(cli_agent_in_process_list(ps, 50));
-        assert!(!cli_agent_in_process_list(
-            "200 50 /app/node host.mjs\n",
-            50
-        ));
+        let cli = profile.join("cli");
+        prepare_home(&cli).unwrap();
+        write_private(
+            &cli.join("device-identity.json"),
+            &serde_json::json!({"deviceId":"cli-local"}),
+        )
+        .unwrap();
+        assert_eq!(cli_identity_in(&cli, &owner).as_deref(), Some("cli-local"));
+        write_private(
+            &cli.join("device-credential.json"),
+            &serde_json::json!({
+                "apiUrl":owner.origin, "userId":owner.user_id, "deviceId":"cli-joined"
+            }),
+        )
+        .unwrap();
+        assert_eq!(cli_identity_in(&cli, &owner).as_deref(), Some("cli-joined"));
+        assert_eq!(cli_identity_in(&cli, &session("other")), None);
+        assert_eq!(cli_identity_in(&home, &owner), None);
         std::fs::remove_dir_all(profile).unwrap();
     }
 }

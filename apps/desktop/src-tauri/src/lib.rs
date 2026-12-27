@@ -5,6 +5,8 @@ mod child_env;
 mod credential_store;
 mod cua_guard;
 mod desktop_session;
+#[cfg(target_os = "linux")]
+mod download_names;
 #[cfg(not(target_os = "macos"))]
 mod emergency_shortcut;
 mod gateway;
@@ -60,10 +62,15 @@ pub fn run() {
         }
         return;
     }
+    run_ui(|_| {});
+}
+
+/// Run the native application with a startup observer on the main thread.
+pub fn run_ui(ready: impl FnOnce(&tauri::AppHandle) + Send + 'static) {
     startup("main");
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
+        .setup(move |app| {
             if let Err(error) = host::setup(app) {
                 startup("failed");
                 let handle = app.handle().clone();
@@ -74,6 +81,8 @@ pub fn run() {
                     .title("Ngertiin could not start")
                     .kind(tauri_plugin_dialog::MessageDialogKind::Error)
                     .show(move |_| handle.exit(1));
+            } else {
+                ready(app.handle());
             }
             Ok(())
         })

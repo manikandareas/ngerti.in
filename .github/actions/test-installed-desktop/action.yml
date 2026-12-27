@@ -16,7 +16,7 @@ runs:
         if apt-cache show webkitgtk-webdriver 2>/dev/null | grep '^Package: webkitgtk-webdriver$'; then
           driver=webkitgtk-webdriver
         fi
-        sudo apt-get install -y "$driver" xvfb xauth xdotool dbus-x11
+        sudo apt-get install -y "$driver" xvfb xauth xdotool dbus-x11 python3-dbus python3-gi tigervnc-standalone-server x11-xserver-utils
     - name: Install Tauri WebDriver
       shell: bash
       if: runner.os != 'macOS'
@@ -49,6 +49,7 @@ runs:
         # The hosted agent is elevated. The installer, WebView2 and driver
         # need the same standard integrity level as an ordinary account.
         $env:NGERTIIN_TEST_DISPLAY = "1"
+        $env:NGERTIIN_TEST_BOX = "1"
         $env:NGERTIIN_TEST_DRIVER = (Get-Command tauri-driver.exe -CommandType Application).Source
         $env:NGERTIIN_TEST_NATIVE_DRIVER = (Resolve-Path (Join-Path $env:RUNNER_TEMP 'edgedriver\msedgedriver.exe')).Path
         & "$env:RUNNER_TEMP\gsudo\x64\gsudo.exe" --direct --integrity Medium --wait bun --no-env-file apps/desktop/scripts/installed-smoke.ts
@@ -59,6 +60,8 @@ runs:
       run: xvfb-run -a -s "-screen 0 1480x960x24 -nolisten tcp" dbus-run-session -- bun --no-env-file apps/desktop/scripts/installed-smoke.ts
       env:
         NGERTIIN_TEST_DISPLAY: '1'
+        NGERTIIN_TEST_BOX: '1'
+        NGERTIIN_TEST_SHELL: '1'
         LIBGL_ALWAYS_SOFTWARE: '1'
         WEBKIT_DISABLE_DMABUF_RENDERER: '1'
     - name: Test installed macOS client

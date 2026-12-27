@@ -74,7 +74,7 @@ See the [Self-hosting install guide](apps/docs/self-hosting/install.mdx) and [de
 
 ## Documentation
 
-Public documentation lives in the independent Mintlify project at [`apps/docs/`](apps/docs/):
+Read the [public documentation](https://docs.ngerti.in) or edit the Mintlify source in [`apps/docs/`](apps/docs/).
 
 - **Guides:** [Quickstart](apps/docs/get-started/quickstart.mdx) · [Concepts](apps/docs/get-started/concepts.mdx) · [Tasks](apps/docs/using/tasks.mdx) · [Bots](apps/docs/using/bots.mdx) · [Computers](apps/docs/computers/overview.mdx) · [AI Providers](apps/docs/account/ai-providers.mdx)
 - **Self-hosting:** [Overview](apps/docs/self-hosting/overview.mdx) · [Install](apps/docs/self-hosting/install.mdx) · [Backups](apps/docs/self-hosting/backups.mdx) · [Troubleshooting](apps/docs/self-hosting/troubleshooting.mdx)

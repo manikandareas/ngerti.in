@@ -40,6 +40,10 @@
   "navbar": {
     "links": [
       {
+        "label": "Website",
+        "href": "https://ngerti.in"
+      },
+      {
         "label": "GitHub",
         "href": "https://github.com/manikandareas/ngerti.in"
       }

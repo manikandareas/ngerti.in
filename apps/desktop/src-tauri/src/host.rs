@@ -126,7 +126,6 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
         zoom: Mutex::new(1.),
         _lock: lock,
     });
-    #[cfg(target_os = "macos")]
     crate::notifications::install(app.handle());
     let navigation_origin = origin.clone();
     let popup_origin = origin.clone();
@@ -200,6 +199,8 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
         })
         .on_page_load(|window, payload| {
             if payload.event() == tauri::webview::PageLoadEvent::Started {
+                #[cfg(target_os="linux")]
+                crate::linux_microphone::clear(window.app_handle());
                 let session = window.state::<Host>().session.clone();
                 tauri::async_runtime::spawn(async move {
                     session.release_views().await;
@@ -221,6 +222,23 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
             .hidden_title(true)
             .traffic_light_position(tauri::LogicalPosition::new(12., 32.));
     }
+    #[cfg(target_os = "linux")]
+    {
+        use tauri::webview::{PermissionKind, PermissionResponse};
+        app.manage(crate::linux_microphone::Microphone::default());
+        builder = builder.on_permission_request(|webview, kind| match kind {
+            PermissionKind::Microphone
+                if webview.label() == "main"
+                    && crate::linux_microphone::consume(webview.app_handle()) =>
+            {
+                PermissionResponse::Allow
+            }
+            PermissionKind::Microphone
+            | PermissionKind::Camera
+            | PermissionKind::DisplayCapture => PermissionResponse::Deny,
+            _ => PermissionResponse::Default,
+        });
+    }
     if let (Some(x), Some(y)) = (geometry.x, geometry.y) {
         let visible = app.available_monitors()?.iter().any(|monitor| {
             let origin = monitor.position().to_logical::<f64>(monitor.scale_factor());
@@ -240,6 +258,15 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     }
     let window = builder.build()?;
     log.event("desktop.window.ready", json!({}));
+    #[cfg(target_os = "linux")]
+    window.with_webview(|view| {
+        use webkit2gtk::{SettingsExt, WebViewExt};
+        if let Some(settings) = WebViewExt::settings(&view.inner()) {
+            settings.set_enable_media(true);
+            settings.set_enable_media_stream(true);
+            settings.set_enable_webrtc(true);
+        }
+    })?;
     let _ = crate::app_icon::restore(app.handle(), &session, &home);
     if geometry.maximized {
         let _ = window.maximize();
@@ -282,6 +309,8 @@ pub fn visibility(app: &tauri::AppHandle, visible: bool) {
     let Some(host) = app.try_state::<Host>() else {
         return;
     };
+    #[cfg(not(target_os = "macos"))]
+    let visible = visible && !crate::power::inactive(app);
     let changed = host.session.visible.swap(visible, Ordering::AcqRel) != visible;
     if !changed {
         return;
@@ -290,6 +319,8 @@ pub fn visibility(app: &tauri::AppHandle, visible: bool) {
         let _ = window.eval(format!("window.__ngertiinDesktopVisibility?.({visible})"));
     }
     if !visible {
+        #[cfg(target_os = "linux")]
+        crate::linux_microphone::clear(app);
         crate::tray_menu::refresh(app);
         let session = host.session.clone();
         tauri::async_runtime::spawn(async move {
@@ -301,6 +332,11 @@ pub fn visibility(app: &tauri::AppHandle, visible: bool) {
 pub fn hide(app: &tauri::AppHandle) {
     visibility(app, false);
     if let Some(window) = app.get_webview_window("main") {
+        #[cfg(not(target_os = "macos"))]
+        if !crate::tray_menu::can_reopen(app) {
+            let _ = window.minimize();
+            return;
+        }
         let _ = window.hide();
     }
 }
@@ -326,7 +362,6 @@ fn shutdown(app: &tauri::AppHandle, restart: bool) {
     tauri::async_runtime::spawn(async move {
         let host = app.state::<Host>();
         crate::cua_guard::clear(&app);
-        #[cfg(target_os = "macos")]
         crate::notifications::clear(&app);
         host.gateway.shutdown.cancel();
         let finished = host.gateway.local_runtime.lock().await.begin_stop();

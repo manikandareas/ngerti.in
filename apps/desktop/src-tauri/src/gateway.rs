@@ -386,8 +386,11 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         }
         return website::handle(&state, request).await;
     }
-    #[cfg(target_os = "macos")]
-    if path == "/_workspace/desktop-notifications" {
+    if matches!(
+        path,
+        "/_workspace/desktop-notifications" | "/_workspace/desktop-microphone"
+    ) {
+        let microphone = path.ends_with("-microphone");
         if request.method() != Method::POST
             || origin != Some(&state.origin)
             || !has_desktop_token(&state, headers)
@@ -412,6 +415,12 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             }
             scope.clone()
         };
+        if microphone {
+            #[cfg(target_os = "linux")]
+            return crate::linux_microphone::request(app, &body, session).await;
+            #[cfg(not(target_os = "linux"))]
+            return StatusCode::NOT_IMPLEMENTED.into_response();
+        }
         return crate::notifications::handle(app, &body, session).await;
     }
     if path == "/_workspace/desktop-tray-scope" {
@@ -808,7 +817,6 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                 streams.cancel();
                 #[cfg(target_os = "macos")]
                 state.website_device.clear();
-                #[cfg(target_os = "macos")]
                 if let Some(app) = &state.app {
                     crate::notifications::clear(app);
                 }

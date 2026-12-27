@@ -12,6 +12,7 @@ import {
   openMicrophone,
   recordingFilename,
   recordingMimeType,
+  waveRecording,
   waveformBars,
 } from './voiceDictation.ts'
 
@@ -30,6 +31,26 @@ test('picks the first container the recorder supports', () => {
   )
   assert.equal(recordingFilename('audio/webm;codecs=opus'), 'dictation.webm')
   assert.equal(recordingFilename('audio/ogg;codecs=opus'), 'dictation.ogg')
+})
+
+test('names AAC and PCM takes and writes a valid RIFF size and sample layout', async () => {
+  assert.equal(
+    recordingMimeType((type) => type === 'audio/mp4'),
+    'audio/mp4',
+  )
+  assert.equal(recordingFilename('audio/mp4;codecs=mp4a.40.2'), 'dictation.mp4')
+  assert.equal(recordingFilename('audio/wav'), 'dictation.wav')
+  const wave = waveRecording([new Uint8Array([1, 2, 3, 4]).buffer, new Uint8Array([5, 6]).buffer])
+  const bytes = Buffer.from(await wave.arrayBuffer())
+  assert.equal(wave.type, 'audio/wav')
+  assert.equal(bytes.toString('ascii', 0, 4), 'RIFF')
+  assert.equal(bytes.readUInt32LE(4), bytes.length - 8)
+  assert.equal(bytes.toString('ascii', 8, 16), 'WAVEfmt ')
+  assert.equal(bytes.readUInt16LE(22), 1)
+  assert.equal(bytes.readUInt32LE(24), 16000)
+  assert.equal(bytes.readUInt16LE(34), 16)
+  assert.equal(bytes.readUInt32LE(40), 6)
+  assert.deepEqual([...bytes.subarray(44)], [1, 2, 3, 4, 5, 6])
 })
 
 test('formats the recording timer', () => {

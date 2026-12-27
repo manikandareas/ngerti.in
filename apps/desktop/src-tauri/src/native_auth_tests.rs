@@ -83,9 +83,11 @@ async fn listener_ignores_invalid_requests_then_closes_after_one_callback() {
     );
     assert_eq!(client.get(valid).send().await.unwrap().status(), 200);
     assert!(task.await.unwrap().is_ok());
-    assert!(
-        TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))
-            .await
-            .is_ok()
-    );
+    // A closed socket can still own its port during TIME_WAIT. Verify that the
+    // callback listener refuses another connection on every supported OS.
+    drop(client);
+    let error = tokio::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))
+        .await
+        .unwrap_err();
+    assert_eq!(error.kind(), std::io::ErrorKind::ConnectionRefused);
 }

@@ -29,9 +29,10 @@ const ENV_EXAMPLE_PATH = join(APP_DIR, '.env.example')
 
 // Only the non-interpolated program bodies run on a remote Computer or in a runtime job.
 const REMOTE_PROJECT_PROGRAMS: Record<string, string> = {
-  'src/lib/agent/projects/layout-command.ts': 'layoutProgram',
+  'src/lib/agent/projects/layout-command-program.ts': 'layoutProgram',
   'src/lib/agent/projects/file-program.ts': 'PROJECT_FILE_PROGRAM',
-  'src/lib/agent/projects/retention-command.ts': 'program',
+  'src/lib/agent/projects/retention-command-program.ts': 'retentionProgram',
+  'src/lib/agent/projects/pull-context-program.ts': 'contextProgram',
   'src/lib/agent/projects/background-operation.ts': 'WORKER',
   'src/lib/claude-code-preview/quota-program.ts': 'RUNTIME_QUOTA_PROBE',
 }
@@ -385,7 +386,7 @@ test('the remote runtime probe exemption contains only a non-interpolated source
 })
 
 test('remote project program exemptions do not hide backend env reads or interpolation', () => {
-  const file = 'src/lib/agent/projects/layout-command.ts'
+  const file = 'src/lib/agent/projects/layout-command-program.ts'
   const source = 'const layoutProgram = String.raw`process.env.HOME`\nconst local = process.env.BACKEND'
   const retained = withoutRemoteProjectProgram(file, source)
 

@@ -5,12 +5,14 @@ mod cua_guard;
 mod desktop_session;
 mod gateway;
 mod host;
+#[cfg(target_os = "linux")]
+mod linux_microphone;
 mod local_runtime;
 mod local_sessions;
 mod local_setup;
 mod log;
 mod native_auth;
-#[cfg(target_os = "macos")]
+#[cfg_attr(not(target_os = "macos"), path = "device_notifications.rs")]
 mod notifications;
 mod personal_credential;
 mod power;

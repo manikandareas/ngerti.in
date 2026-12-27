@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { api } from '../../../api'
 import { locale, t } from '../../../i18n'
+import { workspaceDesktopBridge } from '../../../workspace-oauth'
 import { toast } from '../../ui/toast'
 
 import {
@@ -12,8 +13,8 @@ import {
   levelFromSamples,
   openMicrophone,
   recordingFilename,
-  recordingMimeType,
 } from './voiceDictation'
+import { recordVoice, type VoiceRecorder } from './voiceRecorder'
 import { createTakes } from './voiceTakes'
 
 export type VoicePhase =
@@ -85,7 +86,7 @@ export function useVoiceDictation({
   const [phase, setPhase] = useState<VoicePhase>({ kind: 'idle' })
   const [now, setNow] = useState(() => Date.now())
   const [levels, setLevels] = useState<number[]>([])
-  const recorder = useRef<MediaRecorder | null>(null)
+  const recorder = useRef<VoiceRecorder | null>(null)
   // Which take's transcript may still land, and whether ↑ asked to send it.
   // Created once, on the first render; it never changes, so it needs no ref.
   const [takes] = useState(createTakes)
@@ -121,64 +122,24 @@ export function useVoiceDictation({
     if (!teamId || recorder.current || opening.current) return
     opening.current = true
     discard.current = false
-    let stream: MediaStream | null
-
-    try {
-      stream = await openMicrophone(
-        () => navigator.mediaDevices.getUserMedia({ audio: true }),
-        () => discard.current,
-      )
-    } catch (cause) {
-      if (!discard.current) toast.error(t('Voice input could not start'), microphoneHelp(cause))
-
-      return
-    } finally {
-      opening.current = false
-    }
-    if (!stream) return
-    const mimeType = recordingMimeType((type) => MediaRecorder.isTypeSupported(type))
-    let media: MediaRecorder
-
-    try {
-      media = new MediaRecorder(stream, mimeType ? { mimeType } : undefined)
-    } catch (cause) {
-      // Nothing records, so nothing would ever stop the microphone: stop it here.
-      for (const track of stream.getTracks()) track.stop()
-      toast.error(t('Voice input could not start'), microphoneHelp(cause))
-
-      return
-    }
-    const chunks: Blob[] = []
+    let stream: MediaStream | null = null
     const id = takes.begin()
     let stopMeter = noMeter
 
-    setLevels([])
-    if (meter) {
-      // A waveform that cannot start leaves the take recording, without one; the
-      // tracks are stopped with the take as usual.
-      try {
-        stopMeter = meterStream(stream, (level) => setLevels((prev) => appendLevel(prev, level)))
-      } catch {
-        stopMeter = noMeter
-      }
-    }
-
-    media.ondataavailable = (event) => {
-      if (event.data.size > 0) chunks.push(event.data)
-    }
-    media.onstop = () => {
+    const complete = (take: Blob | null) => {
       stopMeter()
-      for (const track of stream.getTracks()) track.stop()
+      for (const track of stream?.getTracks() ?? []) track.stop()
       recorder.current = null
-      if (discard.current || chunks.length === 0) {
+      if (discard.current || !take) {
+        if (!discard.current) toast.error(t('Voice input failed'), microphoneHelp(null))
         setPhase({ kind: 'idle' })
 
         return
       }
-      const type = media.mimeType !== '' ? media.mimeType : (mimeType ?? 'audio/webm')
+      const type = take.type
 
       setPhase({ kind: 'transcribing' })
-      void new Blob(chunks, { type })
+      void take
         .arrayBuffer()
         .then((buffer) =>
           api.voiceTranscribe(
@@ -202,8 +163,36 @@ export function useVoiceDictation({
           if (takes.isCurrent(id)) setPhase({ kind: 'idle' })
         })
     }
-    recorder.current = media
-    media.start(1000)
+    try {
+      const desktop = workspaceDesktopBridge()
+      if (desktop?.requestMicrophone && !(await desktop.requestMicrophone(locale === 'id'))) return
+      if (discard.current) return
+      stream = await openMicrophone(
+        () => navigator.mediaDevices.getUserMedia({ audio: true }),
+        () => discard.current,
+      )
+      if (!stream) return
+      const media = await recordVoice(stream, complete, desktop?.platform)
+      recorder.current = media
+      if (discard.current) {
+        media.stop()
+        return
+      }
+    } catch (cause) {
+      for (const track of stream?.getTracks() ?? []) track.stop()
+      if (!discard.current) toast.error(t('Voice input could not start'), microphoneHelp(cause))
+      return
+    } finally {
+      opening.current = false
+    }
+    setLevels([])
+    if (meter) {
+      try {
+        stopMeter = meterStream(stream, (level) => setLevels((prev) => appendLevel(prev, level)))
+      } catch {
+        // Missing waveform support does not prevent recording.
+      }
+    }
     setNow(Date.now())
     setPhase({ kind: 'recording', startedAt: Date.now() })
   }, [teamId, meter, takes])

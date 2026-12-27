@@ -99,10 +99,78 @@ mod macos {
 pub fn observe(_app: &tauri::AppHandle) -> anyhow::Result<()> {
     #[cfg(target_os = "macos")]
     macos::observe(_app);
+    #[cfg(not(target_os = "macos"))]
+    {
+        _app.manage(Inactive::default());
+        platform::observe(_app)?;
+    }
     Ok(())
 }
 
 pub fn clear() {
     #[cfg(target_os = "macos")]
     macos::clear();
+}
+
+#[cfg(target_os = "linux")]
+#[path = "linux_power.rs"]
+mod platform;
+#[cfg(windows)]
+#[path = "windows_power.rs"]
+mod platform;
+
+#[cfg(not(target_os = "macos"))]
+use tauri::Manager;
+
+#[cfg(not(target_os = "macos"))]
+const SLEEP: u8 = 1;
+#[cfg(not(target_os = "macos"))]
+const LOCKED: u8 = 2;
+#[cfg(target_os = "linux")]
+const SAVER: u8 = 4;
+#[cfg(not(target_os = "macos"))]
+const MINIMIZED: u8 = 8;
+
+#[cfg(not(target_os = "macos"))]
+#[derive(Default)]
+struct Inactive(std::sync::atomic::AtomicU8);
+
+#[cfg(not(target_os = "macos"))]
+pub fn inactive(app: &tauri::AppHandle) -> bool {
+    app.try_state::<Inactive>()
+        .is_some_and(|flags| flags.0.load(std::sync::atomic::Ordering::Acquire) != 0)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn update(app: &tauri::AppHandle, bit: u8, active: bool) {
+    use std::sync::atomic::Ordering;
+    let Some(flags) = app.try_state::<Inactive>() else {
+        return;
+    };
+    let previous = if active {
+        flags.0.fetch_or(bit, Ordering::AcqRel)
+    } else {
+        flags.0.fetch_and(!bit, Ordering::AcqRel)
+    };
+    if (previous & bit != 0) == active {
+        return;
+    }
+    if active && bit != MINIMIZED && crate::cua_guard::is_active(app) {
+        crate::cua_guard::trigger_panic_stop(app);
+    }
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let visible = !active
+            && !inactive(&handle)
+            && handle.get_webview_window("main").is_some_and(|w| {
+                w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(true)
+            });
+        crate::host::visibility(&handle, visible);
+        if visible && let Some(host) = handle.try_state::<crate::host::Host>() {
+            let session = host.session.clone();
+            tauri::async_runtime::spawn(async move {
+                let _ = session.remote.metadata().await;
+            });
+        }
+    });
 }

@@ -5,6 +5,10 @@
   const listeners = new Set();
   const notices = new Map();
   async function nativeNotice(payload) {
+    if (payload.action === "show") {
+      await trayScopeUpdate;
+      if (!notices.has(payload.id)) return "closed";
+    }
     const response = await fetch("/_workspace/desktop-notifications", {
       method: "POST",
       headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
@@ -101,6 +105,18 @@
         trayScopeUpdate = trayScopeUpdate.then(update, update);
         return trayScopeUpdate;
       },
+      ...(desktopPlatform === "linux" ? {
+        async requestMicrophone(indonesian) {
+          await trayScopeUpdate;
+          const response = await fetch("/_workspace/desktop-microphone", {
+            method: "POST", cache: "no-store",
+            headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
+            body: JSON.stringify(indonesian === true),
+            signal: AbortSignal.timeout(95000),
+          });
+          return response.ok && (await response.json()) === true;
+        },
+      } : {}),
       notificationPermission(ask) {
         return nativeNotice({ action: ask === true ? "request" : "status" });
       },
@@ -126,7 +142,7 @@
       async focusWindow() {
         await fetch("/_desktop/focus", { method: "POST", signal: AbortSignal.timeout(5000) });
       },
-      customTitlebar: true,
+      customTitlebar: desktopPlatform === "darwin",
       async windowAction(action) {
         if (action !== "drag" && action !== "toggle-maximize") return;
         const response = await fetch(`/_desktop/window/${action}`, {

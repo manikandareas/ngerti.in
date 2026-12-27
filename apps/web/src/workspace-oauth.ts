@@ -54,6 +54,7 @@ export type WebsiteDevice = {
 }
 
 type WorkspaceDesktopBridge = {
+  platform?: 'darwin' | 'win32' | 'linux'
   websiteHeartbeat?: boolean
   websiteCredentials?(
     options: {
@@ -69,6 +70,7 @@ type WorkspaceDesktopBridge = {
   saveCloudExport?(teamId: string, exportId: string, signal: AbortSignal): Promise<Response>
   appIcon?(this: void, icon?: string): Promise<string>
   trayScope?(teamId: string | null): Promise<void>
+  requestMicrophone?(indonesian: boolean): Promise<boolean>
   notificationPermission?(this: void, ask: boolean): Promise<NotificationPermission | 'unsupported'>
   showNotification?(
     title: string,

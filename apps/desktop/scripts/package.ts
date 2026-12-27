@@ -1,10 +1,14 @@
 import { join } from "node:path";
 import { buildDesktop } from "./build";
-import { installDesktopPackage, quitInstalledDesktop } from "./install-package";
+import { installDesktopPackage, packagedApp, quitInstalledDesktop } from "./install-package";
 import { native, run } from "./toolchain";
 import { installer, verifyInstalled, verifyPackage } from "./verify-package";
 
 await buildDesktop(true);
+if (process.platform === "darwin" && process.env.NGERTIIN_BUILD_MAC_PREVIEW === "1") {
+  await run(["/usr/bin/codesign", "--force", "--sign", "-", "--timestamp=none", packagedApp]);
+  await run(["/usr/bin/codesign", "--verify", "--strict", packagedApp]);
+}
 await verifyPackage();
 const install = process.argv.includes("--install");
 if (process.platform === "darwin") {

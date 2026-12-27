@@ -136,6 +136,8 @@ jobs:
       - name: Build installer and verify packaged resources
         id: package
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' }}
+        env:
+          NGERTIIN_BUILD_MAC_PREVIEW: '1'
         run: bun run package:desktop
       - name: Install test service dependencies
         id: service

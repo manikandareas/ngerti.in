@@ -44,9 +44,12 @@ struct Geometry {
 }
 
 pub fn setup(app: &mut tauri::App) -> Result<()> {
+    crate::startup("setup");
     let home = profile::desktop_home()?;
     profile::prepare_home(&home)?;
+    crate::startup("home");
     let resource = app.path().resource_dir()?;
+    crate::startup("resources");
     let mut options = OpenOptions::new();
     options.read(true).write(true).create(true).truncate(false);
     #[cfg(unix)]
@@ -56,6 +59,7 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     }
     let lock = options.open(home.join("desktop.lock"))?;
     if lock.try_lock_exclusive().is_err() {
+        crate::startup("secondary");
         if let Ok(profile) = Profile::load(&home) {
             let port = profile.ui_port;
             tauri::async_runtime::block_on(async {
@@ -71,23 +75,28 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
         app.handle().exit(0);
         return Ok(());
     }
+    crate::startup("lock");
     let profile = if resource.join("web/index.html").is_file() {
+        crate::startup("packaged");
         Profile::load_or_create(&home)?
     } else {
         Profile::load(&home)?
     };
+    crate::startup("profile");
     let data_store = *uuid::Uuid::parse_str(&profile.manager_id)?.as_bytes();
     let paths = RuntimePaths::resolve(&profile, &resource)?;
     let secrets = Vec::<String>::new();
     let log = Log::new(&home, secrets);
     log.event("desktop.profile.ready", json!({}));
     let session = DesktopSession::new(profile, paths, log.clone())?;
+    crate::startup("session");
     let gateway = tauri::async_runtime::block_on(gateway::start(
         session.clone(),
         Some(app.handle().clone()),
         &home,
     ))?;
     log.event("desktop.gateway.ready", json!({}));
+    crate::startup("gateway");
     let origin = gateway.origin.clone();
     let bridge = format!(
         "(function (workspaceServerToken, localSessionsAvailable, workspaceWebBaseUrl, localSetupAvailable, desktopAppVersion, desktopPlatform) {{{}}})({}, {}, {}, {}, {}, {});",

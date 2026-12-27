@@ -75,11 +75,20 @@ async function checkMac(app: string, fixture: Fixture) {
   // WKWebView has no desktop WebDriver. Exercise the installed gateway here.
   const child = Bun.spawn([app], {
     cwd: folder,
-    env: { ...env, NGERTIIN_DESKTOP_HOME: fixture.home },
+    env: { ...env, NGERTIIN_DESKTOP_HOME: fixture.home, NGERTIIN_DESKTOP_STARTUP_TRACE: "1" },
     stdout: "ignore",
-    stderr: "ignore",
+    stderr: "pipe",
   });
   owned.push(child);
+  void (async () => {
+    const decoder = new TextDecoder();
+    let rest = "";
+    for await (const data of child.stderr) {
+      const list = (rest + decoder.decode(data, { stream: true })).split("\n");
+      rest = list.pop()?.slice(-64) ?? "";
+      for (const line of list) if (/^ngertiin\.startup\.[a-z_]+$/.test(line)) console.log(line);
+    }
+  })().catch(() => {});
   const verified =
     spawnSync("/usr/bin/codesign", ["--verify", app], { cwd: folder, stdio: "ignore" }).status ===
     0;

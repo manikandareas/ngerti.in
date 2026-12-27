@@ -36,12 +36,22 @@ use std::sync::atomic::Ordering;
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;
 
+fn startup(stage: &'static str) {
+    if std::env::var_os("NGERTIIN_DESKTOP_STARTUP_TRACE").as_deref()
+        == Some(std::ffi::OsStr::new("1"))
+    {
+        eprintln!("ngertiin.startup.{stage}");
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    startup("main");
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             if let Err(error) = host::setup(app) {
+                startup("failed");
                 let handle = app.handle().clone();
                 app.dialog()
                     .message(format!(

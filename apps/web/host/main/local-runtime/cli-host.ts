@@ -24,6 +24,7 @@ import { LocalExecStream } from './exec-stream.ts'
 import { withHostProvider } from './host-provider.ts'
 import { cliMacScreenHost, enableMacScreen, macScreenDeps } from './mac-screen.ts'
 import { bundledModelProbe } from './model-probe.ts'
+import { windowsProjects } from './project-connector.ts'
 import { OpenabProcess } from './openab-process.ts'
 import { RuntimeTunnelClient } from './tunnel-client.ts'
 import { VncStream } from './vnc-stream.ts'
@@ -188,6 +189,7 @@ const deps: ConstructorParameters<typeof LocalRuntimeController>[0] = {
   probeModels: bundledModelProbe(bundle),
   createTunnel: withE2eStagedUpdate(stop, (runtime, runtimeStatus, onChange, runtimeInstances) => {
     const [status, instances] = autoUpdate.wrap(runtimeStatus, runtimeInstances)
+    const projects = windowsProjects(bundleRoot)
 
     tunnel = new RuntimeTunnelClient({
       instances,
@@ -198,7 +200,8 @@ const deps: ConstructorParameters<typeof LocalRuntimeController>[0] = {
         void controller.shutdown().then(exitRevoked)
       },
       ...localFileConnectors(() => controller.state(), bundleRoot),
-      connectExec: () => new LocalExecStream(),
+      ...(projects ? { projectProtocol: 'windows-v1' as const } : {}),
+      connectExec: () => new LocalExecStream(undefined, projects),
       ...(connectCua ? { connectCua } : {}),
       ...cliBrowser(dataDir, findBrowser()),
       connectRuntime: (purpose, provider, instanceId) => {

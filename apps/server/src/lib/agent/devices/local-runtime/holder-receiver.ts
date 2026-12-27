@@ -1,4 +1,10 @@
-import { capabilityForPurpose, parseJson, tunnelHasCapability, tunnelModeOf } from './protocol'
+import {
+  supportsWindowsProjects,
+  capabilityForPurpose,
+  parseJson,
+  tunnelHasCapability,
+  tunnelModeOf,
+} from './protocol'
 import type { TunnelConnection, TunnelHolderDeps } from './holder-types'
 import type { HolderMessage, LocalRuntimeStatus } from './protocol'
 import type { streamRelay } from './stream-relay'
@@ -50,6 +56,20 @@ export function createHolderReceiver({
         t: 'close',
         code: 4003,
         reason: 'This Device Bridge is strictly private to its owner',
+      })
+
+      return
+    }
+    if (
+      message.projectProtocol !== undefined &&
+      (message.purpose !== 'exec' ||
+        message.projectProtocol !== 'windows-v1' ||
+        !supportsWindowsProjects(status))
+    ) {
+      await toStream(message.s, {
+        t: 'close',
+        code: 4400,
+        reason: 'Update the desktop to use Windows projects.',
       })
 
       return

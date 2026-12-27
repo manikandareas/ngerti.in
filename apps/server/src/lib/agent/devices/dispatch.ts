@@ -36,6 +36,7 @@ export async function dispatchLocalExec(
     access?: DeviceAccessDeps
     purpose?: 'exec' | 'terminal'
     expectedOwnerId?: string
+    projectProtocol?: 'windows-v1'
   },
 ): Promise<LocalExecDispatchOutcome> {
   const access = options.access ?? deviceAccessDeps
@@ -55,6 +56,7 @@ export async function dispatchLocalExec(
       deviceId,
       teamId: options.teamId,
       purpose,
+      ...(options.projectProtocol ? { projectProtocol: options.projectProtocol } : {}),
     },
     options.deps ?? { bus: tunnelBus(), presence: runtimePresenceStore() },
   )

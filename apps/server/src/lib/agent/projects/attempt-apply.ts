@@ -1,3 +1,4 @@
+import { hostCommand } from './native-command'
 import { randomUUID } from 'node:crypto'
 import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
@@ -114,7 +115,11 @@ export async function previewAttempt(scope: ProjectScope, input: Target) {
     const result = await runProjectCommand(
       scope,
       checkout.computer,
-      'cd -- ' + quote(checkout.path) + ' && ' + gitStateCommand,
+      hostCommand(
+        checkout.path,
+        'cd -- ' + quote(checkout.path) + ' && ' + gitStateCommand,
+        'state',
+      ),
     )
     const revision = result.stdout.split('\n')[0]!
 
@@ -150,7 +155,17 @@ git update-ref ${quote(restoreRef(_id, 'target'))} "$result" || exit 1
 printf '%s\\n' "$result"
 cat "$temp/diff"
 printf '\\nNGERTIIN_END\\n'`
-  const result = await runProjectCommand(scope, destination.computer, command)
+  const result = await runProjectCommand(
+    scope,
+    destination.computer,
+    hostCommand(destination.path, command, 'preview', {
+      before,
+      base,
+      side,
+      rootRevision,
+      targetRef: restoreRef(_id, 'target'),
+    }),
+  )
   const [tree] = result.stdout.split('\n', 1)
   const end = '\nNGERTIIN_END\n'
 
@@ -209,9 +224,18 @@ export async function applyAttempt(scope: ProjectScope, input: Target, operation
   const guard = `(cd -- ${quote(source.path)} && ${guardGitState(row.sourceRevision)} true) || exit 19
 cd -- ${quote(destination.path)} || exit 1
 ${guardGitState(row.rootRevision)}`
-  const command =
-    guard +
-    restoreCheckpointCommand(destination.path, before, target, restoreRef(operationId, 'backup'))
+  const checks = {
+    source: source.path,
+    sourceRevision: row.sourceRevision,
+    rootRevision: row.rootRevision,
+  }
+  const backupRef = restoreRef(operationId, 'backup')
+  const command = hostCommand(
+    destination.path,
+    guard + restoreCheckpointCommand(destination.path, before, target, backupRef),
+    'restore',
+    { expected: before, target, backupRef, checks },
+  )
 
   await runCheckoutMutation(
     scope,
@@ -225,7 +249,11 @@ ${guardGitState(row.rootRevision)}`
 
       if (!sameCheckout(fresh.destination, destination) || !sameCheckout(fresh.source, source))
         throw changed()
-      const result = await runProjectCommand(scope, source.computer, guard + 'true')
+      const result = await runProjectCommand(
+        scope,
+        source.computer,
+        hostCommand(destination.path, guard + 'true', 'guard', { checks }),
+      )
 
       if (result.exitCode) throw changed()
     },

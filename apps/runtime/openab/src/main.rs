@@ -327,7 +327,15 @@ static PROCESS_STARTED: std::sync::OnceLock<std::time::Instant> = std::sync::Onc
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    #[cfg(all(windows,feature = "acp"))]
+    #[cfg(all(windows, feature = "acp"))]
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|arg| arg == "--desktop-project")
+    {
+        let result = openab_gateway::windows_job::run_project_worker().await?;
+        std::process::exit(result);
+    }
+    #[cfg(all(windows, feature = "acp"))]
     let _desktop_lifetime = openab_gateway::windows_job::supervise_desktop_runtime()?;
     let _ = PROCESS_STARTED.set(std::time::Instant::now());
     tracing_subscriber::fmt()

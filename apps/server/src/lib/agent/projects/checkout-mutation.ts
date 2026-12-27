@@ -1,3 +1,4 @@
+import { windowsRoot } from './project-path'
 import { AppError } from '@/lib/errors'
 import { agentConversations, escapeRegExp } from '../db/shared'
 import { activeRunForSession } from '../run-admission'
@@ -13,16 +14,25 @@ import type { TaskCheckout } from './task-binding'
  * native background work cannot be inferred from the absence of a backend run. */
 export async function assertSharedCheckoutIdle(checkout: TaskCheckout, exclusive = false) {
   const root = checkout.repositoryRoot ?? checkout.path
-  const ancestors = ['/']
+  const windows = windowsRoot(root)
+  const anchor = windows ? root.slice(0, 3) : '/'
+  const ancestors = [anchor]
 
-  for (const part of root.split('/').filter(Boolean))
-    ancestors.push((ancestors.at(-1) === '/' ? '' : (ancestors.at(-1) ?? '')) + '/' + part)
+  for (const part of root.slice(anchor.length).split('/').filter(Boolean)) {
+    const parent = ancestors.at(-1)!
+    ancestors.push(parent + (parent.endsWith('/') ? '' : '/') + part)
+  }
   const tasks = await agentConversations()
     .find({
       'workspace.path': {
         $in: [
-          root === '/' ? /^\// : new RegExp('^' + escapeRegExp(root) + '(?:/|$)'),
-          ...ancestors,
+          new RegExp(
+            '^' + escapeRegExp(root) + (root.endsWith('/') ? '' : '(?:/|$)'),
+            windows ? 'i' : '',
+          ),
+          ...ancestors.map((path) =>
+            windows ? new RegExp('^' + escapeRegExp(path) + '$', 'i') : path,
+          ),
         ],
       },
       $or: [

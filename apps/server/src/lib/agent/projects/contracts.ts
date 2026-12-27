@@ -1,3 +1,4 @@
+import { projectRootPath, validProjectRoot } from './project-path'
 import { hasAsciiControl } from './path-characters'
 import { z } from 'zod'
 
@@ -6,9 +7,10 @@ const folderPath = z
   .string()
   .min(1)
   .max(4096)
+  .transform(projectRootPath)
   .refine(
-    (path) => path.startsWith('/') && !hasAsciiControl(path),
-    'Choose an absolute folder path on the computer',
+    validProjectRoot,
+    'Choose an absolute folder on a local drive. Network shares and device paths are unsupported.',
   )
 const id = z.string().min(1).max(320)
 
@@ -45,6 +47,7 @@ export const relativeProjectPath = z
   .refine(
     (path) =>
       !path.startsWith('/') &&
+      !/^(?:[A-Za-z]:[\\/]|\\\\)/.test(path) &&
       !hasAsciiControl(path) &&
       path
         .split('/')
@@ -134,7 +137,7 @@ const source = z
   .max(4096)
   .refine((value) => {
     if (hasAsciiControl(value)) return false
-    if (value.startsWith('/')) return true
+    if (validProjectRoot(value)) return true
     try {
       const url = new URL(value)
 

@@ -38,6 +38,7 @@ export const localRuntimeStatusSchema = z.object({
   localAttachments: z.boolean().optional(),
   fileImport: z.boolean().optional(),
   localExec: z.boolean().optional(),
+  projectProtocol: z.literal('windows-v1').optional(),
   localUpload: z.boolean().optional(),
   localDownload: z.boolean().optional(),
   localMetrics: z.boolean().optional(),
@@ -147,6 +148,7 @@ export type HolderMessage =
       teamId: string
       /** Who opened the stream; the tunnel's owner only routes it. */
       actorId: string
+      projectProtocol?: 'windows-v1'
       purpose: TunnelPurpose
       provider?: LocalAgentProvider
       instanceId?: string
@@ -265,3 +267,13 @@ export type {
   AgentInstance,
   LocalAgentInstanceStatus,
 } from './agent-status'
+
+export function supportsWindowsProjects(status?: LocalRuntimeStatus) {
+  return (
+    status?.mode === 'full_runtime' &&
+    status.harnessHost !== false &&
+    status.projectProtocol === 'windows-v1' &&
+    status.localExec === true &&
+    tunnelHasCapability(status, 'exec')
+  )
+}

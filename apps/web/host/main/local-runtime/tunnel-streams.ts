@@ -30,6 +30,7 @@ export type TunnelClientDeps = {
   connectFile?: (instanceId?: string) => SocketLike | null
   connectAttachments?: (instanceId?: string) => SocketLike | null
   connectTerminal?: () => SocketLike
+  projectProtocol?: 'windows-v1'
   connectExec?: () => SocketLike
   connectUpload?: () => SocketLike
   connectDownload?: () => SocketLike

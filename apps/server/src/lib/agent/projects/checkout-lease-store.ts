@@ -1,3 +1,4 @@
+import { checkoutIdentity } from './project-path'
 import { createHash } from 'node:crypto'
 import { db } from '@/lib/db'
 import type { ProjectScope } from './host'
@@ -22,11 +23,13 @@ export const hostFilter = (checkout: TaskCheckout) => ({
 })
 
 export function overlaps(one: TaskCheckout, two: TaskCheckout) {
-  const a = one.repositoryRoot ?? one.path
-  const b = two.repositoryRoot ?? two.path
+  const a = checkoutIdentity(one.repositoryRoot ?? one.path)
+  const b = checkoutIdentity(two.repositoryRoot ?? two.path)
 
   return (
-    a === b || a.startsWith(b === '/' ? '/' : b + '/') || b.startsWith(a === '/' ? '/' : a + '/')
+    a === b ||
+    a.startsWith(b.endsWith('/') ? b : b + '/') ||
+    b.startsWith(a.endsWith('/') ? a : a + '/')
   )
 }
 export async function releaseConfirmedMutationLease(scope: ProjectScope, operationId: string) {
@@ -40,7 +43,7 @@ export const checkoutKey = (checkout: TaskCheckout) =>
       JSON.stringify([
         checkout.computer.ownerId,
         checkout.computer.deviceId,
-        checkout.repositoryRoot ?? checkout.path,
+        checkoutIdentity(checkout.repositoryRoot ?? checkout.path),
       ]),
     )
     .digest('hex')

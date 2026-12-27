@@ -178,6 +178,7 @@ export class DeviceRuntimeSocket {
         teamId,
         actorId,
         purpose,
+        ...(this.target.projectProtocol ? { projectProtocol: this.target.projectProtocol } : {}),
         provider,
         ...(instanceId ? { instanceId } : {}),
       } satisfies HolderMessage),

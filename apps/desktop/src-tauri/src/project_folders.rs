@@ -38,10 +38,7 @@ impl ProjectFolders {
         if let Some(first) = paths.first() {
             *last_directory = Some(first.clone());
         }
-        Ok(paths
-            .into_iter()
-            .filter_map(|path| path.into_os_string().into_string().ok())
-            .collect())
+        paths.into_iter().map(project_path).collect()
     }
 
     pub(crate) async fn cli_device_id(&self) -> Option<&str> {
@@ -50,6 +47,23 @@ impl ProjectFolders {
             .await
             .as_deref()
     }
+}
+
+fn project_path(path: PathBuf) -> Result<String, StatusCode> {
+    #[cfg(windows)]
+    if !crate::windows_files::local_path(&path) {
+        return Err(StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    let path = path
+        .into_os_string()
+        .into_string()
+        .map_err(|_| StatusCode::UNPROCESSABLE_ENTITY)?;
+    #[cfg(windows)]
+    let path = path
+        .strip_prefix(r"\\?\")
+        .unwrap_or(&path)
+        .replace('\\', "/");
+    Ok(path)
 }
 
 #[cfg(target_os = "macos")]

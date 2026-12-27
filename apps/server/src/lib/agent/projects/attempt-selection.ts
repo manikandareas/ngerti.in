@@ -1,3 +1,4 @@
+import { hostCommand } from './native-command'
 import { z } from 'zod'
 import { requireRuntimeInstance } from '@/lib/claude-code-preview/runtime-catalog'
 import { runtimeModelCatalog } from '@/lib/claude-code-preview/runtime-models'
@@ -6,7 +7,11 @@ import { offeredSessionConfig } from '@/lib/claude-code-preview/session-config-c
 import { sessionConfigPickSchema } from '@/lib/claude-code-preview/session-config-options'
 import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
-import { assertHarnessCanUseConnection, requireHarnessConnection, requireProviderAccess } from '../providers'
+import {
+  assertHarnessCanUseConnection,
+  requireHarnessConnection,
+  requireProviderAccess,
+} from '../providers'
 import { runtimeMatchesProjectComputer } from './computer'
 import { workspaceSelection, repositoryPath } from './contracts'
 import { runProjectCommand, quoteProjectArgument as quote } from './host'
@@ -137,10 +142,15 @@ export async function attemptBase(
       const result = await runProjectCommand(
         scope,
         project.computer,
-        'git -C ' +
-          quote(repo.sourcePath) +
-          ' rev-parse --verify --end-of-options ' +
-          quote((ref ?? 'HEAD') + '^{commit}'),
+        hostCommand(
+          repo.sourcePath,
+          'git -C ' +
+            quote(repo.sourcePath) +
+            ' rev-parse --verify --end-of-options ' +
+            quote((ref ?? 'HEAD') + '^{commit}'),
+          'git',
+          { args: ['rev-parse', '--verify', '--end-of-options', (ref ?? 'HEAD') + '^{commit}'] },
+        ),
       )
       const value = commit.safeParse(result.stdout.trim())
 
@@ -182,7 +192,12 @@ export async function verifyChoice(scope: ProjectScope, project: Project, pick: 
 
     assertHarnessCanUseConnection(connection, pick.agentRuntime)
   }
-  await verifyProjectModel(scope, pick.runtimeId, pick.initialSessionConfig, pick.providerConnectionId)
+  await verifyProjectModel(
+    scope,
+    pick.runtimeId,
+    pick.initialSessionConfig,
+    pick.providerConnectionId,
+  )
 }
 
 // Reject unsupported draft choices before a checkout or an accepted message

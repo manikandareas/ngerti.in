@@ -13,6 +13,7 @@ import {
   rm,
 } from "node:fs/promises";
 import { isAbsolute, join, relative, sep } from "node:path";
+import { installProjectPrograms, projectAssets } from "./project-programs";
 import { platform, targets, verifyExecutable } from "./target";
 import { native, root, run, toolchainEnv } from "./toolchain";
 
@@ -24,6 +25,7 @@ export const localRuntimeStage = join(staging, "local-runtime");
 export const localRuntimeResource = `${relative(native, localRuntimeStage).split(sep).join("/")}/`;
 
 export async function buildLocalRuntimeHostScripts(directory: string) {
+  await installProjectPrograms(directory);
   await cp(join(root, "NOTICE"), join(directory, "ngertiin-NOTICE"));
   await run(
     [
@@ -41,6 +43,7 @@ export async function buildLocalRuntimeHostScripts(directory: string) {
   );
   for (const [entry, output] of [
     ["host/main/local-session-reader.ts", "local-session-reader.mjs"],
+    ["local-runtime/projects/main.mjs", "project-host.mjs"],
     ["host/main/local-setup-worker.ts", "local-setup-worker.mjs"],
   ]) {
     await run(
@@ -156,6 +159,7 @@ export async function verifyLocalRuntime(directory: string) {
   for (const program of programs) await verifyExecutable(await file(program, true), os);
   for (const asset of [
     "host.mjs",
+    ...projectAssets,
     "local-session-reader.mjs",
     "local-setup-worker.mjs",
     "runtime-guard.sh",

@@ -1,3 +1,4 @@
+import { hostCommand } from './native-command'
 import { z } from 'zod'
 import { AppError } from '@/lib/errors'
 import { quoteProjectArgument as quote, runProjectCommand, inspectProjectRoot } from './host'
@@ -160,7 +161,11 @@ code=$?
 git hash-object --stdin <"$tmp" || exit 1
 wc -c <"$tmp" | tr -d ' '
 head -c 262144 "$tmp"`
-  const result = await runProjectCommand(scope, checkout.computer, shell)
+  const result = await runProjectCommand(
+    scope,
+    checkout.computer,
+    hostCommand(checkout.path, shell, 'patch', { args, noIndex }),
+  )
   const separator = result.stdout.indexOf('\n')
   const revision = result.stdout.slice(0, separator)
   const newline = result.stdout.indexOf('\n', separator + 1)

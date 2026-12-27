@@ -229,7 +229,7 @@ export function ProjectMaintenance({ settings }: { settings: ProjectSettingsMode
             <Button
               size="sm"
               type="button"
-              disabled={busy || !repairPath.startsWith('/')}
+              disabled={busy || !/^(?:\/|[a-z]:[\\/])/i.test(repairPath)}
               onClick={() => void mutate(() => repairProject(teamId, project, repairPath))}
             >
               {t('Verify and repair')}

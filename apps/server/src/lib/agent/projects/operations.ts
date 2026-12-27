@@ -1,4 +1,5 @@
 import { AppError } from '@/lib/errors'
+import { nativeCommand } from './native-command'
 import { runProjectCommand } from './host'
 import { backgroundReceipt, backgroundReceiptCommand } from './background-operation'
 import type { BackgroundReceipt } from './background-operation'
@@ -28,7 +29,12 @@ export async function runProjectOperation(
   const outputLimit = kind === 'project_action' ? 65_536 : 900_000
 
   try {
-    result = await dispatch(scope, computer, receiptCommand(id, command, claimed, outputLimit))
+    result = await dispatch(
+      scope,
+      computer,
+      receiptCommand(id, command, claimed, outputLimit),
+      nativeCommand('receipt', { id, command, canCreate: claimed, outputLimit }),
+    )
   } catch (error) {
     await operations().updateOne(
       { ...filter, status: { $in: ['pending', 'unknown'] } },
@@ -88,6 +94,7 @@ async function observeBackground(
       scope,
       row.computer,
       backgroundReceiptCommand(row._id, input, Boolean(row.cancelRequestedAt)),
+      nativeCommand('background', { id: row._id, input, cancel: Boolean(row.cancelRequestedAt) }),
     )
 
     if (result.exitCode === 0) receipt = backgroundReceipt.parse(JSON.parse(result.stdout))
@@ -257,7 +264,12 @@ export async function reconcileProjectOperation(scope: ProjectScope, operationId
   if (!row) throw new AppError(404, 'project_operation_missing', 'Operation not found.')
   if (row.status === 'unknown' && row.background) await observeBackground(scope, row)
   else if (row.status === 'unknown') {
-    const result = await runProjectCommand(scope, row.computer, receiptCommand(row._id, '', false, 0))
+    const result = await runProjectCommand(
+      scope,
+      row.computer,
+      receiptCommand(row._id, '', false, 0),
+      nativeCommand('receipt', { id: row._id, canCreate: false, outputLimit: 0 }),
+    )
     const receipt = /^NGERTIIN_RECEIPT:(\d+)\n/.exec(result.stdout)
 
     if (result.exitCode === 0 && receipt) {

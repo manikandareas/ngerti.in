@@ -42,6 +42,8 @@ async function fileOperation(
 
 const application = z.enum([
   'Finder',
+  'Files',
+  'File Explorer',
   'Visual Studio Code',
   'Cursor',
   'Zed',

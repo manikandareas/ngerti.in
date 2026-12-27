@@ -1,4 +1,5 @@
-import { hasAsciiControl } from './path-characters'
+import { hostCommand } from './native-command'
+import { validProjectRoot } from './project-path'
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
 import { AppError } from '@/lib/errors'
@@ -40,7 +41,12 @@ async function validateRepositories(
         const result = await runProjectCommand(
           scope,
           project.computer,
-          `git -C ${quote(row.sourcePath)} worktree list --porcelain -z`,
+          hostCommand(
+            row.sourcePath,
+            `git -C ${quote(row.sourcePath)} worktree list --porcelain -z`,
+            'git',
+            { args: ['worktree', 'list', '--porcelain', '-z'] },
+          ),
         )
 
         if (result.exitCode || !result.stdout.split('\0').includes('worktree ' + row.path))
@@ -102,7 +108,7 @@ export async function prepareMultiWorkspace(
       const homeResult = await runProjectCommand(scope, project.computer, 'cd -- "$HOME" && pwd -P')
       const home = homeResult.stdout.trimEnd()
 
-      if (homeResult.exitCode || !home.startsWith('/') || hasAsciiControl(home))
+      if (homeResult.exitCode || !validProjectRoot(home))
         throw new AppError(409, 'project_computer_unavailable', 'The computer home is unavailable.')
       path = posix.join(home, '.ngertiin/project-worktrees', project._id, workspace._id)
       const branch = (project.settings.branchPrefix || 'ngertiin/') + workspace._id.slice(0, 24)
@@ -114,7 +120,12 @@ export async function prepareMultiWorkspace(
           const result = await runProjectCommand(
             scope,
             project.computer,
-            `${git} check-ref-format --branch ${quote(branch)} >/dev/null && ${git} rev-parse --verify --end-of-options ${quote(ref + '^{commit}')}`,
+            hostCommand(
+              row.sourcePath,
+              `${git} check-ref-format --branch ${quote(branch)} >/dev/null && ${git} rev-parse --verify --end-of-options ${quote(ref + '^{commit}')}`,
+              'base',
+              { ref, branch },
+            ),
           )
           const baseCommit = result.stdout.trim()
 

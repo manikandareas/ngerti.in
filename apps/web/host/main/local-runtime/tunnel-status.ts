@@ -27,6 +27,9 @@ export function tunnelStatus(deps: TunnelClientDeps) {
     agentInstances: mode === 'bridge' ? false : Boolean(deps.instances),
     localMetrics: Boolean(deps.sampleMetrics),
     localExec: Boolean(deps.connectExec),
+    ...(mode === 'full_runtime' && deps.connectExec && deps.projectProtocol
+      ? { projectProtocol: deps.projectProtocol }
+      : {}),
     localUpload: Boolean(deps.connectUpload),
     localDownload: Boolean(deps.connectDownload),
     localTerminal: Boolean(deps.connectTerminal),

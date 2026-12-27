@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { packagedApp } from "./install-package";
@@ -234,13 +234,25 @@ async function checkWebview(app: string, fixture: Fixture) {
       );
       console.log(`Verified ${expected} against the API.`);
     };
-    return { login, mode, success, request, evaluate, close: () => rpc(path, undefined, "DELETE") };
+    return {
+      login,
+      mode,
+      success,
+      request,
+      evaluate,
+      runAsync,
+      close: () => rpc(path, undefined, "DELETE"),
+    };
   }
   const first = await start();
   try {
     await secondLaunch(app, fixture.home);
     await first.login("one@example.test");
-    await first.success("/teams", "POST", { name: "Installed client" });
+    const teamId = await first.runAsync(`
+      const result=await fetch("/_workspace/teams",{method:"POST",headers:{"x-ngertiin-client":"workspace","content-type":"application/json"},body:JSON.stringify({name:"Installed client"})});
+      if (!result.ok) return null;
+      return (await result.json()).team.id;`);
+    if (!teamId) throw new Error("The fixture team could not be created.");
     await first.evaluate("window.location.reload();return true;");
     await until(
       "the authenticated workspace",
@@ -251,9 +263,59 @@ async function checkWebview(app: string, fixture: Fixture) {
       45_000,
     );
     await first.mode();
+    const project = join(folder, "Checkouts 日本");
+    await mkdir(project);
+    await run(["git", "init", "-q", "-b", "main"], project);
+    await writeFile(join(project, "Notes 日本.txt"), "Local fixture\r\n");
+    await run(["git", "add", "--", "."], project);
+    await run(
+      [
+        "git",
+        "-c",
+        "user.name=Local tester",
+        "-c",
+        "user.email=fixture@example.invalid",
+        "commit",
+        "-qm",
+        "fixture",
+      ],
+      project,
+    );
+    const checkProject = async (bridge: boolean) => {
+      const state = await first.runAsync(
+        `
+        const [teamId, rootPath, bridge] = arguments;
+        const headers={"x-ngertiin-client":"workspace","content-type":"application/json"};
+        const query="?teamId="+encodeURIComponent(teamId);
+        const list=await fetch("/_workspace/agent/devices",{headers});
+        const {deviceId}=(await list.json()).devices[0];
+        const url="/_workspace/agent/projects";
+        const response=await fetch(url+query,{method:"POST",headers,body:JSON.stringify({deviceId,rootPath,name:"Disposable project"})});
+        if (bridge || !response.ok) return {status:response.status,code:(await response.json()).error?.code};
+        const project=await response.json();
+        const base=url+"/"+encodeURIComponent(project.id);
+        const files=await fetch(base+"/files"+query,{headers});
+        const choices=await fetch(base+"/checkouts"+query,{headers});
+        return {status:response.status,files:files.ok && (await files.json()).paths.includes("Notes 日本.txt"),checkouts:choices.ok && (await choices.json()).canWorktree};`,
+        teamId,
+        project,
+        bridge,
+      );
+      if (bridge ? ![403, 409].includes(state.status) : !state.files || !state.checkouts)
+        throw new Error(
+          `Project checks failed in ${bridge ? "Bridge" : "Full Local"} (${state.status}, ${state.code ?? "folder or Git unavailable"}).`,
+        );
+      console.log(
+        bridge
+          ? "The installed Bridge refused project execution."
+          : "The installed Full Local tunnel inspected Git and indexed a Unicode file.",
+      );
+    };
     for (let cycle = 0; cycle < 2; cycle++) {
       await first.mode("device_bridge");
+      if (cycle === 0) await checkProject(true);
       await first.mode("full_local_runtime");
+      await checkProject(false);
       await first.mode("client_only");
     }
     await first.mode("device_bridge");

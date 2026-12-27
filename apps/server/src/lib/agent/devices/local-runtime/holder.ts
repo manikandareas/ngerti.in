@@ -212,6 +212,8 @@ export async function attachRuntimeTunnel(
           const modeChanged =
             status !== undefined &&
             (nextMode !== tunnelModeOf(status) ||
+              reported.projectProtocol !== status.projectProtocol ||
+              reported.localExec !== status.localExec ||
               JSON.stringify(reported.capabilities ?? []) !==
                 JSON.stringify(status.capabilities ?? []))
           const desktopsChanged =

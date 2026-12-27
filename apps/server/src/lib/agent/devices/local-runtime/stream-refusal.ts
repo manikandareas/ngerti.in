@@ -1,4 +1,9 @@
-import { capabilityForPurpose, tunnelHasCapability, tunnelModeOf } from './protocol'
+import {
+  supportsWindowsProjects,
+  capabilityForPurpose,
+  tunnelHasCapability,
+  tunnelModeOf,
+} from './protocol'
 import type { LocalAgentProvider, LocalRuntimeStatus, TunnelPurpose } from './protocol'
 
 export type DeviceStreamTarget = {
@@ -9,6 +14,7 @@ export type DeviceStreamTarget = {
   deviceId: string
   teamId: string
   purpose: TunnelPurpose
+  projectProtocol?: 'windows-v1'
   provider?: LocalAgentProvider
   instanceId?: string
 }
@@ -33,6 +39,8 @@ export function deviceStreamRefusal(
   if (status && tunnelModeOf(status) === 'bridge' && target.actorId !== target.userId) {
     return 'bridge_owner_only'
   }
+  if (target.projectProtocol && (target.purpose !== 'exec' || !supportsWindowsProjects(status)))
+    return 'capability_missing'
   const capability = CAPABILITY[target.purpose]
 
   // The per-purpose flag stays mandatory (e.g. `terminal` never rides on `localExec`);

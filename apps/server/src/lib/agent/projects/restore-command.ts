@@ -1,3 +1,5 @@
+import { windowsRoot } from './project-path'
+import { nativeCommand } from './native-command'
 import { quoteProjectArgument as quote } from './host'
 import { snapshotCommand } from './snapshots'
 import type { ProjectSnapshot } from './snapshots'
@@ -44,6 +46,8 @@ export function restoreCheckpointCommand(
     if (!value || !oid.test(value))
       throw new Error('Restore requires complete checkpoints and a committed HEAD')
 
+  if (windowsRoot(path))
+    return nativeCommand('restore', { path, expected, target, backupRef, preflight })
   return `cd -- ${quote(path)} || exit 1
 [ "$(pwd -P)" = ${quote(path)} ] || exit 1
 [ "$(git rev-parse --show-toplevel)" = ${quote(path)} ] || exit 1

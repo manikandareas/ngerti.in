@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 
 import { abortClientTools, normalizeToolError, runLocalCommand } from '../../agent/local-exec.ts'
 
+import { projectPrefix } from './project-connector.ts'
+import type { ProjectRunner } from './project-connector.ts'
 import type { SocketEvent, SocketLike } from './tunnel-client.ts'
 
 type Listener = (event: SocketEvent) => void
@@ -19,7 +21,12 @@ export class LocalExecStream implements SocketLike {
     abortClientTools: typeof abortClientTools
   }
 
-  constructor(deps = { runLocalCommand, abortClientTools }) {
+  private readonly abort = new AbortController()
+
+  private readonly project?: ProjectRunner
+
+  constructor(deps = { runLocalCommand, abortClientTools }, project?: ProjectRunner) {
+    this.project = project
     this.deps = deps
     queueMicrotask(() => {
       if (this.readyState !== 0) return
@@ -38,8 +45,11 @@ export class LocalExecStream implements SocketLike {
   send(command: string): void {
     if (this.readyState !== 1 || this.started) return
     this.started = true
-    void this.deps
-      .runLocalCommand(command, { sessionId: this.id })
+    const result = command.startsWith(projectPrefix)
+      ? (this.project?.(command, this.abort.signal) ??
+        Promise.reject(new Error('Project host unavailable')))
+      : this.deps.runLocalCommand(command, { sessionId: this.id })
+    void result
       .catch((error: unknown) => ({
         stdout: '',
         stderr: normalizeToolError(error),
@@ -56,6 +66,7 @@ export class LocalExecStream implements SocketLike {
   close(): void {
     if (this.readyState === 3) return
     this.readyState = 3
+    this.abort.abort()
     if (this.started) this.deps.abortClientTools(this.id)
     this.emit('close', { code: 1000 })
     this.listeners.clear()

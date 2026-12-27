@@ -1,5 +1,7 @@
+import { discoveryProgram } from './repositories-program'
+import { hostCommand } from './native-command'
+import { validProjectRoot } from './project-path'
 import { byCodeUnit } from '../sort-order'
-import { hasAsciiControl } from './path-characters'
 import { posix } from 'node:path'
 import { z } from 'zod'
 import { AppError } from '@/lib/errors'
@@ -45,11 +47,15 @@ export async function inspectRepository(
   const result = await runProjectCommand(
     scope,
     computer,
-    `cd -- ${quote(path)} && [ "$(pwd -P)" = ${quote(path)} ] && [ "$(git rev-parse --show-toplevel)" = ${quote(path)} ] && cd -- "$(git rev-parse --git-common-dir)" && pwd -P`,
+    hostCommand(
+      path,
+      `cd -- ${quote(path)} && [ "$(pwd -P)" = ${quote(path)} ] && [ "$(git rev-parse --show-toplevel)" = ${quote(path)} ] && cd -- "$(git rev-parse --git-common-dir)" && pwd -P`,
+      'common',
+    ),
   )
   const commonDir = result.stdout.trimEnd()
 
-  if (result.exitCode || !commonDir.startsWith('/') || hasAsciiControl(commonDir))
+  if (result.exitCode || !validProjectRoot(commonDir))
     throw new AppError(
       409,
       'project_repository_changed',
@@ -98,34 +104,16 @@ export async function resolveRepositoryFolders(project: Project, folders: string
 
 // Discovery is read-only, bounded and never follows directory symlinks. Explicit
 // folders remain available when a repository lies outside this scan's bounds.
-const discoveryProgram = String.raw`
-const fs = await import('node:fs/promises');
-const path = await import('node:path');
-const root = process.argv.at(-1);
-if (await fs.realpath(root) !== root) process.exit(1);
-const queue = [['',0]], folders=[];
-let visited=0, truncated=false;
-while(queue.length && folders.length<100 && visited<3000){
- const [rel,depth]=queue.shift(); const dir=path.join(root,rel);
- if(await fs.realpath(dir).catch(()=>null)!==dir) continue;
- if(rel){ const marker=await fs.lstat(path.join(dir,'.git')).catch(()=>null); if(marker && !marker.isSymbolicLink() && (marker.isFile()||marker.isDirectory())) folders.push(rel); }
- if(depth>=5){truncated=true;continue;}
- const entries=await fs.opendir(dir).catch(()=>null); if(!entries) continue;
- for await(const entry of entries){
-  if(++visited>3000){truncated=true;break;}
-  if(!entry.isDirectory()||entry.isSymbolicLink()||['.git','node_modules','.ngertiin','.venv','vendor','target','dist'].includes(entry.name)) continue;
-  queue.push([rel?rel+'/'+entry.name:entry.name,depth+1]);
- }
-}
-process.stdout.write(JSON.stringify({folders:folders.sort(),truncated:truncated||queue.length>0}));
-`
-
 export async function discoverRepositoryFolders(project: Project) {
   const scope = { ownerId: project.ownerId, teamId: project.teamId }
   const result = await runProjectCommand(
     scope,
     project.computer,
-    `runner=$(command -v node || command -v bun) || exit 1; exec "$runner" --input-type=module -e ${quote(discoveryProgram)} -- ${quote(project.rootPath)}`,
+    hostCommand(
+      project.rootPath,
+      `runner=$(command -v node || command -v bun) || exit 1; exec "$runner" --input-type=module -e ${quote(discoveryProgram)} -- ${quote(project.rootPath)}`,
+      'discover',
+    ),
   )
 
   if (result.exitCode)

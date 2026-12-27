@@ -142,3 +142,22 @@ pub(crate) fn idle() -> bool {
             && info.ActiveProcesses == 1
     }
 }
+
+/// Own one fixed project worker until it exits. An interrupted pipe owner
+/// can terminate the supervisor by handle and Windows closes its whole job.
+pub async fn run_project_worker() -> io::Result<i32> {
+    let executable = std::env::current_exe()?;
+    let directory = executable.parent().ok_or(io::ErrorKind::NotFound)?;
+    let mut command = tokio::process::Command::new(directory.join("node.exe"));
+    command
+        .arg(directory.join("project-host.mjs"))
+        .arg("--work")
+        .stdin(std::process::Stdio::inherit())
+        .stdout(std::process::Stdio::inherit())
+        .stderr(std::process::Stdio::inherit())
+        .kill_on_drop(true);
+    suspend(&mut command);
+    let mut child = command.spawn()?;
+    let _job = supervise(&child)?;
+    Ok(child.wait().await?.code().unwrap_or(1))
+}

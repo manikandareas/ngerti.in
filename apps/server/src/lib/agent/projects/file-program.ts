@@ -12,11 +12,13 @@ const fail = code => { throw Error(code); };
 let handle, temporary, localTemporary;
 try {
   const input = JSON.parse(Buffer.from(process.argv.at(-1), 'base64').toString('utf8'));
-  const root = input.root;
+  const root = process.platform === 'win32' ? path.normalize(input.root) : input.root;
   if (typeof root !== 'string' || !path.isAbsolute(root) || await fs.realpath(root) !== root ||
       !(await fs.lstat(root)).isDirectory()) fail('forbidden_path');
   const validPart = part => part && part !== '.' && part !== '..' &&
-      part.toLowerCase() !== '.git' && !/[\x00-\x1f\x7f\/]/.test(part);
+      part.toLowerCase() !== '.git' && !/[\x00-\x1f\x7f\/]/.test(part) &&
+      (process.platform !== 'win32' || (!/[\\:*?"<>|]|[. ]$/.test(part) &&
+       !/^(con|conin\$|conout\$|prn|aux|nul|clock\$|(com|lpt)[0-9¹²³])$/i.test(part.split('.')[0].trimEnd())));
   const parts = input.path ? input.path.split('/') : [];
   if (typeof input.path !== 'string' || input.path.length > 4096 ||
       (input.path && !parts.every(validPart))) fail('forbidden_path');
@@ -35,6 +37,9 @@ try {
     try {
       const stat = await fd.stat();
       if (!stat.isFile()) fail('not_a_file');
+      const visible = await fs.lstat(file);
+      if (stat.nlink !== 1 || visible.isSymbolicLink() || stat.dev !== visible.dev ||
+          stat.ino !== visible.ino || await fs.realpath(file) !== file) fail('forbidden_path');
       if (stat.size > readLimit) fail('file_too_large');
       let buffer = Buffer.allocUnsafe(Math.min(stat.size + 1, readLimit + 1));
       let size = 0;
@@ -59,7 +64,26 @@ try {
   };
   if (input.action === 'applications' || input.action === 'open') {
     const available = [];
-    if (process.platform === 'darwin') {
+    const launchers = new Map();
+    const discover = async (name, choices) => {
+      for (const file of choices) {
+        if (!file || !path.isAbsolute(file) || !(await fs.stat(file).catch(()=>null))?.isFile()) continue;
+        try { await fs.access(file, c.X_OK); } catch { continue; }
+        available.push(name);
+        launchers.set(name, file);
+        break;
+      }
+    };
+    if (process.platform === 'win32') {
+      const roots = [process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA,'Programs'),process.env.ProgramFiles,process.env['ProgramFiles(x86)']].filter(Boolean);
+      await discover('File Explorer', [process.env.SystemRoot && path.join(process.env.SystemRoot,'explorer.exe')]);
+      for (const [name, file] of [['Visual Studio Code','Microsoft VS Code/Code.exe'],['Cursor','cursor/Cursor.exe'],['Zed','Zed/Zed.exe'],['Sublime Text','Sublime Text/sublime_text.exe']])
+        await discover(name, roots.map(p=>path.join(p,file)));
+    } else if (process.platform === 'linux' && (process.env.DISPLAY || process.env.WAYLAND_DISPLAY)) {
+      await discover('Files',['/usr/bin/nautilus','/usr/bin/xdg-open']);
+      for (const [name, bin] of [['Visual Studio Code','code'],['Cursor','cursor'],['Zed','zed'],['Sublime Text','subl']])
+        await discover(name,['/usr/bin','/usr/local/bin','/snap/bin',path.join(process.env.HOME||'','.local/bin')].map(p=>path.join(p,bin)));
+    } else if (process.platform === 'darwin') {
       available.push('Finder');
       for (const name of ['Visual Studio Code', 'Cursor', 'Zed', 'Xcode', 'Sublime Text']) {
         const bundle = '/Applications/' + name + '.app';
@@ -72,11 +96,23 @@ try {
       const info = await fs.lstat(target);
       if (input.path && !info.isFile()) fail('not_a_file');
       if (!input.path && !info.isDirectory()) fail('not_a_directory');
-      const { execFileSync } = await import('node:child_process');
-      const args = input.application === 'Finder' ? ['-R', target] :
-        ['-a', '/Applications/' + input.application + '.app', target];
-      try { execFileSync('/usr/bin/open', args, { stdio: 'ignore', timeout: 8000 }); }
-      catch { fail('editor_missing'); }
+      const { execFileSync, spawn } = await import('node:child_process');
+      try {
+        if (process.platform === 'darwin') {
+          const args = input.application === 'Finder' ? ['-R', target] :
+            ['-a', '/Applications/' + input.application + '.app', target];
+          execFileSync('/usr/bin/open', args, { stdio: 'ignore', timeout: 8000 });
+        } else {
+          const file = launchers.get(input.application);
+          const args = input.application === 'File Explorer' ? ['/select,',target] :
+            input.application === 'Files' ? (file.endsWith('/nautilus') ? ['--select',target] : [info.isDirectory()?target:path.dirname(target)]) : [target];
+          await new Promise((resolve,reject)=>{
+            const child = spawn(file,args,{detached:true,stdio:'ignore',windowsHide:false});
+            child.once('error',reject);
+            child.once('spawn',()=>{child.unref();resolve();});
+          });
+        }
+      } catch { fail('editor_missing'); }
     }
     process.stdout.write(JSON.stringify({ available }));
   } else if (input.action === 'list') {
@@ -144,7 +180,7 @@ try {
     let names = null, partial = false;
     try {
       const { execFileSync } = await import('node:child_process');
-      names = execFileSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+      names = execFileSync(process.platform==='win32' ? process.env.NGERTIIN_PROJECT_GIT : 'git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
         cwd: root, stdio: ['ignore', 'pipe', 'ignore'], timeout: 8000, maxBuffer: 64 * 1024 * 1024,
       }).toString('utf8').split('\0').filter(Boolean);
     } catch {}

@@ -1,3 +1,4 @@
+import { hostCommand } from './native-command'
 import { byCodeUnit } from '../sort-order'
 import { z } from 'zod'
 import { AppError } from '@/lib/errors'
@@ -26,7 +27,9 @@ async function committedHead(scope: ProjectScope, checkout: TaskCheckout, path: 
   const result = await runProjectCommand(
     scope,
     checkout.computer,
-    `git -C ${quote(path)} rev-parse --verify HEAD`,
+    hostCommand(path, `git -C ${quote(path)} rev-parse --verify HEAD`, 'git', {
+      args: ['rev-parse', '--verify', 'HEAD'],
+    }),
   )
   const commit = result.stdout.trim()
 

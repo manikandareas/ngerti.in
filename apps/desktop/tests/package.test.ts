@@ -3,6 +3,7 @@ import { chmod, cp, mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promi
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { verifyLocalRuntime } from "../scripts/local-runtime";
+import { projectAssets } from "../scripts/project-programs";
 import { platform, targets } from "../scripts/target";
 import { verifyPackage } from "../scripts/verify-package";
 
@@ -38,6 +39,7 @@ async function runtimeFixture(directory: string) {
   for (const name of programs) await writeFile(join(directory, name), header, { mode: 0o755 });
   for (const name of [
     "host.mjs",
+    ...projectAssets,
     "local-session-reader.mjs",
     "local-setup-worker.mjs",
     "runtime-guard.sh",

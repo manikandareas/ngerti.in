@@ -97,7 +97,7 @@
           const response = await fetch("/_workspace/desktop-tray-scope", {
             method: "POST", cache: "no-store",
             headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
-            body: JSON.stringify({ teamId }),
+            body: JSON.stringify({ teamId, ...(globalThis.document?.documentElement?.lang === "id" ? { indonesian: true } : {}) }),
             signal: AbortSignal.timeout(5000),
           });
           if (!response.ok) throw new Error("The tray workspace could not be updated.");

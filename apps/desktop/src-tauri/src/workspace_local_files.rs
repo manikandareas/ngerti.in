@@ -106,7 +106,7 @@ fn open_beneath(base: &Path, relative: &Path) -> io::Result<File> {
 }
 
 #[cfg(unix)]
-fn identity(file: &File) -> io::Result<(u64, u64)> {
+pub(crate) fn identity(file: &File) -> io::Result<(u64, u64)> {
     let info = file.metadata()?;
     if !info.is_file() || info.nlink() != 1 {
         return Err(io::ErrorKind::PermissionDenied.into());

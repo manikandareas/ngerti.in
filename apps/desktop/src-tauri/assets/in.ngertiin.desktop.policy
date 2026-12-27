@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Ngertiin</vendor>
+  <action id="in.ngertiin.desktop.approve-transfer">
+    <description>Confirm a Ngertiin file transfer</description>
+    <description xml:lang="id">Konfirmasi transfer berkas Ngertiin</description>
+    <message>Authenticate to approve the file transfer shown by Ngertiin Device Bridge.</message>
+    <message xml:lang="id">Verifikasi identitas untuk menyetujui transfer berkas yang ditampilkan Device Bridge Ngertiin.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

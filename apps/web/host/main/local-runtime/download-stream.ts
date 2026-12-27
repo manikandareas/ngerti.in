@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
-import type { BridgeFiles } from './bridge-files.ts'
+import type { FilePolicy } from './bridge-files.ts'
 import type { SocketEvent, SocketLike } from './tunnel-client.ts'
 
 type Request = { url: string; size: number; path: string; overwrite: boolean }
@@ -66,9 +66,9 @@ export class LocalDownloadStream implements SocketLike {
 
   private readonly link: typeof link
 
-  private readonly bridge?: BridgeFiles
+  private readonly bridge?: FilePolicy
 
-  constructor(linkFile = link, bridge?: BridgeFiles) {
+  constructor(linkFile = link, bridge?: FilePolicy) {
     this.bridge = bridge
     this.link = linkFile
     queueMicrotask(() => {
@@ -101,7 +101,13 @@ export class LocalDownloadStream implements SocketLike {
     let validate: (() => Promise<void>) | undefined
     if (this.bridge) {
       try {
-        const grant = await this.bridge.authorize(path, 'Save', overwrite, this.abort.signal)
+        const grant = await this.bridge.authorize(path, 'Save', overwrite, this.abort.signal, size)
+        if (grant.save) {
+          const response = await fetch(url, { signal: this.abort.signal })
+          if (!response.ok || !response.body) throw new Error('fetch_failed')
+          await grant.save(response.body)
+          return this.answer({ t: 'done', path: grant.path })
+        }
         path = grant.path
         overwrite = grant.replace
         validate = grant.validate

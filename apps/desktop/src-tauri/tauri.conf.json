@@ -34,11 +34,16 @@
           "libgtk-3-0t64",
           "libayatana-appindicator3-1",
           "libxdo3",
+          "polkitd",
           "gstreamer1.0-plugins-good",
+          "gstreamer1.0-plugins-bad",
           "gstreamer1.0-libav",
           "gstreamer1.0-pulseaudio",
           "xdg-utils"
-        ]
+        ],
+        "files": {
+          "/usr/share/polkit-1/actions/in.ngertiin.desktop.policy": "assets/in.ngertiin.desktop.policy"
+        }
       }
     },
     "resources": {

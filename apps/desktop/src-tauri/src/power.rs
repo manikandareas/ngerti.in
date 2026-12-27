@@ -155,6 +155,9 @@ fn update(app: &tauri::AppHandle, bit: u8, active: bool) {
     if (previous & bit != 0) == active {
         return;
     }
+    if active && let Some(host) = app.try_state::<crate::host::Host>() {
+        host.gateway.cua.invalidate_input();
+    }
     if active && bit != MINIMIZED && crate::cua_guard::is_active(app) {
         crate::cua_guard::trigger_panic_stop(app);
     }

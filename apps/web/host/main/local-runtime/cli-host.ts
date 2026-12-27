@@ -142,7 +142,7 @@ if (bridgeMode) {
     connectRuntime: () => null,
     ...(connectCua ? { connectCua } : {}),
     ...cliBrowser(dataDir, findBrowser()),
-    ...(bridgeLocalFiles ? bridgeFileConnectors(bundleRoot) : {}),
+    ...(bridgeLocalFiles ? bridgeFileConnectors(bundleRoot, desktop) : {}),
     status: () => ({
       mode: 'bridge',
       harnessHost: false,

@@ -125,8 +125,20 @@ pub struct Session {
     pub user_id: String,
 }
 
+// A freshly random capability per child. The renderer never receives this
+// token. Stopping a mode invalidates pending native requests immediately.
+pub(crate) struct ChildChannel {
+    token: uuid::Uuid,
+    stop: CancellationToken,
+    #[cfg(not(target_os = "macos"))]
+    pub bridge: Option<crate::bridge_transfer::Bridge>,
+}
+
 #[derive(Default)]
 pub struct CuaControl {
+    child: std::sync::Mutex<Option<Arc<ChildChannel>>>,
+    #[cfg(not(target_os = "macos"))]
+    pub indonesian: AtomicBool,
     input_epoch: AtomicU64,
     active: AtomicBool,
     // Only held while publishing or signalling the current child, never across await.
@@ -158,6 +170,21 @@ fn process_identity(pid: i32) -> Option<u64> {
 }
 
 impl CuaControl {
+    pub(crate) fn channel(&self, token: &HeaderValue) -> Option<Arc<ChildChannel>> {
+        let token = uuid::Uuid::parse_str(token.to_str().ok()?).ok()?;
+        self.child
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .filter(|bound| bound.token == token && !bound.stop.is_cancelled())
+            .cloned()
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn invalidate_input(&self) {
+        self.input_epoch.fetch_add(1, Ordering::AcqRel);
+    }
+
     pub fn set_active(&self, active: bool) {
         self.active.store(active, Ordering::Release);
         if active {
@@ -166,7 +193,6 @@ impl CuaControl {
     }
 
     // Even a short Computer Use lease invalidates an open native input dialog.
-    #[cfg(target_os = "macos")]
     pub fn input_epoch(&self) -> Option<u64> {
         let epoch = self.input_epoch.load(Ordering::Acquire);
         (!self.active.load(Ordering::Acquire)).then_some(epoch)
@@ -508,7 +534,6 @@ impl LocalRuntime {
         token: Option<String>,
         certificate: Option<&Path>,
         control_url: Option<&str>,
-        control_token: Option<&str>,
         log: &Log,
     ) -> Result<()> {
         let Some(host_mode) = mode.host_mode() else {
@@ -587,6 +612,7 @@ impl LocalRuntime {
         if let Some(path) = certificate {
             command.env("NODE_EXTRA_CA_CERTS", path);
         }
+        let control_token = uuid::Uuid::new_v4();
         let mut bootstrap = serde_json::to_vec(&serde_json::json!({
             "userId": session.user_id,
             "joinToken": token,
@@ -626,6 +652,20 @@ impl LocalRuntime {
         };
         let stop = CancellationToken::new();
         let cua = self.cua.clone();
+        let channel = Arc::new(ChildChannel {
+            token: control_token,
+            stop: stop.clone(),
+            #[cfg(not(target_os = "macos"))]
+            bridge: bridge_local_files.then(|| {
+                crate::bridge_transfer::Bridge::new(
+                    session.cookie.clone(),
+                    session.user_id.clone(),
+                    stop.clone(),
+                )
+            }),
+        });
+        *cua.child.lock().unwrap_or_else(|e| e.into_inner()) = Some(channel);
+        let stopped = stop.clone().drop_guard();
         #[cfg(target_os = "macos")]
         cua.bind(Some(pid));
         let task = supervise(child, pid, session, stop.clone(), log.clone());
@@ -636,7 +676,9 @@ impl LocalRuntime {
             finished,
             task: tokio::spawn(async move {
                 let _done = done;
+                let _stopped = stopped;
                 let phase = task.await;
+                cua.child.lock().unwrap_or_else(|e| e.into_inner()).take();
                 #[cfg(windows)]
                 drop(job);
                 #[cfg(target_os = "macos")]

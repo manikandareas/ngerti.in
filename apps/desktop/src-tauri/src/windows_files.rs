@@ -72,6 +72,25 @@ pub fn identity(file: &File) -> io::Result<(u64, u64)> {
     ))
 }
 
+pub(crate) fn pin_directory(path: &Path) -> io::Result<(File, (u64, u64))> {
+    let file = OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)?;
+    let info = metadata(&file)?;
+    if info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY == 0 {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    Ok((
+        file,
+        (
+            info.dwVolumeSerialNumber.into(),
+            (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow),
+        ),
+    ))
+}
+
 pub fn open_beneath(base: &Path, relative: &Path) -> io::Result<File> {
     if !local_path(base)
         || relative
@@ -83,14 +102,7 @@ pub fn open_beneath(base: &Path, relative: &Path) -> io::Result<File> {
     let mut directory = base.to_path_buf();
     let mut parents = Vec::new();
     for part in relative.components() {
-        let file = OpenOptions::new()
-            .access_mode(FILE_READ_ATTRIBUTES)
-            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
-            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
-            .open(&directory)?;
-        if metadata(&file)?.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY == 0 {
-            return Err(io::ErrorKind::PermissionDenied.into());
-        }
+        let (file, _) = pin_directory(&directory)?;
         parents.push(file);
         directory.push(part);
     }

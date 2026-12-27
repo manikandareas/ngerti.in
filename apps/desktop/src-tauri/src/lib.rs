@@ -1,4 +1,6 @@
 mod app_icon;
+#[cfg(not(target_os = "macos"))]
+mod bridge_transfer;
 mod child_env;
 mod credential_store;
 mod cua_guard;
@@ -14,6 +16,8 @@ mod log;
 mod native_auth;
 #[cfg_attr(not(target_os = "macos"), path = "device_notifications.rs")]
 mod notifications;
+#[cfg(not(target_os = "macos"))]
+mod owner_verification;
 mod personal_credential;
 mod power;
 mod profile;

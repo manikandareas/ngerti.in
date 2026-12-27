@@ -2478,6 +2478,7 @@ dependencies = [
  "uuid",
  "webkit2gtk",
  "windows",
+ "windows-future",
  "windows-native-keyring-store",
  "windows-sys 0.61.2",
  "zbus",

@@ -262,8 +262,35 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         return response;
     }
+    #[cfg(not(target_os = "macos"))]
+    if path == "/_desktop/bridge-files" {
+        if origin.is_some() {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let Some(binding) = headers
+            .get("x-ngertiin-child")
+            .and_then(|key| state.cua.channel(key))
+        else {
+            return StatusCode::FORBIDDEN.into_response();
+        };
+        let Some(bridge) = &binding.bridge else {
+            return StatusCode::FORBIDDEN.into_response();
+        };
+        let Some(app) = &state.app else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        if !matches!(workspace_account_id(&state,bridge.cookie.clone()).await,Ok(id) if id==bridge.user_id)
+        {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        return bridge.handle(app, &state.cua, request).await;
+    }
     if path == "/_desktop/cua-lease" {
-        if request.method() != Method::POST || !has_desktop_token(&state, headers) {
+        let Some(key) = headers.get("x-ngertiin-desktop") else {
+            return StatusCode::FORBIDDEN.into_response();
+        };
+        if request.method() != Method::POST || origin.is_some() || state.cua.channel(key).is_none()
+        {
             return StatusCode::FORBIDDEN.into_response();
         }
         #[derive(serde::Deserialize)]
@@ -273,12 +300,16 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             session_id: Option<String>,
             title: Option<String>,
         }
+        let key = key.clone();
         let Ok(body) = to_bytes(request.into_body(), 2048).await else {
             return StatusCode::PAYLOAD_TOO_LARGE.into_response();
         };
         let Ok(payload) = serde_json::from_slice::<LeasePayload>(&body) else {
             return StatusCode::BAD_REQUEST.into_response();
         };
+        if state.cua.channel(&key).is_none() {
+            return StatusCode::FORBIDDEN.into_response();
+        }
         state.cua.set_active(payload.active);
         if let Some(app) = &state.app {
             crate::cua_guard::set_lease(app, payload.active, payload.session_id, payload.title);
@@ -441,6 +472,9 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         #[serde(rename_all = "camelCase")]
         struct TrayScopeRequest {
             team_id: Option<String>,
+            #[cfg(not(target_os = "macos"))]
+            #[serde(default)]
+            indonesian: bool,
         }
         let Ok(input) = serde_json::from_slice::<TrayScopeRequest>(&body) else {
             return StatusCode::BAD_REQUEST.into_response();
@@ -471,6 +505,11 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         #[cfg(target_os = "macos")]
         let changed =
             crate::tray_menu::observe_scope(app).is_none_or(|active| *active.borrow() != scope);
+        #[cfg(not(target_os = "macos"))]
+        state
+            .cua
+            .indonesian
+            .store(input.indonesian, std::sync::atomic::Ordering::Release);
         crate::tray_menu::set_scope(app, scope);
         #[cfg(target_os = "macos")]
         if changed {
@@ -1209,7 +1248,6 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
             token,
             state.session.profile.server_certificate.as_deref(),
             Some(&control_url),
-            Some(&state.workspace_server_token),
             &state.session.log,
         )
         .await;

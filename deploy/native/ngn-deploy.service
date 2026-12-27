@@ -1,0 +1,14 @@
+[Unit]
+Description=Deploy Ngertiin Cloud from main
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ngn/bin/deploy
+TimeoutStartSec=20min
+Nice=10
+CPUQuota=350%
+MemoryMax=8G
+PrivateTmp=yes
+ProtectHome=yes

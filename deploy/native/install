@@ -1,0 +1,17 @@
+#!/bin/bash
+# Install host-controlled code only from a reviewed checkout, never from the build account.
+set -euo pipefail
+cd "$(dirname "$0")"
+install -m 0755 start deploy build-release /opt/ngn/bin/
+install -m 0644 ngn@.service ngn-deploy.{timer,service} /etc/systemd/system/
+sed -e '/^http:\/\/127.0.0.1:3001 {/,/^}/d' \
+    -e 's/^:3000 {$/:28500 {\n\tbind 127.0.0.1 172.16.0.1/' \
+    -e 's|root \* /srv/web|root * /srv/ngn/current/apps/web/dist-workspace|' \
+    ../cloud/Caddyfile > /etc/ngn/Caddyfile.new
+/opt/ngn/bin/caddy fmt --overwrite /etc/ngn/Caddyfile.new
+grep -q 'bind 127.0.0.1 172.16.0.1' /etc/ngn/Caddyfile.new
+grep -q '/srv/ngn/current/apps/web/dist-workspace' /etc/ngn/Caddyfile.new
+CLOUD_APP_HOST=app.ngerti.in CLOUD_FILES_HOST=files.ngerti.in CLOUD_API=127.0.0.1:28501 CLOUD_STORAGE=127.0.0.1:9000 \
+  /opt/ngn/bin/caddy validate --adapter caddyfile --config /etc/ngn/Caddyfile.new
+mv /etc/ngn/Caddyfile.new /etc/ngn/Caddyfile
+systemctl daemon-reload

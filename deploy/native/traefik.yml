@@ -1,0 +1,26 @@
+http:
+  routers:
+    ngn-cloud-http:
+      entryPoints: [web]
+      rule: "Host(`app.ngerti.in`)"
+      middlewares: [redirect-to-https]
+      service: ngn-cloud
+    ngn-cloud:
+      entryPoints: [websecure]
+      rule: "Host(`app.ngerti.in`)"
+      tls:
+        certResolver: letsencrypt
+      service: ngn-cloud
+    ngn-uploads:
+      entryPoints: [websecure]
+      rule: "Host(`files.ngerti.in`) && PathPrefix(`/cloud-transfers/transfers/`)"
+      priority: 110
+      tls: {}
+      service: ngn-cloud
+  services:
+    ngn-cloud:
+      loadBalancer:
+        responseForwarding:
+          flushInterval: -1ms
+        servers:
+          - url: http://172.16.0.1:28500

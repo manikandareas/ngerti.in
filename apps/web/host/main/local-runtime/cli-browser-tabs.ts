@@ -1,4 +1,4 @@
-import { Cdp, recorder } from './cli-chromium.ts'
+import { Cdp, isolatedBrowserContext, recorder } from './cli-chromium.ts'
 import type { Browser, Listener } from './cli-chromium.ts'
 import type { CuaToolResult } from './cua-host.ts'
 import type { ProjectPage } from './project-page.ts'
@@ -59,19 +59,23 @@ export function createBrowserTabs(
     }, 1500)
     idle.unref()
   }
-  const forget = (tab: Tab) => {
-    tabs.delete(tab.id)
-    if (tab.page) pool?.forgetAgent(tab.page)
-    releaseIdle()
-    if (held(tab.conversation) > 0) return
-    const context = contexts.get(tab.conversation)
+  const releaseContext = (key: string) => {
+    if (held(key) > 0) return
+    const context = contexts.get(key)
+    const cdp = connection
 
-    contexts.delete(tab.conversation)
+    contexts.delete(key)
     void context
-      ?.then((browserContextId) =>
-        connection?.send('Target.disposeBrowserContext', { browserContextId }),
-      )
+      ?.then((browserContextId) => cdp?.send('Target.disposeBrowserContext', { browserContextId }))
       .catch(() => {})
+  }
+  const forget = (tab: Tab) => {
+    if (!tabs.delete(tab.id)) return
+    if (tab.page) pool?.forgetAgent(tab.page)
+    for (const resolve of tab.stopped) resolve()
+    tab.stopped.clear()
+    releaseContext(tab.conversation)
+    releaseIdle()
   }
 
   const onEvent: Listener = (method, params, sessionId) => {
@@ -101,14 +105,12 @@ export function createBrowserTabs(
     exited = browser.exited
     cdp.listeners.add(onEvent)
     void browser.exited.then(() => {
-      if (connection === cdp) {
-        connection = undefined
-        closing = undefined
-      }
-      for (const tab of tabs.values()) if (tab.page) pool?.forgetAgent(tab.page)
-      tabs.clear()
-      contexts.clear()
       cdp.end()
+      if (connection !== cdp) return
+      connection = undefined
+      closing = undefined
+      contexts.clear()
+      for (const tab of tabs.values()) forget(tab)
     })
     connection = cdp
 
@@ -146,7 +148,12 @@ export function createBrowserTabs(
   const seen = async (cdp: Cdp, tab: Tab): Promise<CuaToolResult> => {
     const { content } = text(await describe(cdp, tab))
     const page = await tab.page
-      ?.drive({ action: 'snapshot', team: '', session: tab.conversation, tab: tab.id })
+      ?.drive({
+        action: 'snapshot',
+        team: tab.page.init.team,
+        session: tab.page.init.session,
+        tab: tab.id,
+      })
       // The first line repeats the address and title above.
       .then(
         (shown) => ({ text: shown.text.slice(shown.text.indexOf('\n') + 1) }),
@@ -163,8 +170,6 @@ export function createBrowserTabs(
     prepare?: (tab: Tab) => Promise<void>,
   ) => {
     opening.set(conversation, (opening.get(conversation) ?? 0) + 1)
-    let failed: Tab | undefined
-
     try {
       const tab = await openTab(cdp, conversation)
 
@@ -175,7 +180,7 @@ export function createBrowserTabs(
         return tab
       } catch (error) {
         await cdp.send('Target.closeTarget', { targetId: tab.targetId }).catch(() => {})
-        failed = tab
+        forget(tab)
         throw error
       }
     } finally {
@@ -183,52 +188,57 @@ export function createBrowserTabs(
 
       if (left > 0) opening.set(conversation, left)
       else opening.delete(conversation)
-      if (failed) forget(failed)
+      releaseContext(conversation)
       releaseIdle()
     }
   }
   const openTab = async (cdp: Cdp, conversation: string) => {
     const context =
       contexts.get(conversation) ??
-      cdp
-        .send<{ browserContextId: string }>('Target.createBrowserContext')
-        .then(({ browserContextId }) => browserContextId)
-        .catch((error: unknown) => {
-          // The next open tries again instead of waiting on this failure.
-          contexts.delete(conversation)
-          throw error
-        })
+      isolatedBrowserContext(cdp).catch((error: unknown) => {
+        // Do not discard a new context created after a browser restart.
+        if (contexts.get(conversation) === context) contexts.delete(conversation)
+        throw error
+      })
 
     contexts.set(conversation, context)
     const { targetId } = await cdp.send<{ targetId: string }>('Target.createTarget', {
       url: 'about:blank',
       browserContextId: await context,
     })
-    const { sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', {
-      targetId,
-      flatten: true,
-    })
-    const tab: Tab = {
-      id: ++lastTab,
-      conversation,
-      targetId,
-      sessionId,
-      loading: false,
-      stopped: new Set(),
-      debugger: recorder(cdp, sessionId),
+    let opened: Tab | undefined
+    try {
+      const { sessionId } = await cdp.send<{ sessionId: string }>('Target.attachToTarget', {
+        targetId,
+        flatten: true,
+      })
+      const tab: Tab = {
+        id: ++lastTab,
+        conversation,
+        targetId,
+        sessionId,
+        loading: false,
+        stopped: new Set(),
+        debugger: recorder(cdp, sessionId),
+      }
+
+      opened = tab
+      tabs.set(tab.id, tab)
+      await cdp.send('Page.enable', {}, sessionId)
+      // Chromium holds back input on every tab but the newest unless each one counts as focused.
+      await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }, sessionId)
+      await cdp.send(
+        'Emulation.setDeviceMetricsOverride',
+        { ...VIEWPORT, deviceScaleFactor: 1, mobile: false },
+        sessionId,
+      )
+
+      return tab
+    } catch (error) {
+      if (opened) forget(opened)
+      await cdp.send('Target.closeTarget', { targetId }).catch(() => {})
+      throw error
     }
-
-    tabs.set(tab.id, tab)
-    await cdp.send('Page.enable', {}, sessionId)
-    // Chromium holds back input on every tab but the newest unless each one counts as focused.
-    await cdp.send('Emulation.setFocusEmulationEnabled', { enabled: true }, sessionId)
-    await cdp.send(
-      'Emulation.setDeviceMetricsOverride',
-      { ...VIEWPORT, deviceScaleFactor: 1, mobile: false },
-      sessionId,
-    )
-
-    return tab
   }
 
   return {

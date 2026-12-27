@@ -48,6 +48,7 @@ export class Cdp {
     { resolve: (v: never) => void; reject: (e: Error) => void }
   >()
   private next = 0
+  private ended = false
   private buffer = ''
 
   private readonly browser: Browser
@@ -73,6 +74,7 @@ export class Cdp {
   }
 
   send<T>(method: string, params: object = {}, sessionId?: string): Promise<T> {
+    if (this.ended) return Promise.reject(new Error('The browser exited.'))
     const id = ++this.next
 
     return new Promise<T>((resolve, reject) => {
@@ -82,6 +84,8 @@ export class Cdp {
   }
 
   end(): void {
+    this.ended = true
+    this.listeners.clear()
     for (const { reject } of this.pending.values()) reject(new Error('The browser exited.'))
     this.pending.clear()
   }
@@ -96,6 +100,23 @@ export class Cdp {
     } else if (message.method)
       for (const listener of this.listeners)
         listener(message.method, message.params ?? {}, message.sessionId)
+  }
+}
+
+// A website cannot write to the operator's Downloads via navigation, a
+// popup or an automatic click. File saves go through the host's file policy.
+export async function isolatedBrowserContext(cdp: Cdp) {
+  const { browserContextId } = await cdp.send<{ browserContextId: string }>(
+    'Target.createBrowserContext',
+    { disposeOnDetach: true },
+  )
+
+  try {
+    await cdp.send('Browser.setDownloadBehavior', { behavior: 'deny', browserContextId })
+    return browserContextId
+  } catch (error) {
+    await cdp.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {})
+    throw error
   }
 }
 

@@ -10,6 +10,15 @@ pub const OPENAB: &str = if cfg!(windows) {
     "openab"
 };
 
+// Tauri resolves the resource folder from the canonical executable. On
+// Windows that includes a verbatim prefix, which Node cannot resolve as
+// an ESM entry point. Only simplify paths with identical Win32 semantics.
+pub fn runtime_bundle(resources: &Path) -> std::path::PathBuf {
+    #[cfg(windows)]
+    let resources = dunce::simplified(resources);
+    resources.join("local-runtime")
+}
+
 pub fn node(executable: &Path) -> Result<Command> {
     let mut command = Command::new(executable);
     command.env_clear();

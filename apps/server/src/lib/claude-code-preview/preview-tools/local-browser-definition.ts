@@ -19,6 +19,7 @@ export const ACTIONS = [
   'reload',
   'open',
   'navigate',
+  'download',
   'eval',
   'fill',
   'screenshot',
@@ -55,6 +56,7 @@ export const definition = {
     'Only when the owner asks for a browser video, set replay=true on the first open or use replay_start on an existing tab; always call replay_stop on the last tab before replying or closing it, including after errors. In a bot DM use channel_post with the returned groupId in files. In a task the video appears automatically. Do not expose internal ids. ' +
     "record_start captures the tab's network traffic, cookies included, until record_stop writes it as a HAR file on the device; never use it for video. " +
     'When the user hands over a Code preview, tabs lists it with sharedPreview: use only screenshot, click with point or same-origin navigate on it. ' +
+    'Only when asked to save a file on this computer, use download with a tab and CSS selector for one public same-origin link. It writes a new file in Downloads/Ngertiin, up to 100 MiB. Never rely on page clicks to save files. ' +
     'Use local_cua for other apps.',
   inputSchema: {
     type: 'object',

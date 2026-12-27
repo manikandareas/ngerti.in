@@ -83,6 +83,7 @@ jpeg-encoder = { version = "0.7", features = ["simd"] }
 webkit2gtk = { version = "2", features = ["v2_40"] }
 
 [target.'cfg(windows)'.dependencies]
+dunce = "1.0.5"
 windows-native-keyring-store = "1"
 windows-future = "0.3"
 jpeg-encoder = { version = "0.7", features = ["simd"] }

@@ -137,7 +137,7 @@ pub async fn start(
     let runtime_bundle = app
         .as_ref()
         .and_then(|app| app.path().resource_dir().ok())
-        .map(|resources| resources.join("local-runtime"));
+        .map(|resources| crate::child_env::runtime_bundle(&resources));
     let local_sessions = runtime_bundle
         .as_deref()
         .and_then(LocalSessions::from_bundle)

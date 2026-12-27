@@ -179,6 +179,7 @@ export class DeviceRuntimeSocket {
         actorId,
         purpose,
         ...(this.target.cuaProtocol ? { cuaProtocol: this.target.cuaProtocol } : {}),
+        ...(this.target.browserDownload ? { browserDownload: true as const } : {}),
         ...(this.target.projectProtocol ? { projectProtocol: this.target.projectProtocol } : {}),
         provider,
         ...(instanceId ? { instanceId } : {}),

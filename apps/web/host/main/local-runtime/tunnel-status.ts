@@ -37,6 +37,9 @@ export function tunnelStatus(deps: TunnelClientDeps) {
     localCua: canControl,
     ...(deps.nativeCua && canControl ? { cuaProtocol: 'native-v1' as const } : {}),
     localBrowser: Boolean(deps.connectBrowser),
+    ...(deps.connectBrowser && deps.connectDownload && deps.browserDownload
+      ? { browserDownload: true as const }
+      : {}),
     localBrowserView: Boolean(deps.connectBrowserView),
     localProjectBrowser: Boolean(deps.connectProjectBrowser),
     localAttachments: Boolean(deps.connectAttachments),

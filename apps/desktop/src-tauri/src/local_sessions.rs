@@ -348,8 +348,14 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires the staged session reader and the bundled Node executable"]
     async fn staged_session_reader_uses_verified_home_and_native_pipes() -> Result<()> {
-        let bundle =
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../.dev/tauri-stage/local-runtime");
+        let resources = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../.dev/tauri-stage")
+            .canonicalize()?;
+        let bundle = crate::child_env::runtime_bundle(&resources);
+        #[cfg(windows)]
+        assert!(
+            matches!(bundle.components().next(), Some(std::path::Component::Prefix(prefix)) if matches!(prefix.kind(), std::path::Prefix::Disk(_)))
+        );
         let reader = LocalSessions::from_bundle(&bundle).context("Missing reader")?;
         let dir = tempfile::Builder::new()
             .prefix("Desktop reader 日本 ")

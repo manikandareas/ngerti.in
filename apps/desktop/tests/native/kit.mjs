@@ -1,0 +1,71 @@
+// Build a fixture containing only tracked, public test inputs. There is no
+// build tree, desktop source, renderer entry point or installed dependency.
+// The isolated API runs from its own sources beside the WebDriver client.
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+
+const sha = process.env.GITHUB_SHA;
+if (!/^[a-f0-9]{40}$/.test(sha ?? "") || !process.env.RUNNER_TEMP)
+  throw Error("The test kit requires a source revision and a temporary directory.");
+const inputs = new Set([
+  ".bun-version",
+  ".github/actions/test-installed-desktop/action.yml",
+  "apps/server/package.json",
+  "apps/server/bun.lock",
+  "apps/server/bunfig.toml",
+  "apps/server/patches",
+  "apps/server/tsconfig.json",
+  "apps/server/src",
+  ":!apps/server/src/**/*.test.*",
+  "packages/pixel-avatar",
+  "apps/web/bun.lock",
+  "apps/web/bunfig.toml",
+  "apps/web/package.json",
+  "apps/desktop/package.json",
+  "apps/desktop/scripts/installed-*.ts",
+  ...[
+    "install-package",
+    "local-runtime",
+    "preview-exchange",
+    "profile",
+    "project-programs",
+    "renderer-identity",
+    "target",
+    "toolchain",
+    "verify-package",
+  ].map((name) => `apps/desktop/scripts/${name}.ts`),
+  ...[
+    "allow-screen.ps1",
+    "allow-screen.sh",
+    "conversation.mjs",
+    "offline-acp.mjs",
+    "tunnel.mjs",
+    "workspace.mjs",
+  ].map((name) => `apps/desktop/tests/native/${name}`),
+]);
+for (const target of ["browser", "node"]) {
+  const names =
+    target === "browser" ? ["terminal", "viewer", "draft", "project-preview"] : ["providers"];
+  const result = await Bun.build({
+    entrypoints: names.map((name) => `apps/desktop/tests/native/${name}.mjs`),
+    target,
+    metafile: true,
+  });
+  if (!result.success) throw new AggregateError(result.logs, "Test kit dependency lookup failed.");
+  for (const file of Object.keys(result.metafile.inputs)) {
+    if (file.includes("node_modules/")) continue;
+    if (!/^(apps\/(desktop\/tests\/native|web|runtime\/image)|packages)\//.test(file))
+      throw new Error(`Unexpected test input: ${file}`);
+    inputs.add(file);
+  }
+}
+
+execFileSync("git", [
+  "archive",
+  "--format=tar.gz",
+  "-o",
+  join(process.env.RUNNER_TEMP, "installed-tests.tar.gz"),
+  sha,
+  "--",
+  ...inputs,
+]);

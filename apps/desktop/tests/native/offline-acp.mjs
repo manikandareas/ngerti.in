@@ -38,7 +38,7 @@ const models = {
 // resolving the current credential. This fixture only issues fixed requests
 // to the disposable workspace.
 const tools = new Map();
-async function groupReply(sessionId, channelId) {
+async function callWorkspaceTool(sessionId, name, args) {
   const server = tools.get(sessionId);
   if (!server) return "no-bridge";
   const [bridge, address] = server.args ?? [];
@@ -81,11 +81,7 @@ async function groupReply(sessionId, channelId) {
       clientInfo: { name: "fixture", version: "1" },
     });
     if (!initialized) return "no-initialization";
-    const posted = await call(2, "tools/call", {
-      name: "channel_post",
-      arguments: { channelId, label: "Reply", text: "Installed fixture completed." },
-    });
-    return posted ? "posted" : "no-post";
+    return (await call(2, "tools/call", { name, arguments: args })) ? "ok" : "failed";
   } finally {
     clearTimeout(deadline);
     child.stdin.end();
@@ -192,20 +188,32 @@ for await (const line of createInterface({ input: process.stdin })) {
         .map((part) => part.text)
         .join("\n") ?? "";
     const action = [
-      ...payload.matchAll(/\bdesktop-test-(pause|permission|resume|normal|file)\b/g),
+      ...payload.matchAll(/\bdesktop-test-(pause|permission|resume|normal|file|goal)\b/g),
     ].at(-1)?.[1];
     const prompt = { id, permission: ++request };
     prompts.set(sessionId, prompt);
     text(sessionId, "Installed fixture ");
-    const group = [...payload.matchAll(/desktop-test-group-([0-9a-f-]{36})/g)].at(-1)?.[1];
+    const chat = [...payload.matchAll(/desktop-test-(group|direct)-([0-9a-f-]{36})/g)].at(-1);
     if (action === "file") {
       complete(
         sessionId,
         attachmentMatches(params.prompt) ? "verified attachment." : "missing attachment.",
       );
-    } else if (group && action !== "resume") {
-      const result = await groupReply(sessionId, group).catch(() => "error");
-      complete(sessionId, result === "posted" ? "posted." : "could not post.");
+    } else if (chat && action !== "resume") {
+      const result = await callWorkspaceTool(sessionId, "channel_post", {
+        channelId: chat[2],
+        label: "Reply",
+        text: chat[1] === "group" ? "Installed fixture completed." : "Installed private reply.",
+      }).catch(() => "error");
+      complete(sessionId, result === "ok" ? "posted." : "could not post.");
+    } else if (action === "goal") {
+      const result = await callWorkspaceTool(sessionId, "capture_goal", {
+        label: "Track the review",
+        title: "Track the installed review",
+        objective: "Track this test review until the release owner responds.",
+        expected_revision: 0,
+      }).catch(() => "error");
+      complete(sessionId, result === "ok" ? "tracked." : "could not track.");
     } else if (action === "pause") {
       text(sessionId, "waiting for stop.");
       prompt.timer = setTimeout(() => complete(sessionId, "Expired."), 55000);

@@ -23,7 +23,7 @@ const check = (value) => {
 const devices = "../../../server/src/lib/agent/devices/";
 let active = false;
 
-async function probe({ step, userId, deviceId, teamId, unavailable, name }, report) {
+async function probe({ step, userId, deviceId, teamId, unavailable, name, downloads }, report) {
   const { getAgentDevice, isActiveTeamMember } = await import(`${devices}store.ts`);
   const { runtimePresenceStore } = await import(`${devices}local-runtime/presence.ts`);
   const { DeviceRuntimeSocket } = await import(`${devices}local-runtime/socket.ts`);
@@ -47,12 +47,20 @@ async function probe({ step, userId, deviceId, teamId, unavailable, name }, repo
   let reads = 0,
     uploaded = false,
     video = 0,
+    browserReads = 0,
     finalized = false;
   const store = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
       const path = new URL(req.url).pathname;
+      if (path === "/report") {
+        check(!req.headers.get("cookie"));
+        browserReads++;
+        return new Response(sample, {
+          headers: { "content-type": "text/plain", "content-length": String(size) },
+        });
+      }
       if (path === "/sample" && req.method === "GET") {
         reads++;
         return new Response(sample);
@@ -72,7 +80,7 @@ async function probe({ step, userId, deviceId, teamId, unavailable, name }, repo
       }
       return new Response(
         `<!doctype html><title>Installed preview</title><h1>Bridge test</h1>
-    <button onclick="document.querySelector('p').textContent='Verified control'">Apply</button><p>Initial</p>`,
+    <button onclick="document.querySelector('p').textContent='Verified control'">Apply</button><p>Initial</p><a href="/report" download>Report</a>`,
         { headers: { "content-type": "text/html" } },
       );
     },
@@ -108,7 +116,10 @@ async function probe({ step, userId, deviceId, teamId, unavailable, name }, repo
     if (step === "disabled") {
       report("opt-out");
       check(
-        !status.localUpload && !status.localDownload && !status.capabilities?.includes("files"),
+        !status.localUpload &&
+          !status.localDownload &&
+          !status.browserDownload &&
+          !status.capabilities?.includes("files"),
       );
       check((await download(false)).error === "update_required");
       check((await upload()).error === "device_disconnected_or_update_required");
@@ -145,7 +156,14 @@ async function probe({ step, userId, deviceId, teamId, unavailable, name }, repo
       new Promise((resolve, reject) => {
         report(action);
         const socket = new DeviceRuntimeSocket(
-          { userId, actorId: userId, teamId, deviceId, purpose: "browser" },
+          {
+            userId,
+            actorId: userId,
+            teamId,
+            deviceId,
+            purpose: "browser",
+            ...(action === "download" ? { browserDownload: true } : {}),
+          },
           { bus: tunnelBus(), presence },
         );
         const timer = setTimeout(() => {
@@ -176,6 +194,19 @@ async function probe({ step, userId, deviceId, teamId, unavailable, name }, repo
       JSON.parse((await call("tabs", { session: `${session}-other` })).content[0].text).length ===
         0,
     );
+    await call("eval", {
+      tab,
+      script: "document.cookie='sample=1';localStorage.setItem('sample','1')",
+    });
+    report("browser-download");
+    check(status.browserDownload === true);
+    const saved = JSON.parse((await call("download", { tab, selector: "a" })).content[0].text);
+    check(saved.size === size && browserReads === 1);
+    const match = /^~\/Downloads\/Ngertiin\/(browser-[0-9a-f-]{36}\.txt)$/.exec(saved.path);
+    check(match);
+    const fileOnDisk = join(downloads, "Ngertiin", match[1]);
+    check((await readFile(fileOnDisk, "utf8")) === sample);
+    await unlink(fileOnDisk);
     await call("record_start", { tab });
     await call("navigate", { tab, url: `${url}/preview` });
     check(JSON.parse((await call("record_stop", { tab })).content[0].text).requests > 0);
@@ -190,6 +221,15 @@ async function probe({ step, userId, deviceId, teamId, unavailable, name }, repo
     await call("replay_upload", { tab, replayRun, url: `${url}/movie` });
     check(video === replay.replayFile.size);
     await call("close", { tab });
+    await Bun.sleep(2200);
+    const next = JSON.parse((await call("open", { url })).content[0].text).tab;
+    check(next !== tab);
+    const fresh = await call("eval", {
+      tab: next,
+      script: "!document.cookie && localStorage.getItem('sample')===null",
+    });
+    check(fresh.content[0].text === "true");
+    await call("close", { tab: next });
   } finally {
     await store.stop(true);
   }

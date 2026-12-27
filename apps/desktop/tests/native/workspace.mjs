@@ -1,0 +1,149 @@
+// Drive the installed renderer with its real account and local service.
+// Only a fixed stage name may cross the WebDriver boundary on failure.
+window.testWorkspace = async (imported) => {
+  let stage = "home";
+  const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const deadline = performance.now() + 50_000;
+  const wait = async (name, test) => {
+    stage = name;
+    const end = Math.min(deadline, performance.now() + 8500);
+    while (performance.now() < end) {
+      const result = await test();
+      if (result) return result;
+      await delay(90);
+    }
+    throw Error();
+  };
+  const visible = (query) =>
+    [...document.querySelectorAll(query)].filter((el) => el.getClientRects().length);
+  const button = (label) =>
+    visible("button,[role=menuitem]").find(
+      (el) => !el.disabled && [el.ariaLabel, el.title, el.innerText.trim()].includes(label),
+    );
+  const click = async (label) => (await wait(label, () => button(label))).click();
+  const field = (name) =>
+    wait(name, () => visible("input,textarea").find((el) => el.ariaLabel === name && !el.disabled));
+  const fill = async (el, value) => {
+    el.focus();
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value").set.call(el, value);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+    await delay(110);
+  };
+  const key = (el, modifier) => {
+    const event = new KeyboardEvent("keydown", {
+      key: "Enter",
+      code: "Enter",
+      bubbles: true,
+      cancelable: true,
+      [modifier]: true,
+    });
+    el.dispatchEvent(event);
+    if (!event.defaultPrevented) throw Error();
+  };
+  const text = (s) => document.body.innerText.includes(s);
+  const summary = () => visible("button[data-summary-toggle]")[0];
+  const goal = () =>
+    visible("button").find((b) => b.innerText.trim().startsWith("Track the installed review"));
+  const routine = () =>
+    visible("button").find((b) => b.innerText.trim().startsWith("Proactive check-ins"));
+  try {
+    if (imported) {
+      await click("Search");
+      await fill(await field("Search Bots and tasks"), "Preview the synthetic");
+      const option = await wait("search results", () =>
+        visible('[role="option"]').find((el) =>
+          el.innerText.includes("Preview the synthetic session · 雪"),
+        ),
+      );
+      option.click();
+      await wait(
+        "open search result",
+        () => text("Selected session only.") && !visible('[role="option"]').length,
+      );
+    }
+    await click("Board");
+    for (const instructions of [false, true]) {
+      const title = instructions ? "Ticket from instructions" : "Ticket from title";
+      await click("New ticket in Todo");
+      const input = await field("Ticket title");
+      await fill(input, title);
+      const target = instructions ? await field("Instructions") : input;
+      if (instructions) await fill(target, "Keep the test review in this team.");
+      stage = title;
+      key(target, "ctrlKey");
+      await wait(title, () => text(title) && !button("Create ticket"));
+    }
+    await wait("distinct tickets", () => text("2 tickets"));
+    await click("Marketplace");
+    await click("Bot Templates");
+    await wait("catalog", () => text("Personal Assistant") && text("Code Reviewer"));
+    await click("Installed client · one@example.test");
+    await click("My preferences");
+    await wait("app icons", () => button("Boba Cat") && button("Ngertiin"));
+    await click("Light");
+    await wait("Paper", () => document.documentElement.classList.contains("light"));
+    const paper = getComputedStyle(document.body).backgroundColor;
+    await click("Dark");
+    await wait(
+      "Ink",
+      () =>
+        !document.documentElement.classList.contains("light") &&
+        getComputedStyle(document.body).backgroundColor !== paper,
+    );
+    await click("System");
+    await click("Back to app");
+    await click("Home");
+    await wait("Goal and Routine", () => goal()?.innerText.includes("Paused") && routine());
+    goal().click();
+    await wait("Goal opens the same private chat", () =>
+      visible("p").some((el) => el.innerText.trim() === "Installed private reply."),
+    );
+    const toggle = await wait("conversation details", summary);
+    if (toggle.getAttribute("aria-pressed") !== "true") toggle.click();
+    await wait("Bot overview", () => goal() && routine());
+    goal().click();
+    await click("Stop");
+    await wait("stopped Goal", () => goal()?.innerText.includes("Stopped"));
+    routine().click();
+    const label = "Enable Proactive check-ins";
+    await wait(
+      "active Routine after Goal stop",
+      () => button(label)?.getAttribute("aria-checked") === "true",
+    );
+    await click("Home");
+    await wait("refreshed Home", () => text("No Goals yet") && !goal() && routine());
+    await click("Installed client · one@example.test");
+    await click("Create or join team");
+    const name = await wait("team name", () =>
+      visible("input").find((el) => el.placeholder === "Engineering"),
+    );
+    await fill(name, "Second workspace");
+    await click("Create");
+    const other = "Second workspace · one@example.test";
+    await wait(
+      "separate team",
+      () =>
+        button(other) &&
+        text("Getting started") &&
+        !text("Dara") &&
+        !text("Installed private reply.") &&
+        !text("Preview the synthetic session"),
+    );
+    await click("Board");
+    await wait(
+      "empty team board",
+      () => button("New ticket in Todo") && !text("Ticket from title"),
+    );
+    await click(other);
+    await click("Installed client");
+    await wait(
+      "previous team",
+      () => button("Installed client · one@example.test") && text("Installed private reply."),
+    );
+    await click("Board");
+    await wait("previous team tickets", () => text("2 tickets") && text("Ticket from title"));
+    return { ok: true };
+  } catch {
+    return { ok: false, stage };
+  }
+};

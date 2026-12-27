@@ -39,6 +39,7 @@ export function GoalsPanel({ teamId, onOpenConversation }: Omit<HomeProps, 'onOp
   const { data, isError } = useQuery({
     queryKey: ['home-goals', teamId],
     queryFn: () => request<{ goals: Goal[] }>(withQuery('/agent/goals', { teamId })),
+    refetchOnMount: 'always',
     refetchInterval: POLL_MS,
   })
   const goals = data?.goals.filter((goal) => goal.state !== 'stopped').slice(0, 5)
@@ -73,6 +74,7 @@ export function RoutinePanel({ teamId, onOpenConversation }: Omit<HomeProps, 'on
   const { data, isError } = useQuery({
     queryKey: ['home-routines', teamId],
     queryFn: () => api.agentListTriggers(teamId),
+    refetchOnMount: 'always',
     refetchInterval: POLL_MS,
   })
   // Soonest first; webhooks, which run on demand, after the scheduled ones.

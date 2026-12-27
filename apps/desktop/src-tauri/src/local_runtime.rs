@@ -687,6 +687,9 @@ impl LocalRuntime {
                 // an explicitly requested diagnostic, then drain the pipe.
                 let mut limited = stderr.take(128 * 1024);
                 let _ = limited.read_to_end(&mut bytes).await;
+                if bytes.is_empty() {
+                    trace_log.event("desktop.host.no_stderr", serde_json::json!({}));
+                }
                 let message = String::from_utf8_lossy(&bytes);
                 for (key, event) in [
                     ("desktop.stage.entry", "entry"),
@@ -705,7 +708,11 @@ impl LocalRuntime {
                     ("ERR_", "node"),
                     ("TypeError", "type"),
                     ("SyntaxError", "syntax"),
-                    ("ERR_MODULE_NOT_FOUND", "module"),
+                    ("MODULE_NOT_FOUND", "module"),
+                    ("Cannot find module", "module"),
+                    ("bad option", "bad_option"),
+                    ("Invalid or unexpected token", "invalid_token"),
+                    ("is not a valid Win32", "bad_program"),
                     ("ReferenceError", "reference"),
                     ("certificate", "certificate"),
                     ("join Ngertiin", "join"),

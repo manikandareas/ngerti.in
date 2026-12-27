@@ -1,4 +1,5 @@
 import {
+  supportsBrowserDownload,
   supportsWindowsProjects,
   capabilityForPurpose,
   tunnelHasCapability,
@@ -15,6 +16,7 @@ export type DeviceStreamTarget = {
   teamId: string
   purpose: TunnelPurpose
   projectProtocol?: 'windows-v1'
+  browserDownload?: true
   cuaProtocol?: 'native-v1'
   provider?: LocalAgentProvider
   instanceId?: string
@@ -40,6 +42,13 @@ export function deviceStreamRefusal(
   if (status && tunnelModeOf(status) === 'bridge' && target.actorId !== target.userId) {
     return 'bridge_owner_only'
   }
+  if (
+    target.browserDownload &&
+    (target.actorId !== target.userId ||
+      target.purpose !== 'browser' ||
+      !supportsBrowserDownload(status))
+  )
+    return 'capability_missing'
   if (target.projectProtocol && (target.purpose !== 'exec' || !supportsWindowsProjects(status)))
     return 'capability_missing'
   if (

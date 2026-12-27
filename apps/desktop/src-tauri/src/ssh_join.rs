@@ -247,9 +247,8 @@ async fn execute(mut ssh: Command, script: String) -> JoinResult {
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[tokio::test]
-    #[ignore = "Use tests/native/test-ssh.sh on an isolated Unix host."]
+    #[ignore = "Use tests/native/test-ssh.sh or test-ssh-windows.ts with the disposable target."]
     async fn openssh_to_disposable_unix() -> anyhow::Result<()> {
         use std::{env, fs, path::PathBuf};
         let root = PathBuf::from(env::var("NGERTIIN_TEST_SSH")?);

@@ -75,7 +75,9 @@ export function requestedAction(launch, turn, data) {
     ],
     "muse-code": ["bash", { command, workdir: workspace, description, sandbox_permissions }],
     pi: ["write", { path, content: sample }],
-    opencode: ["write", { filePath: path, content: sample }],
+    // Resolve relative to the ACP session cwd on every OS. A short or
+    // aliased absolute temp path otherwise requests external-folder access.
+    opencode: ["write", { filePath: name, content: sample }],
   };
   turn.issued = true;
   return actions[launch.provider];

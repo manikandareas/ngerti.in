@@ -272,3 +272,52 @@ test('opens still in flight count toward the tab cap and keep their context aliv
   await opening
   assert.ok(!chromium.commands.some((c) => c.method === 'Target.disposeBrowserContext'))
 })
+
+test('a session identifier never shares a browser profile or a target between teams', async () => {
+  const chromium = fakeChromium()
+  const run = createCliBrowser(() => chromium.browser, temp)
+  const open = { action: 'open', url: 'https://example.com/' }
+
+  await run(call('s', open))
+  assert.equal(textOf(await run(call('s', { team: 'other', action: 'tabs' }))), '[]')
+  const read = await run(call('s', { team: 'other', action: 'screenshot', tab: 1 }))
+
+  assert.equal(read.isError, true)
+  await run(call('s', { team: 'other', ...open }))
+  assert.deepEqual(
+    chromium.commands
+      .filter((c) => c.method === 'Browser.setDownloadBehavior')
+      .map((c) => c.params),
+    [
+      { behavior: 'deny', browserContextId: 'ctx-1' },
+      { behavior: 'deny', browserContextId: 'ctx-2' },
+    ],
+  )
+  assert.deepEqual(
+    chromium.commands
+      .filter((c) => c.method === 'Target.createTarget')
+      .map((c) => c.params.browserContextId),
+    ['ctx-1', 'ctx-2'],
+  )
+})
+
+test('losing the browser detaches the old tabs before reopening on a fresh process', async () => {
+  const first = fakeChromium()
+  const second = fakeChromium()
+  let stop!: () => void
+  first.browser.exited = new Promise<void>((resolve) => {
+    stop = resolve
+  })
+  let launches = 0
+  const run = createCliBrowser(() => (++launches === 1 ? first : second).browser, temp)
+  const open = call('s', { action: 'open', url: 'https://example.com/' })
+
+  await run(open)
+  stop()
+  await Promise.resolve()
+  assert.equal(textOf(await run(call('s', { action: 'tabs' }))), '[]')
+  assert.equal((await run(call('s', { action: 'read', tab: 1 }))).isError, true)
+  assert.equal(JSON.parse(textOf(await run(open))).tab, 2)
+  assert.equal(launches, 2)
+  assert.equal(second.commands[0]?.method, 'Target.createBrowserContext')
+})

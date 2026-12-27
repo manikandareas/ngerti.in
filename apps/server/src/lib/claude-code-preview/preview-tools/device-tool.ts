@@ -242,6 +242,9 @@ export function createDeviceToolHandler(
       ctx.streamId &&
       (ctx.conversationOwnerUserId ?? ctx.userId) === ctx.userId
 
+    const download = browser && args.action === 'download'
+    if (download && !ownRun)
+      return toolError('Downloading requires a private run on your own computer.')
     if (
       browser &&
       (args.replay || args.action === 'replay_start' || args.action === 'replay_stop') &&
@@ -283,6 +286,7 @@ export function createDeviceToolHandler(
       ownerUserId,
       tool.purpose,
       binding ? 'native-v1' : undefined,
+      download ? true : undefined,
     )
     const { status, result, userLocalStop } = await dispatch(
       ctx,

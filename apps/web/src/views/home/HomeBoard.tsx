@@ -40,6 +40,7 @@ export function BoardSection({ teamId, page }: { teamId: string; page: OpenPage 
       request<{ attention: BoardItem[]; working: BoardItem[] }>(
         withQuery('/agent/boards/activity', { teamId }),
       ),
+    refetchOnMount: 'always',
     refetchInterval: POLL_MS,
   })
   const items = data

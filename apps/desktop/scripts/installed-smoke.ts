@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { homedir, tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { packagedApp } from "./install-package";
+import { checkDownload } from "./installed-download";
 import { backend, freePort, stopChild, until } from "./installed-fixture";
 import { checkRuntimeLifetime } from "./installed-lifetime";
 import { enrollFactor } from "./installed-mfa";
@@ -459,6 +460,16 @@ async function checkWebview(app: string, fixture: Fixture) {
     await mkdir(project);
     await run(["git", "init", "-q", "-b", "main"], project);
     await writeFile(join(project, "Notes 日本.txt"), "Local fixture\r\n");
+    await writeFile(
+      join(project, "build.sh"),
+      `set -eu
+{ echo '<!doctype html><title>Preview</title><h1>Task build</h1><pre>'
+  cat 'Notes 日本.txt' 'Document 日本.txt'
+  echo '</pre>'
+} > preview.html
+echo 'Created preview'
+`,
+    );
     await run(["git", "add", "--", "."], project);
     await run(
       [
@@ -507,10 +518,12 @@ async function checkWebview(app: string, fixture: Fixture) {
       );
       return state.id;
     };
+    const downloads = join(windows ? homedir() : folder, "Downloads");
+    await mkdir(downloads, { recursive: true });
+    await checkDownload(first.runAsync, downloads, teamId);
+    let browser = false;
     const tunnel = async (step: "bridge" | "disabled" | "full") => {
       const name = crypto.randomUUID();
-      const downloads = join(windows ? homedir() : folder, "Downloads");
-      await mkdir(downloads, { recursive: true });
       const sample = join(downloads, "Ngertiin", `Test 日本 ${name}.txt`);
       const target = await first.runAsync(
         `
@@ -521,17 +534,18 @@ async function checkWebview(app: string, fixture: Fixture) {
         return {userId,deviceId,unavailable:!state.ownerVerification};`,
         teamId,
       );
-      const proof = await fixture.testTunnel({ step, teamId, name, ...target });
+      const proof = await fixture.testTunnel({ step, teamId, name, downloads, ...target });
       if (step === "bridge") {
         if ((await readFile(sample, "utf8")) !== "Desktop transfer · 雪")
           throw new Error("Incorrect downloaded content.");
         await rm(sample);
+        browser = !proof.missingBrowser;
         if (proof.missingBrowser) {
           if (!external) throw new Error("A native test browser is missing from this runner.");
           console.log("No standalone browser in this test environment.");
         } else
           console.log(
-            "Verified isolated browser tabs, navigation, input, network recording and video replay.",
+            "Verified isolated browser tabs, saved file, navigation, input, network recording, video replay and restart.",
           );
         if (target.unavailable)
           console.log(
@@ -570,14 +584,27 @@ async function checkWebview(app: string, fixture: Fixture) {
       await tunnel(cycle === 0 ? "bridge" : "disabled");
       await first.mode("full_local_runtime");
       for (const scenario of cycle === 0
-        ? ["dm", "attachment", "stop", "deny", "allow", "group"]
+        ? ["stream", "attachment", "stop", "deny", "allow", "tracking", "dm", "group"]
         : ["restart"])
         await exercise(scenario);
       const projectId = await checkProject(false);
-      if (cycle === 0) reopenTasks = await checkTasks(first.runAsync, teamId, project, projectId);
+      if (cycle === 0)
+        reopenTasks = await checkTasks(first.runAsync, teamId, project, projectId, browser);
       else await reopenTasks?.();
       if (cycle === 0) await tunnel("full");
       if (cycle === 0) await installedScreen(app, teamId, first.evaluate, first.runAsync);
+      if (cycle === 1) {
+        const workspace = await readFile(join(desktop, "tests/native/workspace.mjs"), "utf8");
+        const result = await first.runAsync(
+          `${workspace}
+return await window.testWorkspace(arguments[0]);`,
+          !!checkSwitched,
+        );
+        if (!result?.ok) throw Error(`Installed workspace check failed at ${result?.stage}.`);
+        console.log(
+          "Verified search, Board, Marketplace, preferences, Goal chat, Routine and team isolation.",
+        );
+      }
       await first.mode("client_only");
     }
     await first.mode("device_bridge");

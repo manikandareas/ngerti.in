@@ -1,4 +1,4 @@
-import { Cdp } from './cli-chromium.ts'
+import { Cdp, isolatedBrowserContext } from './cli-chromium.ts'
 import { failed } from './cua-host.ts'
 import { ProjectPage } from './project-page.ts'
 import type { Browser } from './cli-chromium.ts'
@@ -73,13 +73,7 @@ export class ProjectBrowserPool {
 
     if (existing) return existing
     const cdp = this.browser()
-    const context = cdp
-      .send<{ browserContextId: string }>('Target.createBrowserContext', { disposeOnDetach: true })
-      .then(async ({ browserContextId }) => {
-        await cdp.send('Browser.setDownloadBehavior', { behavior: 'deny', browserContextId })
-
-        return browserContextId
-      })
+    const context = isolatedBrowserContext(cdp)
     const profile = { key, cdp, context, users: 0 }
 
     this.profiles.set(key, profile)

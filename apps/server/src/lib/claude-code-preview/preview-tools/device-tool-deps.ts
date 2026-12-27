@@ -41,6 +41,7 @@ export type DeviceToolDeps = {
     ownerUserId: string,
     purpose: DeviceTool['purpose'],
     cuaProtocol?: 'native-v1',
+    browserDownload?: true,
   ) => Pick<DeviceRuntimeSocket, 'addEventListener' | 'send' | 'close' | 'connect'>
   approve: (
     ctx: PreviewToolContext,
@@ -109,7 +110,7 @@ export const defaultDeviceToolDeps: DeviceToolDeps = {
     return device.userId
   },
   verifyControl,
-  connect: (ctx, deviceId, ownerUserId, purpose, cuaProtocol) =>
+  connect: (ctx, deviceId, ownerUserId, purpose, cuaProtocol, browserDownload) =>
     new DeviceRuntimeSocket(
       {
         userId: ownerUserId,
@@ -118,6 +119,7 @@ export const defaultDeviceToolDeps: DeviceToolDeps = {
         teamId: ctx.teamId,
         purpose,
         ...(cuaProtocol ? { cuaProtocol } : {}),
+        ...(browserDownload ? { browserDownload } : {}),
       },
       { bus: tunnelBus(), presence: runtimePresenceStore() },
     ),

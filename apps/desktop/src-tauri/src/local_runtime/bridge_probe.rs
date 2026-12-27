@@ -13,8 +13,14 @@ use tokio::{net::TcpListener, sync::mpsc, time::timeout};
 #[ignore = "uses the native host prepared for this build"]
 async fn staged_bridge_observes_stop_and_parent_exit() -> Result<()> {
     let dir = tempfile::Builder::new().prefix("Bridge 測試 ").tempdir()?;
-    let bundle =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../.dev/tauri-stage/local-runtime");
+    let resources = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../.dev/tauri-stage")
+        .canonicalize()?;
+    let bundle = crate::child_env::runtime_bundle(&resources);
+    #[cfg(windows)]
+    assert!(
+        matches!(bundle.components().next(), Some(std::path::Component::Prefix(prefix)) if matches!(prefix.kind(), std::path::Prefix::Disk(_)))
+    );
     let service = TcpListener::bind("127.0.0.1:0").await?;
     let origin = format!("http://{}", service.local_addr()?);
     let (tx, mut rx) = mpsc::channel(8);

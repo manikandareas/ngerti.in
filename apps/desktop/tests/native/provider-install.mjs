@@ -80,7 +80,7 @@ async function download(url, timeout) {
   return response;
 }
 
-export async function installMuse(bin) {
+export async function installMuse(bin, stage = () => {}) {
   const channel = await fetch("https://api.meta.ai/muse-code/channels/muse-stable", {
     redirect: "error",
     signal: AbortSignal.timeout(30000),
@@ -89,6 +89,7 @@ export async function installMuse(bin) {
   const current = await channel.json();
   if (current.channel !== "muse-stable" || !/^\d+\.\d+\.\d+-R\d+(\.\d+)?$/.test(current.version))
     throw Error("Unexpected channel.");
+  stage("manifest");
   const release = await (await download(current.manifest_url, 30000)).json();
   const target = { darwin: "aarch64_macos", linux: "x86_linux", win32: "x86_windows" }[
     process.platform
@@ -103,6 +104,7 @@ export async function installMuse(bin) {
     asset.size > 800_000_000
   )
     throw Error("Invalid Muse release.");
+  stage("verified manifest, binary download");
   const tmp = join(bin, "muse.partial");
   const hash = createHash("sha256");
   const downloadFile = await download(asset.url, 180_000);
@@ -119,9 +121,11 @@ export async function installMuse(bin) {
     },
     createWriteStream(tmp, { flags: "wx", mode: 0o600 }),
   );
+  stage("digest");
   if (bytes !== asset.size || hash.digest("hex") !== asset.checksum)
     throw Error("Muse test binary digest mismatch.");
-  await chmod(tmp, 0o700);
+  stage("install in the disposable profile");
+  if (!windows) await chmod(tmp, 0o700);
   await rename(tmp, join(bin, windows ? "muse.exe" : "muse"));
   console.log("Verified Muse Code test CLI", current.version, asset.checksum);
 }

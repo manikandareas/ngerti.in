@@ -48,6 +48,7 @@ export const localRuntimeStatusSchema = z.object({
   cuaProtocol: z.literal('native-v1').optional(),
   /** This computer's Desktop drives its workspace browser tabs for `local_browser`. */
   localBrowser: z.boolean().optional(),
+  browserDownload: z.boolean().optional(),
   /** This computer's Desktop streams a dock browser tab to its owner's phone. */
   localBrowserView: z.boolean().optional(),
   localProjectBrowser: z.boolean().optional(),
@@ -151,6 +152,7 @@ export type HolderMessage =
       /** Who opened the stream; the tunnel's owner only routes it. */
       actorId: string
       projectProtocol?: 'windows-v1'
+      browserDownload?: true
       cuaProtocol?: 'native-v1'
       purpose: TunnelPurpose
       provider?: LocalAgentProvider
@@ -278,5 +280,15 @@ export function supportsWindowsProjects(status?: LocalRuntimeStatus) {
     status.projectProtocol === 'windows-v1' &&
     status.localExec === true &&
     tunnelHasCapability(status, 'exec')
+  )
+}
+
+export function supportsBrowserDownload(status?: LocalRuntimeStatus) {
+  return (
+    status?.browserDownload === true &&
+    status.localBrowser === true &&
+    status.localDownload === true &&
+    tunnelHasCapability(status, 'browser') &&
+    tunnelHasCapability(status, 'files')
   )
 }

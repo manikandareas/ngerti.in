@@ -2505,6 +2505,7 @@ dependencies = [
  "cc",
  "chrono",
  "dirs 6.0.0",
+ "dunce",
  "fs2",
  "futures-util",
  "getrandom 0.3.4",

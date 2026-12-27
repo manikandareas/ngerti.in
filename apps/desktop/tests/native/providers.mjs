@@ -1,7 +1,7 @@
 // Run with the installed Node executable outside the source tree. Only
 // generated accounts in disposable profiles, with loopback model endpoints.
 import { randomUUID } from "node:crypto";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, isAbsolute, join, relative } from "node:path";
 import { probeAgentCli } from "../../../web/host/main/local-runtime/agent-cli.ts";
@@ -23,7 +23,9 @@ const hosted = process.env.RUNNER_ENVIRONMENT === "github-hosted";
 const preinstalled = hosted ? null : process.env.NGERTIIN_TEST_VENDOR_BIN;
 if (!preinstalled && !hosted)
   throw Error("Set NGERTIIN_TEST_VENDOR_BIN to a disposable CLI directory.");
-const root = mkdtempSync(join(tmpdir(), "Provider tests 日本語 "));
+// Resolve macOS /var versus /private/var before a provider compares its
+// native working directory with the absolute fixture file path.
+const root = realpathSync(mkdtempSync(join(tmpdir(), "Provider tests 日本語 ")));
 function dir(...parts) {
   const result = join(root, ...parts);
   mkdirSync(result, { mode: 0o700, recursive: true });
@@ -164,17 +166,22 @@ async function check(provider) {
 try {
   let failed = false;
   if (!preinstalled) {
-    const results = await Promise.allSettled([
-      installMuse(bin),
-      Promise.resolve().then(() => installNpm(prefix, clean)),
-    ]);
-    for (const [index, result] of results.entries()) {
-      if (result.status !== "fulfilled") {
-        console.error(
-          index === 0 ? "Muse test dependency unavailable." : "npm test dependencies unavailable.",
-        );
-        failed = true;
-      }
+    // npm's CLI selectors are synchronous. Do not block an in-flight
+    // network request until after its deadline on a slow Windows install.
+    try {
+      installNpm(prefix, clean);
+    } catch {
+      console.error("npm test dependencies unavailable.");
+      failed = true;
+    }
+    let asset = "channel";
+    try {
+      await installMuse(bin, (step) => {
+        asset = step;
+      });
+    } catch {
+      console.error("Muse test dependency unavailable at", asset);
+      failed = true;
     }
   }
   for (const provider of profiles) {

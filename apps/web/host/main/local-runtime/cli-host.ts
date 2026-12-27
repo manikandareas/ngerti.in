@@ -8,7 +8,7 @@ import { probeAgentCli } from './agent-cli.ts'
 import { podOwnerAgentHome } from './agent-home.ts'
 import { withE2eStagedUpdate } from './app-update-request.ts'
 import { localFileConnectors } from './attachment-stream.ts'
-import { bridgeFileConnectors } from './bridge-files.ts'
+import { BridgeFiles, bridgeFileConnectors, bridgeFilePolicy } from './bridge-files.ts'
 import { cliAutoUpdate } from './cli-auto-update.ts'
 import { cliBrowser } from './cli-browser.ts'
 import { readCliCache, writeCliCache } from './cli-cache.ts'
@@ -151,6 +151,8 @@ if (bridgeMode) {
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
     process.on(signal, () => stopBridge())
 
+  const files = bridgeLocalFiles ? bridgeFilePolicy(bundleRoot, desktop) : undefined
+
   tunnel = new RuntimeTunnelClient({
     mode: 'bridge',
     connectBackend,
@@ -161,8 +163,8 @@ if (bridgeMode) {
     },
     connectRuntime: () => null,
     ...cua,
-    ...cliBrowser(dataDir, findBrowser()),
-    ...(bridgeLocalFiles ? bridgeFileConnectors(bundleRoot, desktop) : {}),
+    ...cliBrowser(dataDir, findBrowser(), files),
+    ...(files ? bridgeFileConnectors(files) : {}),
     status: () => ({
       mode: 'bridge',
       harnessHost: false,
@@ -223,7 +225,7 @@ const deps: ConstructorParameters<typeof LocalRuntimeController>[0] = {
       ...(projects ? { projectProtocol: 'windows-v1' as const } : {}),
       connectExec: () => new LocalExecStream(undefined, projects),
       ...cua,
-      ...cliBrowser(dataDir, findBrowser()),
+      ...cliBrowser(dataDir, findBrowser(), new BridgeFiles(async () => null)),
       connectRuntime: (purpose, provider, instanceId) => {
         const running = runtime(provider, instanceId)
 

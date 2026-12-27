@@ -5,6 +5,7 @@ import { useAgentSessions } from '../../components/sidebar/agentSessions'
 import { t } from '../../i18n'
 import { isBotRow, useAgentAvatarPicks } from '../../lib/agentAvatarChoices'
 
+import { openListed } from '../inbox/openListed'
 import { BoardSection } from './HomeBoard'
 import { EmptyHeader, Header } from './HomeHeader'
 import { InboxSection } from './HomeInbox'
@@ -98,6 +99,14 @@ export function HomeView({ teamId, onOpenConversation, onOpenLink }: HomeProps) 
     )
   }
 
+  // Goals and schedules address the Bot's work session. As in Inbox, show
+  // its chat to the user and leave group and task destinations intact.
+  const openOwner = (sessionId: string) => {
+    const listed = sessions.data?.find((item) => item.sessionId === sessionId)
+
+    if (listed) openListed(teamId, listed, onOpenConversation)
+    else onOpenConversation(sessionId)
+  }
   const page = (path: string) => onOpenLink(`/teams/${encodeURIComponent(teamId)}/${path}`)
 
   return (
@@ -116,8 +125,8 @@ export function HomeView({ teamId, onOpenConversation, onOpenLink }: HomeProps) 
         />
         <BoardSection teamId={teamId} page={page} />
         <div className="grid grid-cols-2 gap-3">
-          <GoalsPanel teamId={teamId} onOpenConversation={onOpenConversation} />
-          <RoutinePanel teamId={teamId} onOpenConversation={onOpenConversation} />
+          <GoalsPanel teamId={teamId} onOpenConversation={openOwner} />
+          <RoutinePanel teamId={teamId} onOpenConversation={openOwner} />
         </div>
       </div>
     </div>

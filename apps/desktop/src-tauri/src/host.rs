@@ -4,14 +4,13 @@ use crate::{
     log::Log,
     profile::{self, Profile, RuntimePaths, private_json, write_private},
 };
-use anyhow::{Context, Result};
+use anyhow::Result;
 use fs2::FileExt;
-use futures_util::StreamExt;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
     fs::{File, OpenOptions},
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -22,7 +21,10 @@ use tauri::{
     webview::{DownloadEvent, NewWindowResponse},
 };
 
+mod downloads;
 mod menu;
+
+use downloads::{download, download_directory, unique_destination};
 
 pub struct Host {
     pub session: Arc<DesktopSession>,
@@ -192,7 +194,7 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
                     {
                         return false;
                     }
-                    if let Some(directory) = dirs::download_dir() {
+                    if let Some(directory) = download_directory() {
                         let name = destination
                             .file_name()
                             .unwrap_or_default()
@@ -477,89 +479,8 @@ fn trusted_blob(url: &url::Url, origin: &str) -> bool {
             .is_ok_and(|inner| inner.origin().ascii_serialization() == origin)
 }
 
-pub fn unique_destination(directory: &Path, suggested: &str) -> PathBuf {
-    let name = Path::new(suggested)
-        .file_name()
-        .and_then(|s| s.to_str())
-        .filter(|s| !s.is_empty() && *s != "." && *s != "..")
-        .unwrap_or("download");
-    let name: String = name
-        .chars()
-        .filter(|c| !c.is_control() && !['/', '\\', ':'].contains(c))
-        .take(180)
-        .collect();
-    let file = Path::new(&name);
-    let stem = file
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("download");
-    let extension = file
-        .extension()
-        .and_then(|s| s.to_str())
-        .map(|s| format!(".{s}"))
-        .unwrap_or_default();
-    for index in 0..1000 {
-        let path = directory.join(if index == 0 {
-            name.clone()
-        } else {
-            format!("{stem} ({index}){extension}")
-        });
-        if !path.exists() {
-            return path;
-        }
-    }
-    directory.join(format!("{stem}-{}{extension}", uuid::Uuid::new_v4()))
-}
-
-async fn download(app: &tauri::AppHandle, url: &url::Url) -> Result<()> {
-    use tokio::io::AsyncWriteExt;
-    let host = app.state::<Host>();
-    let response = host
-        .gateway
-        .downloads
-        .get(url.clone())
-        .send()
-        .await?
-        .error_for_status()?;
-    let disposition = response
-        .headers()
-        .get("content-disposition")
-        .and_then(|v| v.to_str().ok())
-        .unwrap_or("");
-    let name = disposition
-        .split(';')
-        .find_map(|part| part.trim().strip_prefix("filename="))
-        .map(|s| s.trim_matches('"'))
-        .unwrap_or("download");
-    let directory = dirs::download_dir().context("The Downloads folder is unavailable.")?;
-    let path = unique_destination(&directory, name);
-    let mut file = tokio::fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&path)
-        .await?;
-    let mut stream = response.bytes_stream();
-    let result = async {
-        while let Some(bytes) = stream.next().await {
-            file.write_all(&bytes?).await?;
-        }
-        file.flush().await?;
-        Ok::<_, anyhow::Error>(())
-    }
-    .await;
-    if result.is_err() {
-        drop(file);
-        let _ = tokio::fs::remove_file(&path).await;
-    }
-    result?;
-    host.session
-        .log
-        .event("desktop.download.finished", json!({"success": true}));
-    Ok(())
-}
-
 #[cfg(all(target_os = "macos", debug_assertions))]
-fn development_launch_receipt(home: &Path) -> Result<Option<PathBuf>> {
+fn development_launch_receipt(home: &std::path::Path) -> Result<Option<PathBuf>> {
     let Ok(id) = std::env::var("NGERTIIN_DESKTOP_LAUNCH_ID") else {
         return Ok(None);
     };
@@ -568,7 +489,7 @@ fn development_launch_receipt(home: &Path) -> Result<Option<PathBuf>> {
 }
 
 #[cfg(all(target_os = "macos", debug_assertions))]
-fn report_development_launch(home: &Path) -> Result<()> {
+fn report_development_launch(home: &std::path::Path) -> Result<()> {
     if let Some(receipt) = development_launch_receipt(home)? {
         write_private(&receipt, &json!({"pid": std::process::id()}))?;
     }

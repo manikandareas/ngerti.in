@@ -1,4 +1,5 @@
 import {
+  supportsBrowserDownload,
   supportsWindowsProjects,
   capabilityForPurpose,
   parseJson,
@@ -93,7 +94,12 @@ export function createHolderReceiver({
     // membership. The shared files capability also covers other operations.
     if (
       (message.purpose === 'upload' && status?.localUpload !== true) ||
-      (message.purpose === 'download' && status?.localDownload !== true)
+      (message.purpose === 'download' && status?.localDownload !== true) ||
+      (message.browserDownload !== undefined &&
+        (message.browserDownload !== true ||
+          message.purpose !== 'browser' ||
+          message.actorId !== userId ||
+          !supportsBrowserDownload(status)))
     ) {
       await toStream(message.s, { t: 'close', code: 4400, reason: 'File transfer is disabled.' })
       return

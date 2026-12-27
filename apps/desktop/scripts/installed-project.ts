@@ -4,6 +4,7 @@ import { readFile, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { type Execute, installedApi } from "./installed-api";
 import { until } from "./installed-fixture";
+import { checkTaskFiles, taskUpload } from "./installed-project-files";
 import { desktop } from "./toolchain";
 
 type Files = { files: { path: string }[] };
@@ -18,7 +19,13 @@ type Checkpoint = { id: string; state: string; streamId: string };
 
 const id = () => crypto.randomUUID();
 
-export async function checkTasks(run: Execute, teamId: string, root: string, projectId: string) {
+export async function checkTasks(
+  run: Execute,
+  teamId: string,
+  root: string,
+  projectId: string,
+  browser: boolean,
+) {
   const request = installedApi(run, teamId);
   const { id: ownerId } = await request<{ id: string }>("/auth/me");
   const { deviceId } = (await run(
@@ -26,7 +33,8 @@ export async function checkTasks(run: Execute, teamId: string, root: string, pro
   )) as { deviceId: string };
   const runtimeId = `local_${ownerId}_${deviceId}_opencode`;
   const computer = { ownerId, deviceId };
-  async function create() {
+  const upload = await taskUpload(run, teamId);
+  async function create(attach = false) {
     const sid = id();
     const route = `/agent/conversations/${sid}`;
     const streamId = id();
@@ -41,9 +49,12 @@ export async function checkTasks(run: Execute, teamId: string, root: string, pro
         workspace: { kind: "folder", projectId, path: root, selection: { mode: "worktree" } },
         messages: [
           {
-            id: id(),
+            id: attach ? upload.messageId : id(),
             role: "user",
-            parts: [{ type: "text", text: "Installed task fixture, without a model." }],
+            parts: [
+              { type: "text", text: "Installed task fixture, without a model." },
+              ...(attach ? [upload.part] : []),
+            ],
           },
         ],
       },
@@ -78,7 +89,7 @@ export async function checkTasks(run: Execute, teamId: string, root: string, pro
       binding: { path, workspaceId, computer },
     };
   }
-  const task = await create();
+  const task = await create(true);
   const checkpoint = await until("a completed ACP task checkpoint", async () => {
     const runs = await request<Checkpoint[]>(`${task.base}/runs`);
     return runs.find((item) => item.streamId === task.streamId && item.state === "ready");
@@ -116,6 +127,7 @@ export async function checkTasks(run: Execute, teamId: string, root: string, pro
   console.log(
     "Two installed Code Tasks kept independent Unicode edits and rejected a stale revision.",
   );
+  await checkTaskFiles(run, teamId, projectId, task, other, upload, browser);
   const built = await Bun.build({
     entrypoints: [join(desktop, "tests/native/terminal.mjs")],
     target: "browser",

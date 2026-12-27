@@ -207,10 +207,13 @@ export function nativeFiles(control: Control): FilePolicy {
   }
 }
 
-export function bridgeFileConnectors(bundle: string, control?: Control | null) {
-  if (process.platform !== 'darwin' && (!control?.controlToken || !control.controlUrl)) return {}
-  const files =
-    process.platform === 'darwin' ? new BridgeFiles(macConfirm(bundle)) : nativeFiles(control ?? {})
+export function bridgeFilePolicy(bundle: string, control?: Control | null): FilePolicy | undefined {
+  if (process.platform === 'darwin') return new BridgeFiles(macConfirm(bundle))
+  if (control?.controlToken && control.controlUrl) return nativeFiles(control)
+  return undefined
+}
+
+export function bridgeFileConnectors(files: FilePolicy) {
   return {
     connectUpload: () => new LocalUploadStream(undefined, files),
     connectDownload: () => new LocalDownloadStream(undefined, files),

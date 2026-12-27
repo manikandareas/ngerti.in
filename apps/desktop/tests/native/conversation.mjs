@@ -54,39 +54,44 @@ window.testConversation = async (teamId, runtimeId, scenario, previous) => {
     });
   const bot = async (title) => (await api.agentCreateBot(teamId, { title, ...binding })).sessionId;
   try {
-    if (scenario === "group") {
-      const other = await bot("Mira");
-      const { sessionId } = await api.agentCreateChannel(teamId, true);
-      stage = "add group members";
-      await api.agentAddChannelAgent(sessionId, teamId, other);
+    if (scenario === "group" || scenario === "dm") {
+      const group = scenario === "group";
+      const other = group ? await bot("Mira") : undefined;
+      const { sessionId } = await api.agentCreateChannel(teamId, group);
+      stage = "add members";
+      if (other) await api.agentAddChannelAgent(sessionId, teamId, other);
       await api.agentAddChannelAgent(sessionId, teamId, previous);
-      stage = "mention";
+      stage = group ? "mention" : "private message";
       const input = id();
       await api.agentPostChannelMessage(
         sessionId,
         teamId,
-        `@Dara desktop-test-group-${sessionId}`,
+        group ? `@Dara desktop-test-group-${sessionId}` : `desktop-test-direct-${sessionId}`,
         input,
       );
-      await wait("group reply", async () => {
+      await wait(group ? "group reply" : "private reply", async () => {
         const records = (await get(sessionId)).messages;
         const ask = records.find((m) => m.id === input);
-        const replies = records.filter((m) => text(m).includes("Installed fixture completed."));
+        const replies = records.filter((m) =>
+          text(m).includes(group ? "Installed fixture completed." : "Installed private reply."),
+        );
         return (
-          ask?.metadata?.replyAgentId === previous &&
+          ask &&
+          (!group || ask.metadata?.replyAgentId === previous) &&
           replies.length === 1 &&
           replies[0].metadata?.sender?.id === previous
         );
       });
+      if (!other) return { ok: true };
       stage = "silent group member";
       const silent = await get(other);
       if (silent.activeRun || silent.messages.length) throw Error();
       return { ok: true };
     }
     const sid = previous ?? (await bot("Dara"));
-    if (scenario === "dm" || scenario === "restart") {
+    if (scenario === "stream" || scenario === "restart") {
       const again = scenario === "restart";
-      stage = "direct message";
+      stage = "direct stream";
       const prior = (await get(sid)).messages.at(-1)?.id;
       const turn = start(sid, again ? "desktop-test-resume" : "desktop-test-normal");
       await turn.done;
@@ -102,6 +107,42 @@ window.testConversation = async (teamId, runtimeId, scenario, previous) => {
       if (!turn.queued && turn.deltas.join("") !== expected) throw Error();
       await settled(sid, expected, prior);
       return { ok: true, sid };
+    }
+    if (scenario === "tracking") {
+      stage = "track a durable review";
+      const turn = start(sid, "Track this review until I respond. desktop-test-goal");
+      await turn.done;
+      await settled(sid, "Installed fixture tracked.");
+      const headers = { "x-ngertiin-client": "workspace", "content-type": "application/json" };
+      const path = `/_workspace/agent/conversations/${encodeURIComponent(sid)}/goals`;
+      const query = `?teamId=${encodeURIComponent(teamId)}`;
+      stage = "recorded Goal";
+      const { goals, canManage } = await (await fetch(path + query, { headers })).json();
+      const goal = goals.find((g) => g.title === "Track the installed review");
+      if (!canManage || goal?.state !== "active") throw Error();
+      const control = (state, revision) =>
+        fetch(`${path}/${goal.id}${query}`, {
+          method: "PATCH",
+          headers,
+          body: JSON.stringify({ state, expected_revision: revision }),
+        });
+      stage = "pause Goal";
+      const paused = await (await control("paused", goal.revision)).json();
+      if (paused.state !== "paused" || paused.revision <= goal.revision) throw Error();
+      stage = "stale Goal action";
+      if ((await control("stopped", goal.revision)).status !== 409) throw Error();
+      stage = "check-in schedule";
+      const routine = (await api.agentListTriggers(teamId, sid)).find(
+        (t) => t.enabled && t.targetSessionId === sid && t.triggerType === "heartbeat",
+      );
+      if (!routine) throw Error();
+      for (const enabled of [false, true]) {
+        stage = enabled ? "resume Routine" : "pause Routine";
+        await api.agentUpdateTrigger(routine.id, { enabled }, teamId);
+        const saved = await api.agentGetTrigger(routine.id, teamId);
+        if (saved.enabled !== enabled || (enabled && !saved.nextRunAt)) throw Error();
+      }
+      return { ok: true };
     }
     if (scenario === "attachment") {
       stage = "paste";

@@ -157,7 +157,8 @@ jobs:
           fi
           bun --no-env-file apps/desktop/tests/native/workspace-login.mjs
       - name: Test the SSH bootstrap with a disposable OpenSSH host
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Linux' }}
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os != 'Windows' }}
+        timeout-minutes: 4
         run: NGERTIIN_TEST_SESSION=1 bash apps/desktop/tests/native/test-ssh.sh
       - name: Check competing desktop shortcuts on Windows
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Windows' }}
@@ -217,6 +218,10 @@ jobs:
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/web
         run: node --experimental-strip-types --test host/main/local-runtime/page-actions.test.ts
+      - name: Join a disposable Ubuntu host from Windows OpenSSH
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Windows' && github.event_name == 'push' && github.repository == 'manikandareas/ngerti.in' }}
+        timeout-minutes: 8
+        run: bun --no-env-file apps/desktop/tests/native/test-ssh-windows.ts
       - name: Check native Windows jobs and shell credential refresh
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Windows' }}
         working-directory: apps/web
@@ -269,9 +274,38 @@ jobs:
           os: ${{ matrix.os }}
           revision: previous
 
+  desktop-test-kit:
+    name: Package public test fixtures
+    if: >-
+      ${{ github.repository == 'manikandareas/ngerti.in' && github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' && contains(github.event.head_commit.message, 'Desktop-Fresh: upgrade') && contains(github.event.head_commit.message, 'Desktop-Recipient: age1') }}
+    runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.kit.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+        working-directory: apps/web
+      - id: kit
+        run: |
+          bun --no-env-file apps/desktop/tests/native/kit.mjs
+          echo "digest=$(sha256sum "$RUNNER_TEMP/installed-tests.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installed-tests-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/installed-tests.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
   # Start these jobs alongside the builders. Each recipient identity exists
   # only for this job. Both Ubuntu sessions consume the same 24.04 package.
   desktop-installed:
+    needs: desktop-test-kit
     name: Fresh installation (${{ matrix.target }})
     if: >-
       ${{ github.repository == 'manikandareas/ngerti.in' && github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' && contains(github.event.head_commit.message, 'Desktop-Fresh: upgrade') && contains(github.event.head_commit.message, 'Desktop-Recipient: age1') }}
@@ -293,11 +327,22 @@ jobs:
       NGERTIIN_TEST_OS: ${{ matrix.target }}
       NGERTIIN_BUILD_OS: ${{ matrix.builder }}
     steps:
-      - if: runner.os == 'Windows'
-        run: git config --global core.autocrlf false
-      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
         with:
-          persist-credentials: false
+          name: installed-tests-${{ github.run_attempt }}
+      - name: Prepare the isolated API and test client without a checkout
+        shell: bash
+        env:
+          DIGEST: ${{ needs.desktop-test-kit.outputs.digest }}
+        run: |
+          test -n "$DIGEST"
+          if command -v sha256sum >/dev/null; then
+            echo "$DIGEST  installed-tests.tar.gz" | sha256sum --check
+          else
+            echo "$DIGEST  installed-tests.tar.gz" | shasum -a 256 --check
+          fi
+          tar -xzf installed-tests.tar.gz
+          test ! -e .git && test ! -e .dev && test ! -e apps/desktop/src-tauri
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: .bun-version

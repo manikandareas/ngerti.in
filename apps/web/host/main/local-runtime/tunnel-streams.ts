@@ -37,6 +37,7 @@ export type TunnelClientDeps = {
   /** Native hosts refuse new calls when the OS control path is unavailable. */
   nativeCua?: () => boolean
   connectCua?: () => SocketLike | null
+  browserDownload?: boolean
   connectBrowser?: () => SocketLike
   /** A phone watching one of a conversation's dock browser tabs (`browser-view.ts`). */
   connectBrowserView?: () => SocketLike

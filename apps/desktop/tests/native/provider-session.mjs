@@ -129,7 +129,13 @@ export async function exerciseSession({ launch, env, context, modelServer, step 
       verifyDecision(launch.workspace, false);
       decision = { allow, count: 0, responded: false };
       await prompt(modelServer.prepare(allow ? "allow" : "deny"));
-      if (decision.count !== 1 || !decision.responded) throw Error();
+      if (decision.count !== 1 || !decision.responded) {
+        const phase = allow ? "allow" : "deny";
+        step(
+          `${phase} permission: action=${modelServer.asking}, requests=${decision.count}, selected=${decision.responded}`,
+        );
+        throw Error();
+      }
       decision = undefined;
       step(allow ? "approved file" : "denied file");
       verifyDecision(launch.workspace, allow);

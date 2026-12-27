@@ -173,6 +173,10 @@ jobs:
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/web
         run: node --experimental-strip-types --test host/main/local-runtime/page-actions.test.ts
+      - name: Exercise the native interactive terminal transport
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        working-directory: apps/runtime/openab
+        run: cargo test --locked -p openab-gateway --lib --no-default-features runtime_terminal
       - name: Encrypt the requested private test package
         id: seal
         if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os != 'Linux' && contains(github.event.head_commit.message, 'Desktop-Recipient') }}

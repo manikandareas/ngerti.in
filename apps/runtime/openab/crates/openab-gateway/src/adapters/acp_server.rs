@@ -2516,12 +2516,18 @@ async fn handle_acp_connection(
             "initialize" => {
                 let mut resp = handle_initialize(&req, mcp_enabled);
                 if let Some(result) = resp.result.as_mut() {
-                    result["agentCapabilities"]["_meta"]["dev.openab/runtimeTerminal"] =
-                        json!(runtime_terminal::enabled());
-                    result["agentCapabilities"]["_meta"]["dev.openab/runtimeTerminalSessions"] =
-                        json!(runtime_terminal::enabled());
-                    result["agentCapabilities"]["_meta"]["dev.openab/runtimeTerminalCwd"] =
-                        json!(runtime_terminal::enabled());
+                    let terminal = runtime_terminal::backend();
+                    for key in [
+                        "dev.openab/runtimeTerminal",
+                        "dev.openab/runtimeTerminalSessions",
+                        "dev.openab/runtimeTerminalCwd",
+                    ] {
+                        result["agentCapabilities"]["_meta"][key] = json!(terminal.is_some());
+                    }
+                    if let Some(backend) = terminal {
+                        result["agentCapabilities"]["_meta"]["dev.openab/runtimeTerminalBackend"] =
+                            json!(backend);
+                    }
                 }
                 if state.acp_pool_config.is_some() {
                     if let Some(result) = resp.result.as_mut() {
@@ -9298,6 +9304,7 @@ mod acp_ws_integration {
         std::fs::remove_dir_all(root).unwrap();
     }
 
+    #[cfg(unix)]
     fn sh_job(script: &str) -> LoginCommand {
         LoginCommand {
             program: "/bin/sh".into(),
@@ -9305,6 +9312,7 @@ mod acp_ws_integration {
         }
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn only_the_operator_credential_runs_an_advertised_runtime_job() {
         let _serialized = runtime_job::TEST_GUARD.lock().await;
@@ -9348,6 +9356,7 @@ mod acp_ws_integration {
         );
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn a_closed_connection_kills_its_runtime_jobs() {
         let _serialized = runtime_job::TEST_GUARD.lock().await;

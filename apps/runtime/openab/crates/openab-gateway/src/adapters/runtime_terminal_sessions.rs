@@ -1,6 +1,6 @@
 //! Reconnectable Project terminals. Only the operator protocol can provide
 //! the private binding. Each socket still owns its own input lease.
-use super::{unix, Output, PtyCommand, PtyFrame, FRAME_METHOD};
+use super::{native, Output, PtyCommand, PtyFrame, FRAME_METHOD};
 use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::{
@@ -152,7 +152,7 @@ impl Leases {
                 registry.insert(id.into(), None);
                 drop(registry);
                 let (tx, mut rx) = mpsc::unbounded_channel();
-                let input = unix::start(id, params, Output::Replay(tx)).map_err(|_| {
+                let input = native::start(id, params, Output::Replay(tx)).map_err(|_| {
                     SESSIONS.lock().remove(id);
                     "Could not start terminal"
                 })?;

@@ -1,0 +1,549 @@
+//! Windows ConPTY transport. A terminal has a private job and a private
+//! pseudoconsole. Closing it never targets another shell by name or PID.
+use super::*;
+use base64::Engine;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    env,
+    ffi::OsStr,
+    fs::{self, File, OpenOptions},
+    io::{self, Read, Write},
+    mem::size_of,
+    os::windows::{
+        ffi::OsStrExt,
+        fs::{MetadataExt, OpenOptionsExt},
+        io::{AsRawHandle, FromRawHandle, OwnedHandle},
+    },
+    path::{Component, Path, PathBuf, Prefix},
+    ptr::{null, null_mut},
+};
+use windows_sys::Win32::{
+    Foundation::WAIT_OBJECT_0,
+    Storage::FileSystem::{
+        FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT,
+        FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    },
+    System::{Console::*, JobObjects::*, Pipes::CreatePipe, Threading::*},
+};
+
+static CAPACITY: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(16);
+
+fn checked(ok: i32) -> io::Result<()> {
+    if ok == 0 {
+        Err(io::Error::last_os_error())
+    } else {
+        Ok(())
+    }
+}
+
+fn wide(value: &OsStr) -> io::Result<Vec<u16>> {
+    let mut units: Vec<_> = value.encode_wide().collect();
+    if units.contains(&0) {
+        return Err(io::ErrorKind::InvalidInput.into());
+    }
+    units.push(0);
+    Ok(units)
+}
+
+// A project action is an sh command. Git for Windows supplies that shell.
+// Never pass it through cmd.exe or pretend another dialect is compatible.
+fn shell(name: &str) -> Option<PathBuf> {
+    if !matches!(name, "sh" | "bash") {
+        return None;
+    }
+    let mut roots: Vec<_> = ["ProgramW6432", "ProgramFiles", "ProgramFiles(x86)"]
+        .into_iter()
+        .filter_map(env::var_os)
+        .map(|p| PathBuf::from(p).join("Git"))
+        .collect();
+    if let Some(home) = env::var_os("LOCALAPPDATA") {
+        roots.push(PathBuf::from(home).join("Programs/Git"));
+    }
+    for dir in env::split_paths(&env::var_os("PATH").unwrap_or_default()) {
+        if dir.is_absolute() && dir.join("git.exe").is_file() {
+            if let Some(parent) = dir.parent() {
+                roots.push(parent.to_owned());
+            }
+        }
+    }
+    roots
+        .into_iter()
+        .filter(|dir| dir.is_absolute())
+        .map(|dir| dir.join("bin").join(format!("{name}.exe")))
+        .find(|exe| exe.is_file())
+}
+
+pub(super) fn available() -> bool {
+    shell("sh").is_some()
+}
+
+// Pin every component while starting the shell. Only local drive paths are
+// supported. Do not follow a replaced checkout, junction or directory symlink.
+fn pin_directory(path: &Path) -> io::Result<Vec<File>> {
+    if !path.is_absolute()
+        || !matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(),Prefix::Disk(_)))
+        || path.components().any(|part| match part {
+            Component::Normal(n) => n
+                .to_str()
+                .is_none_or(|s| s.contains(':') || s.ends_with(['.', ' '])),
+            Component::ParentDir | Component::CurDir => true,
+            _ => false,
+        })
+    {
+        return Err(io::Error::other("A local drive path is required"));
+    }
+    let mut handles = Vec::new();
+    let mut ancestors: Vec<_> = path.ancestors().filter(|p| p.is_absolute()).collect();
+    ancestors.reverse();
+    for directory in ancestors {
+        let file = OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(directory)?;
+        let meta = file.metadata()?;
+        if !meta.is_dir() || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(io::Error::other("Terminal working directory changed"));
+        }
+        handles.push(file);
+    }
+    Ok(handles)
+}
+
+fn environment(session: &str, executable: &Path) -> io::Result<Vec<u16>> {
+    let mut home = PathBuf::from(
+        env::var_os("OPENAB_RUNTIME_TERMINAL_HOME")
+            .or_else(|| env::var_os("HOME"))
+            .ok_or_else(|| io::Error::other("Missing terminal home"))?,
+    );
+    let _root = pin_directory(&home)?;
+    for dir in [
+        ".ngertiin",
+        "session-homes",
+        &format!("{:x}", Sha256::digest(session.as_bytes())),
+    ] {
+        home.push(dir);
+        match fs::create_dir(&home) {
+            Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
+            _ => {}
+        }
+        pin_directory(&home)?;
+    }
+    let _pinned = pin_directory(&home)?;
+    let mut vars = BTreeMap::new();
+    for key in [
+        "SYSTEMROOT",
+        "WINDIR",
+        "COMSPEC",
+        "PATHEXT",
+        "USERNAME",
+        "PROGRAMDATA",
+        "PROGRAMFILES",
+        "PROGRAMFILES(X86)",
+        "PROGRAMW6432",
+    ] {
+        if let Some(value) = env::var_os(key) {
+            vars.insert(key, value);
+        }
+    }
+    let mut paths = vec![
+        home.join(".local/bin"),
+        executable.parent().unwrap().to_path_buf(),
+    ];
+    paths.extend(
+        env::split_paths(&env::var_os("PATH").unwrap_or_default()).filter(|p| p.is_absolute()),
+    );
+    vars.insert("PATH", env::join_paths(paths).map_err(io::Error::other)?);
+    for (key, tail) in [
+        ("HOME", ""),
+        ("USERPROFILE", ""),
+        ("NGERTIIN_SESSION_HOME", ""),
+        ("APPDATA", "AppData/Roaming"),
+        ("LOCALAPPDATA", "AppData/Local"),
+        ("TEMP", "AppData/Local/Temp"),
+        ("TMP", "AppData/Local/Temp"),
+        ("XDG_CONFIG_HOME", ".config"),
+        ("XDG_CACHE_HOME", ".cache"),
+        ("XDG_DATA_HOME", ".local/share"),
+        ("XDG_STATE_HOME", ".local/state"),
+        ("GIT_CONFIG_GLOBAL", ".gitconfig"),
+        ("NPM_CONFIG_USERCONFIG", ".npmrc"),
+        ("GNUPGHOME", ".gnupg"),
+    ] {
+        let dir = if tail.is_empty() {
+            home.clone()
+        } else {
+            home.join(tail)
+        };
+        if matches!(key, "APPDATA" | "LOCALAPPDATA" | "TEMP") {
+            // Create one level at a time so an existing junction is checked
+            // before using any descendant.
+            let mut next = home.clone();
+            for child in tail.split('/') {
+                next.push(child);
+                match fs::create_dir(&next) {
+                    Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(e),
+                    _ => {}
+                }
+                pin_directory(&next)?;
+            }
+        }
+        vars.insert(key, dir.into_os_string());
+    }
+    for (key, value) in [
+        ("TERM", "xterm-256color"),
+        ("LANG", "C.UTF-8"),
+        ("CHERE_INVOKING", "1"),
+        ("GIT_CONFIG_NOSYSTEM", "1"),
+        ("NGERTIIN_SESSION_ID", session),
+    ] {
+        vars.insert(key, value.into());
+    }
+    let mut block = Vec::new();
+    for (key, value) in vars {
+        block.extend(key.encode_utf16());
+        block.push(u16::from(b'='));
+        block.extend(wide(&value)?);
+    }
+    block.push(0);
+    Ok(block)
+}
+
+fn pipe() -> io::Result<(File, File)> {
+    let mut read = null_mut();
+    let mut write = null_mut();
+    // SAFETY: CreatePipe initializes two owned, non-inheritable handles.
+    unsafe {
+        checked(CreatePipe(&mut read, &mut write, null(), 0))?;
+        Ok((File::from_raw_handle(read), File::from_raw_handle(write)))
+    }
+}
+
+struct Console(HPCON);
+impl Drop for Console {
+    fn drop(&mut self) {
+        // SAFETY: this is the sole owner of a successful CreatePseudoConsole.
+        unsafe { ClosePseudoConsole(self.0) }
+    }
+}
+
+struct Attributes(Vec<usize>);
+impl Drop for Attributes {
+    fn drop(&mut self) {
+        // SAFETY: the list is initialized before construction and never resized.
+        unsafe { DeleteProcThreadAttributeList(self.0.as_mut_ptr().cast()) }
+    }
+}
+
+fn create_job() -> io::Result<OwnedHandle> {
+    // SAFETY: unnamed job, owned here, and an exactly sized limit structure.
+    unsafe {
+        let handle = CreateJobObjectW(null(), null());
+        if handle.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let job = OwnedHandle::from_raw_handle(handle);
+        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        checked(SetInformationJobObject(
+            job.as_raw_handle(),
+            JobObjectExtendedLimitInformation,
+            (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
+            size_of_val(&limits) as u32,
+        ))?;
+        Ok(job)
+    }
+}
+
+fn launch(
+    console: &Console,
+    job: &OwnedHandle,
+    cwd: &Path,
+    session: &str,
+    name: &str,
+) -> io::Result<OwnedHandle> {
+    let executable =
+        shell(name).ok_or_else(|| io::Error::other("Install Git for Windows to use this shell"))?;
+    let _cwd = pin_directory(cwd)?;
+    let env = environment(session, &executable)?;
+    let cwd = wide(cwd.as_os_str())?;
+    let application = wide(executable.as_os_str())?;
+    let mut line = wide(OsStr::new(&format!("\"{}\" -i", executable.display())))?;
+    // SAFETY: the attribute list has the size requested by the OS. The
+    // pseudoconsole, argument, environment and cwd buffers live through spawn.
+    unsafe {
+        let mut bytes = 0;
+        InitializeProcThreadAttributeList(null_mut(), 1, 0, &mut bytes);
+        if bytes == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let mut list = vec![0usize; bytes.div_ceil(size_of::<usize>())];
+        let ptr = list.as_mut_ptr().cast();
+        checked(InitializeProcThreadAttributeList(ptr, 1, 0, &mut bytes))?;
+        let _attributes = Attributes(list);
+        checked(UpdateProcThreadAttribute(
+            ptr,
+            0,
+            PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE as usize,
+            console.0 as *const _,
+            size_of::<HPCON>(),
+            null_mut(),
+            null(),
+        ))?;
+        let mut startup = STARTUPINFOEXW::default();
+        startup.StartupInfo.cb = size_of_val(&startup) as u32;
+        startup.lpAttributeList = ptr;
+        let mut child = PROCESS_INFORMATION::default();
+        checked(CreateProcessW(
+            application.as_ptr(),
+            line.as_mut_ptr(),
+            null(),
+            null(),
+            0,
+            CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT | CREATE_SUSPENDED,
+            env.as_ptr().cast(),
+            cwd.as_ptr(),
+            &startup.StartupInfo,
+            &mut child,
+        ))?;
+        let process = OwnedHandle::from_raw_handle(child.hProcess);
+        let thread = OwnedHandle::from_raw_handle(child.hThread);
+        // Assign before executing any user code. A failed assignment cannot
+        // leave a suspended or unsupervised command behind.
+        if AssignProcessToJobObject(job.as_raw_handle(), process.as_raw_handle()) == 0
+            || ResumeThread(thread.as_raw_handle()) == u32::MAX
+        {
+            let error = io::Error::last_os_error();
+            TerminateProcess(process.as_raw_handle(), 1);
+            return Err(error);
+        }
+        Ok(process)
+    }
+}
+
+fn dimensions(rows: u16, cols: u16) -> COORD {
+    COORD {
+        X: cols as i16,
+        Y: rows as i16,
+    }
+}
+
+pub(super) fn start(
+    id: &str,
+    params: &Value,
+    output: Output,
+) -> io::Result<mpsc::Sender<PtyCommand>> {
+    let permit = CAPACITY
+        .try_acquire()
+        .map_err(|_| io::Error::other("Too many terminals"))?;
+    let session = params["sessionId"]
+        .as_str()
+        .filter(|s| super::super::runtime_login::valid_attempt_id(s))
+        .ok_or_else(|| io::Error::other("Invalid session"))?;
+    let cwd = match params.get("cwd") {
+        Some(value) => PathBuf::from(
+            value
+                .as_str()
+                .ok_or_else(|| io::Error::other("Invalid checkout"))?,
+        ),
+        None => PathBuf::from(
+            env::var_os("OPENAB_RUNTIME_TERMINAL_CWD")
+                .ok_or_else(|| io::Error::other("Invalid runtime cwd"))?,
+        ),
+    };
+    let shell = params["shell"].as_str().unwrap_or("sh");
+    let job = create_job()?;
+    let (read_in, mut input) = pipe()?;
+    let (mut reader, write_out) = pipe()?;
+    let mut handle = 0;
+    // SAFETY: both pipe ends are live, synchronous handles. The console
+    // obtains its own references. Keeping write_out would prevent EOF.
+    let result = unsafe {
+        CreatePseudoConsole(
+            dimensions(size(&params["rows"], 24), size(&params["cols"], 80)),
+            read_in.as_raw_handle(),
+            write_out.as_raw_handle(),
+            0,
+            &mut handle,
+        )
+    };
+    if result < 0 {
+        return Err(io::Error::other(format!(
+            "CreatePseudoConsole failed ({result})"
+        )));
+    }
+    let console = Console(handle);
+    drop(read_in);
+    drop(write_out);
+    // Closing ConPTY can flush output synchronously on older Windows builds.
+    // Even after a reader detaches, keep draining until the console signals EOF.
+    let (send_data, mut data) = mpsc::channel(8);
+    tokio::task::spawn_blocking(move || {
+        let mut buf = [0; 4096];
+        let mut listening = true;
+        loop {
+            match reader.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    if listening {
+                        listening = send_data.blocking_send(buf[..n].to_vec()).is_ok()
+                    }
+                }
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            }
+        }
+    });
+    let process = launch(&console, &job, &cwd, session, shell)?;
+    let (writer, mut writes) = mpsc::channel::<String>(16);
+    tokio::task::spawn_blocking(move || {
+        while let Some(text) = writes.blocking_recv() {
+            if input.write_all(text.as_bytes()).is_err() {
+                break;
+            }
+        }
+    });
+    let mut exited = tokio::task::spawn_blocking(move || {
+        let mut status = 0;
+        // SAFETY: process is owned for the entire wait, not reopened by PID.
+        unsafe {
+            if WaitForSingleObject(process.as_raw_handle(), INFINITE) == WAIT_OBJECT_0
+                && GetExitCodeProcess(process.as_raw_handle(), &mut status) != 0
+            {
+                status as i32
+            } else {
+                -1
+            }
+        }
+    });
+    let id = id.to_owned();
+    let (tx, mut rx) = mpsc::channel::<PtyCommand>(32);
+    tokio::spawn(async move {
+        let mut console = Some(console);
+        let mut job = Some(job);
+        let mut code = None;
+        let mut sent = 0_u64;
+        let mut acknowledged = 0_u64;
+        loop {
+            tokio::select! {
+                result=&mut exited,if code.is_none()=>{
+                    code=Some(result.unwrap_or(-1));
+                    drop(job.take());
+                    if let Some(pty)=console.take(){tokio::task::spawn_blocking(move||drop(pty));}
+                }
+                command=rx.recv()=>{
+                    match command {
+                        None=>break,
+                        Some(PtyCommand::Ack(n))=>if n>acknowledged && n<=sent {acknowledged=n},
+                        Some(PtyCommand::Input(text))=>if code.is_none() && writer.try_send(text).is_err(){ break; },
+                        Some(PtyCommand::Resize{rows,cols})=>{
+                            if let Some(pty)=&console {
+                                // SAFETY: ownership stays on this task until the exit branch.
+                                if unsafe{ ResizePseudoConsole(pty.0,dimensions(rows,cols)) }<0 {break;}
+                            }
+                        }
+                    }
+                }
+                chunk=data.recv(), if sent-acknowledged<8=>{
+                    let Some(chunk)=chunk else{break;};
+                    sent+=1;
+                    let encoded=base64::engine::general_purpose::STANDARD.encode(chunk);
+                    let json=data_frame(&id,sent,&encoded);
+                    if !output.send(PtyFrame::Data{sequence:sent,json}){break;}
+                }
+            }
+        }
+        drop(data);
+        drop(writer);
+        drop(job);
+        if let Some(pty) = console {
+            tokio::task::spawn_blocking(move || drop(pty));
+        }
+        let code = match code {
+            Some(status) => status,
+            None => exited.await.unwrap_or(-1),
+        };
+        drop(permit);
+        output.send(PtyFrame::Exit(json!({"jsonrpc":"2.0","method":FRAME_METHOD,"params":{"terminalId":id,"frame":{"type":"exit","code":code}}}).to_string()));
+    });
+    Ok(tx)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn refuses_unc_parent_and_device_paths() {
+        for path in [
+            r"\\server\files",
+            r"\\?\C:\Windows",
+            r"C:\Windows\..\Windows",
+            r"C:\Windows:stream",
+        ] {
+            assert!(pin_directory(Path::new(path)).is_err());
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn conpty_resize_reconnect_interrupt_and_exit() {
+        let _serial = super::super::super::runtime_login::TEST_GUARD.lock().await;
+        let root = env::temp_dir().join(format!("Terminal 日本語 {}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&root).unwrap();
+        env::set_var("OPENAB_RUNTIME_TERMINAL_CWD", &root);
+        env::set_var("OPENAB_RUNTIME_TERMINAL_HOME", &root);
+        assert_eq!(backend(), Some("conpty-v1"));
+        let mut params = json!({"terminalId":"conpty-test","sessionId":"console-1","binding":"a".repeat(32),"cwd":root,"shell":"sh","rows":28,"cols":94});
+        let mut first = Terminals::new();
+        let (out, mut frames) = mpsc::unbounded_channel();
+        first.request("/start", &params, out.clone()).unwrap();
+        let first_frame = tokio::time::timeout(Duration::from_secs(12), frames.recv())
+            .await
+            .unwrap()
+            .unwrap();
+        first.request("/resize", &params, out.clone()).unwrap();
+        first.request("/detach", &params, out).unwrap();
+        let mut reader = Terminals::new();
+        let (next, mut replay) = mpsc::unbounded_channel();
+        let mut wrong = params.clone();
+        wrong["binding"] = json!("b".repeat(32));
+        assert!(reader.request("/attach", &wrong, next.clone()).is_err());
+        reader.request("/attach", &params, next.clone()).unwrap();
+        assert_eq!(replay.try_recv().unwrap(), first_frame);
+        params["data"] = json!("printf 'Hello 世界' > written.txt; sleep 45\r");
+        reader.request("/input", &params, next.clone()).unwrap();
+        tokio::time::timeout(Duration::from_secs(12), async {
+            while fs::read_to_string(root.join("written.txt")).ok().as_deref() != Some("Hello 世界")
+            {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .expect("an interactive shell must write UTF-8 in the selected checkout");
+        tokio::time::sleep(Duration::from_millis(350)).await;
+        params["data"] = json!("\u{3}");
+        reader.request("/input", &params, next.clone()).unwrap();
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        params["data"] = json!("exit 7\r");
+        reader.request("/input", &params, next.clone()).unwrap();
+        let code = tokio::time::timeout(Duration::from_secs(12), async {
+            loop {
+                let value: Value = serde_json::from_str(&replay.recv().await.unwrap()).unwrap();
+                let frame = &value["params"]["frame"];
+                if frame["type"] == "exit" {
+                    break frame["code"].as_i64();
+                }
+                params["sequence"] = frame["sequence"].clone();
+                reader.request("/ack", &params, next.clone()).unwrap();
+            }
+        })
+        .await
+        .expect("Ctrl+C must interrupt the foreground process");
+        assert_eq!(code, Some(7));
+        env::remove_var("OPENAB_RUNTIME_TERMINAL_CWD");
+        env::remove_var("OPENAB_RUNTIME_TERMINAL_HOME");
+        fs::remove_dir_all(root).unwrap();
+    }
+}

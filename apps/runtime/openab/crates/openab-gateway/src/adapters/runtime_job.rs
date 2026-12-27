@@ -319,10 +319,10 @@ impl Drop for JobGuard {
 
 fn create_job_dir() -> std::io::Result<PathBuf> {
     let dir = std::env::temp_dir().join(format!("openab-job-{}", uuid::Uuid::new_v4()));
-    let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(&dir)?;
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&dir)?;
+    #[cfg(not(unix))]
+    std::fs::create_dir(&dir)?;
     Ok(dir)
 }
 
@@ -500,6 +500,7 @@ mod tests {
         parse_request(Some(&params), &RuntimeJobs::default()).unwrap()
     }
 
+    #[cfg(unix)]
     fn pid_alive(pid: i32) -> bool {
         // SAFETY: signal 0 only checks whether the pid exists.
         unsafe { libc::kill(pid, 0) == 0 }
@@ -580,6 +581,7 @@ mod tests {
         assert_eq!(running_count(), 0);
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn the_child_sees_only_path_home_tmpdir_and_the_request_env() {
         let _serialized = TEST_GUARD.lock().await;
@@ -618,6 +620,7 @@ mod tests {
         assert_eq!(result["exitCode"], 0);
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn stdin_reaches_the_job_and_its_directory_is_removed() {
         let _serialized = TEST_GUARD.lock().await;
@@ -640,6 +643,7 @@ mod tests {
         assert_eq!(running_count(), 0);
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn a_job_past_its_deadline_is_killed_with_its_descendants() {
         let _serialized = TEST_GUARD.lock().await;
@@ -664,6 +668,7 @@ mod tests {
         assert_eq!(running_count(), 0);
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn stdout_past_the_cap_is_truncated_and_the_job_stopped() {
         let _serialized = TEST_GUARD.lock().await;
@@ -686,6 +691,7 @@ mod tests {
         assert_eq!(result["stdout"].as_str().unwrap().len(), 1000);
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn many_jobs_run_at_once_and_each_job_id_runs_once() {
         let _serialized = TEST_GUARD.lock().await;
@@ -715,6 +721,7 @@ mod tests {
         assert_eq!(running_count(), 0);
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn an_aborted_job_task_kills_its_group_and_frees_its_slot() {
         let _serialized = TEST_GUARD.lock().await;

@@ -1,0 +1,7 @@
+---
+const { href, title } = Astro.props
+const local = href.startsWith('/') && !href.startsWith('//')
+const url = local ? new URL('/docs' + href, Astro.url) : undefined
+if (url && !url.pathname.endsWith('/')) url.pathname += '/'
+---
+<a class:list={[title && 'card']} href={url ? url.pathname + url.search + url.hash : href}>{title && <strong>{title}</strong>}<slot /></a>

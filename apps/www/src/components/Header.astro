@@ -5,7 +5,12 @@ import { repository, workspace } from '../links'
 
 // One link per section, in the order they appear on the page.
 const isHome = Astro.url.pathname === '/'
-const links = !isHome ? [
+const links = Astro.url.pathname.startsWith('/docs') ? [
+  ['Docs', '/docs/'],
+  ['Quickstart', '/docs/get-started/quickstart/'],
+  ['Self-hosting', '/docs/self-hosting/overview/'],
+  ['Reference', '/docs/reference/cli/'],
+] : !isHome ? [
   ['Support', '#support'],
   ['Terms', '#terms'],
   ['Privacy', '#privacy'],

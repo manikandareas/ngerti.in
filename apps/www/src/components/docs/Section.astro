@@ -1,0 +1,4 @@
+---
+const { title, label, description } = Astro.props
+---
+<section><h3>{title ?? label}</h3>{description && <p>{description}</p>}<slot /></section>

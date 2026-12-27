@@ -1,7 +1,12 @@
 // Built into a disposable CLI in the test profile only. Exercise OpenAB's
-// packaged OpenCode ACP shim without any provider credentials or network.
+// packaged OpenCode ACP shim without an external AI connection.
+
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, sep } from "node:path";
 import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 
 const args = process.argv.slice(2);
 if (args[0] === "--version") {
@@ -29,9 +34,123 @@ const models = {
   currentModelId: "fixture/offline",
   availableModels: [{ modelId: "fixture/offline", name: "Offline fixture" }],
 };
+// Exercise the packaged stdio bridge. It owns authentication, including
+// resolving the current credential. This fixture only issues fixed requests
+// to the disposable workspace.
+const tools = new Map();
+async function groupReply(sessionId, channelId) {
+  const server = tools.get(sessionId);
+  if (!server) return "no-bridge";
+  const [bridge, address] = server.args ?? [];
+  const url = new URL(address);
+  if (
+    url.protocol !== "https:" ||
+    url.hostname !== "127.0.0.1" ||
+    !url.pathname.endsWith("/mcp-tools") ||
+    server.args.length !== 2 ||
+    !/^node(?:\.exe)?$/.test(basename(server.command)) ||
+    bridge !== process.env.NGERTIIN_MCP_BRIDGE ||
+    basename(bridge) !== "mcp-http-bridge.mjs"
+  )
+    return "wrong-bridge";
+  const env = { ...process.env };
+  for (const variable of server.env ?? []) {
+    if (variable.name === "OPENAB_CREDENTIALS_DIR") env[variable.name] = variable.value;
+  }
+  const child = spawn(server.command, [bridge, address], {
+    env,
+    windowsHide: true,
+    stdio: ["pipe", "pipe", "ignore"],
+  });
+  const commands = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
+  const deadline = setTimeout(() => child.kill(), 10000);
+  child.on("error", () => child.stdout.destroy());
+  child.stdin.on("error", () => {});
+  const call = async (id, method, params) => {
+    child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`);
+    const line = await commands.next();
+    if (line.done) return null;
+    const response = JSON.parse(line.value);
+    if (response.id !== id || response.error || response.result?.isError) return null;
+    return response.result;
+  };
+  try {
+    const initialized = await call(1, "initialize", {
+      protocolVersion: "2025-03-26",
+      capabilities: {},
+      clientInfo: { name: "fixture", version: "1" },
+    });
+    if (!initialized) return "no-initialization";
+    const posted = await call(2, "tools/call", {
+      name: "channel_post",
+      arguments: { channelId, label: "Reply", text: "Installed fixture completed." },
+    });
+    return posted ? "posted" : "no-post";
+  } finally {
+    clearTimeout(deadline);
+    child.stdin.end();
+    child.kill();
+  }
+}
+
+function attachmentMatches(prompt) {
+  try {
+    // OpenAB can also render an ACP resource link as a Markdown reference.
+    const name = "Sample 雪.txt";
+    const uri =
+      prompt.find((p) => p.type === "resource_link" && p.name === name)?.uri ??
+      prompt
+        .flatMap((p) =>
+          p.type === "text"
+            ? [...p.text.matchAll(/\[Sample 雪\.txt\]\((file:\/\/\/[^\r\n]+?)\)/gu)].map(
+                (m) => m[1],
+              )
+            : [],
+        )
+        .at(-1);
+    if (!uri) return false;
+    const root = realpathSync(
+      join(process.env.NGERTIIN_RUNTIME_WORKSPACE, ".ngertiin-attachments"),
+    );
+    const actual = realpathSync(fileURLToPath(uri));
+    const [batch, index, filename, ...extra] = relative(root, actual).split(sep);
+    return (
+      /^ngertiin-attachments-[\w-]+$/.test(batch) &&
+      index === "0" &&
+      filename === name &&
+      !extra.length &&
+      readFileSync(actual, "utf8") === "Attached from the composer · 日本."
+    );
+  } catch {
+    return false;
+  }
+}
+
 const sessions = new Set();
+const resumed = new Set();
+const prompts = new Map();
+const waiting = new Map();
+const end = (sessionId, stopReason) => {
+  const prompt = prompts.get(sessionId);
+  if (!prompt) return;
+  clearTimeout(prompt.timer);
+  prompts.delete(sessionId);
+  waiting.delete(prompt.permission);
+  respond(prompt.id, { stopReason });
+};
+const complete = (sessionId, message) => {
+  text(sessionId, message);
+  end(sessionId, "end_turn");
+};
+let request = 1000;
 for await (const line of createInterface({ input: process.stdin })) {
-  const { id, method, params } = JSON.parse(line);
+  const { id, method, params, result } = JSON.parse(line);
+  if (!method && waiting.has(id)) {
+    const sessionId = waiting.get(id);
+    const allowed = result?.outcome?.outcome === "selected" && result.outcome.optionId === "once";
+    complete(sessionId, allowed ? "Action allowed." : "Action denied.");
+    continue;
+  }
   if (method === "initialize") {
     respond(id, {
       protocolVersion: 1,
@@ -45,13 +164,89 @@ for await (const line of createInterface({ input: process.stdin })) {
     });
   } else if (["session/new", "session/load", "session/resume"].includes(method)) {
     const sessionId = params.sessionId ?? randomUUID();
+    if (method !== "session/new") resumed.add(sessionId);
+    tools.set(
+      sessionId,
+      params.mcpServers?.find((server) => server.name === "ngertiin-tools"),
+    );
     sessions.add(sessionId);
-    respond(id, { sessionId, models });
+    respond(id, {
+      sessionId,
+      models,
+      configOptions: [
+        {
+          id: "model",
+          name: "Model",
+          type: "select",
+          category: "model",
+          currentValue: models.currentModelId,
+          options: [{ value: models.currentModelId, name: "Offline fixture" }],
+        },
+      ],
+    });
   } else if (method === "session/prompt" && sessions.has(params.sessionId)) {
-    text(params.sessionId, "Installed fixture ");
-    await new Promise((resolve) => setTimeout(resolve, 125));
-    text(params.sessionId, "completed.");
-    respond(id, { stopReason: "end_turn" });
+    const sessionId = params.sessionId;
+    const payload =
+      params.prompt
+        ?.filter((part) => part.type === "text")
+        .map((part) => part.text)
+        .join("\n") ?? "";
+    const action = [
+      ...payload.matchAll(/\bdesktop-test-(pause|permission|resume|normal|file)\b/g),
+    ].at(-1)?.[1];
+    const prompt = { id, permission: ++request };
+    prompts.set(sessionId, prompt);
+    text(sessionId, "Installed fixture ");
+    const group = [...payload.matchAll(/desktop-test-group-([0-9a-f-]{36})/g)].at(-1)?.[1];
+    if (action === "file") {
+      complete(
+        sessionId,
+        attachmentMatches(params.prompt) ? "verified attachment." : "missing attachment.",
+      );
+    } else if (group && action !== "resume") {
+      const result = await groupReply(sessionId, group).catch(() => "error");
+      complete(sessionId, result === "posted" ? "posted." : "could not post.");
+    } else if (action === "pause") {
+      text(sessionId, "waiting for stop.");
+      prompt.timer = setTimeout(() => complete(sessionId, "Expired."), 55000);
+    } else if (action === "permission") {
+      waiting.set(prompt.permission, sessionId);
+      send({
+        id: prompt.permission,
+        method: "session/request_permission",
+        params: {
+          sessionId,
+          toolCall: {
+            toolCallId: randomUUID(),
+            title: "Read the fixture",
+            kind: "read",
+            status: "pending",
+            rawInput: { path: "fixture.txt" },
+          },
+          options: [
+            { kind: "allow_once", optionId: "once", name: "Allow once" },
+            { kind: "reject_once", optionId: "reject", name: "Deny" },
+          ],
+        },
+      });
+    } else {
+      prompt.timer = setTimeout(
+        () =>
+          complete(
+            sessionId,
+            action === "resume" && resumed.has(sessionId) ? "resumed." : "completed.",
+          ),
+        650,
+      );
+    }
+  } else if (method === "session/cancel") {
+    if (prompts.has(params.sessionId)) {
+      if (process.execPath.endsWith("opencode") || process.execPath.endsWith("opencode.exe")) {
+        writeFileSync(join(dirname(process.execPath), ".test-cancelled"), "cancelled");
+      }
+      end(params.sessionId, "cancelled");
+    }
+    if (id !== undefined) respond(id, {});
   } else if (id !== undefined) {
     send({ id, error: { code: -32601, message: "Unsupported offline request." } });
   }

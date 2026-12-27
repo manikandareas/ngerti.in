@@ -8,6 +8,7 @@ import { checkRuntimeLifetime } from "./installed-lifetime";
 import { enrollFactor } from "./installed-mfa";
 import { checkTasks } from "./installed-project";
 import { installedScreen } from "./installed-screen";
+import { checkSessions } from "./installed-sessions";
 import { afterShutdown, checkUpgrade } from "./installed-upgrade";
 import { runner, verifiedCandidate } from "./preview-exchange";
 import { desktop, run } from "./toolchain";
@@ -208,13 +209,19 @@ async function checkWebview(app: string, fixture: Fixture) {
     ],
     folder,
   );
-  env.PATH = bin + delimiter + env.PATH;
+  // A Windows process can supply "Path" instead of "PATH". Spreading
+  // process.env loses case-insensitive lookup. Never emit both keys.
+  const searchPath = Object.keys(env).find((key) => key.toUpperCase() === "PATH");
+  if (!searchPath || !env[searchPath]) throw Error("Missing test executable search path.");
+  env[searchPath] = bin + delimiter + env[searchPath];
+  const nativeDriver = process.env.NGERTIIN_TEST_NATIVE_DRIVER;
   const port = await freePort();
   const nativePort = await freePort();
   const local = `http://127.0.0.1:${port}`;
   const driver = Bun.spawn(
     [
       process.env.NGERTIIN_TEST_DRIVER ?? "tauri-driver",
+      ...(nativeDriver ? ["--native-driver", nativeDriver] : []),
       "--port",
       String(port),
       "--native-port",
@@ -402,6 +409,7 @@ async function checkWebview(app: string, fixture: Fixture) {
       45_000,
     );
     await first.mode();
+    const checkSwitched = await checkSessions(first.runAsync, folder, teamId);
     const project = join(folder, "Checkouts 日本");
     await mkdir(project);
     await run(["git", "init", "-q", "-b", "main"], project);
@@ -487,12 +495,39 @@ async function checkWebview(app: string, fixture: Fixture) {
       }
       console.log(`Verified installed file policy for ${step}.`);
     };
+    const conversation = await readFile(join(desktop, "tests/native/conversation.mjs"), "utf8");
+    let sid: string | undefined;
+    const exercise = async (scenario: string) => {
+      const result = await first.runAsync(
+        `
+        ${conversation}
+        const {deviceId}=await window.ngertiinDesktop.localRuntime("status");
+        const {id}=await (await fetch("/_workspace/auth/me",{headers:{"x-ngertiin-client":"workspace"}})).json();
+        return await window.testConversation(arguments[0],"local_"+id+"_"+deviceId+"_opencode",arguments[1],arguments[2]);
+      `,
+        teamId,
+        scenario,
+        sid ?? null,
+      );
+      if (!result?.ok) throw Error(`Installed ${scenario} failed at ${result?.stage}.`);
+      if (result.sid) sid = result.sid;
+      if (
+        scenario === "stop" &&
+        (await readFile(join(bin, ".test-cancelled"), "utf8")) !== "cancelled"
+      )
+        throw Error("The offline ACP process did not confirm cancellation.");
+      console.log(`Verified installed conversation: ${scenario}.`);
+    };
     let reopenTasks: (() => Promise<void>) | undefined;
     for (let cycle = 0; cycle < 2; cycle++) {
       await first.mode("device_bridge", cycle === 0);
       if (cycle === 0) await checkProject(true);
       await tunnel(cycle === 0 ? "bridge" : "disabled");
       await first.mode("full_local_runtime");
+      for (const scenario of cycle === 0
+        ? ["dm", "attachment", "stop", "deny", "allow", "group"]
+        : ["restart"])
+        await exercise(scenario);
       const projectId = await checkProject(false);
       if (cycle === 0) reopenTasks = await checkTasks(first.runAsync, teamId, project, projectId);
       else await reopenTasks?.();
@@ -502,6 +537,7 @@ async function checkWebview(app: string, fixture: Fixture) {
     }
     await first.mode("device_bridge");
     await first.login("two@example.test");
+    await checkSwitched();
     await first.mode();
     await first.success("/auth/sessions/current", "DELETE");
     console.log("Account switch stopped the previous host and logout succeeded.");

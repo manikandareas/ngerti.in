@@ -17,6 +17,8 @@ use std::{
     },
     path::{Component, Path, PathBuf, Prefix},
     ptr::{null, null_mut},
+    sync::Arc,
+    time::{Duration as StdDuration, Instant as StdInstant},
 };
 use windows_sys::Win32::{
     Foundation::WAIT_OBJECT_0,
@@ -407,7 +409,7 @@ pub(super) fn start(
             "CreatePseudoConsole failed ({result})"
         )));
     }
-    let console = Console(handle);
+    let console = Arc::new(Console(handle));
     // Closing ConPTY can flush output synchronously on older Windows builds.
     // Even after a reader detaches, keep draining until the console signals EOF.
     let (send_data, mut data) = mpsc::channel(8);
@@ -431,11 +433,44 @@ pub(super) fn start(
     // Keep both original pipe handles until CreateProcessW completes.
     drop(read_in);
     drop(write_out);
-    let (writer, mut writes) = mpsc::channel::<String>(16);
+    // Serialize resize with keyboard input. A resize on the async task can
+    // overtake enqueued keys. MSYS also changes its console input mode at
+    // startup and on resize, and can lose the first character of a command
+    // sent during that transition. Buffer the first burst without replaying
+    // or modifying any input. Output and cancellation stay independent.
+    let (writer, mut writes) = mpsc::channel::<PtyCommand>(64);
+    let control = Arc::downgrade(&console);
     tokio::task::spawn_blocking(move || {
-        while let Some(text) = writes.blocking_recv() {
-            if input.write_all(text.as_bytes()).is_err() {
+        let mut ready = StdInstant::now() + StdDuration::from_millis(250);
+        while let Some(command) = writes.blocking_recv() {
+            if writes.is_closed() {
                 break;
+            }
+            match command {
+                PtyCommand::Input(text) => {
+                    let now = StdInstant::now();
+                    if now < ready {
+                        std::thread::sleep(ready - now);
+                    }
+                    if writes.is_closed() || input.write_all(text.as_bytes()).is_err() {
+                        break;
+                    }
+                }
+                PtyCommand::Resize { rows, cols } => {
+                    let Some(pty) = control.upgrade() else {
+                        break;
+                    };
+                    // SAFETY: hold the console through the call only. Closing
+                    // the session can still interrupt a blocked input write.
+                    let hr = unsafe { ResizePseudoConsole(pty.0, dimensions(rows, cols)) };
+                    #[cfg(test)]
+                    assert!(hr >= 0, "ResizePseudoConsole returned {hr:#x}");
+                    // A transient resize failure must not end a shell.
+                    if hr >= 0 {
+                        ready = ready.max(StdInstant::now() + StdDuration::from_millis(120));
+                    }
+                }
+                PtyCommand::Ack(_) => unreachable!(),
             }
         }
     });
@@ -471,18 +506,10 @@ pub(super) fn start(
                     match command {
                         None=>break,
                         Some(PtyCommand::Ack(n))=>if n>acknowledged && n<=sent {acknowledged=n},
-                        Some(PtyCommand::Input(text))=>if code.is_none() && writer.try_send(text).is_err(){ break; },
-                        Some(PtyCommand::Resize{rows,cols})=>{
-                            if let Some(pty)=&console {
-                                // SAFETY: ownership stays on this task until the exit branch.
-                                let hr = unsafe { ResizePseudoConsole(pty.0,dimensions(rows,cols)) };
-                                // A transient resize failure must not terminate an active shell.
-                                #[cfg(test)]
-                                assert!(hr>=0,"ResizePseudoConsole returned {hr:#x}");
-                                #[cfg(not(test))]
-                                let _ = hr;
-                            }
-                        }
+                        Some(command) => if code.is_none() &&
+                            !matches!(tokio::time::timeout(StdDuration::from_secs(2), writer.send(command)).await, Ok(Ok(()))) {
+                            break;
+                        },
                     }
                 }
                 chunk=data.recv(), if sent-acknowledged<8=>{
@@ -552,6 +579,8 @@ mod tests {
             "could not",
             "tty",
             "msys",
+            "rintf: command not found",
+            "printf: command not found",
             "not found",
             "ngertiin-ready",
             "hello",
@@ -634,6 +663,14 @@ mod tests {
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     async fn conpty_resize_reconnect_interrupt_and_exit() {
         let _serial = super::super::super::runtime_login::TEST_GUARD.lock().await;
+        // Input immediately after resize used to intermittently drop a key.
+        // Exercise independent console processes, not a retry after failure.
+        for _ in 0..4 {
+            resized_shell().await;
+        }
+    }
+
+    async fn resized_shell() {
         let root = env::temp_dir().join(format!("Terminal 日本語 {}", uuid::Uuid::new_v4()));
         fs::create_dir_all(&root).unwrap();
         env::set_var("OPENAB_RUNTIME_TERMINAL_CWD", &root);

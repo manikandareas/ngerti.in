@@ -201,7 +201,7 @@
       projectDeviceId: () => projectRequest("/_desktop/project-device", 5000),
       ...(localSetupAvailable ? {
         async localSetup(action) {
-          const response = await fetch("/_desktop/local-setup", {
+          const response = await fetch("/_workspace/desktop-local-setup", {
             method: "POST", cache: "no-store",
             headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
             body: JSON.stringify(action), signal: AbortSignal.timeout(605000),
@@ -214,7 +214,7 @@
       } : {}),
       ...(localSessionsAvailable ? {
         async localSessions(action, source, id) {
-          const response = await fetch("/_desktop/local-sessions", {
+          const response = await fetch("/_workspace/desktop-local-sessions", {
             method: "POST",
             cache: "no-store",
             headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },

@@ -49,6 +49,8 @@ runs:
         # The hosted agent is elevated. The installer, WebView2 and driver
         # need the same standard integrity level as an ordinary account.
         $env:NGERTIIN_TEST_DISPLAY = "1"
+        $env:NGERTIIN_TEST_DRIVER = (Get-Command tauri-driver.exe -CommandType Application).Source
+        $env:NGERTIIN_TEST_NATIVE_DRIVER = (Resolve-Path (Join-Path $env:RUNNER_TEMP 'edgedriver\msedgedriver.exe')).Path
         & "$env:RUNNER_TEMP\gsudo\x64\gsudo.exe" --direct --integrity Medium --wait bun --no-env-file apps/desktop/scripts/installed-smoke.ts
         if ($LASTEXITCODE) { throw "Standard-user Windows install check failed ($LASTEXITCODE)" }
     - name: Test installed Ubuntu client

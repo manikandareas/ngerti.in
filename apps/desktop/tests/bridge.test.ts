@@ -33,7 +33,7 @@ test("native bridge tokens stay on fixed workspace and project routes", async ()
       if (path === "/_desktop/project-device") return Response.json("fixture-device");
       if (path === "/_workspace/desktop-local-runtime") return Response.json({ phase: "stopped" });
       if (path === "/_desktop/cua-panic-stop") return new Response(null, { status: 204 });
-      if (path === "/_desktop/local-setup")
+      if (path === "/_workspace/desktop-local-setup")
         return Response.json({ ok: true, result: { autoSync: false } });
       return new Response();
     },
@@ -126,7 +126,7 @@ test("native bridge tokens stay on fixed workspace and project routes", async ()
       },
     },
     {
-      path: "/_desktop/local-setup",
+      path: "/_workspace/desktop-local-setup",
       request: {
         method: "POST",
         body: '{"action":"status","teamId":"fixture"}',

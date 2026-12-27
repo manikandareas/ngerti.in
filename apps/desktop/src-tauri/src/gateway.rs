@@ -381,7 +381,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         }
         return StatusCode::NO_CONTENT.into_response();
     }
-    if path == "/_desktop/local-setup" {
+    if path == "/_workspace/desktop-local-setup" {
         if origin != Some(&state.origin) || !has_desktop_token(&state, headers) {
             return StatusCode::FORBIDDEN.into_response();
         }
@@ -494,14 +494,8 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         let Ok(body) = to_bytes(request.into_body(), 4096).await else {
             return StatusCode::PAYLOAD_TOO_LARGE.into_response();
         };
-        let session = {
-            let scope = state.workspace_streams.lock().await;
-            match &*state.tray_session.lock().await {
-                TraySession::Unobserved => {}
-                TraySession::Current(current) if current == cookie => {}
-                _ => return StatusCode::UNAUTHORIZED.into_response(),
-            }
-            scope.clone()
+        let Some(session) = current_account_scope(&state, &cookie).await else {
+            return StatusCode::UNAUTHORIZED.into_response();
         };
         if control {
             #[cfg(not(target_os = "macos"))]
@@ -623,16 +617,19 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         };
         return mac_permissions(&bundle, &body).await;
     }
-    if path == "/_desktop/local-sessions" {
+    if path == "/_workspace/desktop-local-sessions" {
         if request.method() != Method::POST
             || origin != Some(&state.origin)
             || !has_desktop_token(&state, headers)
         {
             return StatusCode::FORBIDDEN.into_response();
         }
-        if workspace_session_cookie(headers).is_none() {
+        let Some(cookie) = workspace_session_cookie(headers) else {
             return StatusCode::UNAUTHORIZED.into_response();
-        }
+        };
+        let Some(scope) = current_account_scope(&state, &cookie).await else {
+            return StatusCode::UNAUTHORIZED.into_response();
+        };
         let Some(reader) = &state.local_sessions else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
@@ -642,13 +639,29 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         let Ok(query) = serde_json::from_slice::<LocalSessionQuery>(&body) else {
             return StatusCode::BAD_REQUEST.into_response();
         };
-        let mut response = match reader.run(query).await {
+        let user = match workspace_account_id(&state, cookie).await {
+            Ok(id) => id,
+            Err(status) => return status.into_response(),
+        };
+        let result = tokio::select! {
+            biased;
+            _ = state.shutdown.cancelled() => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+            _ = scope.cancelled() => return StatusCode::UNAUTHORIZED.into_response(),
+            value = reader.run(query,&user,&scope) => value,
+        };
+        let mut response = match result {
             Ok(LocalSessionOutput::Json(value)) => axum::Json(value).into_response(),
             Ok(LocalSessionOutput::Log { file, bytes }) => {
-                let mut response = Response::new(Body::from_stream(ReaderStream::with_capacity(
-                    file.take(bytes),
-                    64 * 1024,
-                )));
+                let shutdown = state.shutdown.clone();
+                let stream = ReaderStream::with_capacity(file.take(bytes), 64 * 1024).take_until(
+                    async move {
+                        tokio::select! {
+                            _ = scope.cancelled() => {},
+                            _ = shutdown.cancelled() => {},
+                        }
+                    },
+                );
+                let mut response = Response::new(Body::from_stream(stream));
                 response
                     .headers_mut()
                     .insert(header::CONTENT_LENGTH, HeaderValue::from(bytes));
@@ -1055,6 +1068,20 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
     static_asset(&state, request).await
 }
 
+// Serialize with account changes. A request queued by the old document must
+// not inherit the next account's cancellation token.
+async fn current_account_scope(
+    state: &GatewayState,
+    cookie: &HeaderValue,
+) -> Option<CancellationToken> {
+    let scope = state.workspace_streams.lock().await;
+    match &*state.tray_session.lock().await {
+        TraySession::Unobserved => Some(scope.clone()),
+        TraySession::Current(current) if current == cookie => Some(scope.clone()),
+        _ => None,
+    }
+}
+
 async fn desktop_local_setup(state: &GatewayState, request: Request<Body>) -> Response {
     if request.method() != Method::POST {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
@@ -1068,7 +1095,9 @@ async fn desktop_local_setup(state: &GatewayState, request: Request<Body>) -> Re
     let Ok(action) = serde_json::from_slice::<serde_json::Value>(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    let scope = state.workspace_streams.lock().await.clone();
+    let Some(scope) = current_account_scope(state, &cookie).await else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
     let user_id = match workspace_account_id(state, cookie.clone()).await {
         Ok(id) => id,
         Err(status) => return status.into_response(),

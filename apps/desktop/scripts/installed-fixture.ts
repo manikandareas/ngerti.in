@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
+import { storageFixture } from "./installed-storage";
 import { prepareHome, writePrivate } from "./profile";
 import { platform } from "./target";
 import { root, tarProgram } from "./toolchain";
@@ -224,6 +225,8 @@ export async function backend(
   );
   const port = await freePort();
   const origin = `https://127.0.0.1:${port}`;
+  const uiPort = await freePort();
+  const store = storageFixture(folder, `http://127.0.0.1:${uiPort}`);
   const codes = new Map<string, string>();
   let response: ((result: { probe: string; missingBrowser?: boolean }) => void) | undefined;
   const preload = join(root, "apps/desktop/tests/native/tunnel.mjs");
@@ -238,6 +241,7 @@ export async function backend(
     cwd: server,
     env: {
       ...env,
+      ...store.env,
       PORT: String(port),
       NODE_ENV: "development",
       NGERTIIN_BIND_HOST: "127.0.0.1",
@@ -257,6 +261,7 @@ export async function backend(
       DATABASE_CREDENTIAL_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
       DATABASE_CREDENTIAL_ENCRYPTION_KEY_ID: "local-dev-v1",
       NGERTIIN_AUTH_BASE_URL: origin,
+      NGERTIIN_PUBLIC_BACKEND_URL: origin,
       MONGODB_DB: "desktop_candidate",
       NGERTIIN_DEV_EMAIL_OTP_LOG: "true",
       ATLAS_DEV_TLS_CERT: cert,
@@ -266,6 +271,7 @@ export async function backend(
     stderr: "pipe",
   });
   owned.push(api);
+  void api.exited.finally(store.stop);
   async function observe(stream: ReadableStream<Uint8Array>) {
     let rest = "";
     const decoder = new TextDecoder();
@@ -299,7 +305,6 @@ export async function backend(
     60000,
   );
   const home = prepareHome(join(folder, "Private account with spaces"));
-  const uiPort = await freePort();
   writePrivate(join(home, "profile.json"), {
     version: 2,
     managerId: crypto.randomUUID(),

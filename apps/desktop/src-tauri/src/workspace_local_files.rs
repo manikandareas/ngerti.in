@@ -1,5 +1,5 @@
 #[cfg(windows)]
-use crate::windows_files::{identity, open_beneath};
+pub(crate) use crate::windows_files::{identity, open_beneath};
 use axum::{
     Json,
     body::Body,
@@ -78,7 +78,7 @@ pub(crate) struct LocalFiles(Mutex<VecDeque<Grant>>);
 // The actual open walks from the trusted profile directory by descriptor, so a
 // symlink introduced after canonicalization can never redirect the read.
 #[cfg(unix)]
-fn open_beneath(base: &Path, relative: &Path) -> io::Result<File> {
+pub(crate) fn open_beneath(base: &Path, relative: &Path) -> io::Result<File> {
     let mut fd = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)

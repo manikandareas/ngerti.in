@@ -95,6 +95,8 @@ export async function stopStaleOpenab(
   configPath: string,
   list: () => ProcessEntry[] = listProcesses,
 ): Promise<void> {
+  // Windows supervises each OpenAB instance and its descendants with an
+  // unnamed Job Object. Losing our private stdin writer ends that tree.
   if (process.platform === 'win32') return
   const stale = list()
     .filter(({ pid, args }) => pid !== process.pid && args.endsWith(`openab run -c ${configPath}`))
@@ -200,10 +202,11 @@ export class OpenabProcess {
     const child = spawn(command, args, {
       env: { ...openabEnv(launch), ...(capped ? systemdUserEnv() : {}) },
       cwd: options.workspace,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: 'pipe',
       windowsHide: true,
     })
 
+    if (process.platform !== 'win32') child.stdin.end()
     this.child = child
     child.stdout.pipe(log, { end: false })
     child.stderr.pipe(log, { end: false })

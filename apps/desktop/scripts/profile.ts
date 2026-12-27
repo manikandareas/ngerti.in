@@ -6,6 +6,7 @@ import {
   mkdirSync,
   readFileSync,
   renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
@@ -54,12 +55,22 @@ function windowsProfile(path: string, create = false) {
     } else {
       $acl = [IO.File]::GetAccessControl($path)
     }
-    if ($acl.GetOwner([Security.Principal.SecurityIdentifier]) -ne $me) { throw 'Invalid profile owner' }
-    if ($env:NGERTIIN_NEW_DIRECTORY -eq 'yes') {
+    $owner = $acl.GetOwner([Security.Principal.SecurityIdentifier]).Value
+    if ($env:NGERTIIN_NEW_ENTRY -eq 'yes' -and ($owner -in @($me.Value,'S-1-5-32-544'))) {
+      $directory = [IO.Directory]::Exists($path)
+      $inherit = if ($directory) { 'ContainerInherit,ObjectInherit' } else { 'None' }
+      $acl.SetOwner($me)
       $acl.SetAccessRuleProtection($true,$false)
-      $acl.SetAccessRule([Security.AccessControl.FileSystemAccessRule]::new($me,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
-      [IO.Directory]::SetAccessControl($path,$acl)
+      $acl.SetAccessRule([Security.AccessControl.FileSystemAccessRule]::new($me,'FullControl',$inherit,'None','Allow'))
+      if ($directory) {
+        [IO.Directory]::SetAccessControl($path,$acl)
+        $acl = [IO.Directory]::GetAccessControl($path)
+      } else {
+        [IO.File]::SetAccessControl($path,$acl)
+        $acl = [IO.File]::GetAccessControl($path)
+      }
     }
+    if ($acl.GetOwner([Security.Principal.SecurityIdentifier]).Value -ne $me.Value) { throw 'Invalid profile owner' }
     foreach ($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])) {
       if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin @($me.Value,'S-1-5-18','S-1-5-32-544')) { throw 'Unsafe profile access' }
     }`,
@@ -68,7 +79,7 @@ function windowsProfile(path: string, create = false) {
       env: {
         ...process.env,
         NGERTIIN_PROFILE_PATH: path,
-        NGERTIIN_NEW_DIRECTORY: create ? "yes" : "no",
+        NGERTIIN_NEW_ENTRY: create ? "yes" : "no",
       },
       stdio: "pipe",
     },
@@ -89,8 +100,14 @@ export function privateJson<T>(path: string): T {
 }
 export function writePrivate(path: string, value: unknown): void {
   const temporary = `${path}.${crypto.randomUUID()}`;
-  writeFileSync(temporary, JSON.stringify(value, null, 2), { mode: 0o600, flag: "wx" });
-  renameSync(temporary, path);
+  writeFileSync(temporary, "", { mode: 0o600, flag: "wx" });
+  try {
+    if (process.platform === "win32") windowsProfile(temporary, true);
+    writeFileSync(temporary, JSON.stringify(value, null, 2));
+    renameSync(temporary, path);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
 }
 export function loadProfile(home = desktopHome()): Profile {
   const profile = privateJson<Profile>(join(home, "profile.json"));

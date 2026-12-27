@@ -173,6 +173,12 @@ jobs:
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/web
         run: node --experimental-strip-types --test host/main/local-runtime/page-actions.test.ts
+      - name: Check native Windows jobs and shell credential refresh
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Windows' }}
+        working-directory: apps/web
+        run: |
+          node --experimental-strip-types --test --test-name-pattern="Git for Windows|bundled fixed programs" host/main/local-runtime/config.test.ts host/main/local-runtime/shell-guard.test.ts
+          cargo test --manifest-path ../runtime/openab/Cargo.toml --locked -p openab-gateway --lib --no-default-features runtime_job::tests::windows_
       - name: Exercise the native interactive terminal transport
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         working-directory: apps/runtime/openab

@@ -104,8 +104,11 @@ pub fn write_private<T: Serialize>(path: &Path, value: &T) -> Result<()> {
         #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
-            use windows_sys::Win32::Storage::FileSystem::{FILE_GENERIC_WRITE, WRITE_DAC};
-            options.access_mode(FILE_GENERIC_WRITE | WRITE_DAC);
+            use windows_sys::Win32::Storage::FileSystem::{
+                FILE_GENERIC_WRITE, FILE_READ_ATTRIBUTES, WRITE_DAC, WRITE_OWNER,
+            };
+            options
+                .access_mode(FILE_GENERIC_WRITE | FILE_READ_ATTRIBUTES | WRITE_DAC | WRITE_OWNER);
         }
         let mut file = options.open(&temporary)?;
         #[cfg(windows)]

@@ -131,6 +131,20 @@ fn environment(session: &str, executable: &Path) -> io::Result<Vec<u16>> {
         pin_directory(&home)?;
     }
     let _pinned = pin_directory(&home)?;
+    // The reclaim job can distinguish this runtime's active leases without
+    // inspecting other applications' command lines or private environments.
+    let marker = home.join(format!(".ngertiin-owner-{}", std::process::id()));
+    match OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&marker)
+    {
+        Ok(_) => {}
+        Err(e)
+            if e.kind() == io::ErrorKind::AlreadyExists
+                && fs::symlink_metadata(&marker)?.is_file() => {}
+        Err(e) => return Err(e),
+    }
     let mut vars = BTreeMap::new();
     for key in [
         "SYSTEMROOT",
@@ -236,26 +250,6 @@ impl Drop for Attributes {
     }
 }
 
-fn create_job() -> io::Result<OwnedHandle> {
-    // SAFETY: unnamed job, owned here, and an exactly sized limit structure.
-    unsafe {
-        let handle = CreateJobObjectW(null(), null());
-        if handle.is_null() {
-            return Err(io::Error::last_os_error());
-        }
-        let job = OwnedHandle::from_raw_handle(handle);
-        let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        checked(SetInformationJobObject(
-            job.as_raw_handle(),
-            JobObjectExtendedLimitInformation,
-            (&limits as *const JOBOBJECT_EXTENDED_LIMIT_INFORMATION).cast(),
-            size_of_val(&limits) as u32,
-        ))?;
-        Ok(job)
-    }
-}
-
 fn launch(
     console: &Console,
     job: &OwnedHandle,
@@ -353,7 +347,7 @@ pub(super) fn start(
         ),
     };
     let shell = params["shell"].as_str().unwrap_or("sh");
-    let job = create_job()?;
+    let job = crate::windows_job::create()?;
     let (read_in, mut input) = pipe()?;
     let (mut reader, write_out) = pipe()?;
     let mut handle = 0;
@@ -512,16 +506,46 @@ mod tests {
         assert!(reader.request("/attach", &wrong, next.clone()).is_err());
         reader.request("/attach", &params, next.clone()).unwrap();
         assert_eq!(replay.try_recv().unwrap(), first_frame);
+        params["sequence"] = serde_json::from_str::<Value>(&first_frame).unwrap()["params"]
+            ["frame"]["sequence"]
+            .clone();
+        reader.request("/ack", &params, next.clone()).unwrap();
+        let mut transcript = Vec::new();
         params["data"] = json!("printf 'Hello 世界' > written.txt; sleep 45\r");
         reader.request("/input", &params, next.clone()).unwrap();
-        tokio::time::timeout(Duration::from_secs(12), async {
-            while fs::read_to_string(root.join("written.txt")).ok().as_deref() != Some("Hello 世界")
+        // Consume and acknowledge echo and prompt frames while the shell
+        // runs. An unacknowledged reader deliberately stalls after eight frames.
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(15);
+        while fs::read_to_string(root.join("written.txt")).ok().as_deref() != Some("Hello 世界") {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "Missing UTF-8 checkout output, synthetic PTY response {:?}",
+                String::from_utf8_lossy(&transcript)
+            );
+            if let Ok(message) =
+                tokio::time::timeout(Duration::from_millis(50), replay.recv()).await
             {
-                tokio::time::sleep(Duration::from_millis(50)).await;
+                let value: Value = serde_json::from_str(&message.unwrap()).unwrap();
+                let frame = &value["params"]["frame"];
+                assert_ne!(
+                    frame["type"],
+                    "exit",
+                    "Premature exit {:?}, synthetic PTY response {:?}",
+                    frame["code"],
+                    String::from_utf8_lossy(&transcript)
+                );
+                let bytes = base64::engine::general_purpose::STANDARD
+                    .decode(frame["data"].as_str().unwrap())
+                    .unwrap();
+                transcript.extend(
+                    bytes
+                        .into_iter()
+                        .take(4096usize.saturating_sub(transcript.len())),
+                );
+                params["sequence"] = frame["sequence"].clone();
+                reader.request("/ack", &params, next.clone()).unwrap();
             }
-        })
-        .await
-        .expect("an interactive shell must write UTF-8 in the selected checkout");
+        }
         tokio::time::sleep(Duration::from_millis(350)).await;
         params["data"] = json!("\u{3}");
         reader.request("/input", &params, next.clone()).unwrap();

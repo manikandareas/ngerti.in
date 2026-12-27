@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 
-import { shellGuardEnv, writeZshenv } from './shell-guard.ts'
+import { gitBash, shellGuardEnv, writeZshenv } from './shell-guard.ts'
 
 test(
   'bash and zsh read the current conversation token, not the spawn-time one',
@@ -49,6 +49,50 @@ test(
       }
     } finally {
       rmSync(root, { recursive: true, force: true })
+    }
+  },
+)
+
+test(
+  'Git for Windows refreshes and revokes scoped credentials without starting WSL',
+  { skip: process.platform !== 'win32' },
+  () => {
+    const bash = gitBash()
+    assert.ok(bash, 'Install Git for Windows to run this check')
+    const dir = mkdtempSync(path.join(tmpdir(), 'Guard with spaces '))
+    try {
+      const root = path.join(import.meta.dirname, '../../../../runtime/image')
+      const guard = shellGuardEnv({ bundle: { root }, openabHome: dir })
+      for (const current of ['first', 'rotated', '']) {
+        const file = path.join(dir, 'NGERTIIN_TOKEN')
+        if (current) writeFileSync(file, current)
+        else rmSync(file)
+        const result: { status: number | null } = spawnSync(
+          bash,
+          [
+            '--noprofile',
+            '--norc',
+            '-c',
+            'test "$NGERTIIN_TOKEN" = "$EXPECTED" && test -z "$OPENAI_API_KEY"',
+          ],
+          {
+            env: {
+              ...guard,
+              PATH: process.env.PATH,
+              SystemRoot: process.env.SystemRoot,
+              OPENAB_CREDENTIALS_DIR: dir,
+              EXPECTED: current,
+              NGERTIIN_TOKEN: 'superseded',
+              OPENAI_API_KEY: 'fixture',
+            },
+            stdio: 'ignore',
+            timeout: 5000,
+          },
+        )
+        assert.equal(result.status, 0)
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
     }
   },
 )

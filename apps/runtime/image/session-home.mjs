@@ -20,10 +20,16 @@ export function ngertiinSessionHomeEnv(sessionEnv = {}, runtimeEnv = process.env
   const id = sessionEnv.NGERTIIN_SESSION_ID
   if (typeof id !== 'string' || !id.trim()) {
     if (sessionEnv.NGERTIIN_TOKEN || sessionEnv.NGERTIIN_TEAM_ID)
-      throw new Error('Ngertiin sessions require NGERTIIN_SESSION_ID for CLI configuration isolation')
+      throw new Error(
+        'Ngertiin sessions require NGERTIIN_SESSION_ID for CLI configuration isolation',
+      )
     return {} // Ordinary ACP clients without a Ngertiin conversation keep their defaults.
   }
-  const runtimeHome = runtimeEnv.HOME || runtimeEnv.USERPROFILE || ngertiinHostHome()
+  const runtimeHome =
+    (process.platform === 'win32' && runtimeEnv.NGERTIIN_SESSION_HOME_ROOT) ||
+    runtimeEnv.HOME ||
+    runtimeEnv.USERPROFILE ||
+    ngertiinHostHome()
   const root = ngertiinJoin(runtimeHome, '.ngertiin', 'session-homes')
   const hash = (value) => ngertiinHomeHash('sha256').update(value).digest('hex')
   // <conversation> for the owner, <conversation>.<actor> for a teammate, so
@@ -34,6 +40,14 @@ export function ngertiinSessionHomeEnv(sessionEnv = {}, runtimeEnv = process.env
   for (const dir of [root, home]) {
     ngertiinMkdir(dir, { recursive: true, mode: 0o700 })
     if (!ngertiinLstat(dir).isDirectory()) throw new Error('Session home must be a directory')
+  }
+  if (process.platform === 'win32' && runtimeEnv.NGERTIIN_SESSION_HOME_ROOT) {
+    const owner = ngertiinJoin(home, '.ngertiin-owner-' + String(process.pid))
+    try {
+      ngertiinWriteFile(owner, '', { flag: 'wx', mode: 0o600 })
+    } catch (error) {
+      if (error.code !== 'EEXIST' || !ngertiinLstat(owner).isFile()) throw error
+    }
   }
   ngertiinKeepSessionHome(root, home)
   // macOS finds the login Keychain through HOME, so without this a session has
@@ -127,11 +141,7 @@ export function ngertiinSessionHomeEnv(sessionEnv = {}, runtimeEnv = process.env
 // before giving the SDK child (and its shell tools) the conversation's HOME.
 // Subscription sign-ins always live in Claude Code's native credential store
 // (`claude auth login --claudeai`), never injected via CLAUDE_CODE_OAUTH_TOKEN.
-export function ngertiinClaudeSessionEnv(
-  env,
-  sessionEnv,
-  runtimeEnv = process.env,
-) {
+export function ngertiinClaudeSessionEnv(env, sessionEnv, runtimeEnv = process.env) {
   const configDir =
     runtimeEnv.CLAUDE_CONFIG_DIR ||
     ngertiinJoin(runtimeEnv.HOME || runtimeEnv.USERPROFILE || ngertiinHostHome(), '.claude')

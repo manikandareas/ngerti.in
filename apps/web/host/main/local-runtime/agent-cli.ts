@@ -9,7 +9,11 @@ import { antigravityStatus } from '../../../../runtime/image/antigravity-status.
 import { readAccountKey } from './agent-account.ts'
 import { appManagedCli, homeOf } from './agent-cli-apps.ts'
 import { locateAgentCli } from './agent-cli-find.ts'
-import { hasOpenCodeLogin, OPENCODE_AUTH_LIST, parseOpenCodeAuthList } from './agent-cli-opencode.ts'
+import {
+  hasOpenCodeLogin,
+  OPENCODE_AUTH_LIST,
+  parseOpenCodeAuthList,
+} from './agent-cli-opencode.ts'
 import { claudeKeychainService } from './claude-keychain.ts'
 import { agentCliEnv } from './config.ts'
 import { piProxyModels } from './pi-models.ts'
@@ -56,13 +60,14 @@ export { findAgentCli, locateAgentCli } from './agent-cli-find.ts'
 function run(file: string, args: string[], env: NodeJS.ProcessEnv): Promise<string> {
   return new Promise((resolve, reject) => {
     execFile(
-      file,
+      file.endsWith('.cmd') ? '"' + file + '"' : file,
       args,
-      { env, timeout: PROBE_TIMEOUT_MS, shell: file.endsWith('.cmd') },
+      { env, timeout: PROBE_TIMEOUT_MS, shell: file.endsWith('.cmd'), windowsHide: true },
       (error, stdout, stderr) => {
         const output = `${stdout}${stderr}`
 
-        if (error && (args === OPENCODE_AUTH_LIST || !output.trim())) reject(new Error(error.message))
+        if (error && (args === OPENCODE_AUTH_LIST || !output.trim()))
+          reject(new Error(error.message))
         else resolve(output)
       },
     )

@@ -72,14 +72,7 @@ export function installCommand(provider: Installable, env: NodeJS.ProcessEnv): C
     return windows
       ? {
           file: powershellPath(env),
-          args: [
-            '-NoProfile',
-            '-NonInteractive',
-            '-ExecutionPolicy',
-            'Bypass',
-            '-Command',
-            powershell,
-          ],
+          args: ['-NoProfile', '-NonInteractive', '-Command', powershell],
         }
       : { file: '/bin/bash', args: ['-c', posix] }
   }

@@ -11,6 +11,8 @@ pub mod adapters;
 pub(crate) mod media;
 pub mod schema;
 pub mod store;
+#[cfg(windows)]
+pub mod windows_job;
 
 use std::collections::HashMap;
 use std::sync::Arc;

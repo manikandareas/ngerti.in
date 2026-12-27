@@ -125,7 +125,9 @@ pub fn private(path: &Path, create: bool) -> io::Result<()> {
         return Err(io::ErrorKind::InvalidInput.into());
     }
     let file = OpenOptions::new()
-        .access_mode(READ_CONTROL | FILE_READ_ATTRIBUTES | if create { WRITE_DAC } else { 0 })
+        .access_mode(
+            READ_CONTROL | FILE_READ_ATTRIBUTES | if create { WRITE_DAC | WRITE_OWNER } else { 0 },
+        )
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT)
         .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
         .open(path)?;
@@ -173,7 +175,12 @@ pub fn protect(file: &File, create: bool) -> io::Result<()> {
             &mut descriptor,
         ))?;
         let _descriptor = Allocation(descriptor);
-        if owner.is_null() || EqualSid(user, owner) == 0 {
+        // Elevated accounts can create entries owned by Administrators by
+        // default. Assign only a newly created entry to this token's user.
+        if owner.is_null()
+            || (EqualSid(user, owner) == 0
+                && (!create || IsWellKnownSid(owner, WinBuiltinAdministratorsSid) == 0))
+        {
             return Err(io::ErrorKind::PermissionDenied.into());
         }
         if create {
@@ -198,8 +205,10 @@ pub fn protect(file: &File, create: bool) -> io::Result<()> {
             return check(SetSecurityInfo(
                 handle,
                 SE_FILE_OBJECT,
-                DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION,
-                null_mut(),
+                OWNER_SECURITY_INFORMATION
+                    | DACL_SECURITY_INFORMATION
+                    | PROTECTED_DACL_SECURITY_INFORMATION,
+                user,
                 null_mut(),
                 restricted,
                 null(),

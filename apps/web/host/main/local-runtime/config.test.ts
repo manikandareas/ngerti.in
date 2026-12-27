@@ -88,7 +88,24 @@ test('the runtime offers only its bundled fixed programs as jobs', () => {
     writeFileSync(path.join(root, 'attachment-job.mjs'), '')
     const jobs = openabEnv(bundled).OPENAB_RUNTIME_JOBS
 
-    if (process.platform === 'win32') return assert.equal(jobs, undefined)
+    if (process.platform === 'win32') {
+      assert.deepEqual(JSON.parse(jobs), {
+        attachments: [
+          launch.nodeExecPath,
+          path.join(root, 'attachment-job.mjs'),
+          '--local-root',
+          path.join(launch.workspace, '.ngertiin-attachments'),
+        ],
+      })
+      writeFileSync(path.join(root, 'session-home-reclaim-job.mjs'), '')
+      const available = JSON.parse(openabEnv(bundled).OPENAB_RUNTIME_JOBS)
+      assert.deepEqual(available['session-homes'], [
+        launch.nodeExecPath,
+        path.join(root, 'session-home-reclaim-job.mjs'),
+      ])
+      assert.equal(available.panel, undefined)
+      return
+    }
     assert.equal(
       jobs,
       `attachments=/usr/bin/env ELECTRON_RUN_AS_NODE=1 ${launch.nodeExecPath} ${path.join(root, 'attachment-job.mjs')}`,
@@ -296,10 +313,7 @@ test(
       const bundled = { ...launch, bundle: { ...launch.bundle, root } }
 
       assert.equal(openabEnv(bundled).HOME, launch.openabHome)
-      assert.deepEqual(
-        agentLoginEnv({ ...bundled, env: { ...launch.env, HOME: '' } }),
-        {},
-      )
+      assert.deepEqual(agentLoginEnv({ ...bundled, env: { ...launch.env, HOME: '' } }), {})
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

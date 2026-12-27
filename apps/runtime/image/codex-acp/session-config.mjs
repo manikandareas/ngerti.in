@@ -47,6 +47,11 @@ export function ngertiinCodexSessionConfig(config, meta, processEnv = process.en
       'OPENAB_CREDENTIALS_DIR',
       // Windows itself needs these: PowerShell will not start without SystemRoot.
       'SystemRoot',
+      'WINDIR',
+      'TEMP',
+      'TMP',
+      'SHELL',
+      'SHLVL',
       'SystemDrive',
       'ComSpec',
       'PATHEXT',

@@ -5,10 +5,14 @@ repo=$HOME/source.git
 cd /srv/ngn/releases
 git --git-dir="$repo" fetch --quiet --no-tags --filter=blob:none origin +refs/heads/main:refs/heads/main
 rev=$(git --git-dir="$repo" rev-parse --verify 'main^{commit}')
+inputs=(.bun-version apps/{web,admin,server,cli/install.sh} packages)
+if [[ $rev != "$1" ]] && git --git-dir="$repo" diff --quiet "$1" "$rev" -- "${inputs[@]}"; then
+  rev=$1
+fi
 if [[ $rev != "$1" && ! -e $rev/.ready ]]; then
   stage=$(mktemp -d .build-XXXXXXXX)
   trap 'rm -rf -- "$stage"' EXIT
-  git --git-dir="$repo" archive "$rev" .bun-version apps/{web,admin,server,cli/install.sh} packages | tar -x -C "$stage"
+  git --git-dir="$repo" archive "$rev" "${inputs[@]}" | tar -x -C "$stage"
   (
     cd "$stage"
     [[ $(bun --version) == "$(cat .bun-version)" ]] || { echo 'Update the host Bun binary first' >&2; exit 1; }

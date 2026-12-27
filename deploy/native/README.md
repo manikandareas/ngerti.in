@@ -4,7 +4,7 @@ The Cloud pilot runs directly under systemd. The existing shared Traefik listene
 
 ## Releases
 
-The timer checks the public GitHub `main` branch one minute after each check finishes. It needs no repository write key, webhook or public runner. Only trusted maintainers may merge into production. A push can activate before the independent CI suite completes.
+The timer checks the public GitHub `main` branch one minute after each check finishes. It needs no repository write key, webhook or public runner. Only changes to the release inputs (server, web, admin, CLI installer, packages or Bun version) trigger a restart. A landing or docs change alone leaves the active revision in place. Only trusted maintainers may merge into production. A push can activate before the independent CI suite completes.
 
 ```sh
 systemctl status ngn-deploy.timer

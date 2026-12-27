@@ -77,7 +77,7 @@ services:
       NGERTIIN_BIND_HOST: 0.0.0.0
       PORT: '3000'
     networks:
-      db: {}
+      db: { priority: 100 }
       objects: {}
       api: {}
       outbound:
@@ -105,7 +105,7 @@ services:
       - ./private/tls:/private:ro
     ports: ['127.0.0.1:29445:8443']
     networks:
-      db: {}
+      db: { priority: 100 }
       owner:
         ipv4_address: 10.237.94.130
         gw_priority: 1
@@ -133,7 +133,7 @@ services:
     networks:
       api: {}
       objects: {}
-      ingress: { gw_priority: 1 }
+      ingress: { priority: 100, gw_priority: 1 }
       proxy: {}
     healthcheck:
       test: [CMD-SHELL, 'wget -qO /dev/null http://127.0.0.1:3001/health/ready && wget -qO /dev/null --header="Host: app.ngerti.in" http://127.0.0.1:3000/']
@@ -164,12 +164,18 @@ services:
 
 networks:
   db:
+    driver: overlay
+    attachable: true
     internal: true
     ipam: { config: [{ subnet: 10.237.95.0/27 }] }
   objects:
+    driver: overlay
+    attachable: true
     internal: true
     ipam: { config: [{ subnet: 10.237.95.32/27 }] }
   api:
+    driver: overlay
+    attachable: true
     internal: true
     ipam: { config: [{ subnet: 10.237.95.64/27 }] }
   ingress:

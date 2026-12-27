@@ -14,7 +14,10 @@
   --ng-raised: #ffffff;
   --ng-sunken: #f2f2f2;
   --ng-line: #e1e1e1;
+  --ng-hover: rgba(25, 25, 25, 0.045);
+  --ng-text: #191919;
   --ng-text-secondary: #555555;
+  --ng-on-accent: #191919;
   --ng-accent: #ff826d;
   --ng-accent-tint: #fff0e6;
   --ng-link: #aa3125;
@@ -32,7 +35,10 @@ html.dark {
   --ng-raised: #1e1e1e;
   --ng-sunken: #1a1a1a;
   --ng-line: #333333;
+  --ng-hover: rgba(245, 245, 245, 0.06);
+  --ng-text: #fafafa;
   --ng-text-secondary: #cccccc;
+  --ng-on-accent: #191919;
   --ng-accent: #ff826d;
   --ng-accent-tint: #2a1c18;
   --ng-link: #ffa496;
@@ -64,21 +70,40 @@ html.dark {
   text-decoration-color: var(--ng-link);
 }
 
-/* Callouts: a status-colored edge and a faint tint of the same status. */
+/*
+ * Callouts: a status-colored edge and a faint tint of the same status.
+ * Mintlify colors the icon and the text itself (blue for Note, green for Tip,
+ * yellow for Warning, with a dark shade in light mode and a pale one in dark),
+ * so both are set here too: the icon takes the status tone and the text stays
+ * the primary text color, or the tint and the text disagree in light mode.
+ */
 .mdx-content .callout,
 [data-component-item='alert'] {
   border-radius: var(--ng-radius);
   border: 1px solid color-mix(in srgb, var(--ng-callout, var(--ng-line)) 40%, transparent);
   background: color-mix(in srgb, var(--ng-callout, var(--ng-line)) 8%, var(--ng-sheet));
 }
-.mdx-content .callout [data-component-part='callout-icon'] {
-  color: var(--ng-callout);
+.mdx-content .callout [data-component-part='callout-icon'],
+.mdx-content .callout [data-component-part='callout-icon'] svg {
+  color: var(--ng-callout-icon, var(--ng-callout));
+  fill: currentColor;
+}
+.mdx-content .callout [data-component-part='callout-icon'] [data-component-part='icon-svg'] {
+  background-color: var(--ng-callout-icon, var(--ng-callout));
+}
+.mdx-content .callout [data-component-part='callout-content'],
+[data-component-item='alert'] {
+  color: var(--ng-text);
 }
 .callout[data-callout-type='note'],
 .callout[data-callout-type='info'],
 [data-component-item='alert'][data-variant='info'] { --ng-callout: var(--ng-text-secondary); }
+/* Coral Peach is a fill, so the tip's edge and tint use it and its icon uses the stronger coral. */
 .callout[data-callout-type='tip'],
-[data-component-item='alert'][data-variant='tip'] { --ng-callout: var(--ng-accent); }
+[data-component-item='alert'][data-variant='tip'] {
+  --ng-callout: var(--ng-accent);
+  --ng-callout-icon: var(--ng-attention);
+}
 .callout[data-callout-type='check'],
 [data-component-item='alert'][data-variant='success'] { --ng-callout: var(--ng-success); }
 .callout[data-callout-type='warning'],
@@ -98,9 +123,32 @@ html.dark {
   border-color: color-mix(in srgb, var(--ng-accent) 70%, var(--ng-line));
   transform: translateY(-1px);
 }
-.mdx-content .card svg,
+/* Mintlify draws icons as masks filled by background-color, so `color` alone has no effect. */
 .mdx-content .card [data-component-part='card-icon'] {
   color: var(--ng-focus);
+}
+.mdx-content .card [data-component-part='card-icon'] [data-component-part='icon-svg'] {
+  background-color: var(--ng-focus);
+}
+
+/* Accordions sit on the same raised surface and control line as cards. */
+.mdx-content details.accordion,
+[data-component-item='accordion'] {
+  background: var(--ng-raised);
+  border-color: var(--ng-line);
+  border-radius: var(--ng-radius);
+}
+/* In a group, only the group is rounded; its items are square so their dividers meet the edge. */
+.mdx-content .accordion-group {
+  border-color: var(--ng-line);
+  border-radius: var(--ng-radius);
+}
+.mdx-content .accordion-group > details.accordion {
+  border-radius: 0;
+}
+.mdx-content details.accordion > summary:hover,
+[data-component-item='accordion'] > summary:hover {
+  background: var(--ng-hover);
 }
 
 /* Code: the app's sunken surface and control line. */
@@ -123,12 +171,35 @@ html.dark {
 }
 .mdx-content thead th {
   background: var(--ng-sunken);
+  padding-block: 0.625rem;
+}
+/* Mintlify's tables have no fill, so its outer cells have no inset; the header fill needs one. */
+.mdx-content table :is(th, td):first-child {
+  padding-inline-start: 0.875rem;
+}
+.mdx-content table :is(th, td):last-child {
+  padding-inline-end: 0.875rem;
 }
 
-/* Steps: the marker uses the accent fill, like the app's activity indicator. */
-.mdx-content [data-component-part='step-number'] {
+/*
+ * Steps: the marker uses the accent fill, like the app's activity indicator.
+ * `step-number` is only Mintlify's positioning wrapper (it has vertical padding
+ * and no radius); the round marker is its first child, which Mintlify paints
+ * near-white in light mode and a translucent white in dark. Painting the wrapper
+ * left a white circle on an orange block in light mode, so the fill goes on the
+ * circle instead.
+ */
+.mdx-content [data-component-part='step-number'] > div {
   background: var(--ng-accent);
-  color: #191919;
+  color: var(--ng-on-accent);
+}
+
+/* Numbered and bulleted lists: the same quiet marker tone in both modes. */
+.mdx-content ol > li::marker {
+  color: var(--ng-text-secondary);
+}
+.mdx-content ul > li::marker {
+  color: color-mix(in srgb, var(--ng-text-secondary) 60%, transparent);
 }
 
 /* Keyboard keys read like small raised buttons. */

@@ -2,8 +2,11 @@
 // debugging pipe: JSON messages ended by NUL on fds 3 and 4, so no port is opened.
 
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
-import { delimiter, join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { lstatSync, mkdirSync, realpathSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { delimiter, isAbsolute, join } from 'node:path'
+import { envValue, executable as isExecutable } from './agent-cli-apps.ts'
 
 import type { RecordedTab } from './browser-recording.ts'
 import type { Readable, Writable } from 'node:stream'
@@ -23,7 +26,14 @@ export type Listener = (method: string, params: Record<string, unknown>, session
 /** Request events without response bodies, which would cost the page's process memory. */
 export const NO_BODIES = { maxTotalBufferSize: 0, maxResourceBufferSize: 0 }
 
-const NAMES = ['chromium', 'chromium-browser', 'google-chrome', 'google-chrome-stable']
+const NAMES = [
+  'google-chrome-stable',
+  'google-chrome',
+  'chromium',
+  'chromium-browser',
+  'microsoft-edge-stable',
+  'microsoft-edge',
+]
 const MAC_BROWSERS = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Chromium.app/Contents/MacOS/Chromium',
@@ -89,14 +99,62 @@ export class Cdp {
   }
 }
 
-/** The first Chromium on PATH (or Chrome on a Mac), which `ngertiin agent` drives headless. */
+function installed(file: string): boolean {
+  try {
+    return isAbsolute(file) && statSync(file).isFile() && isExecutable(file)
+  } catch {
+    return false
+  }
+}
+
+/** Discover the standalone browser. WebView2 and WebKit are not browser installations. */
 export function findBrowser(env = process.env): string | undefined {
-  const dirs = (env.PATH ?? '').split(delimiter).filter(Boolean)
+  const windows = process.platform === 'win32'
+  const dirs = (envValue(env, 'PATH') ?? '').split(delimiter).filter(isAbsolute)
+  const options: string[] = []
+  if (windows) {
+    for (const key of ['ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA']) {
+      const root = envValue(env, key)
+      if (!root || !isAbsolute(root)) continue
+      options.push(
+        join(root, 'Microsoft/Edge/Application/msedge.exe'),
+        join(root, 'Google/Chrome/Application/chrome.exe'),
+      )
+    }
+  } else if (process.platform === 'darwin') options.push(...MAC_BROWSERS)
+  else options.push('/opt/google/chrome/chrome', '/opt/microsoft/msedge/msedge')
 
-  for (const name of NAMES)
-    for (const dir of dirs) if (existsSync(join(dir, name))) return join(dir, name)
+  for (const name of windows ? ['msedge.exe', 'chrome.exe', 'chromium.exe'] : NAMES)
+    for (const dir of dirs) options.push(join(dir, name))
+  if (process.platform === 'linux') options.push('/snap/bin/chromium')
 
-  return process.platform === 'darwin' ? MAC_BROWSERS.find((path) => existsSync(path)) : undefined
+  return options.find(installed)
+}
+
+// A confined Ubuntu package cannot use hidden directories under the normal home.
+// Preserve separate profiles for the account, server and task browser.
+function isolatedProfile(executable: string, profile: string): string {
+  if (
+    process.platform !== 'linux' ||
+    (!executable.startsWith('/snap/bin/') &&
+      !(executable === '/usr/bin/chromium-browser' && installed('/snap/bin/chromium')))
+  )
+    return profile
+  const base = join(homedir(), 'snap/chromium/common/ngertiin')
+  const name = createHash('sha256').update(profile).digest('hex')
+  const folder = join(base, name)
+  for (const dir of [base, folder]) {
+    mkdirSync(dir, { recursive: true, mode: 0o700 })
+    const info = lstatSync(dir)
+    if (
+      !info.isDirectory() ||
+      info.uid !== process.getuid?.() ||
+      info.mode & 0o077 ||
+      realpathSync(dir) !== dir
+    )
+      throw new Error('Chromium needs a private account profile in its Snap data folder.')
+  }
+  return folder
 }
 
 /** A headless Chromium on its own profile; it quits when the host does, as its pipe closes. */
@@ -104,7 +162,7 @@ export function launchChromium(executable: string, profile: string): Browser {
   const args = [
     '--headless=new',
     '--remote-debugging-pipe',
-    `--user-data-dir=${profile}`,
+    `--user-data-dir=${isolatedProfile(executable, profile)}`,
     '--no-first-run',
     '--no-default-browser-check',
     '--hide-scrollbars',
@@ -119,7 +177,10 @@ export function launchChromium(executable: string, profile: string): Browser {
 
   // Chromium will not start as root with its sandbox, as `ngertiin agent` may run on a server.
   if (process.getuid?.() === 0) args.push('--no-sandbox')
-  const child = spawn(executable, args, { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] })
+  const child = spawn(executable, args, {
+    windowsHide: true,
+    stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'],
+  })
   const write = child.stdio[3] as Writable
   const read = child.stdio[4] as Readable
 

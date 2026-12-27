@@ -93,6 +93,9 @@ jobs:
         os: [macos-15, windows-2025, ubuntu-24.04]
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Preserve source and embedded script line endings
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -131,8 +134,58 @@ jobs:
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: bun run test:desktop
       - name: Build installer and verify packaged resources
+        id: package
         if: github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop'
         run: bun run package:desktop
+      - name: Install test service dependencies
+        if: steps.package.outcome == 'success'
+        working-directory: apps/server
+        run: bun install --frozen-lockfile
+      - name: Install Tauri WebDriver
+        if: steps.package.outcome == 'success' && runner.os != 'macOS'
+        run: cargo install tauri-driver --version 2.2.0 --locked
+      - name: Install the WebView2 runtime's matching Edge WebDriver
+        if: steps.package.outcome == 'success' && runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $runtime = Get-Item "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe" | Sort-Object { [version]$_.VersionInfo.FileVersion } -Descending | Select-Object -First 1
+          $version = $runtime.VersionInfo.FileVersion
+          if ($version -notmatch '^\d+\.\d+\.\d+\.\d+$') { throw "WebView2 runtime version unavailable" }
+          $path = Join-Path $env:RUNNER_TEMP 'edgedriver'
+          Invoke-WebRequest -Uri "https://msedgedriver.microsoft.com/$version/edgedriver_win64.zip" -OutFile "$path.zip"
+          Expand-Archive -Path "$path.zip" -DestinationPath $path
+          $signature = Get-AuthenticodeSignature (Join-Path $path 'msedgedriver.exe')
+          if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "CN=Microsoft Corporation,") { throw "The Edge driver signature is invalid" }
+          $path | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Test installed Windows client
+        if: steps.package.outcome == 'success' && runner.os == 'Windows'
+        run: bun --no-env-file apps/desktop/scripts/installed-smoke.ts
+      - name: Test installed Ubuntu client
+        if: steps.package.outcome == 'success' && runner.os == 'Linux'
+        run: dbus-run-session -- xvfb-run -a bun --no-env-file apps/desktop/scripts/installed-smoke.ts
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          WEBKIT_DISABLE_DMABUF_RENDERER: '1'
+      - name: Test installed macOS client
+        if: steps.package.outcome == 'success' && runner.os == 'macOS'
+        run: NGERTIIN_TEST_OPENSSL="$(brew --prefix openssl@3)/bin/openssl" bun --no-env-file apps/desktop/scripts/installed-smoke.ts
+      - name: Exercise browser actions on a disposable page
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        working-directory: apps/web
+        run: node --experimental-strip-types --test host/main/local-runtime/page-actions.test.ts
+      - name: Encrypt the requested private test package
+        id: seal
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os != 'Linux' && contains(github.event.head_commit.message, 'Desktop-Recipient') }}
+        run: bun --no-env-file apps/desktop/scripts/seal-preview.ts
+      - name: Transfer only ciphertext for one day
+        if: ${{ !cancelled() && steps.seal.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: private-desktop-${{ matrix.os }}
+          path: ${{ runner.temp }}/desktop-candidate.tar.age
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
   runtime-and-cli:
     runs-on: ubuntu-24.04

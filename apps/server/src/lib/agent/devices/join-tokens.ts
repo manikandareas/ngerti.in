@@ -80,7 +80,7 @@ export async function issueDeviceJoinToken(
  */
 export async function redeemDeviceJoinToken(
   token: string,
-  device: Pick<AgentDeviceRegistration, 'label' | 'platform' | 'model'>,
+  device: Pick<AgentDeviceRegistration, 'label' | 'platform' | 'model' | 'mode'>,
 ): Promise<{ userId: string; deviceId: string; credential: string; box?: true } | null> {
   if (!token.startsWith(DEVICE_JOIN_TOKEN_PREFIX)) return null
   const now = new Date()
@@ -129,6 +129,8 @@ export async function redeemDeviceJoinToken(
       label: used.label ?? device.label,
       platform: device.platform,
       ...(device.model ? { model: device.model } : {}),
+      ...(device.mode ? { mode: device.mode } : {}),
+      // This grant is effective only outside Bridge, including after a later mode switch.
       allowLocalExec: true,
     },
     credentialHash,

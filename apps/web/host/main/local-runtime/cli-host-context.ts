@@ -50,8 +50,14 @@ export async function openHostContext() {
       : null
   delete process.env.NGERTIIN_DESKTOP_CONTROL_PIPE
   const records = control?.[Symbol.asyncIterator]()
-  const desktop = isDesktop
-    ? (JSON.parse(records ? (await records.next()).value : readFileSync(0, 'utf8')) as {
+  const bootstrap = isDesktop
+    ? records
+      ? (await records.next()).value
+      : readFileSync(0, 'utf8')
+    : null
+  if (isDesktop && !bootstrap) process.exit(1)
+  const desktop = bootstrap
+    ? (JSON.parse(bootstrap) as {
         userId: string
         joinToken: string | null
         parentPid: number
@@ -150,6 +156,7 @@ export async function openHostContext() {
     label: device.label,
     joinToken: takeJoinToken(desktop),
     expectedUserId: desktop?.userId,
+    mode: bridgeMode ? 'bridge' : 'full_runtime',
     headers: { [CLIENT_VERSION_HEADER]: CLIENT_VERSION_VALUE },
   })
 

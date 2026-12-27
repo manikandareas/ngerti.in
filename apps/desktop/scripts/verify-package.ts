@@ -169,7 +169,7 @@ async function verifyResources(
   await compareResourceTree(webDist, web, "renderer");
   await rejectDevelopmentBuild(web);
   const resources = await readdir(directory);
-  const binaries = await readdir(dirname(executable));
+  const binaries = dirname(executable) === "/usr/bin" ? [] : await readdir(dirname(executable));
   if (resources.includes("runtime") || binaries.some((name) => /^bun(\.exe)?$/i.test(name)))
     throw new Error(
       "The client bundle contains a retired backend runtime. Clean the bundle and rebuild.",

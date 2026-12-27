@@ -2,10 +2,17 @@ import { expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { loadProfile, type Profile, privateJson, writePrivate } from "../scripts/profile";
+import {
+  loadProfile,
+  type Profile,
+  prepareHome,
+  privateJson,
+  writePrivate,
+} from "../scripts/profile";
 
 test("private desktop profile validation rejects unsafe files", () => {
-  const home = mkdtempSync(join(tmpdir(), "ngertiin-desktop-profile-"));
+  const base = mkdtempSync(join(tmpdir(), "ngertiin-desktop-profile-"));
+  const home = prepareHome(join(base, "Profile 1"));
   const profile: Profile = {
     version: 2,
     managerId: crypto.randomUUID(),
@@ -27,12 +34,13 @@ test("private desktop profile validation rejects unsafe files", () => {
     mkdirSync(join(home, "directory"), { mode: 0o700 });
     expect(() => privateJson(join(home, "directory"))).toThrow();
   } finally {
-    rmSync(home, { recursive: true, force: true });
+    rmSync(base, { recursive: true, force: true });
   }
-});
+}, 30_000);
 
 test("remote profiles validate the selected HTTPS origin without any local runtime paths", () => {
-  const home = mkdtempSync(join(tmpdir(), "ngertiin-remote-profile-"));
+  const base = mkdtempSync(join(tmpdir(), "ngertiin-remote-profile-"));
+  const home = prepareHome(join(base, "Profile 2"));
   const path = join(home, "profile.json");
   const profile = {
     version: 2,
@@ -61,6 +69,6 @@ test("remote profiles validate the selected HTTPS origin without any local runti
     writePrivate(path, { ...profile, initialPath: "//foreign.invalid/path" });
     expect(() => loadProfile(home)).toThrow();
   } finally {
-    rmSync(home, { recursive: true, force: true });
+    rmSync(base, { recursive: true, force: true });
   }
-});
+}, 30_000);

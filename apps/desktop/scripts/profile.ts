@@ -49,12 +49,16 @@ function windowsProfile(path: string, create = false) {
     $ErrorActionPreference = 'Stop'
     $me = [Security.Principal.WindowsIdentity]::GetCurrent().User
     $path = $env:NGERTIIN_PROFILE_PATH
-    $acl = Get-Acl -LiteralPath $path
+    if ([IO.Directory]::Exists($path)) {
+      $acl = [IO.Directory]::GetAccessControl($path)
+    } else {
+      $acl = [IO.File]::GetAccessControl($path)
+    }
     if ($acl.GetOwner([Security.Principal.SecurityIdentifier]) -ne $me) { throw 'Invalid profile owner' }
     if ($env:NGERTIIN_NEW_DIRECTORY -eq 'yes') {
       $acl.SetAccessRuleProtection($true,$false)
       $acl.SetAccessRule([Security.AccessControl.FileSystemAccessRule]::new($me,'FullControl','ContainerInherit,ObjectInherit','None','Allow'))
-      Set-Acl -LiteralPath $path -AclObject $acl
+      [IO.Directory]::SetAccessControl($path,$acl)
     }
     foreach ($rule in $acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])) {
       if ($rule.AccessControlType -eq 'Allow' -and $rule.IdentityReference.Value -notin @($me.Value,'S-1-5-18','S-1-5-32-544')) { throw 'Unsafe profile access' }
@@ -74,6 +78,7 @@ export function privateJson<T>(path: string): T {
   const info = lstatSync(path);
   if (
     !info.isFile() ||
+    info.nlink !== 1 ||
     info.isSymbolicLink() ||
     (process.platform !== "win32" && (info.mode & 0o077) !== 0) ||
     info.size > 65536

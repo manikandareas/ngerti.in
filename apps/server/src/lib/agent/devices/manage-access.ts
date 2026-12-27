@@ -1,6 +1,12 @@
 import { AppError } from '@/lib/errors'
 
-import { allows, deviceAccess, deviceAccessDeps, requireDeviceAccess } from './box-access'
+import {
+  allows,
+  deviceAccess,
+  deviceAccessDeps,
+  isDeviceBridge,
+  requireDeviceAccess,
+} from './box-access'
 import { agentDevices } from './store'
 
 import type { DeviceAccessDeps } from './box-access'
@@ -19,6 +25,7 @@ export function shellAllowed(
   teamId: string | undefined,
   purpose: ShellPurpose,
 ): boolean {
+  if (isDeviceBridge(device)) return false
   const access = deviceAccess(device, actorId, teamId)
 
   return (
@@ -71,7 +78,7 @@ export async function requireAgentSignInAccess(
 ): Promise<AgentDevice> {
   const device = await requireDeviceAccess(actorId, teamId, deviceId, 'use', deps)
 
-  if (!allows(deviceAccess(device, actorId, teamId), 'manage'))
+  if (isDeviceBridge(device) || !allows(deviceAccess(device, actorId, teamId), 'manage'))
     throw new AppError(
       403,
       'device_manage_required',

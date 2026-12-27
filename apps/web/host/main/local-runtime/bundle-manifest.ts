@@ -12,7 +12,8 @@ type Manifest = {
 }
 
 export function bundleFromManifest(root: string, manifest: Manifest): LocalRuntimeBundle | null {
-  if (manifest.openab !== (process.platform === 'win32' ? 'openab.exe' : 'openab')) return null
+  const openab = process.platform === 'win32' ? 'openab.exe' : 'openab'
+  if (manifest.openab !== openab) return null
   const adapters: LocalRuntimeBundle['adapters'] = {}
 
   for (const provider of LOCAL_AGENT_PROVIDERS) {
@@ -35,7 +36,7 @@ export function bundleFromManifest(root: string, manifest: Manifest): LocalRunti
 
   return {
     root,
-    openab: path.join(root, manifest.openab),
+    openab: path.join(root, openab),
     adapters,
     ...(typeof manifest.openabCommit === 'string' ? { openabCommit: manifest.openabCommit } : {}),
   }

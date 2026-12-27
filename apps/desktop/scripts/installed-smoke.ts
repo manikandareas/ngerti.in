@@ -1,0 +1,308 @@
+import { spawnSync } from "node:child_process";
+import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { packagedApp } from "./install-package";
+import { backend, freePort, stopChild, until } from "./installed-fixture";
+import { run } from "./toolchain";
+import { installer, verifyInstalled } from "./verify-package";
+
+type Fixture = Awaited<ReturnType<typeof backend>>;
+const windows = process.platform === "win32";
+const mac = process.platform === "darwin";
+const external = process.env.NGERTIIN_INSTALLED_ROOT;
+if (!external && process.env.RUNNER_ENVIRONMENT !== "github-hosted")
+  throw new Error("Set NGERTIIN_INSTALLED_ROOT to a disposable installed copy outside hosted CI.");
+const folder = await mkdtemp(join(tmpdir(), "Ngertiin installed "));
+const owned: Bun.Subprocess[] = [];
+const env = { ...process.env };
+const destination = external
+  ? resolve(external)
+  : mac
+    ? join(folder, "Ngertiin.app")
+    : windows
+      ? join(folder, "Ngertiin installed")
+      : "/";
+let installed = false;
+
+async function prepare() {
+  if (!external) {
+    if (mac) await cp(packagedApp, destination, { recursive: true, verbatimSymlinks: true });
+    else if (windows) {
+      // NSIS consumes the remainder of the command line after /D=, without quotes.
+      const result = spawnSync(await installer(), ["/S", `/D=${destination}`], {
+        cwd: folder,
+        windowsVerbatimArguments: true,
+        timeout: 180000,
+      });
+      if (result.status !== 0) throw new Error("NSIS installation failed.");
+    } else
+      await run(["sudo", "apt-get", "install", "-y", "--reinstall", await installer()], folder);
+    installed = true;
+  }
+  const app = await verifyInstalled(destination);
+  const resources = mac
+    ? join(destination, "Contents", "Resources")
+    : windows
+      ? destination
+      : join(destination, "usr/lib/Ngertiin");
+  const runtime = join(resources, "local-runtime");
+  for (const name of ["node", "openab"]) {
+    const program = join(runtime, windows ? `${name}.exe` : name);
+    await run([program, "--version"], folder, {
+      ...env,
+      PATH: windows ? join(env.SystemRoot ?? "C:\\Windows", "System32") : "/usr/bin:/bin",
+    });
+  }
+  console.log("Installed resource checks and bundled executable probes passed.");
+  return app;
+}
+
+async function secondLaunch(app: string, home: string) {
+  const second = Bun.spawn([app], {
+    cwd: folder,
+    env: { ...env, NGERTIIN_DESKTOP_HOME: home },
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  owned.push(second);
+  const code = await Promise.race([second.exited, Bun.sleep(20_000).then(() => -1)]);
+  if (code !== 0) throw new Error("Relaunch did not activate the existing instance.");
+  console.log("Second launch exited without starting another host.");
+}
+
+async function checkMac(app: string, fixture: Fixture) {
+  // WKWebView has no desktop WebDriver. Exercise the installed gateway here.
+  const child = Bun.spawn([app], {
+    cwd: folder,
+    env: { ...env, NGERTIIN_DESKTOP_HOME: fixture.home },
+    stdout: "ignore",
+    stderr: "ignore",
+  });
+  owned.push(child);
+  await until("the installed Mac window", async () =>
+    fetch(fixture.gateway)
+      .then(async (r) => r.ok && (await r.text()).includes('id="root"'))
+      .catch(() => false),
+  );
+  await secondLaunch(app, fixture.home);
+  const email = "mac-install@example.test";
+  async function api(path: string, body?: object, cookie?: string) {
+    return fetch(`${fixture.gateway}/_workspace/auth/${path}`, {
+      method: body ? "POST" : "GET",
+      headers: {
+        origin: fixture.gateway,
+        "x-ngertiin-client": "workspace",
+        "content-type": "application/json",
+        ...(cookie ? { cookie } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  }
+  if (!(await api("email/request-code", { email })).ok)
+    throw new Error("Mac test inbox unavailable");
+  const result = await api("email/verify-code", { email, code: await fixture.readCode(email) });
+  const cookie = result.headers.get("set-cookie")?.split(";")[0];
+  if (!result.ok || !cookie || !(await api("me", undefined, cookie)).ok)
+    throw new Error("Mac account verification failed");
+  console.log("The installed Mac account gateway completed HTTPS sign-in.");
+}
+
+async function checkWebview(app: string, fixture: Fixture) {
+  const port = await freePort();
+  const nativePort = await freePort();
+  const local = `http://127.0.0.1:${port}`;
+  const driver = Bun.spawn(
+    [
+      process.env.NGERTIIN_TEST_DRIVER ?? "tauri-driver",
+      "--port",
+      String(port),
+      "--native-port",
+      String(nativePort),
+    ],
+    {
+      cwd: folder,
+      env: { ...env, NGERTIIN_DESKTOP_HOME: fixture.home },
+      stdout: "ignore",
+      stderr: "ignore",
+    },
+  );
+  owned.push(driver);
+  await until("the native WebDriver", async () => {
+    if (driver.exitCode !== null) throw new Error("Tauri WebDriver exited at startup.");
+    return fetch(`${local}/status`)
+      .then((r) => r.ok)
+      .catch(() => false);
+  });
+  async function rpc(path: string, body?: object, method = "POST") {
+    const response = await fetch(local + path, {
+      method,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(90_000),
+    });
+    const result = await response.json();
+    if (!response.ok)
+      throw new Error(
+        `WebDriver ${path.split("/").pop()} failed (${response.status}, ${result.value?.error ?? "unknown"}).`,
+      );
+    return result.value;
+  }
+  async function start() {
+    const session = await rpc("/session", {
+      capabilities: { alwaysMatch: { "tauri:options": { application: app, args: [] } } },
+    });
+    const path = `/session/${session.sessionId}`;
+    const evaluate = (script: string, ...args: unknown[]) =>
+      rpc(`${path}/execute/sync`, { script, args });
+    const runAsync = async (script: string, ...args: unknown[]) => {
+      const result = await rpc(`${path}/execute/async`, {
+        script: `
+        const done=arguments[arguments.length-1];
+        (async function(){${script}}).apply(null,arguments).then(value=>done({value}),()=>done({failed:true}));`,
+        args,
+      });
+      if (result.failed) throw new Error("Installed workspace action was rejected.");
+      return result.value;
+    };
+    await rpc(`${path}/timeouts`, { script: 60_000 });
+    await until(
+      "the bundled workspace",
+      async () =>
+        evaluate(
+          `return window.ngertiinDesktop?.platform===arguments[0] && !!document.querySelector('#root')?.children.length`,
+          process.platform,
+        ),
+      60000,
+    );
+    console.log(`Bundled workspace loaded in ${session.capabilities.browserName}.`);
+    const request = (route: string, method = "GET", body?: object) =>
+      runAsync(
+        `
+      const [route,method,body]=arguments;
+      const response=await fetch("/_workspace"+route,{method, headers:{"x-ngertiin-client":"workspace","content-type":"application/json"},body:body?JSON.stringify(body):undefined});
+      if (route==="/agent/devices" && response.ok) return (await response.json()).devices.map(({mode,online,platform,allowLocalExec})=>({mode,online,platform,allowLocalExec}));
+      return response.status;`,
+        route,
+        method,
+        body,
+      );
+    const success = async (route: string, method: string, body?: object) => {
+      const status = await request(route, method, body);
+      if (status < 200 || status >= 300)
+        throw new Error(`Workspace ${method} ${route} returned ${status}.`);
+    };
+    const login = async (email: string) => {
+      await success("/auth/email/request-code", "POST", { email });
+      await success("/auth/email/verify-code", "POST", {
+        email,
+        code: await fixture.readCode(email),
+      });
+      await success("/auth/me", "GET");
+    };
+    const mode = async (next?: string) => {
+      const status = await runAsync(
+        `
+        const state=await window.ngertiinDesktop.localRuntime(arguments[0]?{action:"set_mode",mode:arguments[0],bridgeLocalFiles:false}:"status");
+        return {phase:state.phase,mode:state.mode,files:state.bridgeLocalFiles};`,
+        next,
+      );
+      const expected = next ?? "client_only";
+      const thin = expected === "client_only";
+      if (
+        status.mode !== expected ||
+        status.phase !== (thin ? "stopped" : "running") ||
+        status.files
+      )
+        throw new Error(`Unexpected runtime state for ${expected} (${status.phase}).`);
+      await until(
+        `the server to observe ${expected}`,
+        async () => {
+          const devices = await request("/agent/devices");
+          if (!Array.isArray(devices) || devices.length > 1)
+            throw new Error("Unexpected device registration count.");
+          if (thin) return !devices[0]?.online;
+          const full = expected === "full_local_runtime";
+          return (
+            devices[0]?.online &&
+            devices[0].platform === process.platform &&
+            devices[0].mode === (full ? "full_runtime" : "bridge") &&
+            devices[0].allowLocalExec === full
+          );
+        },
+        45_000,
+      );
+      console.log(`Verified ${expected} against the API.`);
+    };
+    return { login, mode, success, request, evaluate, close: () => rpc(path, undefined, "DELETE") };
+  }
+  const first = await start();
+  try {
+    await secondLaunch(app, fixture.home);
+    await first.login("one@example.test");
+    await first.success("/teams", "POST", { name: "Installed client" });
+    await first.evaluate("window.location.reload();return true;");
+    await until(
+      "the authenticated workspace",
+      async () =>
+        first.evaluate(
+          "return document.body.innerText.includes('one@example.test') || document.body.innerText.includes('Installed client')",
+        ),
+      45_000,
+    );
+    await first.mode();
+    for (let cycle = 0; cycle < 2; cycle++) {
+      await first.mode("device_bridge");
+      await first.mode("full_local_runtime");
+      await first.mode("client_only");
+    }
+    await first.mode("device_bridge");
+    await first.login("two@example.test");
+    await first.mode();
+    await first.success("/auth/sessions/current", "DELETE");
+    console.log("Account switch stopped the previous host and logout succeeded.");
+  } finally {
+    await first.close();
+  }
+  await until("shutdown of the first webview", async () =>
+    fetch(fixture.gateway)
+      .then(() => false)
+      .catch(() => true),
+  );
+  const second = await start();
+  try {
+    if ((await second.request("/auth/me")) !== 401)
+      throw new Error("Logout was not preserved across restart.");
+    console.log("Reopened the installed application after logout.");
+  } finally {
+    await second.close();
+  }
+}
+
+try {
+  const app = await prepare();
+  const fixture = await backend(folder, owned);
+  console.log("Disposable replica set and HTTPS account service ready.");
+  if (mac) await checkMac(app, fixture);
+  else await checkWebview(app, fixture);
+} catch (error) {
+  const log = join(folder, "Private account with spaces", "tauri.log");
+  const entries = await readFile(log, "utf8").catch(() => "");
+  const names = entries.split("\n").flatMap((s) => {
+    try {
+      const name = JSON.parse(s).event;
+      return typeof name === "string" && /^desktop\.[a-z_.]+$/.test(name) ? [name] : [];
+    } catch {
+      return [];
+    }
+  });
+  console.error("Recent desktop events (names only)", names.slice(-8));
+  throw error;
+} finally {
+  for (const child of owned.reverse()) await stopChild(child);
+  if (installed && !mac) {
+    if (windows) await run([join(destination, "uninstall.exe"), "/S"], dirname(destination));
+    else await run(["sudo", "apt-get", "remove", "-y", "ngertiin"], folder);
+  }
+  await rm(folder, { recursive: true, force: true, maxRetries: 6, retryDelay: 500 });
+}

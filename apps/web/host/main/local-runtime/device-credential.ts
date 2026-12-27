@@ -25,6 +25,7 @@ export type JoinRequest = {
   label: string
   platform: string
   model?: string
+  mode?: 'bridge' | 'full_runtime'
 }
 
 export const tunnelUrlFor = (apiUrl: string, deviceId: string, reclaim = false) =>
@@ -117,6 +118,7 @@ export async function deviceCredentialFor(options: {
   label: string
   joinToken?: string
   expectedUserId?: string
+  mode?: JoinRequest['mode']
   headers: Record<string, string>
 }): Promise<DeviceCredential | null> {
   const store = deviceCredentialStore(options.dataDir)
@@ -147,6 +149,7 @@ export async function deviceCredentialFor(options: {
       token: options.joinToken,
       label: options.label,
       platform: process.platform,
+      ...(options.mode ? { mode: options.mode } : {}),
       model: await machineModel(),
     },
     options.headers,

@@ -125,6 +125,16 @@ export function agentCliEnv(launch: AgentCliLaunch): Record<string, string> {
 
   return {
     ...passthrough,
+    // On Windows homedir() prefers USERPROFILE. CLI probes and login must
+    // see the same files as the adapter, even before a session is created.
+    ...(process.platform === 'win32'
+      ? {
+          HOME: launch.agentHome,
+          USERPROFILE: launch.agentHome,
+          APPDATA: path.join(launch.agentHome, 'AppData', 'Roaming'),
+          LOCALAPPDATA: path.join(launch.agentHome, 'AppData', 'Local'),
+        }
+      : {}),
     ...providerEnv(launch),
     ELECTRON_RUN_AS_NODE: '1',
   }

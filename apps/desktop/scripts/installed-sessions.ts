@@ -55,6 +55,7 @@ export async function checkSessions(run: Execute, folder: string, teamId: string
       const api=window.api;
       let stage="list";
       try{
+        if(typeof api.listLocalAgentSessions!=="function")return {ok:false,stage:"reader unavailable"};
         const sessions=await api.listLocalAgentSessions(source);
         stage=sessions.length ? "match" : "empty";
         const session=sessions.find(s=>s.title===input && s.source===source);
@@ -71,7 +72,10 @@ export async function checkSessions(run: Execute, folder: string, teamId: string
         if(messages.length!==2 || messages[0].role!=="user" || messages[0].parts[0].text!==input ||
           messages[1].role!=="assistant" || messages[1].parts[0].text!==output) throw Error();
         return {ok:true,id};
-      }catch{return {ok:false,stage}}
+      }catch(error){
+        const status=Number.isInteger(error.status)?error.status:"request";
+        return {ok:false,stage:stage+" ("+status+")"};
+      }
     `,
       source,
       teamId,

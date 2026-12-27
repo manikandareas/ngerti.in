@@ -39,6 +39,7 @@ const destination = external
       : "/";
 let installed = false;
 let lifetimeFailure: Error | undefined;
+let profileFailure = false;
 const transferred = !external && process.env.NGERTIIN_FRESH_INSTALL === "1";
 const checkVersions = transferred || Boolean(external && process.env.NGERTIIN_REFERENCE_ROOT);
 
@@ -95,6 +96,25 @@ async function prepare(previous = false, initial = false) {
     });
   }
   if (initial) {
+    if (transferred || process.env.NGERTIIN_TEST_VENDOR_BIN) {
+      // Run the native profile probes before starting the workspace and
+      // exposing any disposable account credentials or the offline test CLI.
+      try {
+        await run(
+          [
+            join(runtime, windows ? "node.exe" : "node"),
+            "--experimental-strip-types",
+            "--disable-warning=ExperimentalWarning",
+            join(desktop, "tests/native/providers.mjs"),
+          ],
+          folder,
+          env,
+        );
+      } catch {
+        profileFailure = true;
+        console.error("Failed native provider checks. Continuing independent installed tests.");
+      }
+    }
     try {
       await checkRuntimeLifetime(runtime, folder);
     } catch (error) {
@@ -389,6 +409,23 @@ async function checkWebview(app: string, fixture: Fixture) {
     };
   }
   const checkFactor = await enrollFactor(fixture);
+  const verifyIcon = async (client: Awaited<ReturnType<typeof start>>, restored: boolean) => {
+    const ok = await client.runAsync(
+      `
+      const [previous,next]=arguments;
+      const {appGetAppIcon,appSetAppIcon}=window.api;
+      if(await appGetAppIcon()!==previous) return false;
+      if(await appSetAppIcon('G4').then(()=>true,()=>false))return false;
+      if(await appGetAppIcon()!==previous)return false;
+      await appSetAppIcon(next);
+      return await appGetAppIcon()===next;
+    `,
+      restored ? "B2" : "A",
+      restored ? "A" : "B2",
+    );
+    if (!ok) throw new Error("The window icon did not survive a change and reset.");
+  };
+  let importsVerified = false;
   const first = await start();
   let teamId: string;
   try {
@@ -409,7 +446,15 @@ async function checkWebview(app: string, fixture: Fixture) {
       45_000,
     );
     await first.mode();
-    const checkSwitched = await checkSessions(first.runAsync, folder, teamId);
+    await verifyIcon(first, false);
+    const checkSwitched = await checkSessions(first.runAsync, folder, teamId).catch((error) => {
+      // Independent mode, transfer and terminal tests must still run. Keep
+      // any failure fatal, including a reader missing from the installation.
+      if (/^(Local (claude-code|codex) session failed at|Setup sync failed at)/.test(error.message))
+        console.error(error.message);
+      else console.error("Installed session import or setup sync failed.");
+      return null;
+    });
     const project = join(folder, "Checkouts 日本");
     await mkdir(project);
     await run(["git", "init", "-q", "-b", "main"], project);
@@ -537,10 +582,11 @@ async function checkWebview(app: string, fixture: Fixture) {
     }
     await first.mode("device_bridge");
     await first.login("two@example.test");
-    await checkSwitched();
+    await checkSwitched?.();
     await first.mode();
     await first.success("/auth/sessions/current", "DELETE");
     console.log("Account switch stopped the previous host and logout succeeded.");
+    importsVerified = !!checkSwitched;
   } finally {
     await first.close();
   }
@@ -550,11 +596,14 @@ async function checkWebview(app: string, fixture: Fixture) {
     if ((await second.request("/auth/me")) !== 401)
       throw new Error("Logout was not preserved across restart.");
     console.log("Reopened the installed application after logout.");
+    await verifyIcon(second, true);
+    console.log("Verified installed window icon selection, restart and reset.");
     await checkFactor(second.runAsync);
   } finally {
     await second.close();
   }
   if (checkVersions) await checkUpgrade(folder, fixture, teamId, start, prepare);
+  if (!importsVerified) throw Error("Installed session import or setup sync failed.");
 }
 
 try {
@@ -576,6 +625,7 @@ try {
     }
   } else await checkWebview(app, fixture);
   if (lifetimeFailure) throw lifetimeFailure;
+  if (profileFailure) throw Error("One or more installed profile checks did not complete.");
 } catch (error) {
   const log = join(folder, "Private account with spaces", "tauri.log");
   const entries = await readFile(log, "utf8").catch(() => "");

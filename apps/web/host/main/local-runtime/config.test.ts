@@ -54,10 +54,15 @@ test('a custom terminal credential store does not load personal settings', () =>
   )
 })
 
-test('Claude keeps the host home for Keychain access and filters the owner’s environment', () => {
+test('Claude keeps the Mac home for Keychain access and filters the owner’s environment', () => {
   const env = agentEnv(launch)
 
-  assert.equal(env.HOME, '/Users/me')
+  assert.equal(env.HOME, process.platform === 'win32' ? launch.agentHome : '/Users/me')
+  if (process.platform === 'win32') {
+    assert.equal(env.USERPROFILE, launch.agentHome)
+    assert.equal(env.APPDATA, path.join(launch.agentHome, 'AppData', 'Roaming'))
+    assert.equal(env.LOCALAPPDATA, path.join(launch.agentHome, 'AppData', 'Local'))
+  }
   assert.equal(env.CLAUDE_CODE_EXECUTABLE, launch.cliPath)
   assert.equal(env.ELECTRON_RUN_AS_NODE, '1')
   assert.equal(env.NGERTIIN_RUNTIME_WORKSPACE, launch.workspace)

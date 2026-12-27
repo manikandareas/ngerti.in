@@ -59,7 +59,11 @@ function AppIconPicker() {
     <SettingsRow
       stacked
       label={t('App icon')}
-      description={t('Shown in the Dock while Ngertiin runs.')}
+      description={
+        isMac
+          ? t('Shown in the Dock while Ngertiin runs.')
+          : t('Used by the running window where supported. Pinned shortcuts keep their original icon.')
+      }
     >
       <div className="grid w-full grid-cols-8 gap-2" role="group" aria-label={t('App icon')}>
         {APP_ICONS.map(({ id, name }) => (
@@ -140,7 +144,7 @@ export function AppearanceSection() {
             triggerClassName="w-[200px]"
           />
         </SettingsRow>
-        {isMac && (!usesWorkspaceClient || workspaceDesktopBridge()?.appIcon) && <AppIconPicker />}
+        {(usesWorkspaceClient ? workspaceDesktopBridge()?.appIcon : isMac) && <AppIconPicker />}
       </SettingsGroup>
     </div>
   )

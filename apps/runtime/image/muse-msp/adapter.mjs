@@ -40,9 +40,15 @@ async function close() {
 // approvals are never substituted for a one-time choice.
 function approve(request) {
   const once = request.availableChoices.filter((choice) => choice.scope === 'once')
-  const deny = once.find((choice) => choice.decision === 'denied')
+  // A reviewed command may offer only approve-once and abort. In particular,
+  // abort is a concrete choiceId. An empty decision closes the MSP session.
+  const deny =
+    once.find((choice) => choice.decision === 'denied') ??
+    once.find((choice) => choice.decision === 'abort')
   const allow = once.find((choice) => choice.decision === 'approved')
-  if (!allow || !deny || !active || active.stopping) return { choiceId: deny?.choiceId }
+  check(deny, 'Muse Code did not offer a one-time refusal.')
+  if (!allow || !active || active.stopping || session?.sessionId !== request.sessionId)
+    return { choiceId: deny.choiceId }
   const id = 'muse-' + request.approvalId
   const subject = request.subject
   return new Promise((resolve) => {

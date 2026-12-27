@@ -80,8 +80,10 @@ export function piProxyConfig(sessionEnv = {}, runtimeEnv = process.env) {
     ]
   }
   const dir = runtimeEnv.OPENAB_CREDENTIALS_DIR
-  const apiKey = dir
-    ? `!cat '${join(dir, 'NGERTIIN_LLM_PROXY_TOKEN').replace(/'/gu, `'\\''`)}'`
+  const tokenPath = dir && join(dir, 'NGERTIIN_LLM_PROXY_TOKEN')
+  const shellPath = process.platform === 'win32' ? tokenPath?.replaceAll('\\', '/') : tokenPath
+  const apiKey = shellPath
+    ? `!cat '${shellPath.replace(/'/gu, `'\\''`)}'`
     : '$NGERTIIN_LLM_PROXY_TOKEN'
   return {
     provider,

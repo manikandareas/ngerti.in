@@ -19,9 +19,10 @@ use std::{
 };
 use tauri::{
     Manager, WebviewUrl, WebviewWindowBuilder,
-    menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder},
     webview::{DownloadEvent, NewWindowResponse},
 };
+
+mod menu;
 
 pub struct Host {
     pub session: Arc<DesktopSession>,
@@ -30,7 +31,8 @@ pub struct Host {
     pub quitting: AtomicBool,
     pub finished: AtomicBool,
     pub geometry_revision: AtomicU64,
-    pub zoom: Mutex<f64>,
+    zoom: Mutex<f64>,
+    geometry: Mutex<Geometry>,
     _lock: File,
 }
 
@@ -133,6 +135,7 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
         finished: AtomicBool::new(false),
         geometry_revision: AtomicU64::new(0),
         zoom: Mutex::new(1.),
+        geometry: Mutex::new(geometry.clone()),
         _lock: lock,
     });
     crate::notifications::install(app.handle());
@@ -219,6 +222,9 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
                 let host = window.state::<Host>();
                 let visible = host.session.visible.load(Ordering::Acquire);
                 let _ = window.eval(format!("window.__ngertiinDesktopVisibility?.({visible})"));
+                let zoom = *host.zoom.lock().unwrap_or_else(|err| err.into_inner());
+                let fullscreen = window.is_fullscreen().unwrap_or(false);
+                let _ = window.eval(format!("window.__ngertiinDesktopZoom?.({zoom});window.__ngertiinDesktopFullscreen?.({fullscreen})"));
                 let log = host.session.log.clone();
                 let _ = window.eval_with_callback("JSON.stringify({ready:document.readyState,hidden:document.hidden,online:navigator.onLine,bridge:!!window.ngertiinDesktop})", move |result| { log.event("desktop.webview.ready", json!({"diagnostic":result})); });
             }
@@ -280,7 +286,7 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     if geometry.maximized {
         let _ = window.maximize();
     }
-    menus(app)?;
+    menu::install(app)?;
     crate::tray_menu::install(app)?;
     crate::cua_guard::install(app);
     crate::power::observe(app.handle())?;
@@ -391,6 +397,8 @@ fn shutdown(app: &tauri::AppHandle, restart: bool) {
     });
 }
 
+pub(crate) use menu::change_zoom;
+
 pub fn save_geometry(window: &tauri::Window) {
     let Some(host) = window.try_state::<Host>() else {
         return;
@@ -412,6 +420,13 @@ pub fn save_geometry(window: &tauri::Window) {
                 return;
             };
             let host = app_for_main.state::<Host>();
+            let fullscreen = window.is_fullscreen().unwrap_or(false);
+            let _ = window.eval(format!(
+                "window.__ngertiinDesktopFullscreen?.({fullscreen})"
+            ));
+            if fullscreen || window.is_minimized().unwrap_or(true) {
+                return;
+            }
             let Ok(scale) = window.scale_factor() else {
                 return;
             };
@@ -424,15 +439,17 @@ pub fn save_geometry(window: &tauri::Window) {
             let size = size.to_logical::<f64>(scale);
             let position = position.to_logical::<f64>(scale);
             let maximized = window.is_maximized().unwrap_or(false);
-            if maximized {
-                return;
-            }
-            let geometry = Geometry {
-                width: size.width,
-                height: size.height,
-                x: Some(position.x),
-                y: Some(position.y),
-                maximized,
+            // Maximizing must not replace the normal restore bounds.
+            let geometry = {
+                let mut saved = host.geometry.lock().unwrap_or_else(|err| err.into_inner());
+                if !maximized {
+                    saved.width = size.width;
+                    saved.height = size.height;
+                    saved.x = Some(position.x);
+                    saved.y = Some(position.y);
+                }
+                saved.maximized = maximized;
+                saved.clone()
             };
             let path = host.home.join("window.json");
             tauri::async_runtime::spawn_blocking(move || {
@@ -440,126 +457,6 @@ pub fn save_geometry(window: &tauri::Window) {
             });
         });
     });
-}
-
-fn menus(app: &tauri::App) -> Result<()> {
-    let show_item = MenuItemBuilder::with_id("show", "Show Workspace").build(app)?;
-    let panic_stop_item = MenuItemBuilder::with_id("cua-panic-stop", "Stop Remote Control")
-        .accelerator("CmdOrCtrl+Shift+.")
-        .build(app)?;
-    let quit_item = MenuItemBuilder::with_id("quit", "Quit Ngertiin")
-        .accelerator("CmdOrCtrl+Q")
-        .build(app)?;
-    let application = SubmenuBuilder::new(app, "Ngertiin")
-        .about(None)
-        .separator()
-        .item(&show_item)
-        .item(&panic_stop_item)
-        .hide()
-        .hide_others()
-        .show_all()
-        .separator()
-        .item(&quit_item)
-        .build()?;
-    let edit = SubmenuBuilder::new(app, "Edit")
-        .undo()
-        .redo()
-        .separator()
-        .cut()
-        .copy()
-        .paste()
-        .select_all()
-        .build()?;
-    let view = SubmenuBuilder::new(app, "View")
-        .item(
-            &MenuItemBuilder::with_id("devtools", "Toggle Developer Tools")
-                .accelerator("CmdOrCtrl+Alt+I")
-                .build(app)?,
-        )
-        .item(
-            &MenuItemBuilder::with_id("reload", "Reload")
-                .accelerator("CmdOrCtrl+R")
-                .build(app)?,
-        )
-        .item(
-            &MenuItemBuilder::with_id("zoom-reset", "Actual Size")
-                .accelerator("CmdOrCtrl+0")
-                .build(app)?,
-        )
-        .item(
-            &MenuItemBuilder::with_id("zoom-in", "Zoom In")
-                .accelerator("CmdOrCtrl+Plus")
-                .build(app)?,
-        )
-        .item(
-            &MenuItemBuilder::with_id("zoom-out", "Zoom Out")
-                .accelerator("CmdOrCtrl+-")
-                .build(app)?,
-        )
-        .fullscreen()
-        .build()?;
-    let development = SubmenuBuilder::new(app, "Development")
-        .text("reconnect", "Reconnect Workspace")
-        .text("logs", "Open Desktop Logs")
-        .text("data", "Open Data Folder")
-        .build()?;
-    let menu = MenuBuilder::new(app)
-        .items(&[&application, &edit, &view, &development])
-        .build()?;
-    #[cfg(target_os = "macos")]
-    app.set_menu(menu)?;
-    // The workspace owns the desktop menus. A separate stop indicator must
-    // remain a single visible row even while the workspace is in the tray.
-    #[cfg(not(target_os = "macos"))]
-    app.get_webview_window("main")
-        .context("No workspace window")?
-        .set_menu(menu)?;
-    app.on_menu_event(|app, event| match event.id().as_ref() {
-        "show" => show(app),
-        "cua-panic-stop" => crate::cua_guard::trigger_panic_stop(app),
-        "quit" => quit(app),
-        "reload" => {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.reload();
-            }
-        }
-        "devtools" => {
-            if let Some(window) = app.get_webview_window("main") {
-                if window.is_devtools_open() {
-                    window.close_devtools();
-                } else {
-                    window.open_devtools();
-                }
-            }
-        }
-        "zoom-reset" | "zoom-in" | "zoom-out" => {
-            if let Some(window) = app.get_webview_window("main") {
-                let host = app.state::<Host>();
-                let mut zoom = host.zoom.lock().unwrap_or_else(|e| e.into_inner());
-                *zoom = match event.id().as_ref() {
-                    "zoom-reset" => 1.,
-                    "zoom-in" => (*zoom + 0.1).min(2.),
-                    _ => (*zoom - 0.1).max(0.5),
-                };
-                let _ = window.set_zoom(*zoom);
-            }
-        }
-        "reconnect" => {
-            crate::tray_menu::refresh(app);
-            let session = app.state::<Host>().session.clone();
-            tauri::async_runtime::spawn(async move {
-                let _ = session.remote.metadata().await;
-            });
-        }
-        "logs" => {
-            let _ = open::that_detached(app.state::<Host>().home.join("tauri.log"));
-        }
-        "data" => {
-            let _ = open::that_detached(&app.state::<Host>().home);
-        }
-        _ => crate::tray_menu::action(app, event.id().as_ref()),
-    });
-    Ok(())
 }
 
 fn external(url: &url::Url) {

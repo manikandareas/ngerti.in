@@ -1,6 +1,33 @@
 (() => {
   if (window.top !== window.self || location.pathname.startsWith("/_desktop/html/")) return;
   let visible = true;
+  let zoom = 1;
+  let fullscreen = false;
+  const fullscreenListeners = new Set();
+  Object.defineProperty(window, "__ngertiinDesktopZoom", {
+    value(next) {
+      if (!Number.isFinite(next) || next < 0.5 || next > 2) return;
+      zoom = next;
+      document.documentElement.style.setProperty("--zoom-factor", String(next));
+    },
+  });
+  Object.defineProperty(window, "__ngertiinDesktopFullscreen", {
+    value(next) {
+      if (typeof next !== "boolean" || fullscreen === next) return;
+      fullscreen = next;
+      for (const listener of fullscreenListeners) {
+        try { listener(next); } catch { /* A stale consumer cannot stop the others. */ }
+      }
+    },
+  });
+  // The native accelerator handles Ctrl/Cmd with the unshifted equals key.
+  // Layouts with a separate plus key and the numeric keypad also need zoom.
+  window.addEventListener?.("keydown", (event) => {
+    if (!event.isTrusted || event.key !== "+" || event.altKey || event.isComposing || event.defaultPrevented) return;
+    if (desktopPlatform === "darwin" ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    void fetch("/_desktop/window/zoom-in", { method: "POST", signal: AbortSignal.timeout(5000) }).catch(() => {});
+  });
   let trayScopeUpdate = Promise.resolve();
   const listeners = new Set();
   const notices = new Map();
@@ -85,6 +112,12 @@
     value: Object.freeze({
       platform: desktopPlatform,
       appVersion: desktopAppVersion,
+      getZoomFactor: () => zoom,
+      onWindowFullScreenChanged(callback) {
+        fullscreenListeners.add(callback);
+        callback(fullscreen);
+        return () => fullscreenListeners.delete(callback);
+      },
       browserSignIn,
       websiteHeartbeat: desktopPlatform === "darwin",
       async saveCloudExport(teamId, exportId, signal) {
@@ -221,7 +254,11 @@
             body: JSON.stringify({ action, source, id }),
             signal: AbortSignal.timeout(18000),
           });
-          if (!response.ok) throw new Error("The local session could not be opened.");
+          if (!response.ok) {
+            const error = new Error("The local session could not be opened.");
+            error.status = response.status;
+            throw error;
+          }
           return action === "attach" ? response.blob() : response.json();
         },
       } : {}),

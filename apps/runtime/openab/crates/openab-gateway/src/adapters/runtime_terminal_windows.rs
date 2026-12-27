@@ -676,7 +676,9 @@ mod tests {
         env::set_var("OPENAB_RUNTIME_TERMINAL_CWD", &root);
         env::set_var("OPENAB_RUNTIME_TERMINAL_HOME", &root);
         assert_eq!(backend(), Some("conpty-v1"));
-        let mut params = json!({"terminalId":"conpty-test","sessionId":"console-1","binding":"a".repeat(32),"cwd":root,"shell":"sh","rows":28,"cols":94});
+        // A completed terminal remains attachable for exit replay until expiry.
+        let terminal_id = uuid::Uuid::new_v4().to_string();
+        let mut params = json!({"terminalId":terminal_id,"sessionId":"console-1","binding":"a".repeat(32),"cwd":root,"shell":"sh","rows":28,"cols":94});
         let mut first = Terminals::new();
         let (out, mut frames) = mpsc::unbounded_channel();
         first.request("/start", &params, out.clone()).unwrap();
@@ -783,6 +785,17 @@ mod tests {
         .await
         .expect("Ctrl+C must interrupt the foreground process");
         assert_eq!(code, Some(7));
+        // Reconnecting after exit must replay the final status exactly once.
+        params["after"] = params["sequence"].clone();
+        let (out, mut finished) = mpsc::unbounded_channel();
+        let mut history = Terminals::new();
+        assert_eq!(
+            history.request("/attach", &params, out).unwrap()["exited"],
+            true
+        );
+        let value: Value = serde_json::from_str(&finished.try_recv().unwrap()).unwrap();
+        assert_eq!(value["params"]["frame"]["code"], 7);
+        assert!(finished.try_recv().is_err());
         env::remove_var("OPENAB_RUNTIME_TERMINAL_CWD");
         env::remove_var("OPENAB_RUNTIME_TERMINAL_HOME");
         fs::remove_dir_all(root).unwrap();

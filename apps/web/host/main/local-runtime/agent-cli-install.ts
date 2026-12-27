@@ -14,7 +14,7 @@ const INSTALL_TIMEOUT_MS = 10 * 60_000
 
 type Command = { file: string; args: string[]; shell?: boolean }
 
-/** Every agent Ngertiin can install: all but Antigravity, which comes only as a desktop app. */
+/** Sign-in alone never installs a CLI. Antigravity and Muse require a manual installation. */
 export const INSTALLABLE = [
   'claude-code',
   'codex',

@@ -100,6 +100,15 @@ export function startServer({ home }) {
     // Not the gateway's environment: no transport keys or session tokens.
     env: {
       HOME: home,
+      ...(process.platform === 'win32'
+        ? {
+            USERPROFILE: home,
+            APPDATA: join(home, 'AppData', 'Roaming'),
+            LOCALAPPDATA: join(home, 'AppData', 'Local'),
+            XDG_DATA_HOME: join(home, '.local', 'share'),
+            XDG_CONFIG_HOME: join(home, '.config'),
+          }
+        : {}),
       PATH: process.env.PATH ?? '/usr/local/bin:/usr/bin:/bin',
       OPENCODE_SERVER_PASSWORD: password,
       OPENCODE_DISABLE_AUTOUPDATE: '1',

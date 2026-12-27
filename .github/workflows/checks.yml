@@ -206,7 +206,7 @@ jobs:
       - name: Verify Bridge boot, local stop and parent exit with the staged runtime
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/desktop/src-tauri
-        run: cargo test --locked --lib staged_bridge_observes_stop -- --ignored
+        run: cargo test --locked --lib -- --ignored staged_bridge_observes_stop staged_session_reader_uses_verified_home
       - name: Test the installer on its native builder
         if: ${{ !cancelled() && steps.package.outcome == 'success' && env.NGERTIIN_FRESH_INSTALL != '1' }}
         uses: ./.github/actions/test-installed-desktop

@@ -166,20 +166,38 @@ impl LocalSessions {
 
     async fn parse(
         &self,
+        home: &Path,
         source: Source,
         action: &str,
         mut input: impl AsyncRead + Unpin,
     ) -> Result<Value> {
-        let mut child = crate::child_env::node(&self.node)?
-            .args(["--max-old-space-size=256", "--experimental-strip-types"])
+        let mut command = crate::child_env::node(&self.node)?;
+        // The parser must enumerate the same native home Rust will verify.
+        // A launcher can supply a different shell home on Windows.
+        command.env("HOME", home).arg("--max-old-space-size=256");
+        #[cfg(windows)]
+        command.env("USERPROFILE", home);
+        if self
+            .script
+            .extension()
+            .is_some_and(|extension| extension == "ts")
+        {
+            command.arg("--experimental-strip-types");
+        }
+        let mut child = command
             .arg(&self.script)
             .args([action, source.name()])
-            .stdin(Stdio::piped())
+            .stdin(if action == "candidates" {
+                Stdio::null()
+            } else {
+                Stdio::piped()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
             .kill_on_drop(true)
-            .spawn()?;
-        let mut stdin = child.stdin.take().context("No session input pipe")?;
+            .spawn()
+            .context("reader_spawn")?;
+        let stdin = child.stdin.take();
         let mut output = Vec::new();
         let mut stdout = child
             .stdout
@@ -187,18 +205,33 @@ impl LocalSessions {
             .context("No session output pipe")?
             .take(MAX_RESULT_BYTES + 1);
         tokio::try_join!(
-            async move { tokio::io::copy(&mut input, &mut stdin).await },
-            stdout.read_to_end(&mut output)
+            async move {
+                if let Some(mut stdin) = stdin {
+                    tokio::io::copy(&mut input, &mut stdin)
+                        .await
+                        .context("reader_input")?;
+                }
+                Ok::<_, anyhow::Error>(())
+            },
+            async {
+                stdout
+                    .read_to_end(&mut output)
+                    .await
+                    .context("reader_output")
+            }
         )?;
         ensure!(
             output.len() as u64 <= MAX_RESULT_BYTES,
             "The local session is too large to import."
         );
-        ensure!(
-            child.wait().await?.success(),
-            "The local session could not be opened."
-        );
-        Ok(serde_json::from_slice(&output)?)
+        if !child.wait().await?.success() {
+            anyhow::bail!(match action {
+                "candidates" => "reader_candidates",
+                "list" => "reader_previews",
+                _ => "reader_transcript",
+            });
+        }
+        serde_json::from_slice(&output).context("reader_json")
     }
 
     async fn list(
@@ -209,14 +242,17 @@ impl LocalSessions {
         user: &str,
         scope: &CancellationToken,
     ) -> Result<Output> {
-        let paths: Vec<Candidate> =
-            serde_json::from_value(self.parse(source, "candidates", tokio::io::empty()).await?)?;
+        let paths: Vec<Candidate> = serde_json::from_value(
+            self.parse(&home, source, "candidates", tokio::io::empty())
+                .await?,
+        )?;
+        let root = home.clone();
         let (heads, mut versions) = tokio::task::spawn_blocking(move || {
             let mut heads = Vec::new();
             let mut versions = HashMap::new();
             for row in paths.into_iter().take(24) {
                 let path = row.path.clone();
-                if let Some((value, version, relative)) = preview(&home, source, row) {
+                if let Some((value, version, relative)) = preview(&root, source, row) {
                     heads.push(value);
                     versions.insert(path, (version, relative));
                 }
@@ -224,7 +260,7 @@ impl LocalSessions {
             (serde_json::to_vec(&heads), versions)
         })
         .await?;
-        let mut sessions = self.parse(source, "list", &heads?[..]).await?;
+        let mut sessions = self.parse(&home, source, "list", &heads?[..]).await?;
         let rows = sessions
             .as_array_mut()
             .context("Invalid session previews")?;
@@ -288,7 +324,7 @@ impl LocalSessions {
                 bytes <= MAX_IMPORT_BYTES,
                 "The session log is too large to import."
             );
-            let result = self.parse(source, "read", file.take(bytes)).await?;
+            let result = self.parse(&home, source, "read", file.take(bytes)).await?;
             selected.open(&home)?;
             Ok(Output::Json(result))
         })
@@ -307,6 +343,46 @@ mod tests {
             path: path.to_owned(),
             mtime_ms: 1.,
         }
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the staged session reader and the bundled Node executable"]
+    async fn staged_session_reader_uses_verified_home_and_native_pipes() -> Result<()> {
+        let bundle =
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../.dev/tauri-stage/local-runtime");
+        let reader = LocalSessions::from_bundle(&bundle).context("Missing reader")?;
+        let dir = tempfile::Builder::new()
+            .prefix("Desktop reader 日本 ")
+            .tempdir()?;
+        let home = dir.path().to_path_buf();
+        let project = home.join(".claude/projects/Installed account 日");
+        fs::create_dir_all(&project)?;
+        let sample =
+            br#"{"type":"user","message":{"role":"user","content":"Selected local test"}}"#;
+        let path = project.join("session.jsonl");
+        fs::write(&path, sample)?;
+        let mut grants = Selections::new();
+        let scope = CancellationToken::new();
+        let Output::Json(items) = reader
+            .list(
+                Source::ClaudeCode,
+                home.clone(),
+                &mut grants,
+                "user",
+                &scope,
+            )
+            .await?
+        else {
+            unreachable!()
+        };
+        assert_eq!(items[0]["title"], "Selected local test");
+        let grant = grants.get(items[0]["id"].as_str().unwrap()).unwrap();
+        let selected = File::from_std(grant.open(&home)?);
+        let transcript = reader
+            .parse(&home, Source::ClaudeCode, "read", selected)
+            .await?;
+        assert_eq!(transcript["messages"].as_array().unwrap().len(), 1);
+        Ok(())
     }
 
     #[test]

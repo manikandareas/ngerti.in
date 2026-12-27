@@ -13,6 +13,8 @@ import { botOptions, priorityOptions, projectOptions, statusOptions } from './op
 import { ChipPicker } from './PropertyMenu'
 import { autoSizeTextarea, PRIORITY_OPTIONS } from './types'
 
+import type { KeyboardEvent } from 'react'
+
 import type {
   BoardBotOption,
   BoardColumnItem,
@@ -80,6 +82,13 @@ export function NewTicketDialog({
   const column = columns.find((c) => c.id === status)
   const bot = bots.find((b) => b.id === assignee)
   const project = projects.find((p) => p.id === projectId)
+
+  function handleSubmitShortcut(event: KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) {
+    if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey) || event.nativeEvent.isComposing)
+      return
+    event.preventDefault()
+    if (!event.repeat) submit()
+  }
 
   function submit() {
     const clean = title.trim()
@@ -154,6 +163,7 @@ export function NewTicketDialog({
                 maxLength={120}
                 disabled={busy}
                 onChange={(e) => setTitle(e.target.value)}
+                onKeyDown={handleSubmitShortcut}
                 placeholder={t('Ticket title')}
                 aria-label={t('Ticket title')}
                 className={clsx(BARE_INPUT, 'text-[18px] font-semibold tracking-tight')}
@@ -165,12 +175,7 @@ export function NewTicketDialog({
                 disabled={busy}
                 rows={3}
                 onChange={(e) => setInstruction(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                    e.preventDefault()
-                    submit()
-                  }
-                }}
+                onKeyDown={handleSubmitShortcut}
                 placeholder={t('Add instructions for the Bot…')}
                 aria-label={t('Instructions')}
                 className={clsx(

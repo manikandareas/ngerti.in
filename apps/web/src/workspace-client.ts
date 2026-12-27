@@ -166,7 +166,9 @@ if (usesWorkspaceClient) {
         }
       : {}),
     appSetNativeTheme: done,
-    getZoomFactor: () => 1,
+    getZoomFactor: () => workspaceDesktopBridge()?.getZoomFactor?.() ?? 1,
+    onWindowFullScreenChanged: (callback) =>
+      workspaceDesktopBridge()?.onWindowFullScreenChanged?.(callback) ?? unsubscribe,
     notifyZoom: unsubscribe,
     suspendAppShortcuts: unsubscribe,
     setSessionShortcutsActive: unsubscribe,

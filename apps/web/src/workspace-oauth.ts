@@ -74,6 +74,8 @@ type WorkspaceDesktopBridge = {
     signal: AbortSignal,
   ): Promise<WebsiteDevice>
   appVersion?: string
+  getZoomFactor?: () => number
+  onWindowFullScreenChanged?: (callback: (fullscreen: boolean) => void) => () => void
   saveCloudExport?(teamId: string, exportId: string, signal: AbortSignal): Promise<Response>
   appIcon?(this: void, icon?: string): Promise<string>
   trayScope?(teamId: string | null): Promise<void>

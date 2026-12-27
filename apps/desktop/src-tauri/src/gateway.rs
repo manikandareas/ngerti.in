@@ -671,7 +671,34 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                 );
                 response
             }
-            Err(_) => return StatusCode::UNPROCESSABLE_ENTITY.into_response(),
+            Err(error) => {
+                // Do not record paths, command output or transcript bytes.
+                if std::env::var_os("NGERTIIN_DESKTOP_STARTUP_TRACE").as_deref()
+                    == Some(std::ffi::OsStr::new("1"))
+                {
+                    let event = error
+                        .downcast_ref::<&str>()
+                        .copied()
+                        .filter(|tag| {
+                            matches!(
+                                *tag,
+                                "reader_spawn"
+                                    | "reader_input"
+                                    | "reader_output"
+                                    | "reader_candidates"
+                                    | "reader_previews"
+                                    | "reader_transcript"
+                                    | "reader_json"
+                            )
+                        })
+                        .unwrap_or("reader_selection");
+                    state
+                        .session
+                        .log
+                        .event(&format!("desktop.{event}"), json!({}));
+                }
+                return StatusCode::UNPROCESSABLE_ENTITY.into_response();
+            }
         };
         response
             .headers_mut()
@@ -806,6 +833,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                         | "/_desktop/focus"
                         | "/_desktop/window/drag"
                         | "/_desktop/window/toggle-maximize"
+                        | "/_desktop/window/zoom-in"
                 )
         {
             return StatusCode::FORBIDDEN.into_response();
@@ -838,7 +866,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
     }
     if matches!(
         path,
-        "/_desktop/window/drag" | "/_desktop/window/toggle-maximize"
+        "/_desktop/window/drag" | "/_desktop/window/toggle-maximize" | "/_desktop/window/zoom-in"
     ) {
         if request.method() != Method::POST || origin != Some(&state.origin) {
             return StatusCode::FORBIDDEN.into_response();
@@ -850,6 +878,15 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         let Some(window) = app.get_webview_window("main") else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
+        if path.ends_with("/zoom-in") {
+            let handle = app.clone();
+            return match app
+                .run_on_main_thread(move || crate::host::change_zoom(&handle, "zoom-in"))
+            {
+                Ok(()) => StatusCode::ACCEPTED.into_response(),
+                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            };
+        }
         let result = if path.ends_with("/drag") {
             window.start_dragging()
         } else {

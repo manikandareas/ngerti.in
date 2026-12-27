@@ -1,4 +1,6 @@
 ---
+import { selfHosting } from '../links'
+
 const benefits = [
   ['Milo', 'One private workspace', 'Start on your laptop and review the same chats and files on your phone.'],
   ['Pip', '60 Computer hours per month', 'Your private cloud computer can work while your laptop is closed. Only running time counts.'],
@@ -7,15 +9,15 @@ const benefits = [
 ---
 <section id="pricing" data-scroll data-scroll-css-progress data-scroll-position="start,start" data-scroll-offset="0,30%" class="feature" aria-labelledby="pricing-title">
   <header class="text-center" data-reveal="rise">
-    <h2 id="pricing-title">Ngertiin Personal</h2>
-    <p class="lead">Invited founders get 30 days free. No card required. Your trial ends without a charge.</p>
+    <h2 id="pricing-title">One price. A whole team.</h2>
+    <p class="lead">Rp149.000 a month for a team that works around the clock. Invited founders try it free for 30 days, no card required.</p>
   </header>
   <div class="ticket showcase grid mx-auto overflow-clip">
     <div class="price flex flex-col items-start justify-center">
       <h3>For one person</h3>
       <p><strong>Rp149.000</strong> /&nbsp;month</p>
       <p>If you subscribe, your plan renews monthly until you cancel.</p>
-      <a class="primary rounded-full" href="#start">Join free waitlist</a>
+      <a class="primary rounded-full" href="#start">Get early access</a>
     </div>
     <ul class="grid gap-6">
       {benefits.map(([bot, title, text], i) => (
@@ -31,6 +33,9 @@ const benefits = [
   </div>
   <p class="note text-center">
     When hours or credits run out, affected tasks pause without extra charges. <a href="/policies/#refunds">Billing &amp; refunds</a>
+  </p>
+  <p class="note text-center">
+    Prefer your own server? Ngertiin is open source. <a href={selfHosting}>Self-host it</a>
   </p>
 </section>
 <style>

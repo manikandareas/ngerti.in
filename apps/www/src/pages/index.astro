@@ -10,30 +10,29 @@ import GetStarted from '../components/GetStarted.astro'
 import Pricing from '../components/Pricing.astro'
 import TrailSprites from '../components/TrailSprites.astro'
 import JumpTrail from '../components/JumpTrail.astro'
-import { selfHosting } from '../links'
 ---
 <Site
-  title="Ngertiin — An AI team for founders"
-  description="Give your AI team a launch brief. Review a cleaned signup list, a draft email, and a tested fix from your phone. Join the free waitlist for Ngertiin Personal."
+  title="Ngertiin — Build an AI team that never sleeps"
+  description="You're one person. Build a team that never sleeps. Hand off whatever's on your plate, and your AI team works around the clock on its own computer. Get early access to Ngertiin, free for 30 days."
 >
   <TrailSprites />
   <section class="hero text-center" data-scroll data-scroll-css-progress>
     <h1>
-      <span>Where <span class="mark milo" title="Milo">
+      <span>You're one <span class="mark milo" title="Milo">
         <svg viewBox="7 8 19 20" shape-rendering="crispEdges" aria-hidden="true"><use href="#Milo" width="32" height="32"/></svg>
-      </span> founders</span>
-      <span>and agents <span class="mark claude" title="Claude Code"><ClaudeCodeIcon /></span> do</span>
-      <span>their <span class="mark codex" title="Codex"><CodexIcon /></span> best work.</span>
+      </span> person.</span>
+      <span>Build a team <span class="mark claude" title="Claude Code"><ClaudeCodeIcon /></span> that</span>
+      <span>never <span class="mark codex" title="Codex"><CodexIcon /></span> sleeps.</span>
     </h1>
-    <p>Give your AI team one launch brief. Review a cleaned signup list, a draft invite, and a tested fix from your phone.</p>
+    <p>Whatever's on your plate, hand it off. Your AI team works around the clock on its own computer and asks you only when it matters.</p>
     <div class="actions flex justify-center gap-2.5">
       <span class="peek">
         <svg viewBox="2 2 28 26" shape-rendering="crispEdges" aria-hidden="true"><use href="#Nori" width="32" height="32"/></svg>
-        <a href="#start" class="primary">Join free waitlist</a>
+        <a href="#start" class="primary">Get early access</a>
       </span>
       <a href="#demo" data-jump="0">Watch demo</a>
     </div>
-    <p class="aside">Have your own server? <a href={selfHosting}>Self-host Ngertiin today</a></p>
+    <p class="aside">Free for 30 days. No card required.</p>
   </section>
   <JumpTrail stage="intro" />
   <Demo />

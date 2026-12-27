@@ -10,7 +10,7 @@ export const features = [
   {
     id: 'computers',
     title: 'Close your laptop. Work goes on.',
-    text: 'Give your bots a private cloud computer. You can also use your own Mac or server.',
+    text: 'Every workspace comes with a private cloud computer. Prefer your own Mac or server? That works too.',
     tint: '#6eabfa',
     beats: [2600, 2000, 2600, 3800],
   },

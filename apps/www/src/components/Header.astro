@@ -1,9 +1,8 @@
 ---
-import { GithubMark } from '../../../web/src/components/GithubMark'
 import logo from '../../../web/public/ngertiin.png'
-import { repository, workspace } from '../links'
+import { guides, workspace } from '../links'
 
-// One link per section, in the order they appear on the page.
+// Key sections in page order, then the docs.
 const isHome = Astro.url.pathname === '/'
 const links = !isHome ? [
   ['Support', '#support'],
@@ -12,11 +11,10 @@ const links = !isHome ? [
   ['Refunds', '#refunds'],
 ] : [
   ['Demo', '#demo'],
-  ['Routines', '#routine'],
-  ['Team', '#office'],
   ['Integrations', '#tools'],
   ['Features', '#features'],
   ['Pricing', '#pricing'],
+  ['Docs', guides],
 ]
 ---
 <header class="topbar">
@@ -25,7 +23,7 @@ const links = !isHome ? [
       <img src={logo.src} width="32" height="32" alt="" /><span>Ngertiin</span>
     </a>
     <nav class="inline" aria-label="Page sections">
-      {links.map(([name, href]) => <a href={href} data-jump={href === '#demo' ? 0 : undefined}>{name}</a>)}
+      {links.map(([name, href]) => <a href={href} data-jump={href === '#demo' ? 0 : undefined}>{name}{href.startsWith('https:') && <span aria-hidden="true"> ↗</span>}</a>)}
     </nav>
     <div class="tools flex items-center">
       <button class="icon theme" aria-label="Switch to dark mode">
@@ -34,9 +32,8 @@ const links = !isHome ? [
           <path class="moon" d="M20.5 15A9 9 0 0 1 9 3.5 9 9 0 1 0 20.5 15Z"/>
         </svg>
       </button>
-      <a class="icon github" href={repository} aria-label="Ngertiin on GitHub"><GithubMark className="size-5" /></a>
       <a class="signin" href={workspace}>Sign in</a>
-      <a class="open" href={isHome ? '#start' : '/#start'}>Join waitlist</a>
+      <a class="open" href={isHome ? '#start' : '/#start'}>Get early access</a>
       <button class="icon burger" popovertarget="menu" aria-label="Menu">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <path d="M4 8h16M4 16h16"/>
@@ -45,9 +42,8 @@ const links = !isHome ? [
     </div>
   </div>
   <nav id="menu" popover aria-label="Page sections">
-    {links.map(([name, href]) => <a href={href} data-jump={href === '#demo' ? 0 : undefined}>{name}</a>)}
+    {links.map(([name, href]) => <a class={href.startsWith('https:') ? 'external' : undefined} href={href} data-jump={href === '#demo' ? 0 : undefined}>{name}{href.startsWith('https:') && <span aria-hidden="true"> ↗</span>}</a>)}
     <a class="external" href={workspace}>Sign in <span aria-hidden="true">↗</span></a>
-    <a class="external" href={repository}>GitHub <span aria-hidden="true">↗</span></a>
   </nav>
 </header>
 <script>
@@ -211,8 +207,7 @@ const links = !isHome ? [
       width: 92vw;
     }
     .inline,
-    .signin,
-    .github {
+    .signin {
       display: none;
     }
     .burger {

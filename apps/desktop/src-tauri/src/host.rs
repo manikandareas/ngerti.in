@@ -80,12 +80,14 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     let paths = RuntimePaths::resolve(&profile, &resource)?;
     let secrets = Vec::<String>::new();
     let log = Log::new(&home, secrets);
+    log.event("desktop.profile.ready", json!({}));
     let session = DesktopSession::new(profile, paths, log.clone())?;
     let gateway = tauri::async_runtime::block_on(gateway::start(
         session.clone(),
         Some(app.handle().clone()),
         &home,
     ))?;
+    log.event("desktop.gateway.ready", json!({}));
     let origin = gateway.origin.clone();
     let bridge = format!(
         "(function (workspaceServerToken, localSessionsAvailable, workspaceWebBaseUrl, localSetupAvailable, desktopAppVersion, desktopPlatform) {{{}}})({}, {}, {}, {}, {}, {});",
@@ -237,6 +239,7 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
         builder = builder.center();
     }
     let window = builder.build()?;
+    log.event("desktop.window.ready", json!({}));
     let _ = crate::app_icon::restore(app.handle(), &session, &home);
     if geometry.maximized {
         let _ = window.maximize();

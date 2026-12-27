@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { packagedApp } from "./install-package";
@@ -27,7 +27,7 @@ let installed = false;
 
 async function prepare() {
   if (!external) {
-    if (mac) await cp(packagedApp, destination, { recursive: true, verbatimSymlinks: true });
+    if (mac) await run(["/usr/bin/ditto", packagedApp, destination], folder);
     else if (windows) {
       // NSIS consumes the remainder of the command line after /D=, without quotes.
       const result = spawnSync(await installer(), ["/S", `/D=${destination}`], {
@@ -80,10 +80,27 @@ async function checkMac(app: string, fixture: Fixture) {
     stderr: "ignore",
   });
   owned.push(child);
-  await until("the installed Mac window", async () =>
-    fetch(fixture.gateway)
-      .then(async (r) => r.ok && (await r.text()).includes('id="root"'))
-      .catch(() => false),
+  const verified =
+    spawnSync("/usr/bin/codesign", ["--verify", app], { cwd: folder, stdio: "ignore" }).status ===
+    0;
+  console.log("Mac executable signature verifies locally", verified);
+  let lastStatus = 0;
+  await until(
+    "the installed Mac window",
+    async () => {
+      if (child.exitCode !== null || child.signalCode)
+        throw new Error(`Installed Mac process exited (${child.exitCode ?? child.signalCode}).`);
+      const response = await fetch(fixture.gateway, { signal: AbortSignal.timeout(2000) }).catch(
+        () => null,
+      );
+      if (!response) return false;
+      if (response.status !== lastStatus) {
+        lastStatus = response.status;
+        console.log("Mac account gateway HTTP status", lastStatus);
+      }
+      return response.ok && (await response.text()).includes('id="root"');
+    },
+    60000,
   );
   await secondLaunch(app, fixture.home);
   const email = "mac-install@example.test";

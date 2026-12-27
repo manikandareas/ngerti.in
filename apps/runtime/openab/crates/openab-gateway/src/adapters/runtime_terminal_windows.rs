@@ -70,7 +70,9 @@ fn shell(name: &str) -> Option<PathBuf> {
     roots
         .into_iter()
         .filter(|dir| dir.is_absolute())
-        .map(|dir| dir.join("bin").join(format!("{name}.exe")))
+        // The bin launcher delegates to a different process. Bind the job,
+        // exit code and Ctrl+C to the actual MSYS shell in usr/bin.
+        .map(|dir| dir.join("usr/bin").join(format!("{name}.exe")))
         .find(|exe| exe.is_file())
 }
 
@@ -165,6 +167,10 @@ fn environment(session: &str, executable: &Path) -> io::Result<Vec<u16>> {
         home.join(".local/bin"),
         executable.parent().unwrap().to_path_buf(),
     ];
+    if let Some(root) = executable.ancestors().nth(3) {
+        paths.push(root.join("mingw64/bin"));
+        paths.push(root.join("cmd"));
+    }
     paths.extend(
         env::split_paths(&env::var_os("PATH").unwrap_or_default()).filter(|p| p.is_absolute()),
     );
@@ -207,6 +213,8 @@ fn environment(session: &str, executable: &Path) -> io::Result<Vec<u16>> {
     }
     for (key, value) in [
         ("TERM", "xterm-256color"),
+        ("MSYSTEM", "MINGW64"),
+        ("MSYS2_PATH_TYPE", "inherit"),
         ("LANG", "C.UTF-8"),
         ("CHERE_INVOKING", "1"),
         ("GIT_CONFIG_NOSYSTEM", "1"),
@@ -497,6 +505,8 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
+        params["rows"] = json!(36);
+        params["cols"] = json!(99);
         first.request("/resize", &params, out.clone()).unwrap();
         first.request("/detach", &params, out).unwrap();
         let mut reader = Terminals::new();
@@ -512,6 +522,8 @@ mod tests {
         reader.request("/ack", &params, next.clone()).unwrap();
         let mut transcript = Vec::new();
         params["data"] = json!("printf 'Hello 世界' > written.txt; sleep 45\r");
+        // Allow ConPTY to attach the shell before sending the first line.
+        tokio::time::sleep(Duration::from_millis(300)).await;
         reader.request("/input", &params, next.clone()).unwrap();
         // Consume and acknowledge echo and prompt frames while the shell
         // runs. An unacknowledged reader deliberately stalls after eight frames.

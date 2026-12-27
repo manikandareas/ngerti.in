@@ -250,6 +250,19 @@ impl Leases {
             .and_then(|(weak, _)| weak.upgrade())
             .ok_or("Terminal is not attached")?;
         let mut state = shared.lock();
+        // A fast exit publishes the final frame and retires its reader before
+        // that socket can acknowledge the preceding data. Only that bound
+        // socket may harmlessly finish its own acknowledgements.
+        if method.ends_with("/ack")
+            && state.exit.is_some()
+            && state.reader.is_none()
+            && self
+                .active
+                .get(id)
+                .is_some_and(|(_, own)| own.same_channel(&socket))
+        {
+            return Ok(json!({}));
+        }
         if !state
             .reader
             .as_ref()

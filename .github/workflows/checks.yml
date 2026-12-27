@@ -138,14 +138,17 @@ jobs:
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' }}
         run: bun run package:desktop
       - name: Install test service dependencies
-        if: steps.package.outcome == 'success'
+        id: service
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
         working-directory: apps/server
         run: bun install --frozen-lockfile
       - name: Install Tauri WebDriver
-        if: steps.package.outcome == 'success' && runner.os != 'macOS'
+        id: driver
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os != 'macOS' }}
         run: cargo install tauri-driver --version 2.2.0 --locked
       - name: Install the WebView2 runtime's matching Edge WebDriver
-        if: steps.package.outcome == 'success' && runner.os == 'Windows'
+        id: webview
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && runner.os == 'Windows' }}
         shell: pwsh
         run: |
           $runtime = Get-Item "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe" | Sort-Object { [version]$_.VersionInfo.FileVersion } -Descending | Select-Object -First 1
@@ -158,16 +161,16 @@ jobs:
           if ($signature.Status -ne "Valid" -or $signature.SignerCertificate.Subject -notmatch "CN=Microsoft Corporation,") { throw "The Edge driver signature is invalid" }
           $path | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: Test installed Windows client
-        if: steps.package.outcome == 'success' && runner.os == 'Windows'
+        if: ${{ !cancelled() && steps.service.outcome == 'success' && steps.driver.outcome == 'success' && steps.webview.outcome == 'success' && runner.os == 'Windows' }}
         run: bun --no-env-file apps/desktop/scripts/installed-smoke.ts
       - name: Test installed Ubuntu client
-        if: steps.package.outcome == 'success' && runner.os == 'Linux'
+        if: ${{ !cancelled() && steps.service.outcome == 'success' && steps.driver.outcome == 'success' && runner.os == 'Linux' }}
         run: dbus-run-session -- xvfb-run -a bun --no-env-file apps/desktop/scripts/installed-smoke.ts
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           WEBKIT_DISABLE_DMABUF_RENDERER: '1'
       - name: Test installed macOS client
-        if: steps.package.outcome == 'success' && runner.os == 'macOS'
+        if: ${{ !cancelled() && steps.service.outcome == 'success' && runner.os == 'macOS' }}
         run: NGERTIIN_TEST_OPENSSL="$(brew --prefix openssl@3)/bin/openssl" bun --no-env-file apps/desktop/scripts/installed-smoke.ts
       - name: Exercise the packaged project worker on disposable repositories
         if: ${{ !cancelled() && steps.package.outcome == 'success' }}

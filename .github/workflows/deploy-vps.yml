@@ -93,4 +93,4 @@ jobs:
           printf '%s %s\n' "$HOST" "$HOST_KEY" > "$dir/known_hosts"
           printf '%s\n' "$GITHUB_ACTOR" "$GH_TOKEN" "$SERVER" "$WEB" "$ADMIN" |
             ssh -T -i "$dir/id" -o IdentitiesOnly=yes -o BatchMode=yes -o StrictHostKeyChecking=yes \
-              -o UserKnownHostsFile="$dir/known_hosts" -o ConnectTimeout=20 "manik@$HOST" "$MODE $GITHUB_SHA"
+              -o UserKnownHostsFile="$dir/known_hosts" -o ConnectionAttempts=3 -o ConnectTimeout=20 "manik@$HOST" "$MODE $GITHUB_SHA"

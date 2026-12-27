@@ -45,7 +45,15 @@
 				reverse_proxy {$CLOUD_API:server:3000}
 			}
 			handle @upload {
-				reverse_proxy {$CLOUD_STORAGE:rustfs:9000}
+				@foreign {
+					header Origin *
+					not header Origin https://{$CLOUD_APP_HOST}
+				}
+				respond @foreign 403
+				reverse_proxy {$CLOUD_STORAGE:rustfs:9000} {
+					header_down Access-Control-Allow-Origin https://{$CLOUD_APP_HOST}
+					header_down +Vary Origin
+				}
 			}
 			handle @app {
 				root * /srv/web

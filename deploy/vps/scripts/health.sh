@@ -10,5 +10,9 @@ for path in admin internal/; do
   [[ $(curl -sS --max-time 6 -o /dev/null -w '%{http_code}' -H 'Host: app.ngerti.in' "http://127.0.0.1:29500/$path") == 404 ]]
 done
 curl -fsS --max-time 6 --cacert private/admin-ca.pem --connect-to admin.ngerti.in:443:127.0.0.1:29445 https://admin.ngerti.in/ -o /dev/null
-curl -fsS --max-time 6 -o /dev/null -H 'Host: files.ngerti.in' -H 'Origin: https://app.ngerti.in' \
-  -H 'Access-Control-Request-Method: PUT' -X OPTIONS http://127.0.0.1:29500/cloud-transfers/transfers/probe
+preflight() {
+  curl -sS --max-time 6 -o /dev/null -H 'Host: files.ngerti.in' -H "Origin: $1" \
+    -H 'Access-Control-Request-Method: PUT' -X OPTIONS http://127.0.0.1:29500/cloud-transfers/transfers/probe "${@:2}"
+}
+[[ $(preflight https://app.ngerti.in -f -w '%header{access-control-allow-origin}') == https://app.ngerti.in ]]
+[[ $(preflight https://example.org -w '%{http_code}') == 403 ]]

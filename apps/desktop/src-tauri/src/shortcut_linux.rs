@@ -17,9 +17,7 @@ const ACTION: &str = "ngertiin-stop";
 const F9: u32 = 0xffc6;
 
 pub(super) fn session() -> &'static str {
-    if std::env::var_os("WAYLAND_DISPLAY").is_some()
-        || std::env::var("XDG_SESSION_TYPE").is_ok_and(|s| s == "wayland")
-    {
+    if crate::linux_portal::wayland() {
         "wayland"
     } else {
         "x11"

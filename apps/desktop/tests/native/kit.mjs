@@ -45,6 +45,7 @@ const inputs = new Set([
     "linux-window.sh",
     "export-window.sh",
     "export-window.ps1",
+    "quit-window.ps1",
     "test-audio.sh",
     "offline-acp.mjs",
     "previous-host.mjs",

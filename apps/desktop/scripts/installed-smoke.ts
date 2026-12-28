@@ -21,7 +21,7 @@ import { linuxShell, windowsShell } from "./installed-shell";
 import { afterShutdown, checkUpgrade } from "./installed-upgrade";
 import { checkVoice } from "./installed-voice";
 import { runner, verifiedCandidate } from "./preview-exchange";
-import { prepareHome } from "./profile";
+import { loadProfile, prepareHome } from "./profile";
 import { desktop, run } from "./toolchain";
 import { fingerprint, installer, verifyInstalled } from "./verify-package";
 
@@ -318,9 +318,22 @@ async function checkWebview(app: string, fixture: Fixture, peer?: "previous" | "
     }
     return result.value;
   }
-  async function start(program = app) {
+  async function start(program = app, upgrade = false) {
+    // EdgeDriver otherwise selects a new temporary folder for every session,
+    // overriding Tauri's private, per-manager data directory. A brand new
+    // server-selection profile has no manager until its first launch.
+    const webviewOptions =
+      windows && (await Bun.file(join(fixture.home, "profile.json")).exists())
+        ? {
+            userDataFolder: prepareHome(
+              join(fixture.home, "webkit", loadProfile(fixture.home).managerId),
+            ),
+          }
+        : undefined;
     const session = await rpc("/session", {
-      capabilities: { alwaysMatch: { "tauri:options": { application: program, args: [] } } },
+      capabilities: {
+        alwaysMatch: { "tauri:options": { application: program, args: [], webviewOptions } },
+      },
     });
     const path = `/session/${session.sessionId}`;
     const evaluate = (script: string, ...args: unknown[]) =>
@@ -436,14 +449,32 @@ async function checkWebview(app: string, fixture: Fixture, peer?: "previous" | "
       close: async () => {
         // Closing a window can intentionally leave the tray app running.
         // Exercise Quit before releasing the WebKit session and its driver.
-        if (process.platform === "linux" && process.env.NGERTIIN_TEST_SHELL === "1") {
+        if (
+          (process.platform === "linux" && process.env.NGERTIIN_TEST_SHELL === "1") ||
+          (windows && upgrade && process.env.NGERTIIN_TEST_DISPLAY === "1")
+        ) {
           const stops = async () =>
             (await readFile(join(fixture.home, "tauri.log"), "utf8"))
               .split("\n")
               .filter((line) => line.includes('"desktop.stopped"')).length;
           const before = await stops();
           await run(
-            ["bash", join(desktop, "tests/native/linux-window.sh"), program, "quit", fixture.home],
+            windows
+              ? [
+                  "powershell.exe",
+                  "-NoProfile",
+                  "-NonInteractive",
+                  "-File",
+                  join(desktop, "tests/native/quit-window.ps1"),
+                  program,
+                ]
+              : [
+                  "bash",
+                  join(desktop, "tests/native/linux-window.sh"),
+                  program,
+                  "quit",
+                  fixture.home,
+                ],
             desktop,
           );
           await until("the installed Quit action", async () => (await stops()) === before + 1);
@@ -724,10 +755,17 @@ echo 'Created preview'
           const workspace = await readFile(join(desktop, "tests/native/workspace.mjs"), "utf8");
           const result = await first.runAsync(
             `${workspace}
-return await window.testWorkspace(arguments[0]);`,
+window.workspaceSteps = window.testWorkspace(arguments[0]);
+return (await window.workspaceSteps.next()).value;`,
             !!checkSwitched,
           );
-          if (!result?.ok) throw Error(`Installed workspace failed at ${result?.stage}.`);
+          if (!result?.chat) throw Error(`Installed workspace failed at ${result?.stage}.`);
+          await independently("voice", () => checkVoice(app, first));
+          const completed = await first.runAsync(`
+            const steps = window.workspaceSteps;
+            delete window.workspaceSteps;
+            return (await steps.next()).value;`);
+          if (!completed?.ok) throw Error(`Installed workspace failed at ${completed?.stage}.`);
           console.log(
             "Verified search, Board, Marketplace, preferences, Goal chat, Routine and team isolation.",
           );
@@ -735,7 +773,6 @@ return await window.testWorkspace(arguments[0]);`,
       }
       const editPath = checkout;
       if (editPath) await independently("Code editor", () => checkEditor(first, editPath));
-      if (cycle === 1) await independently("voice", () => checkVoice(app, first));
       await first.mode("client_only");
     }
     await independently("standalone CLI", () =>
@@ -773,7 +810,8 @@ return await window.testWorkspace(arguments[0]);`,
   } finally {
     await second.close();
   }
-  if (checkVersions) await checkUpgrade(folder, fixture, teamId, start, prepare);
+  if (checkVersions)
+    await checkUpgrade(folder, fixture, teamId, (program) => start(program, true), prepare);
   if (failed.size) throw Error(`Installed checks failed for ${[...failed].join(", ")}`);
   if (!importsVerified) throw Error("Installed session import or setup sync failed.");
 }

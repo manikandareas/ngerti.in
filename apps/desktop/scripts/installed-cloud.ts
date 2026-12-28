@@ -63,6 +63,13 @@ export async function checkCloudExport(execute: Execute, team: string, app: stri
       throw Error("Cancelled export wrote a file.");
   }
   const { unzipSync } = createRequire(join(root, "apps/server/package.json"))("fflate");
+  if (!(await Bun.file(file).exists())) {
+    console.error("Export missing from the selected directory", {
+      repeatedExtension: await Bun.file(`${file}.zip`).exists(),
+      defaultName: await Bun.file(join(home, "ngertiin-private-export.zip")).exists(),
+    });
+    throw Error("The selected export was not found.");
+  }
   const zip = unzipSync(await readFile(file));
   const manifest = JSON.parse(new TextDecoder().decode(zip["export.json"]));
   const chats = Object.keys(zip).filter(

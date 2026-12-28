@@ -82,12 +82,14 @@ export function requestedAction(launch, turn, data) {
     "muse-code": [
       museShell,
       {
-        command:
-          process.platform === "win32"
-            ? "Set-Content -LiteralPath './approval.txt' -Value 'synthetic' -Encoding Ascii"
-            : command,
-        workdir: workspace,
-        login: false,
+        // MSP resolves this relative path in the already bound workspace.
+        // A Windows workdir may differ from the canonical path held by MSP.
+        ...(process.platform === "win32"
+          ? {
+              command: "Set-Content -LiteralPath approval.txt -Value synthetic -Encoding Ascii",
+              shell: "powershell",
+            }
+          : { command, workdir: workspace, login: false }),
         description,
         sandbox_permissions,
       },

@@ -53,17 +53,17 @@ export async function checkEditor(
       note,
     ),
   );
-  const { x, y } = await until(
-    "the editable source action",
-    async () =>
-      (await evaluate(
-        `const d=[...document.querySelectorAll('.code-source diffs-container')].find(e=>e.getClientRects().length);
-      const text=d?.shadowRoot?.querySelector('[role=textbox]');
-      if(!text?.isContentEditable || text.ariaLabel!==arguments[0] || !text.textContent.includes('New revision'))return false;
-      const line=text.querySelector('[data-line="1"]')?.getBoundingClientRect();
-      return line?.width&&line.height?{x:Math.floor(line.left+6),y:Math.floor(line.top+line.height/2)}:false;`,
-        note,
-      )) as { x: number; y: number } | false,
+  const editor = `
+    const container=[...document.querySelectorAll('.code-source diffs-container')].find(e=>e.getClientRects().length);
+    const shadow=container?.shadowRoot;
+    const text=shadow?.querySelector('[role=textbox]');
+    if(!text?.isContentEditable||text.ariaLabel!==arguments[0]||!text.textContent.includes('New revision'))return false;
+  `;
+  await until("the editable source action", async () =>
+    evaluate(
+      `${editor}return !!text.querySelector('[data-line="1"]')?.getClientRects().length;`,
+      note,
+    ),
   );
   await click("editor menu", 'b.ariaLabel?.startsWith("Open on ")');
   await until("the editor list action", async () =>
@@ -86,20 +86,34 @@ export async function checkEditor(
   await until("the editor menu close action", async () =>
     evaluate("return !document.querySelector('[role=menu]')"),
   );
-  await actions([
-    {
-      type: "pointer",
-      id: "mouse",
-      parameters: { pointerType: "mouse" },
-      actions: [
-        { type: "pointerMove", origin: "viewport", x, y, duration: 0 },
-        { type: "pointerDown", button: 0 },
-        { type: "pointerUp", button: 0 },
-      ],
-    },
-  ]);
+  // Opening and closing the native editor list can move the code surface.
+  // Focus the actual shadow editor, never a cached viewport coordinate.
+  // Only WebDriver keyboard input may change the document.
+  await until("the editor focus action", async () =>
+    evaluate(
+      `${editor}
+      const line=text.querySelector('[data-line="1"]');
+      if(!line?.getClientRects().length)return false;
+      text.focus({preventScroll:true});
+      if(shadow.activeElement!==text)return false;
+      const cursor=document.createTreeWalker(line,NodeFilter.SHOW_TEXT);
+      const first=cursor.nextNode();
+      if(!first)return false;
+      const selection=shadow.getSelection?.()??window.getSelection();
+      selection.collapse(first,0);
+      return selection.isCollapsed && shadow.activeElement===text;
+    `,
+      note,
+    ),
+  );
   await key("z");
-  await click("Save", 'b.innerText.trim()==="Save"');
+  await until("the editor keystroke action", async () =>
+    evaluate(`
+      const container=[...document.querySelectorAll('.code-source diffs-container')].find(e=>e.getClientRects().length);
+      return !!container?.shadowRoot?.querySelector('[role=textbox]')?.textContent.includes('z');
+    `),
+  );
+  await click("Save", 'b.textContent.trim()==="Save"');
   await until("the saved editor action", async () => {
     const saved = await readFile(target, "utf8");
     return (

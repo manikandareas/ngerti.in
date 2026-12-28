@@ -2,6 +2,8 @@
 //! The PipeWire remote or capture device and all of its input handles die
 //! with this process, even when one of the native calls stops responding.
 use super::{Input, Size, encode::Picture};
+#[cfg(target_os = "linux")]
+use crate::linux_portal::wayland;
 use crate::native_control::worker::{input, report};
 use anyhow::{Result, bail, ensure};
 use std::{collections::BTreeSet, io::Write};
@@ -133,11 +135,6 @@ pub(super) fn cleanup(held: Held) {
     windows::cleanup(held);
 }
 
-#[cfg(target_os = "linux")]
-fn wayland() -> bool {
-    std::env::var_os("WAYLAND_DISPLAY").is_some()
-        || std::env::var("XDG_SESSION_TYPE").is_ok_and(|t| t == "wayland")
-}
 fn select() -> Result<Box<dyn Surface>> {
     #[cfg(target_os = "linux")]
     if wayland() {

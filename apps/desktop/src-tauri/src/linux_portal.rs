@@ -4,6 +4,11 @@ use tokio::sync::OnceCell;
 
 const ID: &str = "in.ngertiin.desktop.tauri";
 
+pub(crate) fn wayland() -> bool {
+    std::env::var_os("WAYLAND_DISPLAY").is_some()
+        || std::env::var("XDG_SESSION_TYPE").is_ok_and(|t| t == "wayland")
+}
+
 pub(crate) async fn register() {
     static REGISTERED: OnceCell<()> = OnceCell::const_new();
     REGISTERED

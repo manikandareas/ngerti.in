@@ -188,11 +188,17 @@ impl Drop for Guard {
             return;
         }
         let active = locks.active();
+        let sharing_only = active && locks.bot.is_none();
         if !active {
             self.cua.set_active(false);
         }
         drop(locks);
-        cua_guard::set_lease(&self.app, active, None, None);
+        cua_guard::set_lease(
+            &self.app,
+            active,
+            None,
+            sharing_only.then(|| "Screen sharing".to_owned()),
+        );
     }
 }
 

@@ -30,6 +30,9 @@ public static class TestExportDialog {
     [DllImport("user32.dll", CharSet=CharSet.Unicode)]
     private static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, UIntPtr wParam,
         StringBuilder value, uint flags, uint timeout, out UIntPtr result);
+    [DllImport("user32.dll", CharSet=CharSet.Unicode)]
+    private static extern IntPtr SendMessageTimeout(IntPtr hwnd, uint msg, UIntPtr wParam,
+        IntPtr value, uint flags, uint timeout, out UIntPtr result);
     [DllImport("user32.dll")]
     private static extern bool PostMessage(IntPtr hwnd, uint msg, UIntPtr wParam, IntPtr lParam);
     public static bool Owned(IntPtr hwnd, uint owner) {
@@ -51,8 +54,12 @@ public static class TestExportDialog {
             string value = Read(hwnd);
             if (value != "ngertiin-private-export.zip" && value != "ngertiin-private-export") return true;
             UIntPtr result;
-            SendMessageTimeout(hwnd, 12, UIntPtr.Zero, new StringBuilder(path), 2, 1000, out result);
-            filled = Read(hwnd) == path;
+            // Replace the selection as an edit. WM_SETTEXT alone can leave
+            // the dialog's original item selected despite the new display text.
+            SendMessageTimeout(hwnd, 0xB1, UIntPtr.Zero, new IntPtr(-1), 2, 1000, out result);
+            SendMessageTimeout(hwnd, 0xC2, (UIntPtr)1, new StringBuilder(path), 2, 1000, out result);
+            System.Threading.Thread.Sleep(350);
+            filled = Owned(hwnd, owner) && Read(hwnd) == path;
             return !filled;
         }, IntPtr.Zero);
         return filled;

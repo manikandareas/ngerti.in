@@ -480,21 +480,46 @@ pub(super) fn start(
                     if writes.is_closed() {
                         break;
                     }
-                    // MSYS can lose the leading key when several key-down
-                    // events arrive together on its first console read. Give
-                    // it a separate read for that key after a pause or resize.
-                    // Never split a VT sequence, UTF-8 scalar or control key.
+                    // A burst just after a redraw can be consumed by MSYS
+                    // while it switches console modes. Let the first key of
+                    // plain text reach the reader separately, and a pasted
+                    // line finish echoing before Enter. Echo may be disabled:
+                    // bound the wait and never resend, inspect or buffer output.
                     let mut bytes = text.as_bytes();
-                    if bytes.len() > 1
+                    let body = text
+                        .strip_suffix("\r\n")
+                        .or_else(|| text.strip_suffix(['\n', '\r']))
+                        .unwrap_or(&text);
+                    if body.len() > 1
                         && bytes[0].is_ascii_graphic()
+                        && !body.chars().any(char::is_control)
                         && last_input
                             .is_none_or(|last| last.elapsed() >= StdDuration::from_millis(160))
                     {
-                        if input.write_all(&bytes[..1]).is_err() {
+                        let mut send = |chunk: &[u8]| -> io::Result<()> {
+                            let previous = last_frame.load(AtomicOrdering::Relaxed);
+                            input.write_all(chunk)?;
+                            let deadline = StdInstant::now() + StdDuration::from_millis(125);
+                            while last_frame.load(AtomicOrdering::Relaxed) == previous
+                                && !writes.is_closed()
+                                && StdInstant::now() < deadline
+                            {
+                                std::thread::sleep(StdDuration::from_millis(5));
+                            }
+                            std::thread::sleep(StdDuration::from_millis(15));
+                            Ok(())
+                        };
+                        if send(&bytes[..1]).is_err() || writes.is_closed() {
                             break;
                         }
-                        bytes = &bytes[1..];
-                        std::thread::sleep(StdDuration::from_millis(35));
+                        if body.len() == bytes.len() {
+                            bytes = &bytes[1..];
+                        } else {
+                            if send(&bytes[1..body.len()]).is_err() {
+                                break;
+                            }
+                            bytes = &bytes[body.len()..];
+                        }
                     }
                     if writes.is_closed() || input.write_all(bytes).is_err() {
                         break;
@@ -619,7 +644,7 @@ mod tests {
     }
 
     // Do not include raw terminal frames or filesystem paths in CI output.
-    fn diagnosis(data: &[u8]) -> &'static str {
+    fn diagnosis(data: &[u8]) -> String {
         let s = String::from_utf8_lossy(data).to_lowercase();
         [
             "fatal error",
@@ -639,7 +664,14 @@ mod tests {
             "fork",
             "bad file descriptor",
             "could not",
-            "tty",
+            "not a tty",
+            "stty",
+            "printf",
+            "rintf",
+            "written.txt",
+            "size.txt",
+            "世界",
+            "sleep 45",
             "msys",
             "rintf: command not found",
             "printf: command not found",
@@ -649,8 +681,9 @@ mod tests {
             "error",
         ]
         .into_iter()
-        .find(|word| s.contains(word))
-        .unwrap_or("no diagnostic matched")
+        .filter(|word| s.contains(word))
+        .collect::<Vec<_>>()
+        .join(",")
     }
 
     // A native Windows client isolates the ConPTY handles and Job Object
@@ -803,7 +836,10 @@ mod tests {
         while fs::read_to_string(root.join("written.txt")).ok().as_deref() != Some("Hello 世界") {
             assert!(
                 tokio::time::Instant::now() < deadline,
-                "Missing UTF-8 checkout output, synthetic PTY response {:?}",
+                "Console {count}: missing UTF-8 checkout output (file bytes {:?}, size file {}, frames {} bytes), synthetic PTY response {:?}",
+                fs::metadata(root.join("written.txt")).map(|m| m.len()).ok(),
+                root.join("size.txt").exists(),
+                transcript.len(),
                 diagnosis(&transcript)
             );
             if let Ok(message) =

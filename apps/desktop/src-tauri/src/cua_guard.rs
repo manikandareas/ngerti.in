@@ -95,6 +95,16 @@ pub(crate) fn label(
         }
         .into();
     }
+    // A viewer can only observe until the owner grants control. In particular,
+    // a Wayland session without a registered stop never accepts input.
+    if title == Some("Screen sharing") {
+        return match (indonesian, shortcut) {
+            (true, Some(key)) => format!("Berbagi layar · Tekan {key} untuk berhenti"),
+            (true, None) => "Berbagi layar · Hanya lihat".into(),
+            (false, Some(key)) => format!("Screen sharing · {key} to stop"),
+            (false, None) => "Screen sharing · View only".into(),
+        };
+    }
     let action = title
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -112,10 +122,63 @@ pub(crate) fn label(
     format!("Remote control is active{stop}{action}")
 }
 
+// Wayland may put a separate indicator behind the workspace after a portal
+// dialog. Keep a native Stop action in the main window as well. It does not
+// need a renderer, the app service or a global shortcut to work.
+#[cfg(target_os = "linux")]
+fn workspace_indicator(app: &AppHandle, message: Option<(&str, bool)>) {
+    use gtk::prelude::*;
+    const NAME: &str = "ngertiin-control-indicator";
+    if !crate::linux_portal::wayland() {
+        return;
+    }
+    let Some(layout) = app
+        .get_webview_window("main")
+        .and_then(|window| window.default_vbox().ok())
+    else {
+        return;
+    };
+    if let Some(previous) = layout
+        .children()
+        .into_iter()
+        .find(|w| w.widget_name() == NAME)
+    {
+        layout.remove(&previous);
+    }
+    let Some((text, indonesian)) = message else {
+        return;
+    };
+    let bar = gtk::InfoBar::new();
+    bar.set_widget_name(NAME);
+    bar.set_message_type(gtk::MessageType::Warning);
+    let label = gtk::Label::new(Some(text));
+    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    label.set_xalign(0.);
+    bar.content_area().pack_start(&label, true, true, 0);
+    bar.add_button(
+        if indonesian { "Hentikan" } else { "Stop now" },
+        gtk::ResponseType::Accept,
+    );
+    let handle = app.clone();
+    bar.connect_response(move |_, response| {
+        if response == gtk::ResponseType::Accept {
+            trigger_panic_stop(&handle);
+        }
+    });
+    layout.pack_start(&bar, false, false, 0);
+    layout.reorder_child(&bar, 0);
+    bar.show_all();
+}
+
 fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
+        if active != is_active(&handle) {
+            return;
+        }
         if !active {
+            #[cfg(target_os = "linux")]
+            workspace_indicator(&handle, None);
             if let Some(window) = handle.get_webview_window(HUD_LABEL) {
                 let _ = window.hide();
             }
@@ -126,6 +189,8 @@ fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {
         };
         let indonesian=host.gateway.cua.indonesian.load(Ordering::Acquire);
         let label_text = label(title.as_deref(),host.gateway.cua.shortcut().as_deref(),host.gateway.cua.pending(),indonesian);
+        #[cfg(target_os = "linux")]
+        workspace_indicator(&handle, Some((&label_text, indonesian)));
         let url = format!("{}/_desktop/cua-hud", host.gateway.origin);
         if let Some(window) = handle.get_webview_window(HUD_LABEL) {
             let escaped = serde_json::to_string(&label_text).unwrap_or_else(|_| "\"\"".into());
@@ -370,6 +435,15 @@ mod tests {
                 .contains("Ctrl+Shift+F9")
         );
         assert!(!super::label(None, None, false, false).contains("⌘"));
+        assert_eq!(
+            super::label(Some("Screen sharing"), None, false, false),
+            "Screen sharing · View only"
+        );
+        assert_eq!(
+            super::label(Some("Screen sharing"), None, false, true),
+            "Berbagi layar · Hanya lihat"
+        );
+        assert!(super::label(Some("Screen sharing"), None, true, true).contains("Menunggu"));
         assert!(super::label(None, None, true, false).contains("Waiting for confirmation"));
         assert!(
             super::label(None, Some("Ctrl+Shift+F9"), false, true).contains("Tekan Ctrl+Shift+F9")

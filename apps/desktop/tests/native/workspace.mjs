@@ -1,9 +1,9 @@
 // Drive the installed renderer with its real account and local service.
 // Only a fixed stage name may cross the WebDriver boundary on failure.
-window.testWorkspace = async (imported) => {
+window.testWorkspace = async function* (imported) {
   let stage = "home";
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-  const deadline = performance.now() + 50_000;
+  let deadline = performance.now() + 50_000;
   const wait = async (name, test) => {
     stage = name;
     const end = Math.min(deadline, performance.now() + 8500);
@@ -109,6 +109,10 @@ window.testWorkspace = async (imported) => {
     await wait("Goal opens the same private chat", () =>
       visible("p").some((el) => el.innerText.trim() === "Installed private reply."),
     );
+    // The compact Code layout can hide the composer. Hand control back to
+    // the driver while the private conversation is visible on all displays.
+    yield { chat: true };
+    deadline = performance.now() + 50_000;
     const toggle = await wait("conversation details", summary);
     if (toggle.getAttribute("aria-pressed") !== "true") toggle.click();
     await wait("Bot overview", () => goal() && routine());

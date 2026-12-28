@@ -368,13 +368,14 @@ impl LocalRuntime {
         Ok(home)
     }
 
+    pub fn owns_session(&self, cookie: &HeaderValue) -> bool {
+        self.owner
+            .as_ref()
+            .is_some_and(|(owner, _)| owner.cookie == cookie)
+    }
+
     pub fn needs_restore(&self, cookie: &HeaderValue) -> bool {
-        self.bundle.is_some()
-            && self.run.is_none()
-            && !self
-                .owner
-                .as_ref()
-                .is_some_and(|(owner, _)| owner.cookie == cookie)
+        self.bundle.is_some() && self.run.is_none() && !self.owns_session(cookie)
     }
 
     pub fn restore(&mut self, profile: &Path, session: Session) -> Result<bool> {
@@ -464,10 +465,7 @@ impl LocalRuntime {
         self.run
             .as_ref()
             .is_some_and(|run| !run.stop.is_cancelled())
-            && self
-                .owner
-                .as_ref()
-                .is_some_and(|(owner, _)| owner.cookie == cookie)
+            && self.owns_session(cookie)
     }
 
     #[cfg(target_os = "macos")]
@@ -530,22 +528,38 @@ impl LocalRuntime {
         }
     }
 
-    pub async fn stop_by_request(&mut self, cookie: &HeaderValue) -> Result<()> {
-        let Some((_, home)) = self
-            .owner
-            .as_ref()
-            .filter(|(owner, _)| owner.cookie == cookie)
-            .map(|(session, home)| (session.clone(), home.clone()))
-        else {
+    pub async fn stop_by_request(
+        &mut self,
+        cookie: &HeaderValue,
+        disable_files: bool,
+    ) -> Result<()> {
+        if !self.owns_session(cookie) {
             return Ok(());
-        };
-        let removed = fs::remove_file(home.join(RESUME_PREFERENCE));
+        }
         self.preference.mode = DesktopMode::ClientOnly;
-        let _ = write_private(&home.join(MODE_PREFERENCE), &self.preference);
+        if disable_files {
+            self.preference.bridge_local_files = Some(false);
+        }
         self.cli_conflict = None;
         self.stop().await;
         self.phase = Some(Phase::Stopped);
-        match removed {
+        // A private input device must not overwrite the regular profile.
+        if private_credential_device() {
+            return Ok(());
+        }
+        let (_, home) = self.owner.as_ref().context("Missing local runtime owner")?;
+        if !home.try_exists()? && !disable_files {
+            return Ok(());
+        }
+        prepare_home(home.parent().context("Missing local runtime directory")?)?;
+        prepare_home(home)?;
+        if let Err(error) = write_private(&home.join(MODE_PREFERENCE), &self.preference) {
+            // Removing the legacy marker alone would allow a stored Full Local
+            // preference to resume. Record an explicit opt-out if possible.
+            let _ = write_private(&home.join(RESUME_PREFERENCE), &false);
+            return Err(error);
+        }
+        match fs::remove_file(home.join(RESUME_PREFERENCE)) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
             Err(error) => Err(error.into()),
@@ -1728,12 +1742,55 @@ mod tests {
         assert!(reopened.status(&other.cookie).await.device_id.is_none());
         assert!(reopened.needs_restore(&owner.cookie));
         assert!(reopened.restore(&profile, owner.clone()).unwrap());
-        reopened.stop_by_request(&other.cookie).await.unwrap();
+        reopened
+            .stop_by_request(&other.cookie, false)
+            .await
+            .unwrap();
         assert!(reopened.restore(&profile, owner.clone()).unwrap());
-        reopened.stop_by_request(&owner.cookie).await.unwrap();
+        reopened
+            .stop_by_request(&owner.cookie, false)
+            .await
+            .unwrap();
         assert!(!reopened.restore(&profile, owner.clone()).unwrap());
         assert!(!reopened.needs_join(&home, &owner, true).unwrap());
         std::fs::remove_dir_all(profile).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_bound_opt_out_only_revokes_the_current_owners_grants() {
+        let profile = std::env::temp_dir().join(format!("ngertiin-stop-{}", uuid::Uuid::new_v4()));
+        prepare_home(&profile).unwrap();
+        let owner = session("owner");
+        let home = LocalRuntime::home(&profile, &owner).unwrap();
+        let mut runtime = LocalRuntime::default();
+        runtime.restore(&profile, owner.clone()).unwrap();
+        let bridge = ModePreference {
+            mode: DesktopMode::DeviceBridge,
+            bridge_local_files: Some(true),
+        };
+        runtime.save_preference(&home, bridge.clone()).unwrap();
+        write_private(&home.join(RESUME_PREFERENCE), &true).unwrap();
+        let other = HeaderValue::from_static("ngertiin_session=other");
+        runtime.stop_by_request(&other, true).await.unwrap();
+        assert_eq!(read_mode_preference(&home), bridge);
+        assert_eq!(runtime.preference(), bridge);
+        runtime.stop_by_request(&owner.cookie, true).await.unwrap();
+        let saved = read_mode_preference(&home);
+        assert_eq!(saved.mode, DesktopMode::ClientOnly);
+        assert_eq!(saved.bridge_local_files, Some(false));
+        assert!(!home.join(RESUME_PREFERENCE).exists());
+        assert!(!runtime.restore(&profile, owner.clone()).unwrap());
+
+        // Even a failed preference write must stop the running mode, report
+        // the failure and leave the independent resume flag disabled.
+        runtime.save_preference(&home, bridge).unwrap();
+        write_private(&home.join(RESUME_PREFERENCE), &true).unwrap();
+        fs::remove_file(home.join(MODE_PREFERENCE)).unwrap();
+        fs::create_dir(home.join(MODE_PREFERENCE)).unwrap();
+        assert!(runtime.stop_by_request(&owner.cookie, false).await.is_err());
+        assert_eq!(runtime.status(&owner.cookie).await.phase, Phase::Stopped);
+        assert!(!private_json::<bool>(&home.join(RESUME_PREFERENCE)).unwrap());
+        fs::remove_dir_all(profile).unwrap();
     }
 
     #[tokio::test]
@@ -1773,7 +1830,7 @@ mod tests {
         assert!(!runtime.needs_join(&home, &other, true).unwrap());
         other.user_id = "other".into();
         assert!(runtime.needs_join(&home, &other, true).is_err());
-        runtime.stop_by_request(&owner.cookie).await.unwrap();
+        runtime.stop_by_request(&owner.cookie, false).await.unwrap();
         assert_eq!(runtime.status(&owner.cookie).await.phase, Phase::Stopped);
         assert!(!runtime.needs_join(&home, &owner, true).unwrap());
         std::fs::remove_dir_all(profile).unwrap();

@@ -52,22 +52,33 @@ impl Owner {
             .clone()
             .filter(|s| s.cookie == self.session.cookie && !power::inactive(app))
     }
+    async fn availability(&self, app: &AppHandle) -> Option<worker::Availability> {
+        if self.mode == DesktopMode::ClientOnly {
+            return None;
+        }
+        let mut cache = self.probe.lock().await;
+        let scope = self.scope(app)?;
+        let device = self.device()?;
+        if let Some((at, ready)) = *cache
+            && at.elapsed() < Duration::from_secs(30)
+        {
+            return Some(ready);
+        }
+
+        // Only cache a completed probe. On timeout withdraw capabilities and
+        // let the next heartbeat retry, even after a previous success.
+        *cache = None;
+        let ready = worker::available(self.mode == DesktopMode::FullLocalRuntime)
+            .await
+            .ok()?;
+        if self.scope(app)? != scope || self.device()? != device {
+            return None;
+        }
+        *cache = Some((Instant::now(), ready));
+        Some(ready)
+    }
     pub async fn status(&self, app: &AppHandle, cua: &CuaControl) -> serde_json::Value {
-        let bound = self.mode != DesktopMode::ClientOnly
-            && self.scope(app).is_some()
-            && self.device().is_some();
-        let ready = if bound {
-            let mut cache = self.probe.lock().await;
-            if cache.is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(30)) {
-                *cache = Some((
-                    Instant::now(),
-                    worker::available(self.mode == DesktopMode::FullLocalRuntime).await,
-                ));
-            }
-            cache.map(|(_, ready)| ready).unwrap_or_default()
-        } else {
-            worker::Availability::default()
-        };
+        let ready = self.availability(app).await.unwrap_or_default();
         serde_json::json!({"native":ready.native && cua.shortcut().is_some(),"screen":ready.screen})
     }
 }

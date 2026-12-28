@@ -155,14 +155,7 @@ async fn echo_workspace_stream(
         .into_response()
 }
 
-#[tokio::test]
-async fn workspace_linked_files_match_the_authenticated_profile_and_revoke_on_logout() {
-    use crate::{local_runtime::LocalRuntime, workspace_local_files::FILES_PATH};
-
-    let (remote, _, stop) = fixture().await;
-    let home =
-        std::env::temp_dir().join(format!("ngertiin-workspace-files-{}", uuid::Uuid::new_v4()));
-    prepare_home(&home).unwrap();
+async fn workspace_gateway(home: &std::path::Path, remote: &Arc<Remote>) -> gateway::Gateway {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     drop(listener);
@@ -171,14 +164,84 @@ async fn workspace_linked_files_match_the_authenticated_profile_and_revoke_on_lo
         assets: home.join("web"),
         packaged: false,
     };
-    let mut session = DesktopSession::new(profile, paths, Log::new(&home, vec![])).unwrap();
+    let mut session = DesktopSession::new(profile, paths, Log::new(home, vec![])).unwrap();
     Arc::get_mut(&mut session).unwrap().remote = remote.clone();
+    gateway::start(session, None, home).await.unwrap()
+}
+
+#[tokio::test]
+async fn an_unavailable_account_can_only_turn_off_its_own_local_runtime() {
+    use crate::local_runtime::{DesktopMode, LocalRuntime, ModePreference, Session};
+
+    let (remote, _, stop) = fixture().await;
+    let home = std::env::temp_dir().join(format!("ngertiin-offline-{}", uuid::Uuid::new_v4()));
+    prepare_home(&home).unwrap();
+    let gateway = workspace_gateway(&home, &remote).await;
+    // This session was bound before the remote stopped accepting its cookie.
+    let bound = "ngertiin_session=expired";
+    let owner = Session {
+        client: remote.client.clone(),
+        origin: remote.origin.clone(),
+        cookie: bound.parse().unwrap(),
+        user_id: "owner".into(),
+    };
+    let dir = LocalRuntime::home(&home, &owner).unwrap();
+    let bridge = ModePreference {
+        mode: DesktopMode::DeviceBridge,
+        bridge_local_files: Some(false),
+    };
+    {
+        let mut runtime = gateway.local_runtime.lock().await;
+        runtime.restore(&home, owner).unwrap();
+        runtime.save_preference(&dir, bridge.clone()).unwrap();
+    }
+    let browser = reqwest::Client::builder().no_proxy().build().unwrap();
+    let switch = |cookie: &str, mode: &str, files: Option<bool>| {
+        browser
+            .post(format!(
+                "{}/_workspace/desktop-local-runtime",
+                gateway.origin
+            ))
+            .header("origin", &gateway.origin)
+            .header("x-ngertiin-desktop", &gateway.workspace_server_token)
+            .header("cookie", cookie)
+            .json(&json!({"action":"set_mode","mode":mode,"bridgeLocalFiles":files}))
+    };
+    for request in [
+        switch("ngertiin_session=unbound", "client_only", None),
+        switch(bound, "client_only", Some(true)),
+        switch(bound, "full_local_runtime", None),
+    ] {
+        assert_eq!(
+            request.send().await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(crate::local_runtime::read_mode_preference(&dir), bridge);
+    }
+    let result = switch(bound, "client_only", None).send().await.unwrap();
+    assert_eq!(result.status(), StatusCode::OK);
+    let saved = crate::local_runtime::read_mode_preference(&dir);
+    assert_eq!(saved.mode, DesktopMode::ClientOnly);
+    assert_eq!(saved.bridge_local_files, Some(false));
+    gateway.shutdown.cancel();
+    stop.cancel();
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+#[tokio::test]
+async fn workspace_linked_files_match_the_authenticated_profile_and_revoke_on_logout() {
+    use crate::{local_runtime::LocalRuntime, workspace_local_files::FILES_PATH};
+
+    let (remote, _, stop) = fixture().await;
+    let home =
+        std::env::temp_dir().join(format!("ngertiin-workspace-files-{}", uuid::Uuid::new_v4()));
+    prepare_home(&home).unwrap();
     for (account, bytes) in [("owner", "owner-data"), ("second", "second-data")] {
         let workspace = home.join(LocalRuntime::workspace_directory(&remote.origin, account));
         std::fs::create_dir_all(&workspace).unwrap();
         std::fs::write(workspace.join("sample.mp4"), bytes).unwrap();
     }
-    let gateway = gateway::start(session, None, &home).await.unwrap();
+    let gateway = workspace_gateway(&home, &remote).await;
     let browser = reqwest::Client::builder().no_proxy().build().unwrap();
     let prepare = |cookie: &str| {
         browser

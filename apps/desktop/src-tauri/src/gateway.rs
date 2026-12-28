@@ -1307,8 +1307,15 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
     }
     let mut runtime = state.local_runtime.lock().await;
     let status = runtime.status(&cookie).await;
+    // Switching an already bound session back to Thin Client may only
+    // withdraw capabilities. Do not depend on another /auth/me round trip
+    // to stop this computer when the account service is unreachable.
+    let local_opt_out = command.action == "set_mode"
+        && command.mode == Some(DesktopMode::ClientOnly)
+        && command.bridge_local_files != Some(true)
+        && runtime.owns_session(&cookie);
     // Invalidate an in-flight start even if this stop still needs to restore the owner.
-    if command.action == "stop" {
+    if command.action == "stop" || local_opt_out {
         runtime.generation = runtime.generation.wrapping_add(1);
     }
     match command.action.as_str() {
@@ -1319,7 +1326,9 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
             }
             return axum::Json(status).into_response();
         }
-        "stop" if !runtime.needs_restore(&cookie) => {
+        "stop" | "set_mode"
+            if local_opt_out || (command.action == "stop" && !runtime.needs_restore(&cookie)) =>
+        {
             let generation = runtime.generation;
             if runtime.active(&cookie)
                 && let Some(done) = runtime.begin_stop()
@@ -1331,7 +1340,14 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
                     return StatusCode::CONFLICT.into_response();
                 }
             }
-            if runtime.stop_by_request(&cookie).await.is_err() {
+            if runtime
+                .stop_by_request(
+                    &cookie,
+                    local_opt_out && command.bridge_local_files == Some(false),
+                )
+                .await
+                .is_err()
+            {
                 return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
             }
             let updated = runtime.status(&cookie).await;
@@ -1410,7 +1426,7 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
             return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
         };
         if command.action == "stop" {
-            if runtime.stop_by_request(&cookie).await.is_err() {
+            if runtime.stop_by_request(&cookie, false).await.is_err() {
                 return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
             }
             let updated = runtime.status(&cookie).await;

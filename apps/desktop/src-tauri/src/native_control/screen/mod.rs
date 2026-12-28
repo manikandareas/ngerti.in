@@ -167,7 +167,7 @@ struct Viewer {
 impl Viewer {
     async fn open(&mut self, guard: &Guard) -> Result<(Size, bool)> {
         let label = timeout(
-            Duration::from_secs(6),
+            super::worker::DISCOVERY_TIMEOUT,
             self.worker.exchange(b"screen".to_vec()),
         )
         .await??;

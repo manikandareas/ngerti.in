@@ -15,6 +15,7 @@ export function nativeDesktop(
   if (platform === 'darwin' || !control?.controlUrl || !control.controlToken) return
   const token = control.controlToken
   const origin = new URL(control.controlUrl)
+
   if (
     origin.protocol !== 'http:' ||
     origin.hostname !== '127.0.0.1' ||
@@ -26,18 +27,23 @@ export function nativeDesktop(
   let state: Availability = { native: false, screen: false }
   let timer: ReturnType<typeof setTimeout> | undefined
   let closed = false
+
   async function refresh() {
     const result = await fetch(new URL('/_desktop/native-status', origin), {
       headers: { 'x-ngertiin-child': token },
       redirect: 'error',
-      signal: AbortSignal.timeout(5500),
+      // Allow the native worker its bounded eight-second discovery window
+      // and time to reap it. The emergency stop uses a separate channel.
+      signal: AbortSignal.timeout(10_000),
     })
       .then(async (response) =>
         response.ok ? ((await response.json()) as Partial<Availability>) : null,
       )
       .catch(() => null)
+
     if (closed) return
     const next = { native: result?.native === true, screen: result?.screen === true }
+
     if (next.native !== state.native || next.screen !== state.screen) {
       state = next
       if (!next.screen) screen.invalidate()
@@ -48,7 +54,9 @@ export function nativeDesktop(
   }
   function socket(endpoint: string): SocketLike {
     const url = new URL(endpoint, origin)
+
     url.protocol = 'ws:'
+
     return new WebSocket(url, ['ngertiin.control.v1', `ngertiin.child.${token}`])
   }
   const screen = personalScreen(
@@ -56,7 +64,9 @@ export function nativeDesktop(
     () => state.screen && !closed,
     changed,
   )
+
   void refresh()
+
   return {
     screen,
     get ready() {

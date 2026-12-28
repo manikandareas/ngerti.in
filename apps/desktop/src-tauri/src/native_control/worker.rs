@@ -206,22 +206,20 @@ pub(super) struct Availability {
     pub screen: bool,
 }
 
-pub(super) async fn available(screen: bool) -> Availability {
-    let Ok(mut worker) = Worker::launch() else {
-        return Availability::default();
-    };
+// Cold AT-SPI and GStreamer discovery can require several seconds on a
+// busy host. This bound is only for startup, never for input or local stop.
+pub(super) const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(8);
+
+pub(super) async fn available(screen: bool) -> Result<Availability> {
+    let mut worker = Worker::launch()?;
     let command = if screen { "capabilities" } else { "probe" };
-    let probe = tokio::time::timeout(
-        Duration::from_secs(4),
+    let response = tokio::time::timeout(
+        DISCOVERY_TIMEOUT,
         worker.exchange(command.as_bytes().to_vec()),
     )
     .await;
-    if worker.finish().await.is_ok()
-        && let Ok(Ok(s)) = probe
-    {
-        return serde_json::from_str(&s).unwrap_or_default();
-    }
-    Availability::default()
+    worker.finish().await?;
+    Ok(serde_json::from_str(&response??)?)
 }
 
 #[cfg(test)]

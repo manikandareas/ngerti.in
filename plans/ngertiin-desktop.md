@@ -1,6 +1,8 @@
 # Ngertiin Desktop feature parity for Windows and Ubuntu
 
-**Implementation plan · 27 December 2026 · Baseline `dc2c3f21` · Proposed, no implementation started**
+**Implementation plan · 27 December 2026 · Baseline `dc2c3f21` · Private candidate verification**
+
+See the [reference and verification guide](ngertiin-desktop-verification.md) for the implementation decisions, Mac entry points and reproducible scenarios. This plan preserves the original proposed scope and baseline findings below. The private candidate record identifies the builds, actual test results, pending device checks and rollback pair. A checklist entry here does not certify a target.
 
 **Goal.** A user installs Ngertiin on Windows or Ubuntu, signs in to their existing server, and can work in the same three modes as on macOS. They can let a Bot use their computer, take control back immediately, and continue the same work after restarting. They do not need a source checkout, Rust, Bun or a system Node installation to launch the app.
 

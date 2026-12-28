@@ -26,11 +26,23 @@ export async function checkEditor(
         ),
       16_000,
     );
-  await evaluate("window.location.reload();return true;");
+  // WebKit can still execute scripts on the outgoing document during a
+  // reload. Wait for the signed-in team on the replacement page first.
+  await evaluate("window.__beforeCodeCheck=true;window.location.reload();return true;");
+  await until(
+    "the reloaded workspace action",
+    async () =>
+      evaluate(`
+    return !window.__beforeCodeCheck && document.readyState==="complete" &&
+      [...document.querySelectorAll("button")].some(b=>b.getClientRects().length &&
+         (b.ariaLabel==="Installed client · one@example.test" || b.title==="Installed client · one@example.test"));
+  `).catch(() => false),
+    25000,
+  );
   await click("Code", 'b.innerText.trim()==="Code"');
   await click(
     "checkout",
-    'b.title.startsWith(arguments[0]) && b.innerText.includes("Disposable project")',
+    'b.hasAttribute("data-code-task-key") && b.title.startsWith(arguments[0]) && b.innerText.includes("Disposable project")',
   );
   await click("workspace files", 'b.ariaLabel==="Open workspace files" && b.title===arguments[0]');
   await until("the checkout file action", async () =>

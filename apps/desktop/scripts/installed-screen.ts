@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { until } from "./installed-fixture";
 import { desktop, run } from "./toolchain";
@@ -20,6 +21,7 @@ export async function viewerScript() {
 export async function installedScreen(
   app: string,
   teamId: string,
+  home: string,
   execute: Execute,
   runAsync: Execute,
 ) {
@@ -69,6 +71,7 @@ export async function installedScreen(
       return result.ready;
     };
     await until("a decoded personal desktop in noVNC", () => check("state?.picture"), 25000);
+    if (!(await check("state.control === 'agent'"))) throw Error("Expected a read-only viewer.");
     const before = await execute("return window.installedDisplay.marker();");
     console.log("Observed the first frame in the installed viewer.");
     // Change actual pixels and wait for new RFB messages without copying
@@ -89,13 +92,93 @@ export async function installedScreen(
     console.log(
       "The installed personal screen decoded live Tight JPEG frames and confirmed takeover and handback.",
     );
+    const status = await runAsync("return (await window.ngertiinDesktop.controlStatus()).shortcut");
+    if (status !== "Ctrl+Shift+F9")
+      throw Error("Installed display failed at shortcut registration.");
+    if (
+      !(await runAsync(
+        `
+      window.otherViewer=window.installedDisplay.another();
+      return await window.otherViewer.open(arguments[0]);`,
+        teamId,
+      ))
+    )
+      throw Error("Installed display failed at second viewer.");
+    await run(answer, fixture);
+    const second = (test: string) => check(`window.otherViewer.state().picture && (${test})`);
+    await until(
+      "a second read-only viewer",
+      () => second("window.otherViewer.state().control==='agent'"),
+      25000,
+    );
+    await execute("window.installedDisplay.control('human')");
+    await until("first viewer control", () => check("state.control==='human'"), 8000);
+    await execute("window.otherViewer.control('human')");
+    await until(
+      "second viewer refused",
+      () => second("window.otherViewer.state().control==='busy' && state.control==='human'"),
+      8000,
+    );
+    await execute("window.installedDisplay.control('agent')");
+    await until("first viewer release", () => check("state.control==='agent'"), 8000);
+    await execute("window.otherViewer.control('human')");
+    await until(
+      "second viewer control",
+      () => second("window.otherViewer.state().control==='human'"),
+      8000,
+    );
+    console.log("Verified exclusive control and handoff between two live viewers.");
+    const observed = async () => {
+      const events = await readFile(join(home, "tauri.log"), "utf8");
+      return events.split("\n").filter((line) => {
+        if (!line.includes("desktop.cua.panic_stop")) return false;
+        try {
+          const item = JSON.parse(line);
+          return (
+            item.event === "desktop.cua.panic_stop" && JSON.parse(item.detail).was_active === true
+          );
+        } catch {
+          return false;
+        }
+      }).length;
+    };
+    const initial = await observed();
+    await run(
+      windows
+        ? [
+            "powershell.exe",
+            "-NoProfile",
+            "-NonInteractive",
+            "-STA",
+            "-File",
+            join(fixture, "stop-screen.ps1"),
+          ]
+        : ["bash", join(fixture, "stop-screen.sh")],
+      fixture,
+    );
+    await until(
+      "the registered stop from a different foreground window",
+      async () => (await observed()) === initial + 1,
+      6000,
+    );
+    await until(
+      "both stopped viewers",
+      async () =>
+        Boolean(
+          await execute(
+            `return window.installedDisplay.state().closed && window.otherViewer.state().closed`,
+          ),
+        ),
+      12000,
+    );
+    console.log("Verified the registered stop outside the app closed both viewers.");
     if (!h264)
       throw new Error(
         "Check the system H.264 WebCodecs decoder for compatibility with Mac desktops.",
       );
   } finally {
     await execute(
-      `document.getElementById("motion-proof")?.remove();window.installedDisplay.close();`,
+      `document.getElementById("motion-proof")?.remove();window.otherViewer?.close();delete window.otherViewer;window.installedDisplay.close();`,
     );
   }
 }

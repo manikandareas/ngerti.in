@@ -5,7 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { packagedApp } from "./install-package";
 import { checkRemoteBox } from "./installed-box";
 import { checkCli } from "./installed-cli";
-import { checkDownload } from "./installed-download";
+import { checkDownload, checkLinkedFiles } from "./installed-download";
 import { checkEditor } from "./installed-editor";
 import { backend, freePort, stopChild, until } from "./installed-fixture";
 import { checkRuntimeLifetime } from "./installed-lifetime";
@@ -15,7 +15,7 @@ import { checkPreviousService } from "./installed-peer";
 import { checkTasks } from "./installed-project";
 import { installedScreen } from "./installed-screen";
 import { checkSessions } from "./installed-sessions";
-import { linuxShell } from "./installed-shell";
+import { linuxShell, windowsShell } from "./installed-shell";
 import { afterShutdown, checkUpgrade } from "./installed-upgrade";
 import { checkVoice } from "./installed-voice";
 import { runner, verifiedCandidate } from "./preview-exchange";
@@ -424,7 +424,29 @@ async function checkWebview(app: string, fixture: Fixture, previousService = fal
       evaluate,
       actions: (actions: unknown[]) => rpc(`${path}/actions`, { actions }),
       runAsync,
-      close: () => rpc(path, undefined, "DELETE"),
+      close: async () => {
+        // Closing a window can intentionally leave the tray app running.
+        // Exercise Quit before releasing the WebKit session and its driver.
+        if (process.platform === "linux" && process.env.NGERTIIN_TEST_SHELL === "1") {
+          const stops = async () =>
+            (await readFile(join(fixture.home, "tauri.log"), "utf8"))
+              .split("\n")
+              .filter((line) => line.includes('"desktop.stopped"')).length;
+          const before = await stops();
+          await run(
+            ["bash", join(desktop, "tests/native/linux-window.sh"), program, "quit", fixture.home],
+            desktop,
+          );
+          await until("the installed Quit action", async () => (await stops()) === before + 1);
+          await afterShutdown(fixture.gateway);
+          await rpc(path, undefined, "DELETE").catch((err) => {
+            if (!(err instanceof Error && /invalid session id|no such window/.test(err.message)))
+              throw err;
+          });
+          return;
+        }
+        await rpc(path, undefined, "DELETE");
+      },
     };
   }
   const checkFactor = await enrollFactor(fixture);
@@ -456,7 +478,7 @@ async function checkWebview(app: string, fixture: Fixture, previousService = fal
       // payloads, paths, OS error messages or native observations.
       const stage =
         err instanceof Error &&
-        /^(Installed [a-z]+ failed at [a-zA-Z -]+\.|Task browser failed at [a-zA-Z -]+\.|The installed tunnel failed the [a-z_-]+ check\.|Timed out waiting for the [A-Za-z -]+ action\.)$/.test(
+        /^(Installed [a-z]+ failed at [a-zA-Z -]+\.|Task browser failed at [a-zA-Z -]+\.|The installed tunnel failed the [a-z_-]+ check\.|Timed out waiting for (?:the [A-Za-z -]+ action|Thin client in Settings)\.|Workspace (GET|POST|PATCH) (retention|retention-preview) returned \d{3} \([a-z_ ]+\)\.)$/.test(
           err.message,
         )
           ? err.message
@@ -501,6 +523,7 @@ async function checkWebview(app: string, fixture: Fixture, previousService = fal
     }
     await verifyIcon(first, false);
     await shell?.(first, teamId);
+    if (windows) await independently("Windows shell", () => windowsShell(app, first, teamId));
     await independently("remote Box", () =>
       checkRemoteBox(folder, teamId, fixture.testTunnel, first.evaluate, first.runAsync),
     );
@@ -618,7 +641,7 @@ echo 'Created preview'
     };
     const conversation = await readFile(join(desktop, "tests/native/conversation.mjs"), "utf8");
     let sid: string | undefined;
-    const exercise = async (scenario: string) => {
+    const exercise = async (scenario: string, task?: string) => {
       const result = await first.runAsync(
         `
         ${conversation}
@@ -628,10 +651,10 @@ echo 'Created preview'
       `,
         teamId,
         scenario,
-        sid ?? null,
+        task ?? sid ?? null,
       );
       if (!result?.ok) throw Error(`Installed ${scenario} failed at ${result?.stage}.`);
-      if (result.sid) sid = result.sid;
+      if (!task && result.sid) sid = result.sid;
       if (
         scenario === "stop" &&
         (await readFile(join(bin, ".test-cancelled"), "utf8")) !== "cancelled"
@@ -667,12 +690,22 @@ echo 'Created preview'
         const projectId = await checkProject(false);
         if (cycle === 0)
           reopenTasks = await checkTasks(first.runAsync, teamId, project, projectId, browser);
-        else checkout = await reopenTasks?.();
+        else if (reopenTasks) {
+          const reopened = await reopenTasks();
+          checkout = reopened.path;
+          await independently("retention", async () => {
+            const restored = await reopened.retention();
+            if (windows) {
+              await exercise("restart", restored);
+              console.log("Verified native session resume in the re-created checkout.");
+            }
+          });
+        }
       });
       if (cycle === 0) await tunnel("full");
       if (cycle === 0)
         await independently("personal screen", () =>
-          installedScreen(app, teamId, first.evaluate, first.runAsync),
+          installedScreen(app, teamId, fixture.home, first.evaluate, first.runAsync),
         );
       if (cycle === 1 && !failed.has("conversation") && !failed.has("projects")) {
         const workspace = await readFile(join(desktop, "tests/native/workspace.mjs"), "utf8");
@@ -687,10 +720,8 @@ return await window.testWorkspace(arguments[0]);`,
         );
       }
       const editPath = checkout;
-      if (editPath) {
-        await independently("Code editor", () => checkEditor(first, editPath));
-        await independently("voice", () => checkVoice(app, first));
-      }
+      if (editPath) await independently("Code editor", () => checkEditor(first, editPath));
+      if (cycle === 1) await independently("voice", () => checkVoice(app, first));
       await first.mode("client_only");
     }
     await independently("standalone CLI", () =>
@@ -704,7 +735,9 @@ return await window.testWorkspace(arguments[0]);`,
     );
     await first.mode("client_only");
     await first.mode("device_bridge");
+    const checkOldLink = await checkLinkedFiles(first.runAsync, fixture, teamId);
     await first.login("two@example.test");
+    await checkOldLink();
     await checkSwitched?.();
     await first.mode();
     await first.success("/auth/sessions/current", "DELETE");

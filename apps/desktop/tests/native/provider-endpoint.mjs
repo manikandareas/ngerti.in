@@ -60,6 +60,27 @@ export async function endpoint(launch, env, context) {
       reached.add("model");
       if (matched) {
         reached.add("turn");
+        if (provider === "muse-code" && turn.issued && turn.kind === "allow") {
+          // Only classify the latest native result. Never log request data,
+          // host paths, provider output or environment variables.
+          const output = Array.isArray(data.input)
+            ? data.input.findLast((item) => item.type === "function_call_output")
+            : null;
+          if (output) {
+            reached.add("tool-result");
+            const result = JSON.stringify(output.output);
+            for (const [tag, pattern] of [
+              ["exit-zero", /exit(?:ed with)?(?:_| )?code.?.?\s*0/i],
+              ["permission", /denied|cancelled|declined|rejected|permission/i],
+              ["missing", /not found|cannot find|no such|not recognized|os error 2\b/i],
+              ["shell", /bash|powershell|wsl/i],
+              ["working-directory", /workdir|workspace|directory/i],
+              ["unsupported", /not supported|unavailable|unsupported/i],
+              ["invalid", /invalid|malformed/i],
+            ])
+              if (pattern.test(result)) reached.add(tag);
+          }
+        }
         turn.attached ||= body.includes(uri);
         if (turn.kind === "pending") {
           const active = turn;

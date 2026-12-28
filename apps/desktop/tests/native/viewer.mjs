@@ -99,73 +99,79 @@ async function decode() {
   }
 }
 
-let stream;
-async function open(teamId, box = false) {
-  const { devices } = await window.api.boxListDevices({ teamId });
-  const device = devices.find((item) => item.online && !!item.box === box && item.desktopRuntimeId);
-  if (!device) return false;
-  const sessionId = `runtime/${device.desktopRuntimeId}`;
-  const { display } = await window.api.openSessionDesktop(teamId, sessionId);
-  if (display !== (box ? 7 : 0)) throw new Error("Unexpected desktop source.");
-  const target = mount();
-  const channel = new IpcVncChannel(crypto.randomUUID()).open({ teamId, sessionId, display });
-  const view = new RFB(target, channel, { shared: true });
-  view.viewOnly = true;
-  view.scaleViewport = true;
-  const current = { channel, view, target };
-  const stats = { control: "agent", closed: false, picture: false, updates: 0 };
-  stream = { ...current, stats };
-  const message = channel.onmessage;
-  channel.onmessage = function (e) {
-    stats.updates++;
-    message.call(this, e);
-  };
-  channel.oncontrol = (owner) => {
-    stats.control = owner;
-    view.viewOnly = owner !== "human";
-  };
-  view.addEventListener("connect", () => {
-    awaitDesktopPicture(
-      target,
-      channel,
-      () => {
-        const canvas = target.querySelector("canvas");
-        stats.picture = canvas.width > 0 && canvas.height > 0;
-      },
-      () => {
-        stats.failed = true;
-      },
+function createViewer() {
+  let stream;
+  async function open(teamId, box = false) {
+    const { devices } = await window.api.boxListDevices({ teamId });
+    const device = devices.find(
+      (item) => item.online && !!item.box === box && item.desktopRuntimeId,
     );
-  });
-  view.addEventListener("disconnect", () => {
-    stats.closed = true;
-  });
-  return true;
-}
+    if (!device) return false;
+    const sessionId = `runtime/${device.desktopRuntimeId}`;
+    const { display } = await window.api.openSessionDesktop(teamId, sessionId);
+    if (display !== (box ? 7 : 0)) throw new Error("Unexpected desktop source.");
+    const target = mount();
+    const channel = new IpcVncChannel(crypto.randomUUID()).open({ teamId, sessionId, display });
+    const view = new RFB(target, channel, { shared: true });
+    view.viewOnly = true;
+    view.scaleViewport = true;
+    const current = { channel, view, target };
+    const stats = { control: "agent", closed: false, picture: false, updates: 0 };
+    stream = { ...current, stats };
+    const message = channel.onmessage;
+    channel.onmessage = function (e) {
+      stats.updates++;
+      message.call(this, e);
+    };
+    channel.oncontrol = (owner) => {
+      stats.control = owner;
+      view.viewOnly = owner !== "human";
+    };
+    view.addEventListener("connect", () => {
+      awaitDesktopPicture(
+        target,
+        channel,
+        () => {
+          const canvas = target.querySelector("canvas");
+          stats.picture = canvas.width > 0 && canvas.height > 0;
+        },
+        () => {
+          stats.failed = true;
+        },
+      );
+    });
+    view.addEventListener("disconnect", () => {
+      stats.closed = true;
+    });
+    return true;
+  }
 
-window.installedDisplay = {
-  decode: () => decode().catch(() => false),
-  open,
-  state: () => stream?.stats,
-  marker: () => {
-    const canvas = stream.target.querySelector("canvas");
-    const sample = document.createElement("canvas");
-    sample.width = 200;
-    sample.height = 145;
-    const ctx = sample.getContext("2d");
-    ctx.drawImage(canvas, 0, 0, 200, 145);
-    const data = ctx.getImageData(0, 0, 200, 145).data;
-    let count = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i] > 186 && data[i + 1] < 78 && data[i + 2] > 184) count++;
-    }
-    return count;
-  },
-  control: (owner) => stream.channel.control(owner),
-  point: () => stream.channel.send(new Uint8Array([5, 0, 0, 44, 0, 66])),
-  close: () => {
-    stream?.view.disconnect();
-    stream?.channel.close();
-    stream?.target.remove();
-  },
-};
+  return {
+    another: createViewer,
+    decode: () => decode().catch(() => false),
+    open,
+    state: () => stream?.stats,
+    marker: () => {
+      const canvas = stream.target.querySelector("canvas");
+      const sample = document.createElement("canvas");
+      sample.width = 200;
+      sample.height = 145;
+      const ctx = sample.getContext("2d");
+      ctx.drawImage(canvas, 0, 0, 200, 145);
+      const data = ctx.getImageData(0, 0, 200, 145).data;
+      let count = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] > 186 && data[i + 1] < 78 && data[i + 2] > 184) count++;
+      }
+      return count;
+    },
+    control: (owner) => stream.channel.control(owner),
+    point: () => stream.channel.send(new Uint8Array([5, 0, 0, 44, 0, 66])),
+    close: () => {
+      stream?.view.disconnect();
+      stream?.channel.close();
+      stream?.target.remove();
+    },
+  };
+}
+window.installedDisplay = createViewer();

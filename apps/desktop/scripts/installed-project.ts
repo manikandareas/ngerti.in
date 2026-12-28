@@ -205,19 +205,22 @@ return await window.testTerminal(...Array.from(arguments).slice(0,3));`,
   return async () => {
     if ((await get(base)).text !== edit.text || (await get(other.base)).text !== draft)
       throw Error("Restart changed a task checkout.");
-    const clean = await create();
-    if ([task.binding.path, other.binding.path].includes(clean.binding.path))
-      throw Error("Cleanup requires an independent checkout.");
-    await checkRetention(request, clean, other);
-    if (
-      (await get(clean.base)).text !== original.text ||
-      (await get(base)).text !== edit.text ||
-      (await get(other.base)).text !== draft
-    )
-      throw Error("Retention changed an unrelated task or the restored base.");
+    const retention = async () => {
+      const clean = await create();
+      if ([task.binding.path, other.binding.path].includes(clean.binding.path))
+        throw Error("Cleanup requires an independent checkout.");
+      await checkRetention(request, clean, other);
+      if (
+        (await get(clean.base)).text !== original.text ||
+        (await get(base)).text !== edit.text ||
+        (await get(other.base)).text !== draft
+      )
+        throw Error("Retention changed an unrelated task or the restored base.");
+      return clean.sid;
+    };
     console.log(
       "The restarted host reopened both tasks with committed and uncommitted work intact.",
     );
-    return task.binding.path;
+    return { path: task.binding.path, retention };
   };
 }

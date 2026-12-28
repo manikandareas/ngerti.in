@@ -45,6 +45,11 @@ window.__testStep = 5;
   };
   window.__testStep = 6;
   await mode();
+  window.__testScope = [id, teamId];
+  const signal = async (step) => {
+    window.__testStep = step;
+    await wait(() => window.__testAck === step);
+  };
   let sid;
   let previous;
   for (let cycle = 0; cycle < 2; cycle++) {
@@ -56,6 +61,8 @@ window.__testStep = 5;
     const { deviceId } = await localRuntime("status");
     if (!deviceId || (previous && previous !== deviceId)) throw Error();
     previous = deviceId;
+    await signal(61 + cycle);
+    window.__testStep = base + 1;
     const profile = `local_${id}_${deviceId}_opencode`;
     for (const scenario of cycle === 0
       ? ["stream", "stop", "deny", "allow", "dm", "group"]
@@ -68,7 +75,27 @@ window.__testStep = 5;
     window.__testStep = base + 9;
     await mode("client_only");
   }
-  window.__testStep = 99;
+  // One-way stage markers keep account and viewer tickets in the webview.
+  window.__testStep = 70;
+  if (!(await window.__testViewer)) throw Error();
+  const viewer = window.installedDisplay;
+  const decoded = await viewer.decode();
+  await signal(71);
+  await wait(() => viewer.open(teamId, true));
+  try {
+    await wait(() => viewer.state().picture && viewer.marker() > 8000);
+    if (viewer.state().control !== "agent") throw Error();
+    viewer.control("human");
+    await wait(() => viewer.state().control === "human");
+    viewer.point();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    await signal(72);
+  } finally {
+    viewer.close();
+  }
+  await signal(73);
+  // A system lacking H.264 must still be able to view other RFB encodings.
+  window.__testStep = decoded ? 99 : 98;
 })().catch(() => {
   window.__testStep = 100;
 });

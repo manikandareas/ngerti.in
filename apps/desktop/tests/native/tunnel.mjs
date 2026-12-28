@@ -33,25 +33,26 @@ if (process.env.NGERTIIN_TEST_AUDIO === "1") {
     )
       return new Response(null, { status: 403 });
     const file = body.get("file");
-    if (
-      !(file instanceof File) ||
-      !file.type.startsWith("audio/") ||
-      !/^dictation\.(webm|ogg|wav|mp4)$/.test(file.name) ||
-      file.size < 512 ||
-      file.size > 512_000
-    )
+    if (!(file instanceof File) || file.size < 512 || file.size > 512_000)
       return new Response(null, { status: 422 });
-    const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-    const format = Buffer.from(head).toString("latin1");
-    if (
-      !(
-        format.startsWith("RIFF") ||
-        format.startsWith("OggS") ||
-        format.includes("ftyp") ||
-        (head[0] === 0x1a && head[1] === 0x45)
-      )
-    )
-      return new Response(null, { status: 422 });
+    // Bun infers the multipart File type from the filename. WebM and MP4
+    // containers can carry audio only and still arrive with a video MIME.
+    const head = Buffer.from(await file.slice(0, 12).arrayBuffer());
+    const format = head.toString("latin1");
+    const mime = file.type.split(";")[0];
+    const valid =
+      (file.name === "dictation.wav" &&
+        ["audio/x-wav", "audio/wav"].includes(mime) &&
+        format.startsWith("RIFF") &&
+        format.endsWith("WAVE")) ||
+      (file.name === "dictation.ogg" && mime === "audio/ogg" && format.startsWith("OggS")) ||
+      (file.name === "dictation.mp4" &&
+        ["audio/mp4", "video/mp4"].includes(mime) &&
+        format.slice(4, 8) === "ftyp") ||
+      (file.name === "dictation.webm" &&
+        ["audio/webm", "video/webm"].includes(mime) &&
+        head.readUInt32BE(0) === 0x1a45dfa3);
+    if (!valid) return new Response(null, { status: 422 });
     received++;
     return Response.json({ text: `Desktop sample ${received} accepted`, language: "english" });
   }, send);
@@ -75,6 +76,14 @@ async function probe({ step, userId, deviceId, teamId, unavailable, name, downlo
   const { dispatchLocalUpload } = await import(`${devices}upload.ts`);
   const { ObjectId } = createRequire(join(process.cwd(), "package.json"))("mongodb");
   const presence = runtimePresenceStore();
+  if (step === "harness" && !deviceId && process.env.NGERTIIN_TEST_BOX === "synthetic") {
+    // The native WebKit probe owns exactly one test computer. Keep its
+    // machine-derived identifier inside the application and isolated API.
+    const { listAgentDevicesForUser } = await import(`${devices}store.ts`);
+    const registered = await listAgentDevicesForUser(userId);
+    check(registered.length === 1 && !registered[0].box);
+    deviceId = registered[0].deviceId;
+  }
   const owner = await getAgentDevice(userId, deviceId);
   check(
     owner && !owner.box && owner.userId === userId && (await isActiveTeamMember(userId, teamId)),

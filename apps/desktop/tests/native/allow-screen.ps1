@@ -15,6 +15,8 @@ public static class DisplayPrompt {
     public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
     [DllImport("user32.dll")]
     public static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll", ExactSpelling = true)]
+    public static extern bool PostMessageW(IntPtr hwnd, uint msg, UIntPtr button, IntPtr unused);
 }
 '@
 Add-Type -AssemblyName UIAutomationClient
@@ -36,8 +38,13 @@ do {
         $dialog = $element::FromHandle($handle)
         $button = $dialog.FindFirst($scope::Descendants, $allow)
         if ($button -and $button.Current.IsEnabled -and $button.Current.ProcessId -eq $owner.Id) {
-            $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-            exit 0
+            # TaskDialog may expose the named label as a Text node with no
+            # InvokePattern. Address the verified dialog directly using its
+            # TDM_CLICK_BUTTON message and prompt.rs's one-shot IDOK button.
+            if ([DisplayPrompt]::PostMessageW($handle, 1126, [UIntPtr]::new([uint32]1), [IntPtr]::Zero)) {
+                exit 0
+            }
+            throw "The one-shot display choice could not be delivered."
         }
     }
     Start-Sleep -Milliseconds 200

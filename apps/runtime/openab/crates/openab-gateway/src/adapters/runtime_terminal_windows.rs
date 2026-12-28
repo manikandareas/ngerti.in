@@ -17,7 +17,10 @@ use std::{
     },
     path::{Component, Path, PathBuf, Prefix},
     ptr::{null, null_mut},
-    sync::Arc,
+    sync::{
+        atomic::{AtomicU64, Ordering as AtomicOrdering},
+        Arc,
+    },
     time::{Duration as StdDuration, Instant as StdInstant},
 };
 use windows_sys::Win32::{
@@ -393,11 +396,12 @@ pub(super) fn start(
     let (read_in, mut input) = pipe()?;
     let (mut reader, write_out) = pipe()?;
     let mut handle = 0;
+    let initial = (size(&params["rows"], 24), size(&params["cols"], 80));
     // SAFETY: both pipe ends are live, synchronous handles. The console
     // obtains its own references. Keeping write_out would prevent EOF.
     let result = unsafe {
         CreatePseudoConsole(
-            dimensions(size(&params["rows"], 24), size(&params["cols"], 80)),
+            dimensions(initial.0, initial.1),
             read_in.as_raw_handle(),
             write_out.as_raw_handle(),
             0,
@@ -412,6 +416,9 @@ pub(super) fn start(
     let console = Arc::new(Console(handle));
     // Closing ConPTY can flush output synchronously on older Windows builds.
     // Even after a reader detaches, keep draining until the console signals EOF.
+    let clock = StdInstant::now();
+    let last_frame = Arc::new(AtomicU64::new(0));
+    let output_clock = last_frame.clone();
     let (send_data, mut data) = mpsc::channel(8);
     tokio::task::spawn_blocking(move || {
         let mut buf = [0; 4096];
@@ -420,6 +427,7 @@ pub(super) fn start(
             match reader.read(&mut buf) {
                 Ok(0) => break,
                 Ok(n) => {
+                    output_clock.store(clock.elapsed().as_millis() as u64, AtomicOrdering::Relaxed);
                     if listening {
                         listening = send_data.blocking_send(buf[..n].to_vec()).is_ok()
                     }
@@ -443,15 +451,31 @@ pub(super) fn start(
     tokio::task::spawn_blocking(move || {
         let mut ready = StdInstant::now() + StdDuration::from_millis(350);
         let mut last_input: Option<StdInstant> = None;
-        while let Some(command) = writes.blocking_recv() {
+        let mut current = initial;
+        let mut pending = None;
+        while let Some(command) = pending.take().or_else(|| writes.blocking_recv()) {
             if writes.is_closed() {
                 break;
             }
             match command {
                 PtyCommand::Input(text) => {
-                    let now = StdInstant::now();
-                    if now < ready {
-                        std::thread::sleep(ready - now);
+                    if last_input.is_none() {
+                        // A resize may redraw in multiple bursts. Give the
+                        // shell time to restore its input mode after the last
+                        // redraw, with a hard bound for streaming output.
+                        let limit = ready + StdDuration::from_millis(400);
+                        loop {
+                            let frame = clock
+                                + StdDuration::from_millis(
+                                    last_frame.load(AtomicOrdering::Relaxed),
+                                );
+                            let until = ready.max(frame + StdDuration::from_millis(90)).min(limit);
+                            let Some(delay) = until.checked_duration_since(StdInstant::now())
+                            else {
+                                break;
+                            };
+                            std::thread::sleep(delay);
+                        }
                     }
                     if writes.is_closed() {
                         break;
@@ -477,7 +501,22 @@ pub(super) fn start(
                     }
                     last_input = Some(StdInstant::now());
                 }
-                PtyCommand::Resize { rows, cols } => {
+                PtyCommand::Resize { mut rows, mut cols } => {
+                    // An interactive drag can queue many intermediate sizes.
+                    // Coalesce only consecutive resizes, stopping at the first
+                    // keyboard event so a later resize never overtakes it.
+                    std::thread::sleep(StdDuration::from_millis(25));
+                    while let Ok(next) = writes.try_recv() {
+                        if let PtyCommand::Resize { rows: r, cols: c } = next {
+                            (rows, cols) = (r, c);
+                        } else {
+                            pending = Some(next);
+                            break;
+                        }
+                    }
+                    if (rows, cols) == current {
+                        continue;
+                    }
                     let Some(pty) = control.upgrade() else {
                         break;
                     };
@@ -488,7 +527,8 @@ pub(super) fn start(
                     assert!(hr >= 0, "ResizePseudoConsole returned {hr:#x}");
                     // A transient resize failure must not end a shell.
                     if hr >= 0 {
-                        ready = ready.max(StdInstant::now() + StdDuration::from_millis(180));
+                        current = (rows, cols);
+                        ready = ready.max(StdInstant::now() + StdDuration::from_millis(300));
                         last_input = None;
                     }
                 }
@@ -687,7 +727,7 @@ mod tests {
         let _serial = super::super::super::runtime_login::TEST_GUARD.lock().await;
         // Input immediately after resize used to intermittently drop a key.
         // Exercise independent console processes, not a retry after failure.
-        for count in 0..16 {
+        for count in 0..32 {
             resized_shell(count).await;
         }
     }
@@ -754,7 +794,8 @@ mod tests {
             ["frame"]["sequence"]
             .clone();
         reader.request("/ack", &params, next.clone()).unwrap();
-        params["data"] = json!("printf 'Hello 世界' > written.txt; sleep 45\r");
+        params["data"] =
+            json!("printf 'Hello 世界' > written.txt; stty size > size.txt; sleep 45\r");
         reader.request("/input", &params, next.clone()).unwrap();
         // Consume and acknowledge echo and prompt frames while the shell
         // runs. An unacknowledged reader deliberately stalls after eight frames.
@@ -788,6 +829,14 @@ mod tests {
                 params["sequence"] = frame["sequence"].clone();
                 reader.request("/ack", &params, next.clone()).unwrap();
             }
+        }
+        let expected = format!("{} {}", params["rows"], params["cols"]);
+        while !fs::read_to_string(root.join("size.txt")).is_ok_and(|v| v.trim() == expected) {
+            assert!(
+                tokio::time::Instant::now() < deadline,
+                "Shell did not observe final size {expected}"
+            );
+            tokio::time::sleep(Duration::from_millis(50)).await;
         }
         tokio::time::sleep(Duration::from_millis(350)).await;
         params["data"] = json!("\u{3}");

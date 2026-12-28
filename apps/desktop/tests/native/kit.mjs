@@ -37,9 +37,12 @@ const inputs = new Set([
   ...[
     "allow-screen.ps1",
     "allow-screen.sh",
+    "stop-screen.ps1",
+    "stop-screen.sh",
     "conversation.mjs",
     "linux-shell.py",
-    "microphone.sh",
+    "windows-shell.ps1",
+    "linux-window.sh",
     "test-audio.sh",
     "offline-acp.mjs",
     "previous-host.mjs",

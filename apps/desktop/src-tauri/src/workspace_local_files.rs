@@ -120,6 +120,12 @@ fn locate(profile: &Path, workspace: &Path, input: &str) -> Option<(LocalFile, F
     }
     let base = profile.canonicalize().ok()?;
     let root = base.join(workspace);
+    // Desktop and project links can carry drive paths with forward slashes.
+    // Normalize before comparing the requested spelling with the handle path.
+    #[cfg(windows)]
+    let native = input.replace('/', "\\");
+    #[cfg(windows)]
+    let input = native.as_str();
     let input = Path::new(input);
     let requested = match input.strip_prefix("/workspace") {
         Ok(relative) => root.join(relative),
@@ -453,6 +459,25 @@ mod tests {
         }
         let base = fixture.0.canonicalize().unwrap();
         assert!(open_beneath(&base, &root.join("escape.txt")).is_err());
+    }
+
+    #[test]
+    fn resolves_nested_unicode_links_with_portable_separators() {
+        let fixture = Fixture::new();
+        let root = Path::new("account/workspace");
+        let file = fixture.0.join(root).join("Check 日本").join("file 雪.txt");
+        fs::create_dir(file.parent().unwrap()).unwrap();
+        fs::write(&file, "sample").unwrap();
+        #[cfg(windows)]
+        let path = dunce::canonicalize(&file).unwrap();
+        #[cfg(unix)]
+        let path = file.canonicalize().unwrap();
+        let absolute = path.to_string_lossy().replace('\\', "/");
+        for link in [absolute.as_str(), "/workspace/Check 日本/file 雪.txt"] {
+            let (chosen, _, size) = locate(&fixture.0, root, link).unwrap();
+            assert_eq!(chosen.name, "file 雪.txt");
+            assert_eq!(size, 6);
+        }
     }
 
     #[test]

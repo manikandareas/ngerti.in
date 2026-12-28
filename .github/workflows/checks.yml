@@ -245,10 +245,13 @@ jobs:
         run: |
           node --experimental-strip-types --test --test-name-pattern="Git for Windows|bundled fixed programs" host/main/local-runtime/config.test.ts host/main/local-runtime/shell-guard.test.ts
           cargo test --manifest-path ../runtime/openab/Cargo.toml --locked -p openab-gateway --lib --no-default-features runtime_job::tests::windows_
-      - name: Exercise the native interactive terminal transport
+      - name: Exercise checkout release and the native interactive terminal transport
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         working-directory: apps/runtime/openab
-        run: cargo test --locked -p openab-gateway --lib --no-default-features runtime_terminal
+        run: |
+          cargo test --locked -p openab-gateway -p openab-core --lib --no-default-features checkout_release
+          cargo test --locked -p openab-core --no-default-features --test acp_idle_sweep
+          cargo test --locked -p openab-gateway --lib --no-default-features runtime_terminal
 
   # Trusted candidate pushes only. The previous revision is pinned in this
   # workflow. No tag, release, deployment or signing key is involved.

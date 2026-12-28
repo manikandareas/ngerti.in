@@ -13,11 +13,17 @@ fn main() -> anyhow::Result<()> {
         serde_json::from_slice(&std::fs::read(home.join("profile.json"))?)?;
     let origin = url::Url::parse(profile["serverOrigin"].as_str().context("No test API")?)?;
     ensure!(origin.host_str() == Some("127.0.0.1") && origin.scheme() == "https");
+    use sha2::{Digest, Sha256};
+    let viewer = std::fs::read_to_string(home.join("viewer.js"))?;
+    ensure!(
+        format!("{:x}", Sha256::digest(viewer.as_bytes()))
+            == std::env::var("NGERTIIN_TEST_VIEWER_DIGEST")?
+    );
     let port = profile["uiPort"].as_u64().context("No test gateway")?;
     ngertiin_desktop_lib::run_ui(move |app| {
         let app = app.clone();
         std::thread::spawn(move || {
-            if exercise(&app, port).is_ok() {
+            if exercise(&app, port, &viewer).is_ok() {
                 println!("webkit.passed");
             } else {
                 println!("webkit.failed");
@@ -29,7 +35,7 @@ fn main() -> anyhow::Result<()> {
 }
 
 #[cfg(all(debug_assertions, unix))]
-fn exercise(app: &tauri::AppHandle, port: u64) -> anyhow::Result<()> {
+fn exercise(app: &tauri::AppHandle, port: u64, viewer: &str) -> anyhow::Result<()> {
     use anyhow::{Context, ensure};
     use std::time::{Duration, Instant};
     use tauri::Manager;
@@ -65,6 +71,20 @@ fn exercise(app: &tauri::AppHandle, port: u64) -> anyhow::Result<()> {
         }
         ensure!((1..=100).contains(&step));
         progress = step;
+        if step == 61 {
+            let (tx, rx) = std::sync::mpsc::channel();
+            window.eval_with_callback("window.__testScope", move |value| {
+                let _ = tx.send(serde_json::from_str::<[String; 2]>(&value));
+            })?;
+            let ids = rx.recv_timeout(Duration::from_secs(5))??;
+            ensure!(
+                ids.iter()
+                    .all(|id| id.len() == 24 && id.bytes().all(|b| b.is_ascii_hexdigit()))
+            );
+            // Private pipe to the isolated API. This line is never relayed
+            // to the CI log, and the input channel accepts only a fixed ack.
+            println!("webkit.scope.{}.{}", ids[0], ids[1]);
+        }
         println!("webkit.step.{step}");
         match step {
             1 if !sent => {
@@ -79,12 +99,21 @@ fn exercise(app: &tauri::AppHandle, port: u64) -> anyhow::Result<()> {
                 window.eval(format!("window.__testVerify('{code}')"))?;
                 logged_in = true;
             }
-            1 if logged_in => window.eval(concat!(
-                include_str!("../../tests/native/conversation.mjs"),
-                "\n",
-                include_str!("../../tests/native/webkit.mjs")
-            ))?,
-            99 => return Ok(()),
+            1 if logged_in => {
+                window.eval(format!("window.__testViewer=(async()=>{{\n{viewer}\nreturn true;\n}})().catch(()=>false);void 0;"))?;
+                window.eval(concat!(
+                    include_str!("../../tests/native/conversation.mjs"),
+                    "\n",
+                    include_str!("../../tests/native/webkit.mjs")
+                ))?;
+            }
+            61 | 62 | 71..=73 => {
+                let mut ack = String::new();
+                std::io::stdin().read_line(&mut ack)?;
+                ensure!(ack.trim() == "ok");
+                window.eval(format!("window.__testAck={step}"))?;
+            }
+            98 | 99 => return Ok(()),
             100 => anyhow::bail!("The webview rejected a test step."),
             _ => {}
         }

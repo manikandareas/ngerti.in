@@ -73,7 +73,7 @@ export function requestedAction(launch, turn, data) {
       "exec_command",
       { cmd: command, workdir: workspace, sandbox_permissions, justification: description },
     ],
-    "muse-code": ["bash", { command, workdir: workspace, description, sandbox_permissions }],
+    "muse-code": ["bash", { command, description, sandbox_permissions }],
     pi: ["write", { path, content: sample }],
     // Resolve relative to the ACP session cwd on every OS. A short or
     // aliased absolute temp path otherwise requests external-folder access.

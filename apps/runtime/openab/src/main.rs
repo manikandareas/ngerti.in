@@ -1253,6 +1253,15 @@ async fn main() -> anyhow::Result<()> {
                     )
                 }));
 
+                let checkout_pool = pool.clone();
+                gw_state_inner.acp_checkout_release = Some(Arc::new(move |channel, path| {
+                    let pool = checkout_pool.clone();
+                    Box::pin(async move {
+                        pool.release_checkout(&format!("acp:{channel}"), &path)
+                            .await
+                            .map_err(str::to_owned)
+                    })
+                }));
                 let inventory_pool = pool.clone();
                 gw_state_inner.acp_session_inventory = Some(Arc::new(move || {
                     let pool = inventory_pool.clone();

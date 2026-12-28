@@ -11,7 +11,7 @@ export async function checkVoice(
   const linux = process.platform === "linux";
   const { evaluate, actions } = client;
   const dialog = (answer: string) =>
-    run(["bash", join(desktop, "tests/native/microphone.sh"), app, answer], desktop);
+    run(["bash", join(desktop, "tests/native/linux-window.sh"), app, answer], desktop);
   const click = async (label: string) => {
     const { x, y } = await until(
       `the ${label} action`,
@@ -101,7 +101,7 @@ export async function checkVoice(
           evaluate(
             `return !document.querySelector('[aria-label="Recording voice input"]') && (window.samples??[]).every(s=>s.track.readyState==="ended")`,
           ),
-        6000,
+        15000,
       );
     }
     await until(

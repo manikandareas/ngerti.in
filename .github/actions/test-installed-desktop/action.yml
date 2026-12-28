@@ -21,7 +21,7 @@ runs:
         if apt-cache show webkitgtk-webdriver 2>/dev/null | grep '^Package: webkitgtk-webdriver$'; then
           driver=webkitgtk-webdriver
         fi
-        sudo apt-get install -y "$driver" xvfb xauth xdotool dbus-x11 python3-dbus python3-gi tigervnc-standalone-server x11-xserver-utils pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio
+        sudo apt-get install -y "$driver" xvfb xauth xdotool dbus-x11 python3-dbus python3-gi tigervnc-standalone-server x11-xserver-utils x11-utils pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio
     - name: Install Tauri WebDriver
       shell: bash
       if: runner.os != 'macOS'

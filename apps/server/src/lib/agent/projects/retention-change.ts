@@ -5,6 +5,8 @@ import { claimAgentRunForSession } from '../run-admission'
 import { acquireCheckoutLease } from './checkout-leases'
 import { projectWorkspaces } from './workspace-store'
 import { operationStatus, runProjectOperation } from './operations'
+import { releaseCheckout } from './release-checkout'
+import { windowsRoot } from './project-path'
 import { retentionCommand } from './retention-command'
 import type { RetainedRepository } from './retention-command'
 import type { ProjectScope } from './host'
@@ -142,6 +144,12 @@ export async function changeWorkspaceRetention(
             'project_retention_active',
             'Automatic cleanup is no longer enabled or due.',
           )
+        // A live adapter may still be using the archived worktree as its
+        // Windows current directory. Release it before recording a removal.
+        if (removing && windowsRoot(ctx.checkout.path)) {
+          await lease.assertHeld()
+          await releaseCheckout(latest.task, ctx.checkout.path)
+        }
         await lease.assertHeld()
         const claim = await projectWorkspaces().updateOne(
           {

@@ -2503,6 +2503,7 @@ async fn handle_acp_connection(
                     | "_openab/runtime/job"
                     | "_openab/runtime/job/cancel"
                     | "_openab/session/requests"
+                    | "_openab/session/release_checkout"
             )
         {
             debug!(method = %req.method, "ACP request-only method sent without id (notification) — ignored");
@@ -3087,6 +3088,42 @@ async fn handle_acp_connection(
                     }
                 } else {
                     JsonRpcResponse::error(id, -32602, "Missing params")
+                };
+                let _ = out_tx.send(serde_json::to_string(&response).unwrap());
+            }
+            "_openab/session/release_checkout" => {
+                let params = req.params.as_ref();
+                let session = params.and_then(|p| p["sessionId"].as_str());
+                let response = if !runtime_control {
+                    JsonRpcResponse::error(id, -32003, "Runtime operator credential required")
+                } else if !initialized {
+                    JsonRpcResponse::error(id, -32002, "Not initialized")
+                } else if !scope.owns_session(session) {
+                    JsonRpcResponse::error(id, -32003, FOREIGN_SESSION)
+                } else if let (Some(channel), Some(path), Some(release)) = (
+                    session.and_then(derive_channel_id),
+                    params.and_then(|p| p["path"].as_str()),
+                    state.acp_checkout_release.as_ref(),
+                ) {
+                    let snapshot = read_runtime_snapshot(&state, &channel).await;
+                    if !snapshot.is_some_and(|s| {
+                        (s["state"] == "idle" || s["state"] == "dormant")
+                            && s["actions"]["send"] == true
+                            && s["requestPending"] != true
+                            && s["automation"]["running"] != true
+                    }) {
+                        JsonRpcResponse::error(id, -32004, "Runtime still owns this checkout")
+                    } else {
+                        match release(channel.clone(), path.to_owned()).await {
+                            Ok(()) => {
+                                publish_runtime_snapshot(&state, &channel).await;
+                                JsonRpcResponse::success(id, json!({"released":true}))
+                            }
+                            Err(message) => JsonRpcResponse::error(id, -32004, message),
+                        }
+                    }
+                } else {
+                    JsonRpcResponse::error(id, -32602, "Invalid checkout release")
                 };
                 let _ = out_tx.send(serde_json::to_string(&response).unwrap());
             }
@@ -8691,7 +8728,7 @@ mod acp_ws_integration {
     }
 
     #[tokio::test]
-    async fn credential_refresh_requires_operator_and_reaches_the_pool() {
+    async fn credential_refresh_and_checkout_release_require_operator_and_reach_the_pool() {
         let (tx, _events) = tokio::sync::broadcast::channel(16);
         let mut state = crate::AppState::test_default(tx);
         state.acp = Some(AcpConfig {
@@ -8708,6 +8745,21 @@ mod acp_ws_integration {
         });
         let calls = Arc::new(std::sync::Mutex::new(Vec::new()));
         let seen = calls.clone();
+        let releases = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let saved = releases.clone();
+        state.acp_session_snapshot = Some(Arc::new(|channel| {
+            Box::pin(async move {
+                if channel.ends_with("b9") {
+                    json!({"state":"idle"})
+                } else {
+                    json!({"state":"active"})
+                }
+            })
+        }));
+        state.acp_checkout_release = Some(Arc::new(move |channel, path| {
+            saved.lock().unwrap().push((channel, path));
+            Box::pin(async { Ok(()) })
+        }));
         state.acp_session_credentials = Some(Arc::new(move |channel, expected, credentials| {
             assert_eq!(expected, json!({"NGERTIIN_TOKEN":"stale"}));
             seen.lock().unwrap().push((channel, credentials));
@@ -8746,7 +8798,26 @@ mod acp_ws_integration {
             } else {
                 assert_eq!(result["error"]["code"], -32003);
             }
+            for (suffix, idle) in [("b8", false), ("b9", true)] {
+                let session = format!("sess_173201f5-7973-4186-ae78-e63c2988d1{suffix}");
+                send(&mut ws, json!({"jsonrpc":"2.0","id":4,"method":"_openab/session/release_checkout","params":{"sessionId":session,"path":"C:/Task 雪"}})).await;
+                let response = recv(&mut ws).await;
+                if !operator {
+                    assert_eq!(response["error"]["code"], -32003);
+                } else if !idle {
+                    assert_eq!(response["error"]["code"], -32004);
+                } else {
+                    assert_eq!(response["result"]["released"], true, "{response}");
+                }
+            }
         }
+        assert_eq!(
+            *releases.lock().unwrap(),
+            vec![(
+                "acp_173201f5-7973-4186-ae78-e63c2988d1b9".to_string(),
+                "C:/Task 雪".to_string()
+            )]
+        );
         assert_eq!(
             *calls.lock().unwrap(),
             vec![(

@@ -94,6 +94,15 @@ pub type AcpSessionCancel = Arc<
         + Send
         + Sync,
 >;
+pub type AcpCheckoutRelease = Arc<
+    dyn Fn(
+            String,
+            String,
+        )
+            -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<(), String>> + Send>>
+        + Send
+        + Sync,
+>;
 pub type AcpSessionInventory = Arc<
     dyn Fn() -> std::pin::Pin<Box<dyn std::future::Future<Output = Vec<String>> + Send>>
         + Send
@@ -181,6 +190,7 @@ pub struct AppState {
     pub acp_session_cancel: Option<AcpSessionCancel>,
     pub acp_session_steer: Option<AcpSessionSteer>,
     pub acp_session_credentials: Option<AcpSessionCredentials>,
+    pub acp_checkout_release: Option<AcpCheckoutRelease>,
     pub acp_session_inventory: Option<AcpSessionInventory>,
     pub acp_runtime_suspend: Option<AcpRuntimeSuspend>,
     pub acp_session_automation: adapters::acp_server::SessionAutomation,
@@ -264,6 +274,7 @@ impl AppState {
             acp_session_cancel: None,
             acp_session_steer: None,
             acp_session_credentials: None,
+            acp_checkout_release: None,
             acp_session_inventory: None,
             acp_runtime_suspend: None,
             acp_session_automation: Default::default(),
@@ -402,6 +413,7 @@ impl AppState {
             acp_session_cancel: None,
             acp_session_steer: None,
             acp_session_credentials: None,
+            acp_checkout_release: None,
             acp_session_inventory: None,
             acp_runtime_suspend: None,
             acp_session_automation: Default::default(),
@@ -1033,6 +1045,7 @@ pub async fn serve(config: ServeConfig) -> anyhow::Result<()> {
         acp_session_cancel: None,
         acp_session_steer: None,
         acp_session_credentials: None,
+        acp_checkout_release: None,
         acp_session_inventory: None,
         acp_runtime_suspend: None,
         acp_session_automation: Default::default(),

@@ -22,6 +22,7 @@ export async function checkCli(
   origin: string,
 ) {
   const active: Bun.Subprocess[] = [];
+  let enrolled: string | undefined;
   const devices = async () =>
     (await client.runAsync(`
     const result = await fetch("/_workspace/agent/devices", {headers:{"x-ngertiin-client":"workspace"}});
@@ -103,16 +104,39 @@ export async function checkCli(
       if (first.exitCode !== null) throw Error("The CLI exited during enrollment.");
       return (await devices()).find((d) => d.online && d.deviceId !== desktop.deviceId);
     });
+    enrolled = cli.deviceId;
     await click("Installed client · one@example.test");
     await click("My preferences");
     await click("Computers");
     await click("Settings");
+    // Opening Settings can render the last cached mode before its query
+    // observes the Thin Client transition. Clicking an already checked
+    // radio is a no-op, so wait for the same state in both views.
+    const ready = () =>
+      until("Thin client in Settings", async () =>
+        client.runAsync(`
+        return [...document.querySelectorAll("[role=radio][aria-checked=true]")].some(item =>
+          item.getClientRects().length && item.innerText.trim().split("\\n")[0] === "Thin client");
+      `),
+      );
+    await ready();
     await click("Device bridge");
-    const conflict = () =>
-      until("the CLI warning in Settings", async () => {
+    const conflict = () => {
+      let previous = "";
+      return until("the CLI warning in Settings", async () => {
         const state = await status();
+        const progress = JSON.stringify({
+          phase: state.phase,
+          detected: !!state.detected,
+          online: !!state.online,
+          matchesCli: state.cli === cli.deviceId,
+          matchesDesktop: state.desktop === desktop.deviceId,
+        });
+        if (progress !== previous) console.log("CLI collision", progress);
+        previous = progress;
         return state.phase === "cli-conflict" ? state : null;
       });
+    };
     const warning = await conflict();
     if (
       !warning.detected ||
@@ -139,6 +163,7 @@ export async function checkCli(
     });
     const selected = `/agent/devices/${encodeURIComponent(cli.deviceId)}`;
     await client.success(selected, "DELETE");
+    enrolled = undefined;
     await until("the revoked CLI to stop", async () => resumed.exitCode !== null);
     if (resumed.exitCode !== 78) throw Error("The revoked CLI did not confirm its stop.");
     const rejected = launch();
@@ -156,6 +181,7 @@ export async function checkCli(
     );
     await click("Thin client");
     await until("Thin Client", async () => (await status()).phase === "stopped");
+    await ready();
     await rename(home, join(folder, "Revoked CLI"));
     const shared = join(prepareHome(home), "device-identity.json");
     writePrivate(shared, {
@@ -177,5 +203,11 @@ export async function checkCli(
     console.log("Verified shared-ID takeover from Settings without a duplicate registration.");
   } finally {
     for (const child of active.reverse()) await stopChild(child);
+    if (enrolled) {
+      // A failed collision check must not prevent account, upgrade and
+      // rollback tests. Revoke only this fixture's own enrollment.
+      await client.success(`/agent/devices/${encodeURIComponent(enrolled)}`, "DELETE");
+      await rename(home, join(folder, "Failed CLI"));
+    }
   }
 }

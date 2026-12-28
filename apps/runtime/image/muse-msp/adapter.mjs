@@ -2,7 +2,7 @@
 // native host, including resume, approval, model selection and interruption.
 import { MuseClient } from '@muse-code/sdk'
 import { mkdirSync, realpathSync } from 'node:fs'
-import { join } from 'node:path'
+import { delimiter, dirname, isAbsolute, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { museEndpoint } from './proxy.mjs'
 
@@ -154,6 +154,14 @@ function windowsSessionEnv(home) {
   }
   for (const dir of [result.APPDATA, result.TMP]) mkdirSync(dir, { recursive: true })
   result.TEMP = result.TMP
+  // The packaged host supplies an absolute Git for Windows bash. Put its
+  // bin directory before System32 so a bare bash invocation also resolves
+  // to the same shell. Keep the session's own profile and temporary files.
+  const bash = env.CLAUDE_CODE_GIT_BASH_PATH
+  if (bash && isAbsolute(bash) && bash === env.SHELL) {
+    result.SHELL = bash
+    result.PATH = [dirname(bash), env.PATH].filter(Boolean).join(delimiter)
+  }
   for (const key of [
     'SystemRoot',
     'SystemDrive',
@@ -203,9 +211,9 @@ async function open(params) {
     ],
     cwd: home,
     env: {
-      ...windowsSessionEnv(home),
       HOME: home,
       PATH: env.PATH,
+      ...windowsSessionEnv(home),
       USER: env.USER,
       LANG: env.LANG || 'en_US.UTF-8',
       META_API_KEY: endpoint.secret,

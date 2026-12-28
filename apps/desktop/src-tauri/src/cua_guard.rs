@@ -122,21 +122,21 @@ pub(crate) fn label(
     format!("Remote control is active{stop}{action}")
 }
 
-// Wayland may put a separate indicator behind the workspace after a portal
-// dialog. Keep a native Stop action in the main window as well. It does not
-// need a renderer, the app service or a global shortcut to work.
+// A Wayland compositor chooses the position of a new top-level window.
+// A floating Stop window can cover the consent buttons or disappear behind
+// the workspace. Use the native bar instead whenever the layout is available.
 #[cfg(target_os = "linux")]
-fn workspace_indicator(app: &AppHandle, message: Option<(&str, bool)>) {
+fn workspace_indicator(app: &AppHandle, message: Option<(&str, bool)>) -> bool {
     use gtk::prelude::*;
     const NAME: &str = "ngertiin-control-indicator";
     if !crate::linux_portal::wayland() {
-        return;
+        return false;
     }
     let Some(layout) = app
         .get_webview_window("main")
         .and_then(|window| window.default_vbox().ok())
     else {
-        return;
+        return false;
     };
     if let Some(previous) = layout
         .children()
@@ -146,7 +146,7 @@ fn workspace_indicator(app: &AppHandle, message: Option<(&str, bool)>) {
         layout.remove(&previous);
     }
     let Some((text, indonesian)) = message else {
-        return;
+        return false;
     };
     let bar = gtk::InfoBar::new();
     bar.set_widget_name(NAME);
@@ -168,6 +168,13 @@ fn workspace_indicator(app: &AppHandle, message: Option<(&str, bool)>) {
     layout.pack_start(&bar, false, false, 0);
     layout.reorder_child(&bar, 0);
     bar.show_all();
+    true
+}
+
+fn hide_floating_indicator(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(HUD_LABEL) {
+        let _ = window.hide();
+    }
 }
 
 fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {
@@ -179,9 +186,7 @@ fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {
         if !active {
             #[cfg(target_os = "linux")]
             workspace_indicator(&handle, None);
-            if let Some(window) = handle.get_webview_window(HUD_LABEL) {
-                let _ = window.hide();
-            }
+            hide_floating_indicator(&handle);
             return;
         }
         let Some(host) = handle.try_state::<Host>() else {
@@ -190,7 +195,10 @@ fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {
         let indonesian=host.gateway.cua.indonesian.load(Ordering::Acquire);
         let label_text = label(title.as_deref(),host.gateway.cua.shortcut().as_deref(),host.gateway.cua.pending(),indonesian);
         #[cfg(target_os = "linux")]
-        workspace_indicator(&handle, Some((&label_text, indonesian)));
+        if workspace_indicator(&handle, Some((&label_text, indonesian))) {
+            hide_floating_indicator(&handle);
+            return;
+        }
         let url = format!("{}/_desktop/cua-hud", host.gateway.origin);
         if let Some(window) = handle.get_webview_window(HUD_LABEL) {
             let escaped = serde_json::to_string(&label_text).unwrap_or_else(|_| "\"\"".into());

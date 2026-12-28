@@ -83,7 +83,17 @@ export async function exerciseSession({ launch, env, context, modelServer, step 
             : detail.includes("requires text input")
               ? "input"
               : "RPC error";
-      console.error("Adapter request stage", reason);
+      const tags = [
+        "invalidParams",
+        "commandRejected",
+        "sessionNotLoaded",
+        "internal",
+        "sessionInUse",
+        "capabilityRequired",
+        "experimentalRequired",
+      ];
+      const tag = tags.find((t) => msg.error.data?.kind === t);
+      console.error("Adapter request stage", reason, tag ?? "unclassified");
       pair.reject(Error());
     } else pair.resolve(msg.result);
   });

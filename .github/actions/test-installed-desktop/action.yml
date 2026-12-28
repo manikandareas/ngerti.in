@@ -7,6 +7,11 @@ runs:
       shell: bash
       working-directory: apps/server
       run: bun install --frozen-lockfile
+    - name: Install the pre-Windows-project API dependencies
+      if: env.NGERTIIN_FRESH_INSTALL == '1'
+      shell: bash
+      working-directory: previous-api/apps/server
+      run: bun install --frozen-lockfile
     - name: Install virtual display and WebKit driver
       if: runner.os == 'Linux' && env.NGERTIIN_FRESH_INSTALL == '1'
       shell: bash
@@ -16,7 +21,7 @@ runs:
         if apt-cache show webkitgtk-webdriver 2>/dev/null | grep '^Package: webkitgtk-webdriver$'; then
           driver=webkitgtk-webdriver
         fi
-        sudo apt-get install -y "$driver" xvfb xauth xdotool dbus-x11 python3-dbus python3-gi tigervnc-standalone-server x11-xserver-utils
+        sudo apt-get install -y "$driver" xvfb xauth xdotool dbus-x11 python3-dbus python3-gi tigervnc-standalone-server x11-xserver-utils pulseaudio pulseaudio-utils gstreamer1.0-pulseaudio
     - name: Install Tauri WebDriver
       shell: bash
       if: runner.os != 'macOS'
@@ -49,6 +54,7 @@ runs:
         # The hosted agent is elevated. The installer, WebView2 and driver
         # need the same standard integrity level as an ordinary account.
         $env:NGERTIIN_TEST_DISPLAY = "1"
+        $env:NGERTIIN_TEST_AUDIO = "1"
         $env:NGERTIIN_TEST_BOX = "1"
         $env:NGERTIIN_TEST_DRIVER = (Get-Command tauri-driver.exe -CommandType Application).Source
         $env:NGERTIIN_TEST_NATIVE_DRIVER = (Resolve-Path (Join-Path $env:RUNNER_TEMP 'edgedriver\msedgedriver.exe')).Path
@@ -57,7 +63,7 @@ runs:
     - name: Test installed Ubuntu client
       if: runner.os == 'Linux'
       shell: bash
-      run: xvfb-run -a -s "-screen 0 1480x960x24 -nolisten tcp" dbus-run-session -- bun --no-env-file apps/desktop/scripts/installed-smoke.ts
+      run: xvfb-run -a -s "-screen 0 1480x960x24 -nolisten tcp" dbus-run-session -- bash apps/desktop/tests/native/test-audio.sh bun --no-env-file apps/desktop/scripts/installed-smoke.ts
       env:
         NGERTIIN_TEST_DISPLAY: '1'
         NGERTIIN_TEST_BOX: '1'

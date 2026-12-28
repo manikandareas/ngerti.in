@@ -170,10 +170,15 @@ test('only a machine Ngertiin made also runs the panel scripts the backend sends
 })
 
 test('the config quotes paths as TOML strings', () => {
-  const toml = openabConfigToml({ ...launch, workspace: 'C:\\Users\\me "x"' })
+  const toml = openabConfigToml({
+    ...launch,
+    workspace: 'C:\\Users\\me "x"',
+    env: { ...launch.env, 'ProgramFiles(x86)': 'C:\\Program Files (x86)' },
+  })
 
   assert.match(toml, /working_dir = "C:\\\\Users\\\\me \\"x\\""/u)
   assert.match(toml, /^\[agent\.env\]$/mu)
+  assert.match(toml, /^"ProgramFiles\(x86\)" = "C:\\\\Program Files \(x86\)"$/mu)
 })
 
 test(

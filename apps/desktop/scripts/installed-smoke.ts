@@ -6,15 +6,18 @@ import { packagedApp } from "./install-package";
 import { checkRemoteBox } from "./installed-box";
 import { checkCli } from "./installed-cli";
 import { checkDownload } from "./installed-download";
+import { checkEditor } from "./installed-editor";
 import { backend, freePort, stopChild, until } from "./installed-fixture";
 import { checkRuntimeLifetime } from "./installed-lifetime";
 import { enrollFactor } from "./installed-mfa";
 import { offlineProvider } from "./installed-offline";
+import { checkPreviousService } from "./installed-peer";
 import { checkTasks } from "./installed-project";
 import { installedScreen } from "./installed-screen";
 import { checkSessions } from "./installed-sessions";
 import { linuxShell } from "./installed-shell";
 import { afterShutdown, checkUpgrade } from "./installed-upgrade";
+import { checkVoice } from "./installed-voice";
 import { runner, verifiedCandidate } from "./preview-exchange";
 import { prepareHome } from "./profile";
 import { desktop, run } from "./toolchain";
@@ -29,7 +32,10 @@ if (!external && process.env.RUNNER_ENVIRONMENT !== "github-hosted")
 // Tauri rejects an executable launched through any symlink on macOS.
 // The hosted runner's /var/folders temporary path is under /private/var.
 const folder = await mkdtemp(
-  join(mac ? await realpath(tmpdir()) : tmpdir(), "Ngertiin installed "),
+  join(
+    await realpath(windows ? (process.env.RUNNER_TEMP ?? tmpdir()) : tmpdir()),
+    "Ngertiin installed ",
+  ),
 );
 const owned: Bun.Subprocess[] = [];
 const env = { ...process.env };
@@ -71,6 +77,21 @@ async function prepare(previous = false, initial = false) {
         await run(["/usr/bin/codesign", "--verify", "--strict", destination], folder);
       } else await run(["/usr/bin/ditto", packagedApp, destination], folder);
     } else if (windows) {
+      // The reference predates the hook that removes an older revision's
+      // hashed assets. Exercise its supported downgrade path explicitly.
+      // The current installer itself must handle the in-place upgrade.
+      if (installed && previous) {
+        const removed = spawnSync(
+          join(destination, "uninstall.exe"),
+          ["/S", "/UPDATE", `_?=${destination}`],
+          { cwd: folder, windowsVerbatimArguments: true, timeout: 90000 },
+        );
+        if (
+          removed.status !== 0 ||
+          (await Bun.file(join(destination, "ngertiin-desktop.exe")).exists())
+        )
+          throw new Error("NSIS could not remove the newer app before rollback.");
+      }
       // NSIS consumes the remainder of the command line after /D=, without quotes.
       const result = spawnSync(receipt?.file ?? (await installer()), ["/S", `/D=${destination}`], {
         cwd: folder,
@@ -78,6 +99,12 @@ async function prepare(previous = false, initial = false) {
         timeout: 180000,
       });
       if (result.status !== 0) throw new Error("NSIS installation failed.");
+      if (initial)
+        await writeFile(join(destination, "Unrelated.txt"), "Preserve this file", { flag: "wx" });
+      else if (
+        (await readFile(join(destination, "Unrelated.txt"), "utf8")) !== "Preserve this file"
+      )
+        throw new Error("The installer removed an unrelated file.");
     } else
       await run(
         ["sudo", "apt-get", "install", "-y", "--reinstall", receipt?.file ?? (await installer())],
@@ -218,11 +245,11 @@ async function checkMac(app: string, fixture: Fixture, previousCookie?: string) 
   return cookie;
 }
 
-async function checkWebview(app: string, fixture: Fixture) {
-  const bin = await offlineProvider(folder, env);
+async function checkWebview(app: string, fixture: Fixture, previousService = false) {
+  const bin = previousService ? "" : await offlineProvider(folder, env);
   const cli = prepareHome(join(folder, "Standalone CLI"));
   env.NGERTIIN_AGENT_HOME = cli;
-  const shell = await linuxShell(folder, owned);
+  const shell = previousService ? undefined : await linuxShell(folder, owned);
   const nativeDriver = process.env.NGERTIIN_TEST_NATIVE_DRIVER;
   const port = await freePort();
   const nativePort = await freePort();
@@ -380,7 +407,9 @@ async function checkWebview(app: string, fixture: Fixture) {
             devices[0]?.online &&
             devices[0].platform === process.platform &&
             devices[0].mode === (full ? "full_runtime" : "bridge") &&
-            devices[0].allowLocalExec === full
+            // 22ad4467 exposed the saved grant in Bridge. The peer probe
+            // also checks that this cannot open an execution stream.
+            ((previousService && !full) || devices[0].allowLocalExec === full)
           );
         },
         45_000,
@@ -393,6 +422,7 @@ async function checkWebview(app: string, fixture: Fixture) {
       success,
       request,
       evaluate,
+      actions: (actions: unknown[]) => rpc(`${path}/actions`, { actions }),
       runAsync,
       close: () => rpc(path, undefined, "DELETE"),
     };
@@ -465,6 +495,10 @@ async function checkWebview(app: string, fixture: Fixture) {
       45_000,
     );
     await first.mode();
+    if (previousService) {
+      await checkPreviousService(first, teamId, folder);
+      return;
+    }
     await verifyIcon(first, false);
     await shell?.(first, teamId);
     await independently("remote Box", () =>
@@ -478,7 +512,7 @@ async function checkWebview(app: string, fixture: Fixture) {
       else console.error("Installed session import or setup sync failed.");
       return null;
     });
-    const project = join(folder, "Checkouts 日本");
+    const project = join(folder, "Checkouts 日本").replaceAll("\\", "/");
     await mkdir(project);
     await run(["git", "init", "-q", "-b", "main"], project);
     await writeFile(join(project, "Notes 日本.txt"), "Local fixture\r\n");
@@ -529,10 +563,16 @@ echo 'Created preview'
         project,
         bridge,
       );
-      if (bridge ? ![403, 409].includes(state.status) : !state.files || !state.checkouts)
+      if (bridge ? ![403, 409].includes(state.status) : !state.files || !state.checkouts) {
+        console.error("Project host check", Number(state.status), {
+          reason: /^project_[a-z_]{1,50}$/.test(state.code) ? state.code : undefined,
+          files: !!state.files,
+          checkouts: !!state.checkouts,
+        });
         throw new Error(
           `Project checks failed in ${bridge ? "Bridge" : "Full Local"} (${state.status}, ${state.code ?? "folder or Git unavailable"}).`,
         );
+      }
       console.log(
         bridge
           ? "The installed Bridge refused project execution."
@@ -599,7 +639,8 @@ echo 'Created preview'
         throw Error("The offline ACP process did not confirm cancellation.");
       console.log(`Verified installed conversation: ${scenario}.`);
     };
-    let reopenTasks: (() => Promise<void>) | undefined;
+    let reopenTasks: Awaited<ReturnType<typeof checkTasks>> | undefined;
+    let checkout: string | undefined;
     for (let cycle = 0; cycle < 2; cycle++) {
       await first.mode("device_bridge", cycle === 0);
       if (cycle === 0) await checkProject(true);
@@ -611,6 +652,10 @@ echo 'Created preview'
           const {id:userId} = await (await fetch("/_workspace/auth/me",{headers:{"x-ngertiin-client":"workspace"}})).json();
           return {userId,deviceId};
         `);
+        if (!cycle && (transferred || process.env.NGERTIIN_TEST_PREVIOUS_API === "1")) {
+          await fixture.testTunnel({ ...scope, teamId, step: "previous-host" });
+          console.log("Verified refusal with the pre-Windows-project tunnel client.");
+        }
         await fixture.testTunnel({ ...scope, teamId, step: "harness" });
         console.log("Verified the installed local CLI, login and OpenAB registration.");
         for (const scenario of cycle === 0
@@ -622,7 +667,7 @@ echo 'Created preview'
         const projectId = await checkProject(false);
         if (cycle === 0)
           reopenTasks = await checkTasks(first.runAsync, teamId, project, projectId, browser);
-        else await reopenTasks?.();
+        else checkout = await reopenTasks?.();
       });
       if (cycle === 0) await tunnel("full");
       if (cycle === 0)
@@ -640,6 +685,11 @@ return await window.testWorkspace(arguments[0]);`,
         console.log(
           "Verified search, Board, Marketplace, preferences, Goal chat, Routine and team isolation.",
         );
+      }
+      const editPath = checkout;
+      if (editPath) {
+        await independently("Code editor", () => checkEditor(first, editPath));
+        await independently("voice", () => checkVoice(app, first));
       }
       await first.mode("client_only");
     }
@@ -662,6 +712,7 @@ return await window.testWorkspace(arguments[0]);`,
     importsVerified = !!checkSwitched;
   } finally {
     await first.close();
+    if (previousService) await stopChild(driver);
   }
   await afterShutdown(fixture.gateway);
   const second = await start();
@@ -684,6 +735,26 @@ try {
   const app = await prepare(false, true);
   const fixture = await backend(folder, owned);
   console.log("Disposable replica set and HTTPS account service ready.");
+  let peerFailure = false;
+  if (transferred || process.env.NGERTIIN_TEST_PREVIOUS_API === "1") {
+    const isolated: Bun.Subprocess[] = [];
+    try {
+      const previousFolder = join(folder, "Earlier API");
+      await mkdir(previousFolder, { mode: 0o700 });
+      const previous = await backend(previousFolder, isolated, undefined, fixture);
+      if (mac) await checkMac(app, previous);
+      else await checkWebview(app, previous, true);
+      await afterShutdown(previous.gateway);
+      console.log("Verified backwards compatibility with service 22ad4467.");
+    } catch (error) {
+      peerFailure = true;
+      const line =
+        error instanceof Error && error.stack?.match(/installed-[a-z-]+\.ts:\d+:\d+/g)?.slice(0, 3);
+      console.error("Previous API check failed", line);
+    } finally {
+      for (const process of isolated.reverse()) await stopChild(process);
+    }
+  }
   if (mac) {
     const saved = await checkMac(app, fixture);
     if (checkVersions) {
@@ -698,6 +769,7 @@ try {
       }
     }
   } else await checkWebview(app, fixture);
+  if (peerFailure) throw Error("Previous API check failed.");
   if (lifetimeFailure) throw lifetimeFailure;
   if (profileFailure) throw Error("One or more installed profile checks did not complete.");
 } catch (error) {

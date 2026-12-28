@@ -353,12 +353,16 @@ jobs:
           DIGEST: ${{ needs.desktop-test-kit.outputs.digest }}
         run: |
           test -n "$DIGEST"
-          if command -v sha256sum >/dev/null; then
-            echo "$DIGEST  installed-tests.tar.gz" | sha256sum -c
+          # BSD and GNU checksum tools disagree on reading a check list
+          # from stdin. Compare the digest of the archive itself.
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            actual=$(shasum -a 256 installed-tests.tar.gz)
           else
-            echo "$DIGEST  installed-tests.tar.gz" | shasum -a 256 -c
+            actual=$(sha256sum installed-tests.tar.gz)
           fi
+          test "${actual%% *}" = "$DIGEST"
           tar -xzf installed-tests.tar.gz
+          tar -xzf previous-api.tar.gz
           test ! -e .git && test ! -e .dev && test ! -e apps/desktop/src-tauri
       - uses: oven-sh/setup-bun@v2
         with:

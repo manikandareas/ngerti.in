@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { type Execute, installedApi } from "./installed-api";
 import { until } from "./installed-fixture";
 import { checkTaskFiles, taskUpload } from "./installed-project-files";
+import { checkRetention } from "./installed-retention";
 import { desktop } from "./toolchain";
 
 type Files = { files: { path: string }[] };
@@ -204,8 +205,19 @@ return await window.testTerminal(...Array.from(arguments).slice(0,3));`,
   return async () => {
     if ((await get(base)).text !== edit.text || (await get(other.base)).text !== draft)
       throw Error("Restart changed a task checkout.");
+    const clean = await create();
+    if ([task.binding.path, other.binding.path].includes(clean.binding.path))
+      throw Error("Cleanup requires an independent checkout.");
+    await checkRetention(request, clean, other);
+    if (
+      (await get(clean.base)).text !== original.text ||
+      (await get(base)).text !== edit.text ||
+      (await get(other.base)).text !== draft
+    )
+      throw Error("Retention changed an unrelated task or the restored base.");
     console.log(
       "The restarted host reopened both tasks with committed and uncommitted work intact.",
     );
+    return task.binding.path;
   };
 }

@@ -154,14 +154,18 @@ export async function stopChild(child: Bun.Subprocess) {
   }
 }
 
-export async function disposableDatabase(folder: string, owned: Bun.Subprocess[]) {
-  const bin = await mongoServer(folder);
+export async function disposableDatabase(
+  folder: string,
+  owned: Bun.Subprocess[],
+  server = join(root, "apps/server"),
+  bin?: string,
+) {
+  bin ??= await mongoServer(folder);
   const db = join(folder, "db");
   await mkdir(db);
   const dbPort = await freePort();
   const address = `127.0.0.1:${dbPort}`;
   const uri = `mongodb://${address}/?directConnection=true`;
-  const server = join(root, "apps/server");
   const env: NodeJS.ProcessEnv = {
     HOME: folder,
     USERPROFILE: folder,
@@ -218,15 +222,21 @@ export async function disposableDatabase(folder: string, owned: Bun.Subprocess[]
     ],
     env,
   );
-  return { server, env };
+  return { server, env, bin };
 }
 
 export async function backend(
   folder: string,
   owned: Bun.Subprocess[],
   login?: { issuer: string; secret: string },
+  previous?: { databaseProgram: string },
 ) {
-  const { server, env } = await disposableDatabase(folder, owned);
+  const { server, env, bin } = await disposableDatabase(
+    folder,
+    owned,
+    previous ? join(root, "previous-api/apps/server") : undefined,
+    previous?.databaseProgram,
+  );
   const { ca, cert, key } = await testCertificate(folder);
   const port = await freePort();
   const origin = `https://127.0.0.1:${port}`;
@@ -235,47 +245,61 @@ export async function backend(
   const codes = new Map<string, string>();
   let response: ((result: { probe: string; missingBrowser?: boolean }) => void) | undefined;
   const preload = join(root, "apps/desktop/tests/native/tunnel.mjs");
-  const api = Bun.spawn([process.execPath, "--no-env-file", "--preload", preload, "src/index.ts"], {
-    ipc(event: unknown) {
-      if (event && typeof event === "object" && "probe" in event && typeof event.probe === "string")
-        response?.({
-          probe: event.probe,
-          missingBrowser: "missingBrowser" in event && event.missingBrowser === true,
-        });
+  const api = Bun.spawn(
+    [
+      process.execPath,
+      "--no-env-file",
+      ...(previous ? [] : ["--preload", preload]),
+      "src/index.ts",
+    ],
+    {
+      ipc(event: unknown) {
+        if (
+          event &&
+          typeof event === "object" &&
+          "probe" in event &&
+          typeof event.probe === "string"
+        )
+          response?.({
+            probe: event.probe,
+            missingBrowser: "missingBrowser" in event && event.missingBrowser === true,
+          });
+      },
+      cwd: server,
+      env: {
+        ...env,
+        ...store.env,
+        PORT: String(port),
+        NODE_ENV: "development",
+        NGERTIIN_BIND_HOST: "127.0.0.1",
+        NGERTIIN_LOCAL_STACK: "true",
+        NGERTIIN_TEST_TUNNEL: "1",
+        NGERTIIN_TEST_BOX: process.env.NGERTIIN_TEST_BOX,
+        NGERTIIN_TEST_AUDIO: process.env.NGERTIIN_TEST_AUDIO,
+        NGERTIIN_JWT_SECRET: randomBytes(32).toString("hex"),
+        LINODE_BYOK_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
+        ...(login
+          ? {
+              NGERTIIN_WORKSPACE_ORIGIN: `https://localhost:${port}`,
+              OIDC_ISSUER: login.issuer,
+              OIDC_CLIENT_ID: "desktop-candidate",
+              OIDC_CLIENT_SECRET: login.secret,
+              OIDC_DISPLAY_NAME: "Test Workspace",
+            }
+          : {}),
+        DATABASE_CREDENTIAL_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
+        DATABASE_CREDENTIAL_ENCRYPTION_KEY_ID: "local-dev-v1",
+        NGERTIIN_AUTH_BASE_URL: origin,
+        NGERTIIN_PUBLIC_BACKEND_URL: origin,
+        MONGODB_DB: "desktop_candidate",
+        NGERTIIN_DEV_EMAIL_OTP_LOG: "true",
+        ATLAS_DEV_TLS_CERT: cert,
+        ATLAS_DEV_TLS_KEY: key,
+      },
+      stdout: "pipe",
+      stderr: "pipe",
     },
-    cwd: server,
-    env: {
-      ...env,
-      ...store.env,
-      PORT: String(port),
-      NODE_ENV: "development",
-      NGERTIIN_BIND_HOST: "127.0.0.1",
-      NGERTIIN_LOCAL_STACK: "true",
-      NGERTIIN_TEST_TUNNEL: "1",
-      NGERTIIN_TEST_BOX: process.env.NGERTIIN_TEST_BOX,
-      NGERTIIN_JWT_SECRET: randomBytes(32).toString("hex"),
-      LINODE_BYOK_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
-      ...(login
-        ? {
-            NGERTIIN_WORKSPACE_ORIGIN: `https://localhost:${port}`,
-            OIDC_ISSUER: login.issuer,
-            OIDC_CLIENT_ID: "desktop-candidate",
-            OIDC_CLIENT_SECRET: login.secret,
-            OIDC_DISPLAY_NAME: "Test Workspace",
-          }
-        : {}),
-      DATABASE_CREDENTIAL_ENCRYPTION_KEY: randomBytes(32).toString("base64"),
-      DATABASE_CREDENTIAL_ENCRYPTION_KEY_ID: "local-dev-v1",
-      NGERTIIN_AUTH_BASE_URL: origin,
-      NGERTIIN_PUBLIC_BACKEND_URL: origin,
-      MONGODB_DB: "desktop_candidate",
-      NGERTIIN_DEV_EMAIL_OTP_LOG: "true",
-      ATLAS_DEV_TLS_CERT: cert,
-      ATLAS_DEV_TLS_KEY: key,
-    },
-    stdout: "pipe",
-    stderr: "pipe",
-  });
+  );
   owned.push(api);
   void api.exited.finally(store.stop);
   async function observe(stream: ReadableStream<Uint8Array>) {
@@ -323,6 +347,7 @@ export async function backend(
     home,
     origin,
     trust,
+    databaseProgram: bin,
     gateway: `http://127.0.0.1:${uiPort}`,
     async testTunnel(message: object) {
       const result = await new Promise<{ probe: string; missingBrowser?: boolean }>(

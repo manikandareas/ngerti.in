@@ -38,7 +38,12 @@ export function CodeEditorMenu({
   const { deviceId, ownerId } = binding.computer
   const host = useTeamComputer(teamId, binding.computer)
   const supported =
-    host?.platform === 'darwin' && host.access !== 'use' && host.allowLocalExec !== false
+    host &&
+    !host.box &&
+    ['darwin', 'linux', 'win32', 'windows'].includes(host.platform) &&
+    host.mode !== 'bridge' &&
+    host.access !== 'use' &&
+    host.allowLocalExec !== false
   const key = `ngertiin.code.editor.v1.${JSON.stringify([teamId, ownerId, deviceId])}`
   const preferred = readAccountStorage(key)
   const editors = useQuery({

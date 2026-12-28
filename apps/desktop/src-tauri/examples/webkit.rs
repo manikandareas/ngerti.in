@@ -54,7 +54,12 @@ fn exercise(app: &tauri::AppHandle, port: u64) -> anyhow::Result<()> {
         window.eval_with_callback(probe, move |value| {
             let _ = tx.send(value.parse::<i32>().unwrap_or(0));
         })?;
-        let step = rx.recv_timeout(Duration::from_secs(5))?;
+        // On macOS wry queues scripts during navigation without their
+        // callbacks. Probe again after WebKit has finished loading. Only
+        // this read is repeatable, never the sign-in or workspace action.
+        let Ok(step) = rx.recv_timeout(Duration::from_secs(5)) else {
+            continue;
+        };
         if step == 0 || step == progress {
             continue;
         }

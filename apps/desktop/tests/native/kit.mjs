@@ -39,7 +39,10 @@ const inputs = new Set([
     "allow-screen.sh",
     "conversation.mjs",
     "linux-shell.py",
+    "microphone.sh",
+    "test-audio.sh",
     "offline-acp.mjs",
+    "previous-host.mjs",
     "tunnel.mjs",
     "workspace.mjs",
   ].map((name) => `apps/desktop/tests/native/${name}`),
@@ -63,8 +66,35 @@ for (const target of ["browser", "node"]) {
   }
 }
 
+// Exercise a real pre-Windows-project API too. Only this public revision's
+// service, old tunnel client and their dependencies enter the kit.
+const peer = "22ad446735bf0f0c9180d58b53955344ccabb4dc";
+const older = join(process.env.RUNNER_TEMP, "previous-api.tar.gz");
+if (Bun.spawnSync(["git", "cat-file", "-e", peer]).exitCode !== 0)
+  execFileSync("git", ["fetch", "--no-tags", "--depth=1", "origin", peer]);
 execFileSync("git", [
   "archive",
+  "--format=tar.gz",
+  "--prefix=previous-api/",
+  "-o",
+  older,
+  peer,
+  "--",
+  ...[
+    "tunnel-client",
+    "tunnel-status",
+    "tunnel-protocol",
+    "tunnel-streams",
+    "metrics-report",
+    "instance-streams",
+  ].map((f) => `apps/web/host/main/local-runtime/${f}.ts`),
+  ...[...inputs].filter(
+    (file) => /^(?::!)?apps\/server\//.test(file) || file === "packages/pixel-avatar",
+  ),
+]);
+execFileSync("git", [
+  "archive",
+  `--add-file=${older}`,
   "--format=tar.gz",
   "-o",
   join(process.env.RUNNER_TEMP, "installed-tests.tar.gz"),

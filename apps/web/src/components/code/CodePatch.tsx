@@ -10,6 +10,7 @@ import { Button } from '../ui/button'
 import { Textarea } from '../ui/textarea'
 
 import { CodeFileSearch } from './CodeFileSearch'
+import { codeHighlighter } from './codeHighlighter'
 import { PatchToolbar } from './PatchToolbar'
 import { useCodePatch } from './useCodePatch'
 
@@ -97,7 +98,7 @@ export const CodePatch = memo(function CodePatch(props: PatchProps) {
     () => ({
       theme: resolved === 'dark' ? 'pierre-dark' : 'github-light',
       themeType: resolved,
-      preferredHighlighter: 'highlights' as const,
+      preferredHighlighter: codeHighlighter,
       disableFileHeader: true,
       diffStyle: view.split ? ('split' as const) : ('unified' as const),
       diffIndicators: 'bars' as const,

@@ -67,6 +67,13 @@ struct Control {
 }
 
 impl Guard {
+    fn display_event(&self, name: &'static str) {
+        use tauri::Manager;
+
+        if let Some(host) = self.app.try_state::<crate::host::Host>() {
+            host.session.log.event(name, serde_json::json!({}));
+        }
+    }
     fn reserve(&mut self, open: Open) -> Result<Uuid> {
         let owner = &self.binding.owner;
         ensure!(
@@ -181,6 +188,7 @@ impl Viewer {
             }
         };
         ensure!(guard.current());
+        guard.display_event("desktop.screen.consent");
         consent(
             &guard.app,
             format!("{prompt}\n\n{label}"),
@@ -188,6 +196,7 @@ impl Viewer {
         )
         .await?;
         ensure!(guard.current());
+        guard.display_event("desktop.screen.granted");
         let grant = if interactive && guard.cua.shortcut().is_some() {
             "interactive"
         } else {
@@ -291,6 +300,7 @@ async fn session<F: Future<Output = bool>>(
 ) -> Result<()> {
     let open: Open = timeout(Duration::from_secs(7), receive(ws)).await??;
     ensure!(owner_valid().await);
+    guard.display_event("desktop.screen.request");
     let id = guard.reserve(open)?;
     let viewer = state.insert(Viewer {
         worker: Worker::launch()?,
@@ -305,6 +315,7 @@ async fn session<F: Future<Output = bool>>(
     ensure!(guard.current() && owner_valid().await);
     guard.cua.leases.lock().authorizing = None;
     viewer.authorized = true;
+    guard.display_event("desktop.screen.connected");
     bytes(ws, rfb::VERSION).await?;
     let mut client = rfb::Client::default();
     let mut pending = None;

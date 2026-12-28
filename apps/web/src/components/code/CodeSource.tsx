@@ -6,6 +6,8 @@ import { useStableCallback } from '../../hooks/useStableCallback'
 import { useTheme } from '../../hooks/useTheme'
 import { t } from '../../i18n'
 
+import { codeHighlighter } from './codeHighlighter'
+
 import type { CodeTab } from '../../app/workspace/code/codeTabs'
 import type { EditorFactory } from '@pierre/diffs/edit'
 import type { RefObject } from 'react'
@@ -162,7 +164,7 @@ export function CodeSource({
     () => ({
       theme: resolved === 'dark' ? 'pierre-dark' : 'github-light',
       themeType: resolved,
-      preferredHighlighter: 'highlights' as const,
+      preferredHighlighter: codeHighlighter,
       disableFileHeader: true,
       overflow: wrap ? ('wrap' as const) : ('scroll' as const),
       onPostRender: handlePostRender,

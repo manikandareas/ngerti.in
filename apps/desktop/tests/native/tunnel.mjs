@@ -15,6 +15,49 @@ if (
 )
   throw new Error("The tunnel test requires the isolated candidate API.");
 
+// Keep the real multipart route and team check. Only the upstream reply
+// is synthetic. An isolated test issuer never uses a deployment key.
+if (process.env.NGERTIIN_TEST_AUDIO === "1") {
+  const send = globalThis.fetch;
+  let received = 0;
+  globalThis.fetch = Object.assign(async (input, init) => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (url.hostname !== "api.openai.com") return send(input, init);
+    const body = init?.body;
+    if (
+      url.pathname !== "/v1/audio/transcriptions" ||
+      init?.method !== "POST" ||
+      !(body instanceof FormData) ||
+      body.get("model") !== "whisper-1" ||
+      new Headers(init.headers).get("authorization") !== "Bearer desktop-synthetic-audio"
+    )
+      return new Response(null, { status: 403 });
+    const file = body.get("file");
+    if (
+      !(file instanceof File) ||
+      !file.type.startsWith("audio/") ||
+      !/^dictation\.(webm|ogg|wav|mp4)$/.test(file.name) ||
+      file.size < 512 ||
+      file.size > 512_000
+    )
+      return new Response(null, { status: 422 });
+    const head = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    const format = Buffer.from(head).toString("latin1");
+    if (
+      !(
+        format.startsWith("RIFF") ||
+        format.startsWith("OggS") ||
+        format.includes("ftyp") ||
+        (head[0] === 0x1a && head[1] === 0x45)
+      )
+    )
+      return new Response(null, { status: 422 });
+    received++;
+    return Response.json({ text: `Desktop sample ${received} accepted`, language: "english" });
+  }, send);
+  process.env.OPENAI_API_KEY = "desktop-synthetic-audio";
+}
+
 const sample = "Desktop transfer · 雪";
 const size = Buffer.byteLength(sample);
 const check = (value) => {
@@ -36,6 +79,11 @@ async function probe({ step, userId, deviceId, teamId, unavailable, name, downlo
   check(
     owner && !owner.box && owner.userId === userId && (await isActiveTeamMember(userId, teamId)),
   );
+  if (step === "previous-host") {
+    report("previous-host");
+    const peer = await import("./previous-host.mjs");
+    return peer.verifyPreviousHost({ userId, teamId }, report);
+  }
   if (step === "harness") {
     // Registration precedes CLI discovery, login probes and OpenAB startup.
     // Wait for the actual user-selected local harness, never a remote fallback.

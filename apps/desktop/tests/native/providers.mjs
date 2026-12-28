@@ -25,7 +25,7 @@ if (!preinstalled && !hosted)
   throw Error("Set NGERTIIN_TEST_VENDOR_BIN to a disposable CLI directory.");
 // Resolve macOS /var versus /private/var before a provider compares its
 // native working directory with the absolute fixture file path.
-const root = realpathSync(mkdtempSync(join(tmpdir(), "Provider tests 日本語 ")));
+const root = realpathSync.native(mkdtempSync(join(tmpdir(), "Provider tests 日本語 ")));
 function dir(...parts) {
   const result = join(root, ...parts);
   mkdirSync(result, { mode: 0o700, recursive: true });

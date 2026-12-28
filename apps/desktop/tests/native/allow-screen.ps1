@@ -3,24 +3,43 @@ $ErrorActionPreference = "Stop"
 if ($env:RUNNER_ENVIRONMENT -ne "github-hosted" -or $env:NGERTIIN_TEST_DISPLAY -ne "1") {
     throw "A disposable Windows test runner is required."
 }
+# An owned TaskDialog can be nested beneath the workspace in the UIA tree.
+# Only the expected application, exact dialog and one-shot button qualify.
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class DisplayPrompt {
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    public static extern IntPtr FindWindow(string cls, string name);
+    [DllImport("user32.dll")]
+    public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll")]
+    public static extern bool IsWindowVisible(IntPtr hwnd);
+}
+'@
 Add-Type -AssemblyName UIAutomationClient
 Add-Type -AssemblyName UIAutomationTypes
 $element = [System.Windows.Automation.AutomationElement]
 $scope = [System.Windows.Automation.TreeScope]
-$name = [System.Windows.Automation.PropertyCondition]::new($element::NameProperty, "Ngertiin " + [char]0xB7 + " Computer Use")
+$name = "Ngertiin " + [char]0xB7 + " Computer Use"
 $allow = [System.Windows.Automation.PropertyCondition]::new($element::NameProperty, "Allow once")
 $until = [DateTime]::UtcNow.AddSeconds(18)
+$stage = "prompt"
 do {
-    $dialog = $element::RootElement.FindFirst($scope::Children, $name)
-    if ($dialog) {
-        $owner = Get-Process -Id $dialog.Current.ProcessId
+    $handle = [DisplayPrompt]::FindWindow("#32770", $name)
+    if ($handle -ne [IntPtr]::Zero -and [DisplayPrompt]::IsWindowVisible($handle)) {
+        [uint32]$processId = 0
+        [void][DisplayPrompt]::GetWindowThreadProcessId($handle, [ref]$processId)
+        $owner = Get-Process -Id $processId
         if ($owner.Path -ne $Application) { throw "Unexpected consent dialog owner." }
+        $stage = "one-shot choice"
+        $dialog = $element::FromHandle($handle)
         $button = $dialog.FindFirst($scope::Descendants, $allow)
-        if ($button) {
+        if ($button -and $button.Current.IsEnabled -and $button.Current.ProcessId -eq $owner.Id) {
             $button.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
             exit 0
         }
     }
     Start-Sleep -Milliseconds 200
 } until ([DateTime]::UtcNow -ge $until)
-throw "The test display consent prompt did not appear."
+throw "The test display $stage did not appear."

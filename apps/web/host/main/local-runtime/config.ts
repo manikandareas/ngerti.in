@@ -164,7 +164,12 @@ export function openabConfigToml(launch: LocalRuntimeLaunch): string {
     `inherit_env = ${JSON.stringify(Object.keys(launch.secretEnv ?? {}))}`,
     '',
     '[agent.env]',
-    ...Object.entries(agentEnv(launch)).map(([key, value]) => `${key} = ${tomlString(value)}`),
+    ...Object.entries(agentEnv(launch)).map(([key, value]) => {
+      // Windows supplies ProgramFiles(x86), which is not a bare TOML key.
+      const name = /^[A-Za-z0-9_-]+$/u.test(key) ? key : tomlString(key)
+
+      return `${name} = ${tomlString(value)}`
+    }),
     '',
     '[pool]\nsession_ttl_hours = 1\n', // idle agents (~250 MB each) exit after 1 h, not 4
   ].join('\n')

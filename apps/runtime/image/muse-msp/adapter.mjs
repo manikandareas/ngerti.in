@@ -161,9 +161,9 @@ function windowsSessionEnv(home) {
   const root = env.SystemRoot || env.WINDIR
   if (root && isAbsolute(root)) {
     const system = join(root, 'System32')
-    result.PATH = [env.PATH, system, join(system, 'WindowsPowerShell', 'v1.0')]
-      .filter(Boolean)
-      .join(delimiter)
+    const powershell = join(system, 'WindowsPowerShell', 'v1.0')
+    result.SHELL = join(powershell, 'powershell.exe')
+    result.PATH = [system, powershell, env.PATH].filter(Boolean).join(delimiter)
   }
   for (const key of [
     'SystemRoot',

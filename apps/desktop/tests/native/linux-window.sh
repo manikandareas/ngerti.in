@@ -13,7 +13,17 @@ for _ in {1..80}; do
       grep -Fzxq -- "NGERTIIN_DESKTOP_HOME=$3" "/proc/$pid/environ" || continue
       xdotool windowfocus --sync "$window"
       test "$(xdotool getwindowfocus)" = "$window" || continue
-      xdotool key ctrl+q
+      # Hold the process identity across Quit, even if the driver has not
+      # reaped it yet. A disappeared window alone could just be in the tray.
+      python3 - "$pid" <<'PYQUIT'
+import os, select, subprocess, sys
+process = os.pidfd_open(int(sys.argv[1]))
+poll = select.poll()
+poll.register(process, select.POLLIN)
+subprocess.run(["xdotool", "key", "ctrl+q"], check=True)
+if not poll.poll(25000):
+    raise SystemExit("Installed Quit did not exit the process")
+PYQUIT
       exit
     fi
     if test "$2" = focus && (( WIDTH > 700 )); then

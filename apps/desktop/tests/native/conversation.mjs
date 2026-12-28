@@ -18,7 +18,7 @@ window.testConversation = async (teamId, runtimeId, scenario, previous) => {
     if (frame.type === "text-delta") turn.deltas.push(frame.delta ?? frame.textDelta);
   });
   const start = (sessionId, input, extra = {}) => {
-    const streamId = id();
+    const streamId = extra.streamId ?? id();
     const turn = { streamId, deltas: [] };
     sessions.set(streamId, turn);
     const messages =
@@ -39,6 +39,31 @@ window.testConversation = async (teamId, runtimeId, scenario, previous) => {
     throw Error();
   };
   const get = (sid) => api.agentGetConversation(sid, teamId);
+  // A 202 queue admission ends its HTTP stream. Follow the active run on
+  // the same conversation just as the panel does. Never resubmit the prompt.
+  const held = async (sid, prompt, name, ready) => {
+    let turn = start(sid, prompt);
+    let following = false;
+    return wait(name, async () => {
+      if (turn.queued && !following) {
+        stage = "queued turn admission";
+        const { activeRun } = await get(sid);
+        // A preceding run can still own the session. Its stream must
+        // never receive this turn's decision or cancellation.
+        if (activeRun?.streamId !== turn.streamId) return false;
+        await turn.done;
+        stage = "queued stream reattachment";
+        following = true;
+        turn = start(sid, [], { streamId: activeRun.streamId, resume: true, resumeFrom: 0 });
+      }
+      if (ready(turn)) return turn;
+      if (turn.failed || turn.ended) {
+        stage = turn.failed ? "held stream error" : "premature stream end";
+        throw Error();
+      }
+      return false;
+    });
+  };
   const text = (message) => message.parts.map((p) => p.text ?? "").join("");
   const settled = (sid, result, previousReply) =>
     wait("saved response", async () => {
@@ -190,8 +215,9 @@ window.testConversation = async (teamId, runtimeId, scenario, previous) => {
       return { ok: true };
     }
     if (scenario === "stop") {
-      const pending = start(sid, "desktop-test-pause");
-      await wait("active turn", () => pending.deltas.join("").includes("waiting for stop."));
+      const pending = await held(sid, "desktop-test-pause", "active turn", (turn) =>
+        turn.deltas.join("").includes("waiting for stop."),
+      );
       stage = "partial answer before completion";
       if (pending.ended || pending.failed) throw Error();
       const next = start(sid, "desktop-test-normal");
@@ -218,8 +244,13 @@ window.testConversation = async (teamId, runtimeId, scenario, previous) => {
       const approved = scenario === "allow";
       stage = "require approval";
       if ((await api.agentSetAutoModeBypass(sid, false)).bypass) throw Error();
-      const waiting = start(sid, "desktop-test-permission");
-      const { approvalId, toolCallId } = await wait("approval prompt", () => waiting.approval);
+      const waiting = await held(
+        sid,
+        "desktop-test-permission",
+        "approval prompt",
+        (turn) => turn.approval,
+      );
+      const { approvalId, toolCallId } = waiting.approval;
       stage = "human decision";
       const turn = start(
         sid,

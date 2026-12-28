@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { watchCapture } from "./installed-capture";
 import { until } from "./installed-fixture";
 import { desktop, run } from "./toolchain";
 
@@ -28,6 +29,7 @@ export async function installedScreen(
   // This flag is set only for a disposable runner desktop or isolated Xvfb.
   if (process.env.NGERTIIN_TEST_DISPLAY !== "1") return;
   const fixture = join(desktop, "tests/native");
+  const capture = watchCapture(app, home);
   const bundle = await viewerScript();
   const h264 = await runAsync(`${bundle}
     return await window.installedDisplay.decode();`);
@@ -71,6 +73,7 @@ export async function installedScreen(
       return result.ready;
     };
     await until("a decoded personal desktop in noVNC", () => check("state?.picture"), 25000);
+    capture.first();
     if (!(await check("state.control === 'agent'"))) throw Error("Expected a read-only viewer.");
     const before = await execute("return window.installedDisplay.marker();");
     console.log("Observed the first frame in the installed viewer.");
@@ -85,6 +88,7 @@ export async function installedScreen(
       check(`window.installedDisplay.marker()>${Number(before) + 8}`),
     );
     console.log("Observed the display change in the installed viewer.");
+    await capture.exercise(runAsync);
     for (const next of ["human", "agent"]) {
       await execute("window.installedDisplay.control(arguments[0]);", next);
       await until("exclusive desktop handoff", () => check(`state?.control==='${next}'`), 8000);
@@ -172,6 +176,25 @@ export async function installedScreen(
       12000,
     );
     console.log("Verified the registered stop outside the app closed both viewers.");
+    await capture.released();
+    // The last viewer held input before Stop. A fresh connection must ask
+    // again and must start without that lease, even for the same owner.
+    await execute(
+      "window.otherViewer.close();window.otherViewer=window.installedDisplay.another();",
+    );
+    if (!(await runAsync("return await window.otherViewer.open(arguments[0]);", teamId)))
+      throw Error("Could not reopen the personal display.");
+    await run(answer, fixture);
+    await until(
+      "a new read-only display after local stop",
+      async () =>
+        Boolean(
+          await execute(`const state=window.otherViewer.state();
+        return state.picture && !state.closed && state.control==='agent';`),
+        ),
+      25000,
+    );
+    console.log("Verified fresh consent and a read-only display after local stop.");
     if (!h264)
       throw new Error(
         "Check the system H.264 WebCodecs decoder for compatibility with Mac desktops.",

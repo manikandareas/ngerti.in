@@ -24,7 +24,7 @@ export async function checkUpgrade(
   folder: string,
   fixture: { home: string; gateway: string },
   teamId: string,
-  launch: (program: string) => Promise<Webview>,
+  launch: (program: string, version: "reference" | "candidate") => Promise<Webview>,
   deploy: (previous: boolean) => Promise<string>,
 ) {
   const project = join(folder, "Checkouts 日本", "Notes 日本.txt");
@@ -43,7 +43,7 @@ export async function checkUpgrade(
   for (const step of ["previous", "upgrade", "rollback"]) {
     await afterShutdown(fixture.gateway);
     const app = await deploy(step !== "upgrade");
-    const ui = await launch(app);
+    const ui = await launch(app, step === "upgrade" ? "candidate" : "reference");
     try {
       if (step === "previous") {
         await ui.login("one@example.test");

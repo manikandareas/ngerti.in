@@ -392,8 +392,8 @@ fn shutdown(app: &tauri::AppHandle, restart: bool) {
         host.gateway.local_runtime.lock().await.stop().await;
         host.gateway.local_setup.lock().await.stop().await;
         host.session.stop().await;
+        host.session.log.stopped().await;
         host.finished.store(true, Ordering::Release);
-        host.session.log.event("desktop.stopped", json!({}));
         if restart {
             let _ = FileExt::unlock(&host._lock);
             app.request_restart();

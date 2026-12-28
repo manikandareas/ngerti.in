@@ -352,7 +352,9 @@ export async function backend(
         .then((r) => r.ok)
         .catch(() => false);
     },
-    60000,
+    // On a busy clean machine, initial storage and queue setup can take
+    // more than a minute. A process exit is still an immediate failure.
+    120_000,
   );
   const home = prepareHome(join(folder, "Private account with spaces"));
   writePrivate(join(home, "profile.json"), {

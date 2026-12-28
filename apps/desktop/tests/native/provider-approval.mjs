@@ -82,12 +82,11 @@ export function requestedAction(launch, turn, data) {
     "muse-code": [
       museShell,
       {
-        // MSP resolves this relative path in the already bound workspace.
-        // A Windows workdir may differ from the canonical path held by MSP.
+        // Use the Windows command tool's own PowerShell default and its
+        // already verified workspace. Neither shell nor cwd needs a change.
         ...(process.platform === "win32"
           ? {
               command: "Set-Content -LiteralPath approval.txt -Value synthetic -Encoding Ascii",
-              shell: "powershell",
             }
           : { command, workdir: workspace, login: false }),
         description,

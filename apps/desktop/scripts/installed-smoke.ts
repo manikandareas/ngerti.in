@@ -318,7 +318,7 @@ async function checkWebview(app: string, fixture: Fixture, peer?: "previous" | "
     }
     return result.value;
   }
-  async function start(program = app, upgrade = false) {
+  async function start(program = app, version?: "reference" | "candidate") {
     // EdgeDriver otherwise selects a new temporary folder for every session,
     // overriding Tauri's private, per-manager data directory. A brand new
     // server-selection profile has no manager until its first launch.
@@ -451,7 +451,7 @@ async function checkWebview(app: string, fixture: Fixture, peer?: "previous" | "
         // Exercise Quit before releasing the WebKit session and its driver.
         if (
           (process.platform === "linux" && process.env.NGERTIIN_TEST_SHELL === "1") ||
-          (windows && upgrade && process.env.NGERTIIN_TEST_DISPLAY === "1")
+          (windows && version && process.env.NGERTIIN_TEST_DISPLAY === "1")
         ) {
           const stops = async () =>
             (await readFile(join(fixture.home, "tauri.log"), "utf8"))
@@ -477,7 +477,11 @@ async function checkWebview(app: string, fixture: Fixture, peer?: "previous" | "
                 ],
             desktop,
           );
-          await until("the installed Quit action", async () => (await stops()) === before + 1);
+          // Both native scripts wait for the original process to exit. The
+          // pinned reference predates the final log flush, so its shutdown
+          // proof is the native exit, closed gateway and retained profile.
+          if (version !== "reference")
+            await until("the installed Quit action", async () => (await stops()) === before + 1);
           await afterShutdown(fixture.gateway);
           await rpc(path, undefined, "DELETE").catch((err) => {
             if (!(err instanceof Error && /invalid session id|no such window/.test(err.message)))
@@ -810,8 +814,7 @@ return (await window.workspaceSteps.next()).value;`,
   } finally {
     await second.close();
   }
-  if (checkVersions)
-    await checkUpgrade(folder, fixture, teamId, (program) => start(program, true), prepare);
+  if (checkVersions) await checkUpgrade(folder, fixture, teamId, start, prepare);
   if (failed.size) throw Error(`Installed checks failed for ${[...failed].join(", ")}`);
   if (!importsVerified) throw Error("Installed session import or setup sync failed.");
 }

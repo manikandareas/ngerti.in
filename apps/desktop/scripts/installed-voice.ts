@@ -45,10 +45,11 @@ export async function checkVoice(
   if (!linux) {
     // Keep physical devices out of hosted tests. The actual WebView2
     // MediaRecorder, multipart upload and composer remain in the loop.
-    await evaluate(`const inputs = navigator.mediaDevices;
-      let attempts=0;
+    await evaluate(`let attempts=0;
       window.samples=[];
-      inputs.getUserMedia=async () => {
+      // Hold the mock on the navigator for the entire test. A browser can
+      // recreate the MediaDevices JS wrapper between WebDriver calls.
+      const getUserMedia=async () => {
         attempts++;
         if(attempts===1)throw new DOMException('No consent','NotAllowedError');
         if(attempts===2)throw new DOMException('Missing device','NotFoundError');
@@ -59,7 +60,8 @@ export async function checkVoice(
         tone.start();
         window.samples.push({ctx,tone,track:output.stream.getAudioTracks()[0]});
         return output.stream;
-      };`);
+      };
+      Object.defineProperty(navigator,"mediaDevices",{configurable:true,value:{getUserMedia}});`);
   }
   try {
     if (linux) await dialog("focus");
@@ -68,20 +70,29 @@ export async function checkVoice(
       await dialog("deny");
       await Bun.sleep(550);
     } else {
-      await until(
-        "the denied microphone action",
-        async () =>
+      // The pointer can pause a toast over the compact composer. Explicitly
+      // close the matching error before the next real pointer interaction.
+      const acknowledge = async (message: string) => {
+        const visible = () =>
           evaluate(
-            "return document.body.innerText.includes('Allow Ngertiin to use the microphone')",
-          ),
-        6000,
-      );
+            `return [...document.querySelectorAll(".t-toast")].some(
+          el=>el.getClientRects().length && el.innerText.includes(arguments[0])
+        );`,
+            message,
+          );
+        await until("the microphone message action", visible, 6000);
+        await evaluate(
+          `const toast=[...document.querySelectorAll(".t-toast")].find(
+          el=>el.innerText.includes(arguments[0])
+        );
+        toast?.querySelector('[aria-label="Dismiss"]')?.click();`,
+          message,
+        );
+        await until("the microphone dismissal action", async () => !(await visible()), 6000);
+      };
+      await acknowledge("Allow Ngertiin to use the microphone");
       await click("Voice input");
-      await until(
-        "the missing microphone action",
-        async () => evaluate("return document.body.innerText.includes('No microphone was found')"),
-        6000,
-      );
+      await acknowledge("No microphone was found");
     }
     for (const label of ["Discard recording", "Stop and insert text"]) {
       if (linux) await dialog("focus");
@@ -115,10 +126,25 @@ export async function checkVoice(
     console.log(
       "Verified microphone refusal, retry, recording, discard, multipart upload and insertion with synthetic audio and a local transcription reply.",
     );
+  } catch (error) {
+    // Only fixed action states are safe to copy out of the composer.
+    const state =
+      await evaluate(`const b=document.querySelector('button[aria-label="Voice input"]');
+      const r=b?.getBoundingClientRect();
+      const hit=r && document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);
+      const has=(text)=>[...document.querySelectorAll('.t-toast')].some(e=>e.innerText.includes(text));
+      return {
+        button:!!b, disabled:!!b?.disabled, covered:!!hit && !b.contains(hit),
+        toast:!!hit?.closest('.t-toast'), recording:!!document.querySelector('[aria-label="Recording voice input"]'),
+        error:has('Voice input failed'), empty:has('No speech was heard'),
+        samples:window.samples?.length,
+      };`).catch(() => undefined);
+    if (state) console.error("Dictation state", state);
+    throw error;
   } finally {
     if (!linux)
       await evaluate(
-        `for(const {ctx,tone,track} of window.samples){track.stop();tone.stop();ctx.close()}delete window.samples;delete navigator.mediaDevices.getUserMedia;`,
+        `for(const {ctx,tone,track} of window.samples){track.stop();tone.stop();ctx.close()}delete window.samples;delete navigator.mediaDevices;`,
       );
   }
 }

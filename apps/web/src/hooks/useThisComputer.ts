@@ -26,6 +26,8 @@ export function useDesktopRuntimeStatus(userId?: string, watch: 'none' | 'regist
 
   return useQuery({
     queryKey: desktopRuntimeKey(userId),
+    // Tauri owns this status and the emergency controls even when the OS is offline.
+    networkMode: 'always',
     queryFn: () => runtime?.('status') ?? Promise.resolve(null),
     enabled: Boolean(userId && runtime),
     retry: false,

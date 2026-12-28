@@ -179,9 +179,17 @@ export async function checkCli(
     console.log(
       "Verified independent CLI identity, explicit startup, supersession, revocation and rejected rejoin.",
     );
-    await click("Thin client");
-    await until("Thin Client", async () => (await status()).phase === "stopped");
-    await ready();
+    // Simulate the WebView's loss of connectivity. Local commands must
+    // complete before the renderer receives an online event.
+    await client.runAsync('window.dispatchEvent(new Event("offline")); return true;');
+    try {
+      await click("Thin client");
+      await until("Thin Client while offline", async () => (await status()).phase === "stopped");
+      await ready();
+      console.log("Verified Thin Client from Settings during a simulated offline event.");
+    } finally {
+      await client.runAsync('window.dispatchEvent(new Event("online")); return true;');
+    }
     await rename(home, join(folder, "Revoked CLI"));
     const shared = join(prepareHome(home), "device-identity.json");
     writePrivate(shared, {

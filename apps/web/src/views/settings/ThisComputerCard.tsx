@@ -1,11 +1,8 @@
-import { useMutation, useQuery } from '@tanstack/react-query'
 import clsx from 'clsx'
 import { AlertTriangle, RefreshCw, ShieldAlert } from 'lucide-react'
-import { useEffect, useState } from 'react'
 
 import { Button } from '../../components/ui/button'
 import { Switch } from '../../components/ui/Switch'
-import { toast } from '../../components/ui/toast'
 import { UiIcon } from '../../components/ui/ui-icon'
 import { useCurrentUser } from '../../hooks/useCurrentUser'
 import { useTeamComputers } from '../../hooks/useTeamComputers'
@@ -17,6 +14,7 @@ import { ExecutionModePicker } from './ExecutionModePicker'
 import { MacPermissionSettings } from './MacPermissions'
 import { SettingsGroup, SettingsRow } from './shared'
 import { HOST_MESSAGES } from './thisComputerPresentation'
+import { useDesktopControls } from './useDesktopControls'
 
 import type { useDesktopRuntimeAction } from './useDesktopRuntimeAction'
 import type { DesktopMode } from '../../workspace-oauth'
@@ -36,57 +34,21 @@ export function ThisComputerCard({
   const bridge = workspaceDesktopBridge()
   const localRuntime = bridge?.localRuntime
   const host = useDesktopRuntimeStatus(userId, 'running')
-  const [liveCuaActive, setLiveCuaActive] = useState(false)
-
-  useEffect(() => {
-    const onLease = (event: Event) => {
-      const detail = (event as CustomEvent<{ active?: boolean } | null>).detail
-
-      setLiveCuaActive(detail?.active === true)
-    }
-
-    window.addEventListener('ngertiin:cua-lease', onLease)
-
-    return () => window.removeEventListener('ngertiin:cua-lease', onLease)
-  }, [])
-
-  const panicMutation = useMutation({
-    mutationFn: async () => {
-      if (bridge?.panicStopCua) await bridge.panicStopCua()
-      else await localRuntime?.({ action: 'panic_stop' })
-    },
-    onSuccess: () => {
-      void host.refetch()
-      toast.info(t('Stop requested. Waiting for this computer to confirm.'))
-    },
-    onError: (error) => toast.apiError(t('Could not stop remote control.'), error),
-  })
-
   const status = host.data
   const activeMode: DesktopMode = status?.mode ?? 'client_only'
   const bridgeLocalFiles = status?.bridgeLocalFiles === true
-  const cuaActive = liveCuaActive || status?.cuaLeaseActive === true
   const cliConflict = status?.phase === 'cli-conflict' && status.cliConflict?.detected
 
   const sharesCliId = Boolean(
     status?.deviceId && status.deviceId === status.cliConflict?.cliDeviceId,
   )
   const running = status?.phase === 'running' && activeMode !== 'client_only'
-  const controls = useQuery({
-    queryKey: ['desktop-controls', userId, teamId, activeMode, status?.deviceId],
-    enabled: !alertsOnly && running && !!bridge?.controlStatus,
-    queryFn: async () => (await bridge?.controlStatus?.()) ?? null,
-    refetchInterval: 15_000,
-    retry: false,
-  })
-  const bind = useMutation({
-    mutationFn: async () => bridge?.controlStatus?.(true),
-    onSuccess: (result) => {
-      if (!result?.shortcut) toast.info(t('Control stays off until a shortcut works.'))
-    },
-    onSettled: () => void controls.refetch(),
-    onError: () => toast.error(t('Could not register the stop shortcut.')),
-  })
+  const { cuaActive, panicMutation, controls, bind } = useDesktopControls(
+    host,
+    !alertsOnly && running,
+    userId,
+    teamId,
+  )
   const devices = useTeamComputers(running ? teamId : undefined)
   const connected = devices?.some(
     ({ online, box, ownerUserId, deviceId }) =>

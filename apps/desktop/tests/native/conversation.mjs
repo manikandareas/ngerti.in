@@ -25,6 +25,7 @@ window.testConversation = async (teamId, runtimeId, scenario, previous) => {
       typeof input === "string"
         ? [{ role: "user", id: id(), parts: [{ type: "text", text: input }] }]
         : input;
+    turn.userId = messages.find((message) => message.role === "user")?.id;
     turn.done = api.agentStart({ streamId, sessionId, teamId, ...binding, messages, ...extra });
     return turn;
   };
@@ -65,27 +66,30 @@ window.testConversation = async (teamId, runtimeId, scenario, previous) => {
     });
   };
   const text = (message) => message.parts.map((p) => p.text ?? "").join("");
-  const settled = (sid, result, previousReply) =>
+  const settled = (sid, result, userId) =>
     wait("saved response", async () => {
       const chat = await get(sid);
-      stage = chat.activeRun
-        ? "waiting for run"
-        : chat.runtimeId !== runtimeId
-          ? "runtime selection"
-          : chat.messages.at(-1)?.role !== "assistant"
-            ? "missing assistant"
-            : chat.messages.at(-1).id === previousReply
-              ? "no new response"
-              : "response content";
-      return (
-        !chat.activeRun &&
-        chat.runtimeId === runtimeId &&
-        chat.messages.at(-1)?.role === "assistant" &&
-        chat.messages.at(-1).id !== previousReply &&
-        text(chat.messages.at(-1)).includes(result) &&
-        chat
-      );
+      const last = chat.messages.at(-1);
+      if (chat.activeRun) stage = "waiting for run";
+      else if (chat.runtimeId !== runtimeId) stage = "runtime selection";
+      else if (last?.role !== "assistant") stage = "missing assistant";
+      else if (userId && chat.messages.findLast((m) => m.role === "user")?.id !== userId)
+        stage = "waiting for the submitted message";
+      else if (!text(last).includes(result)) stage = "response content";
+      else return chat;
+      return false;
     });
+  const reply = async (sid, turn, expected) => {
+    await turn.done;
+    stage = "stream termination";
+    if (!turn.userId || !turn.ended || turn.failed) throw Error();
+    // A queued request returns 202 without deltas, including while a stopped
+    // runtime is releasing its session. Match the actual user message before
+    // accepting a saved reply, even if two turns have identical output.
+    stage = "streamed text";
+    if (!turn.queued && turn.deltas.join("") !== expected) throw Error();
+    await settled(sid, expected, turn.userId);
+  };
   const bot = async (title) => (await api.agentCreateBot(teamId, { title, ...binding })).sessionId;
   try {
     if (scenario === "group" || scenario === "dm") {
@@ -126,27 +130,15 @@ window.testConversation = async (teamId, runtimeId, scenario, previous) => {
     if (scenario === "stream" || scenario === "restart") {
       const again = scenario === "restart";
       stage = "direct stream";
-      const prior = (await get(sid)).messages.at(-1)?.id;
       const turn = start(sid, again ? "desktop-test-resume" : "desktop-test-normal");
-      await turn.done;
-      const expected = again ? "Installed fixture resumed." : "Installed fixture completed.";
-      // Clients may batch chunks. The held turn below checks that a partial
-      // answer reaches the webview before the provider finishes.
-      stage = "stream termination";
-      if (!turn.ended || turn.failed) throw Error();
-      stage = again ? "resumed response" : "streamed text";
-      // Immediately after a mode change the server may queue this turn
-      // until the local CLI finishes attaching. Its response then arrives
-      // through conversation updates, outside this request's SSE stream.
-      if (!turn.queued && turn.deltas.join("") !== expected) throw Error();
-      await settled(sid, expected, prior);
+      await reply(sid, turn, again ? "Installed fixture resumed." : "Installed fixture completed.");
       return { ok: true, sid };
     }
     if (scenario === "tracking") {
       stage = "track a durable review";
       const turn = start(sid, "Track this review until I respond. desktop-test-goal");
       await turn.done;
-      await settled(sid, "Installed fixture tracked.");
+      await settled(sid, "Installed fixture tracked.", turn.userId);
       const headers = { "x-ngertiin-client": "workspace", "content-type": "application/json" };
       const path = `/_workspace/agent/conversations/${encodeURIComponent(sid)}/goals`;
       const query = `?teamId=${encodeURIComponent(teamId)}`;
@@ -209,9 +201,7 @@ window.testConversation = async (teamId, runtimeId, scenario, previous) => {
           ],
         },
       ]);
-      await sent.done;
-      if (!sent.deltas.join("").includes("verified attachment.")) throw Error();
-      await settled(sid, "Installed fixture verified attachment.");
+      await reply(sid, sent, "Installed fixture verified attachment.");
       return { ok: true };
     }
     if (scenario === "stop") {
@@ -235,9 +225,7 @@ window.testConversation = async (teamId, runtimeId, scenario, previous) => {
       await wait("stop", async () => pending.ended && !(await get(sid)).activeRun);
       stage = "new message after stop";
       const turn = start(sid, "desktop-test-normal");
-      await turn.done;
-      if (!turn.deltas.join("").includes("completed.")) throw Error();
-      await settled(sid, "Installed fixture completed.");
+      await reply(sid, turn, "Installed fixture completed.");
       return { ok: true };
     }
     if (scenario === "allow" || scenario === "deny") {

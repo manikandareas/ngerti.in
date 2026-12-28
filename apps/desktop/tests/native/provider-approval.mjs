@@ -82,11 +82,13 @@ export function requestedAction(launch, turn, data) {
     "muse-code": [
       museShell,
       {
-        // Use the Windows command tool's own PowerShell default and its
-        // already verified workspace. Neither shell nor cwd needs a change.
+        // Exercise the native Windows terminal even when the adapter itself
+        // is connected only to anonymous pipes in a GUI application.
         ...(process.platform === "win32"
           ? {
               command: "Set-Content -LiteralPath approval.txt -Value synthetic -Encoding Ascii",
+              tty: true,
+              yield_time_ms: 30000,
             }
           : { command, workdir: workspace, login: false }),
         description,

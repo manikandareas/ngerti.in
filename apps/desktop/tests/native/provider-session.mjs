@@ -177,6 +177,7 @@ export async function exerciseSession({ launch, env, context, modelServer, step 
     if (result?.stopReason !== "cancelled") throw Error();
     step("close request");
     await waitFor(() => modelServer.closed, 10000);
+    step("cancelled attachment");
     modelServer.verify();
     return sessionId;
   } finally {

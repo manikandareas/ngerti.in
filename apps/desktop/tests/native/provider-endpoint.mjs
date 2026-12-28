@@ -56,56 +56,57 @@ export async function endpoint(launch, env, context) {
       }
       const data = JSON.parse(body);
       if (data.model !== model) return res.writeHead(400).end();
-      const matched = turn && body.includes(turn.nonce);
+      // Claude can issue a second, tool-free background request with the
+      // same user text. It can arrive before the interactive stream. Its
+      // disconnect is not proof that the active turn was cancelled.
+      const primary = provider !== "claude-code" || (data.stream && data.tools?.length > 0);
+      const matched = primary && turn && body.includes(turn.nonce);
       reached.add("model");
       if (matched) {
         reached.add("turn");
         if (provider === "muse-code" && turn.issued && turn.kind === "allow") {
-          // Only classify the latest native result. Never log request data,
-          // host paths, provider output or environment variables.
-          const output = Array.isArray(data.input)
-            ? data.input.findLast((item) => item.type === "function_call_output")
-            : null;
+          // Earlier refusals can appear in a later request's history.
+          // Only classify the action sent for this exact decision.
+          const output =
+            Array.isArray(data.input) && turn.approvalCall
+              ? data.input.findLast(
+                  (item) =>
+                    item.type === "function_call_output" && item.call_id === turn.approvalCall,
+                )
+              : null;
           if (output) {
             reached.add("tool-result");
             const result = JSON.stringify(output.output);
+            // Fixed diagnostic categories only. No command, arguments,
+            // environment values, paths or tool output may enter CI logs.
             for (const [tag, pattern] of [
-              ["exit-zero", /exit(?:ed with)?(?:_| )?code.?.?\s*0/i],
+              ["tool-failed", /tool failed|error|failure/i],
               ["permission", /denied|cancelled|declined|rejected|permission/i],
               ["missing", /not found|cannot find|no such|not recognized|os error 2\b/i],
-              ["powershell", /powershell|pwsh/i],
-              ["bash", /bash|wsl/i],
+              ["powershell", /powershell/i],
+              ["pwsh", /pwsh/i],
+              ["bash", /bash/i],
+              ["wsl", /wsl/i],
               ["git-bash", /git bash/i],
-              ["bash-unavailable", /git bash is not available for this call/i],
-              ["omit-shell", /shell.?.? omitted|leave .?shell.? unset/i],
-              ["nothing-ran", /nothing ran/i],
-              ["start-failure", /failed to (?:start|spawn|launch)|did not start/i],
-              ["only-powershell", /runs powershell only/i],
-              ["shell-syntax", /powershell syntax/i],
-              ["required-shell", /instead of|must use|must run|only runs/i],
-              ["compatibility-check", /looks like/i],
-              ["advice", /not bash|use powershell|bash syntax|try again|rewrite|retry/i],
-              [
-                "shell-selection",
-                /selected shell|default shell|shell path|shell executable|resolve.*shell/i,
-              ],
-              ["shell-start", /launch|start|spawn|createprocess|win32|not installed/i],
-              ["startup-file", /profile|policy|script|initializ/i],
-              ["approval", /approv|abort|escalat|refus|decision/i],
-              ["path", /location|absolute|path|folder|drive|root|mount|outside/i],
-              ["sample", /set-content|approval\.txt|synthetic/i],
-              ["tool-failed", /tool failed|error|failure/i],
-              ["os", /windows|linux|operating system|platform/i],
-              ["shell-compat", /hook|compatib|matcher|alias/i],
-              ["setup", /initialize|sandbox|administrator|setup|elevation|elevated/i],
-              ["command", /command|process|spawn|cannot start/i],
-              ["schema", /parameter|argument|unknown field|not a tool|unrecognized/i],
-              ["encoding", /encoding|unicode|utf-?8/i],
-              ["ok", /success|completed|exited with code 0/i],
-              ["timeout", /timed out|timeout/i],
-              ["working-directory", /workdir|workspace|directory/i],
+              ["shell-route", /muse\.(bash|powershell)|shell tool/i],
+              ["wrong-shell", /powershell.{0,64}instead of.{0,24}bash/i],
+              ["alternate-shell", /bash.{0,64}instead of.{0,24}powershell/i],
+              ["select-shell", /instead of/i],
+              ["required-shell", /must use|must run|only runs/i],
+              ["spawn", /spawn|createprocess/i],
+              ["win32", /win32|not installed/i],
+              ["launch", /launch/i],
+              ["start", /start/i],
+              ["terminal", /tty|terminal|pty|console/i],
+              ["session", /session/i],
+              ["shell-config", /config|shell path|shell executable|default shell/i],
+              ["policy", /policy|sandbox|administrator|elevation/i],
+              ["environment", /environment|env:|path|cwd|directory|workspace/i],
+              ["arguments", /parameter|argument|schema|syntax|unexpected/i],
               ["unsupported", /not supported|unavailable|unsupported/i],
-              ["invalid", /invalid|malformed/i],
+              ["timeout", /timed out|timeout/i],
+              ["exit", /exited|exit.code/i],
+              ["success", /success|completed|exited with code 0/i],
             ])
               if (pattern.test(result)) reached.add(tag);
           }
@@ -121,9 +122,11 @@ export async function endpoint(launch, env, context) {
         }
       }
       const action = requestedAction(launch, matched ? turn : undefined, data);
-      if (provider === "muse-code" && ["powershell", "bash", "shell"].includes(action?.[0]))
+      const callId = reply({ p, req, res, data, model, provider, action });
+      if (provider === "muse-code" && ["powershell", "bash", "shell"].includes(action?.[0])) {
         reached.add(`tool-${action[0]}`);
-      reply({ p, req, res, data, model, provider, action });
+        turn.approvalCall = callId;
+      }
       reached.add("response");
     } catch {
       res.destroy();

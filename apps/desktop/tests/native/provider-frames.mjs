@@ -124,7 +124,7 @@ export function reply({ p, req, res, data, model, provider, action }) {
       event("output_item.done", { output_index: 0, item: complete });
       event("completed", { response: { ...ended, output: [complete] } });
       res.end();
-      return;
+      return callId;
     }
     event("output_item.added", { output_index: 0, item: msg });
     event("content_part.added", { ...index, part: { ...content, text: "" } });

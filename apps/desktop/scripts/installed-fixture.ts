@@ -229,14 +229,37 @@ export async function backend(
   folder: string,
   owned: Bun.Subprocess[],
   login?: { issuer: string; secret: string },
-  previous?: { databaseProgram: string },
+  peer?: { databaseProgram: string; cloud?: boolean },
 ) {
   const { server, env, bin } = await disposableDatabase(
     folder,
     owned,
-    previous ? join(root, "previous-api/apps/server") : undefined,
-    previous?.databaseProgram,
+    peer && !peer.cloud ? join(root, "previous-api/apps/server") : undefined,
+    peer?.databaseProgram,
   );
+  const dbName = peer?.cloud ? "ngertiin_cloud_test_desktop" : "desktop_candidate";
+  if (peer?.cloud) {
+    // Invite one address on this new, isolated replica. No trial or billing grant.
+    await command(
+      server,
+      [
+        process.execPath,
+        "--no-env-file",
+        "-e",
+        `
+      import { MongoClient } from "mongodb";
+      const client = new MongoClient(process.env.MONGODB_URI);
+      try {
+        await client.db(process.env.MONGODB_DB).collection("waitlist").insertOne({
+          _id: "one@example.test", createdAt:new Date(),
+          invitation:{id:crypto.randomUUID(), expiresAt:new Date(Date.now()+600000), delivery:"simulated"}
+        });
+      } finally { await client.close(); }
+    `,
+      ],
+      { ...env, MONGODB_DB: dbName },
+    );
+  }
   const { ca, cert, key } = await testCertificate(folder);
   const port = await freePort();
   const origin = `https://127.0.0.1:${port}`;
@@ -246,12 +269,7 @@ export async function backend(
   let response: ((result: { probe: string; missingBrowser?: boolean }) => void) | undefined;
   const preload = join(root, "apps/desktop/tests/native/tunnel.mjs");
   const api = Bun.spawn(
-    [
-      process.execPath,
-      "--no-env-file",
-      ...(previous ? [] : ["--preload", preload]),
-      "src/index.ts",
-    ],
+    [process.execPath, "--no-env-file", ...(peer ? [] : ["--preload", preload]), "src/index.ts"],
     {
       ipc(event: unknown) {
         if (
@@ -291,7 +309,9 @@ export async function backend(
         DATABASE_CREDENTIAL_ENCRYPTION_KEY_ID: "local-dev-v1",
         NGERTIIN_AUTH_BASE_URL: origin,
         NGERTIIN_PUBLIC_BACKEND_URL: origin,
-        MONGODB_DB: "desktop_candidate",
+        MONGODB_DB: dbName,
+        NGERTIIN_CLOUD_ENROLLMENT: peer?.cloud ? "1" : undefined,
+        NGERTIIN_CLOUD_ENABLED: peer?.cloud ? "1" : undefined,
         NGERTIIN_DEV_EMAIL_OTP_LOG: "true",
         ATLAS_DEV_TLS_CERT: cert,
         ATLAS_DEV_TLS_KEY: key,

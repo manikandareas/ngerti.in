@@ -70,6 +70,9 @@ codegen-units = 8
 strip = true
 panic = "abort"
 
+[target.'cfg(any(target_os = "linux", windows))'.dev-dependencies]
+zeroize = "1.9"
+
 [target.'cfg(any(target_os = "linux", windows))'.dependencies]
 keyring-core = "1"
 

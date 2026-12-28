@@ -156,15 +156,21 @@ jobs:
             export NGERTIIN_TEST_PASSKEY=1
           fi
           bun --no-env-file apps/desktop/tests/native/workspace-login.mjs
-      - name: Verify protected login policy and the debug-only Mac Keychain fixture
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os != 'Windows' }}
+      - name: Verify protected login policy and the synthetic native store fixture
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         shell: bash
-        timeout-minutes: 6
+        timeout-minutes: 8
         run: |
           if [[ "$RUNNER_OS" == macOS ]]; then
             export PATH="$(brew --prefix openssl@3)/bin:$PATH"
           fi
-          bun --no-env-file apps/desktop/tests/native/protected-login.mjs
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            umask 077
+            export XDG_RUNTIME_DIR="$(mktemp -d)" XDG_DATA_HOME="$(mktemp -d)" XDG_CONFIG_HOME="$(mktemp -d)"
+            dbus-run-session -- bash -euc 'openssl rand -hex 32 | gnome-keyring-daemon --unlock --components=secrets >/dev/null; timeout 380 bun --no-env-file apps/desktop/tests/native/protected-login.mjs'
+          else
+            bun --no-env-file apps/desktop/tests/native/protected-login.mjs
+          fi
       - name: Test the SSH bootstrap with a disposable OpenSSH host
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os != 'Windows' }}
         timeout-minutes: 4

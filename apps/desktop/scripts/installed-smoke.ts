@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path";
 import { packagedApp } from "./install-package";
 import { checkRemoteBox } from "./installed-box";
 import { checkCli } from "./installed-cli";
+import { checkCloudExport } from "./installed-cloud";
 import { checkDownload, checkLinkedFiles } from "./installed-download";
 import { checkEditor } from "./installed-editor";
 import { backend, freePort, stopChild, until } from "./installed-fixture";
@@ -14,6 +15,7 @@ import { offlineProvider } from "./installed-offline";
 import { checkPreviousService } from "./installed-peer";
 import { checkTasks } from "./installed-project";
 import { installedScreen } from "./installed-screen";
+import { checkFirstServer, checkSelectedServer } from "./installed-server";
 import { checkSessions } from "./installed-sessions";
 import { linuxShell, windowsShell } from "./installed-shell";
 import { afterShutdown, checkUpgrade } from "./installed-upgrade";
@@ -245,11 +247,11 @@ async function checkMac(app: string, fixture: Fixture, previousCookie?: string) 
   return cookie;
 }
 
-async function checkWebview(app: string, fixture: Fixture, previousService = false) {
-  const bin = previousService ? "" : await offlineProvider(folder, env);
+async function checkWebview(app: string, fixture: Fixture, peer?: "previous" | "cloud") {
+  const bin = peer ? "" : await offlineProvider(folder, env);
   const cli = prepareHome(join(folder, "Standalone CLI"));
   env.NGERTIIN_AGENT_HOME = cli;
-  const shell = previousService ? undefined : await linuxShell(folder, owned);
+  const shell = peer ? undefined : await linuxShell(folder, owned);
   const nativeDriver = process.env.NGERTIIN_TEST_NATIVE_DRIVER;
   const port = await freePort();
   const nativePort = await freePort();
@@ -264,8 +266,15 @@ async function checkWebview(app: string, fixture: Fixture, previousService = fal
       String(nativePort),
     ],
     {
-      cwd: folder,
-      env: { ...env, NGERTIIN_DESKTOP_HOME: fixture.home, NGERTIIN_DESKTOP_STARTUP_TRACE: "1" },
+      cwd: peer === "cloud" ? fixture.home : folder,
+      env: {
+        ...env,
+        ...(peer === "cloud" && process.platform === "linux"
+          ? { HOME: fixture.home, GIO_USE_VFS: "local", GIO_USE_VOLUME_MONITOR: "unix" }
+          : {}),
+        NGERTIIN_DESKTOP_HOME: fixture.home,
+        NGERTIIN_DESKTOP_STARTUP_TRACE: "1",
+      },
       stdout: "ignore",
       stderr: "ignore",
     },
@@ -409,7 +418,7 @@ async function checkWebview(app: string, fixture: Fixture, previousService = fal
             devices[0].mode === (full ? "full_runtime" : "bridge") &&
             // 22ad4467 exposed the saved grant in Bridge. The peer probe
             // also checks that this cannot open an execution stream.
-            ((previousService && !full) || devices[0].allowLocalExec === full)
+            ((peer === "previous" && !full) || devices[0].allowLocalExec === full)
           );
         },
         45_000,
@@ -449,7 +458,7 @@ async function checkWebview(app: string, fixture: Fixture, previousService = fal
       },
     };
   }
-  const checkFactor = await enrollFactor(fixture);
+  const checkFactor = peer ? undefined : await enrollFactor(fixture);
   const verifyIcon = async (client: Awaited<ReturnType<typeof start>>, restored: boolean) => {
     const ok = await client.runAsync(
       `
@@ -497,11 +506,13 @@ async function checkWebview(app: string, fixture: Fixture, previousService = fal
       }
     }
   }
+  if (peer === "cloud") await checkFirstServer(fixture, start);
   const first = await start();
   let teamId: string;
   try {
     await secondLaunch(app, fixture.home);
     await first.login("one@example.test");
+    if (peer === "cloud") await checkSelectedServer(first.runAsync, fixture.origin);
     teamId = await first.runAsync(`
       const result=await fetch("/_workspace/teams",{method:"POST",headers:{"x-ngertiin-client":"workspace","content-type":"application/json"},body:JSON.stringify({name:"Installed client"})});
       if (!result.ok) return null;
@@ -517,8 +528,9 @@ async function checkWebview(app: string, fixture: Fixture, previousService = fal
       45_000,
     );
     await first.mode();
-    if (previousService) {
-      await checkPreviousService(first, teamId, folder);
+    if (peer) {
+      if (peer === "previous") await checkPreviousService(first, teamId, folder);
+      else await checkCloudExport(first.runAsync, teamId, app, fixture.home);
       return;
     }
     await verifyIcon(first, false);
@@ -708,16 +720,18 @@ echo 'Created preview'
           installedScreen(app, teamId, fixture.home, first.evaluate, first.runAsync),
         );
       if (cycle === 1 && !failed.has("conversation") && !failed.has("projects")) {
-        const workspace = await readFile(join(desktop, "tests/native/workspace.mjs"), "utf8");
-        const result = await first.runAsync(
-          `${workspace}
+        await independently("workspace", async () => {
+          const workspace = await readFile(join(desktop, "tests/native/workspace.mjs"), "utf8");
+          const result = await first.runAsync(
+            `${workspace}
 return await window.testWorkspace(arguments[0]);`,
-          !!checkSwitched,
-        );
-        if (!result?.ok) throw Error(`Installed workspace check failed at ${result?.stage}.`);
-        console.log(
-          "Verified search, Board, Marketplace, preferences, Goal chat, Routine and team isolation.",
-        );
+            !!checkSwitched,
+          );
+          if (!result?.ok) throw Error(`Installed workspace failed at ${result?.stage}.`);
+          console.log(
+            "Verified search, Board, Marketplace, preferences, Goal chat, Routine and team isolation.",
+          );
+        });
       }
       const editPath = checkout;
       if (editPath) await independently("Code editor", () => checkEditor(first, editPath));
@@ -745,7 +759,7 @@ return await window.testWorkspace(arguments[0]);`,
     importsVerified = !!checkSwitched;
   } finally {
     await first.close();
-    if (previousService) await stopChild(driver);
+    if (peer) await stopChild(driver);
   }
   await afterShutdown(fixture.gateway);
   const second = await start();
@@ -755,7 +769,7 @@ return await window.testWorkspace(arguments[0]);`,
     console.log("Reopened the installed application after logout.");
     await verifyIcon(second, true);
     console.log("Verified installed window icon selection, restart and reset.");
-    await checkFactor(second.runAsync);
+    await checkFactor?.(second.runAsync);
   } finally {
     await second.close();
   }
@@ -776,7 +790,7 @@ try {
       await mkdir(previousFolder, { mode: 0o700 });
       const previous = await backend(previousFolder, isolated, undefined, fixture);
       if (mac) await checkMac(app, previous);
-      else await checkWebview(app, previous, true);
+      else await checkWebview(app, previous, "previous");
       await afterShutdown(previous.gateway);
       console.log("Verified backwards compatibility with service 22ad4467.");
     } catch (error) {
@@ -784,6 +798,30 @@ try {
       const line =
         error instanceof Error && error.stack?.match(/installed-[a-z-]+\.ts:\d+:\d+/g)?.slice(0, 3);
       console.error("Previous API check failed", line);
+    } finally {
+      for (const process of isolated.reverse()) await stopChild(process);
+    }
+  }
+  if (
+    !mac &&
+    process.env.NGERTIIN_TEST_DISPLAY === "1" &&
+    (transferred || process.env.NGERTIIN_TEST_PREVIOUS_API === "1")
+  ) {
+    const isolated: Bun.Subprocess[] = [];
+    try {
+      const cloudFolder = join(folder, "Cloud export");
+      await mkdir(cloudFolder, { mode: 0o700 });
+      const cloud = await backend(cloudFolder, isolated, undefined, {
+        databaseProgram: fixture.databaseProgram,
+        cloud: true,
+      });
+      await checkWebview(app, cloud, "cloud");
+      await afterShutdown(cloud.gateway);
+    } catch (error) {
+      peerFailure = true;
+      const line =
+        error instanceof Error && error.stack?.match(/installed-[a-z-]+\.ts:\d+:\d+/g)?.slice(0, 3);
+      console.error("Private Cloud export check failed", line);
     } finally {
       for (const process of isolated.reverse()) await stopChild(process);
     }
@@ -802,7 +840,7 @@ try {
       }
     }
   } else await checkWebview(app, fixture);
-  if (peerFailure) throw Error("Previous API check failed.");
+  if (peerFailure) throw Error("An isolated API check failed.");
   if (lifetimeFailure) throw lifetimeFailure;
   if (profileFailure) throw Error("One or more installed profile checks did not complete.");
 } catch (error) {

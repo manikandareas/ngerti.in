@@ -39,7 +39,8 @@ test("native bridge tokens stay on fixed workspace and project routes", async ()
     },
   });
 
-  const desktop = window.ngertiinDesktop!;
+  const desktop = window.ngertiinDesktop;
+  if (!desktop) throw Error("The workspace did not receive the native bridge.");
   expect(desktop.webBaseUrl).toBe("https://workspace.example");
   expect(desktop.appVersion).toBe("0.2.0");
   expect(() => desktop.workspaceServer("/other")).toThrow();
@@ -164,7 +165,8 @@ test("SSH uses a fixed native endpoint with the workspace cookie path and cancel
     },
   });
 
-  const desktop = window.ngertiinDesktop!;
+  const desktop = window.ngertiinDesktop;
+  if (!desktop) throw Error("The workspace did not receive the native bridge.");
   const joining = desktop.sshJoin("run-id", "team-vps").catch((error: Error) => error.name);
   await desktop.sshJoinCancel("another-run");
   await desktop.sshJoinCancel("run-id");
@@ -188,4 +190,63 @@ test("SSH uses a fixed native endpoint with the workspace cookie path and cancel
       },
     },
   ]);
+});
+
+test("only the main Mac workspace exposes site login metadata and heartbeat", async () => {
+  const source = await Bun.file(new URL("../src-tauri/src/bridge.js", import.meta.url)).text();
+  for (const desktopPlatform of ["linux", "win32", "darwin"]) {
+    for (const page of ["workspace", "subframe", "preview"]) {
+      const window: {
+        top?: unknown;
+        self?: unknown;
+        ngertiinDesktop?: {
+          websiteHeartbeat: boolean;
+          websiteCredentials?(input: unknown, signal: AbortSignal): Promise<unknown>;
+        };
+      } = {};
+      window.self = window;
+      window.top = page === "subframe" ? {} : window;
+      const sent: unknown[] = [];
+      runInNewContext(source, {
+        window,
+        location: { pathname: page === "preview" ? "/_desktop/html/file" : "/" },
+        desktopPlatform,
+        desktopAppVersion: "fixture",
+        workspaceServerToken: "fixture",
+        localSessionsAvailable: false,
+        localSetupAvailable: false,
+        workspaceWebBaseUrl: "https://workspace.example",
+        AbortSignal,
+        fetch: async (path: string, request: RequestInit) => {
+          expect(path).toBe("/_workspace/desktop-website-credentials");
+          sent.push(JSON.parse(String(request.body)));
+          return Response.json({ state: "ready" });
+        },
+      });
+      const desktop = window.ngertiinDesktop;
+      if (page !== "workspace") {
+        expect(desktop).toBeUndefined();
+        continue;
+      }
+      if (!desktop) throw Error("The main workspace is missing its bridge.");
+      expect(desktop.websiteHeartbeat).toBe(desktopPlatform === "darwin");
+      if (desktopPlatform !== "darwin") {
+        expect("websiteCredentials" in desktop).toBe(false);
+        continue;
+      }
+      if (!desktop.websiteCredentials) throw Error("Missing Keychain metadata action.");
+      const scope = { teamId: "team", userId: "person", indonesian: true };
+      const entry = {
+        name: "Sample",
+        loginUrl: "https://portal.example/login",
+        id: "item",
+        revision: 2,
+      };
+      await desktop.websiteCredentials(
+        { ...scope, entry: { ...entry, password: "ignored", code: "ignored" }, action: "use" },
+        new AbortController().signal,
+      );
+      expect(sent).toEqual([{ action: "save", ...scope, entry }]);
+    }
+  }
 });

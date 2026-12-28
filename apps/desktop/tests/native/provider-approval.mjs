@@ -34,8 +34,14 @@ export function installPiQuestion(launch, context) {
 
 export function requestedAction(launch, turn, data) {
   const tools = data.tools ?? [];
+  let museShell;
   if (launch.provider === "muse-code") {
     const available = tools.find((t) => t.name === "muse")?.tools ?? [];
+    // Muse advertises its per-platform command tool inside the namespace.
+    // A Windows command must run as PowerShell even if the tool keeps its
+    // cross-platform name. Never inject a user command or executable here.
+    const names = process.platform === "win32" ? ["powershell", "bash", "shell"] : ["bash"];
+    museShell = names.find((name) => available.some((t) => t.name === name));
     // Model the route to human review explicitly. The fixture reviewer
     // cannot approve any operation.
     if (available.some((t) => t.name === "submit_approval_assessment"))
@@ -73,12 +79,25 @@ export function requestedAction(launch, turn, data) {
       "exec_command",
       { cmd: command, workdir: workspace, sandbox_permissions, justification: description },
     ],
-    "muse-code": ["bash", { command, description, sandbox_permissions }],
+    "muse-code": [
+      museShell,
+      {
+        command:
+          process.platform === "win32"
+            ? "Set-Content -LiteralPath './approval.txt' -Value 'synthetic' -Encoding Ascii"
+            : command,
+        workdir: workspace,
+        login: false,
+        description,
+        sandbox_permissions,
+      },
+    ],
     pi: ["write", { path, content: sample }],
     // Resolve relative to the ACP session cwd on every OS. A short or
     // aliased absolute temp path otherwise requests external-folder access.
     opencode: ["write", { filePath: name, content: sample }],
   };
+  if (!actions[launch.provider]?.[0]) throw Error("The native command tool is not available.");
   turn.issued = true;
   return actions[launch.provider];
 }

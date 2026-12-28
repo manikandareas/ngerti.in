@@ -2,7 +2,7 @@
 // native host, including resume, approval, model selection and interruption.
 import { MuseClient } from '@muse-code/sdk'
 import { mkdirSync, realpathSync } from 'node:fs'
-import { delimiter, dirname, isAbsolute, join } from 'node:path'
+import { delimiter, isAbsolute, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { museEndpoint } from './proxy.mjs'
 
@@ -154,13 +154,16 @@ function windowsSessionEnv(home) {
   }
   for (const dir of [result.APPDATA, result.TMP]) mkdirSync(dir, { recursive: true })
   result.TEMP = result.TMP
-  // The packaged host supplies an absolute Git for Windows bash. Put its
-  // bin directory before System32 so a bare bash invocation also resolves
-  // to the same shell. Keep the session's own profile and temporary files.
-  const bash = env.CLAUDE_CODE_GIT_BASH_PATH
-  if (bash && isAbsolute(bash) && bash === env.SHELL) {
-    result.SHELL = bash
-    result.PATH = [dirname(bash), env.PATH].filter(Boolean).join(delimiter)
+  // Muse runs PowerShell on Windows. Its SDK replaces the environment.
+  // Give the native host the same system command search roots, including
+  // Windows PowerShell when the launcher has a minimal PATH. Leave the Git
+  // Bash override to providers whose Windows shell actually requires it.
+  const root = env.SystemRoot || env.WINDIR
+  if (root && isAbsolute(root)) {
+    const system = join(root, 'System32')
+    result.PATH = [env.PATH, system, join(system, 'WindowsPowerShell', 'v1.0')]
+      .filter(Boolean)
+      .join(delimiter)
   }
   for (const key of [
     'SystemRoot',

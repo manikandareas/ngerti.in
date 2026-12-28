@@ -1,4 +1,4 @@
-// macOS only. Run from apps/server with bun --env-file=../../.env scripts/probe-website-native.ts.
+// Run through the desktop's protected-login.mjs with a disposable local replica set.
 // Both listeners use ephemeral loopback ports. The application sees no website input.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { openProbe } from './probe-website-fixture'
 import { generateCertificate, verifyNativeFields } from './probe-website-platform'
 
-assert.equal(process.platform, 'darwin')
+assert.ok(['darwin', 'linux', 'win32'].includes(process.platform))
 const home = await mkdtemp(join(tmpdir(), 'ngertiin-signin-'))
 const pem = join(home, 'fixture-cert.pem')
 const key = join(home, 'fixture-key.pem')
@@ -238,7 +238,7 @@ const api = Bun.serve({
 })
 
 try {
-  verifyNativeFields(home)
+  if (process.platform === 'darwin') verifyNativeFields(home)
   const flags = [
     '--offline',
     '--locked',
@@ -248,7 +248,11 @@ try {
     '--include-ignored',
     '--test-threads=1',
   ]
-  const child = Bun.spawn(['cargo', 'test', ...flags], {
+  const binary = process.env.NGERTIIN_WEBSITE_PROBE_BIN
+  const command = binary
+    ? [binary, 'website::', '--include-ignored', '--test-threads=1']
+    : ['cargo', 'test', ...flags]
+  const child = Bun.spawn(command, {
     cwd: join(import.meta.dir, '../../desktop/src-tauri'),
     stdin: 'ignore',
     stdout: 'inherit',
@@ -256,7 +260,21 @@ try {
     env: {
       HOME: process.env.HOME,
       PATH: process.env.PATH,
+      USERPROFILE: process.env.USERPROFILE,
+      WINDIR: process.env.WINDIR,
+      SystemRoot: process.env.SystemRoot,
+      SystemDrive: process.env.SystemDrive,
+      APPDATA: process.env.APPDATA,
+      LOCALAPPDATA: process.env.LOCALAPPDATA,
+      DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS,
+      XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR,
+      XDG_DATA_HOME: process.env.XDG_DATA_HOME,
+      XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
+      LD_LIBRARY_PATH: process.env.LD_LIBRARY_PATH,
       TMPDIR: home,
+      TEMP: home,
+      TMP: home,
+      NGERTIIN_WEBSITE_PROBE_DIR: home,
       NGERTIIN_WEBSITE_FIXTURE_CA: pem,
       NGERTIIN_PROTECTED_REPORT_URL: url,
       NGERTIIN_WEBSITE_PROBE_API: `http://127.0.0.1:${api.port}`,
@@ -281,7 +299,7 @@ try {
   assert.deepEqual(report, { year: 2026, month: 12, presentDays: 18, absentDays: 2 })
   if (process.argv.includes('--demo-report')) console.log('ACME_REPORT', JSON.stringify(report))
   console.log(
-    'PASS native Keychain, loopback TLS, real account API, private approvals and no marker leakage',
+    'PASS native credential store, loopback TLS, real account API, private approvals and no marker leakage',
   )
 } finally {
   await api.stop(true)

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 
-test("the desktop renderer reads and saves Dock icon choices through the native host", async () => {
+test("the desktop renderer reads and saves application icon choices through the native host", async () => {
   const script = await readFile(new URL("../src-tauri/src/bridge.js", import.meta.url), "utf8");
   type Bridge = { appIcon(icon?: string): Promise<string>; appVersion: string };
   const window = {} as { top?: unknown; self?: unknown; ngertiinDesktop?: Bridge };
@@ -30,7 +30,8 @@ test("the desktop renderer reads and saves Dock icon choices through the native 
       return Response.json(selected);
     },
   });
-  const bridge = window.ngertiinDesktop!;
+  const bridge = window.ngertiinDesktop;
+  if (!bridge) throw Error("The workspace did not receive the icon bridge.");
   expect(bridge.appVersion).toBe("fixture-version");
   expect(await bridge.appIcon()).toBe("A");
   expect(await bridge.appIcon("B2")).toBe("B2");

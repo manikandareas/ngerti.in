@@ -37,12 +37,12 @@ use tokio_util::{io::ReaderStream, sync::CancellationToken};
 #[path = "cloud_export.rs"]
 mod cloud_export;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 #[path = "website/mod.rs"]
 mod website;
 
 pub struct Gateway {
-    #[cfg(all(test, target_os = "macos"))]
+    #[cfg(test)]
     state: Arc<GatewayState>,
     pub origin: String,
     pub workspace_web_base_url: String,
@@ -68,7 +68,7 @@ struct GatewayState {
     shutdown: CancellationToken,
     app: Option<tauri::AppHandle>,
     personal_credentials: PersonalCredentials,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", test))]
     website_device: website::DeviceCache,
     workspace_server_token: String,
     server_changed: tokio::sync::Mutex<bool>,
@@ -189,7 +189,7 @@ pub async fn start(
         shutdown: shutdown.clone(),
         app,
         personal_credentials: PersonalCredentials::default(),
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", test))]
         website_device: website::DeviceCache::default(),
         workspace_server_token: workspace_server_token.clone(),
         server_changed: tokio::sync::Mutex::new(false),
@@ -214,8 +214,8 @@ pub async fn start(
             .await;
     });
     Ok(Gateway {
-        #[cfg(all(test, target_os = "macos"))]
-        state,
+        #[cfg(test)]
+        state: state.clone(),
         cua,
         downloads,
         #[cfg(target_os = "linux")]
@@ -469,7 +469,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
     ) {
         return StatusCode::NOT_IMPLEMENTED.into_response();
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", test))]
     if path == "/_workspace/desktop-website-credentials" {
         if request.method() != Method::POST
             || origin != Some(&state.origin)
@@ -564,7 +564,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             {
                 let Some(cookie) = cookie else {
                     crate::tray_menu::set_scope(app, None);
-                    #[cfg(target_os = "macos")]
+                    #[cfg(any(target_os = "macos", test))]
                     state.website_device.clear();
                     return StatusCode::UNAUTHORIZED.into_response();
                 };
@@ -581,7 +581,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                 _ => return StatusCode::UNAUTHORIZED.into_response(),
             }
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", test))]
         let changed =
             crate::tray_menu::observe_scope(app).is_none_or(|active| *active.borrow() != scope);
         state
@@ -589,7 +589,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             .indonesian
             .store(input.indonesian, std::sync::atomic::Ordering::Release);
         crate::tray_menu::set_scope(app, scope);
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", test))]
         if changed {
             state.website_device.clear();
         }
@@ -1084,7 +1084,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                     crate::tray_menu::set_scope(app, None);
                 }
                 streams.cancel();
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", test))]
                 state.website_device.clear();
                 if let Some(app) = &state.app {
                     crate::notifications::clear(app);

@@ -80,16 +80,27 @@ window.testWorkspace = async (imported) => {
     await click("Installed client · one@example.test");
     await click("My preferences");
     await wait("app icons", () => button("Boba Cat") && button("Ngertiin"));
+    // Windows and Mac paint separate surfaces over a transparent body.
+    // Verify both applied palette values and the persisted preference.
+    const appearance = (theme) => {
+      const root = document.documentElement;
+      if (
+        localStorage.getItem("atlas.theme") !== theme ||
+        root.classList.contains("light") !== (theme === "light")
+      )
+        return false;
+      const css = getComputedStyle(root);
+      const surface = css.getPropertyValue("--color-surface-sheet").trim();
+      const text = css.getPropertyValue("--color-text-primary").trim();
+      return surface && text && surface !== text ? { surface, text } : false;
+    };
     await click("Light");
-    await wait("Paper", () => document.documentElement.classList.contains("light"));
-    const paper = getComputedStyle(document.body).backgroundColor;
+    const paper = await wait("Paper", () => appearance("light"));
     await click("Dark");
-    await wait(
-      "Ink",
-      () =>
-        !document.documentElement.classList.contains("light") &&
-        getComputedStyle(document.body).backgroundColor !== paper,
-    );
+    await wait("Ink", () => {
+      const ink = appearance("dark");
+      return ink && ink.surface !== paper.surface && ink.text !== paper.text;
+    });
     await click("System");
     await click("Back to app");
     await click("Home");

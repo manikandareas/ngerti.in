@@ -43,6 +43,8 @@ const inputs = new Set([
     "linux-shell.py",
     "windows-shell.ps1",
     "linux-window.sh",
+    "export-window.sh",
+    "export-window.ps1",
     "test-audio.sh",
     "offline-acp.mjs",
     "previous-host.mjs",

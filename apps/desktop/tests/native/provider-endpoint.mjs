@@ -73,7 +73,14 @@ export async function endpoint(launch, env, context) {
               ["exit-zero", /exit(?:ed with)?(?:_| )?code.?.?\s*0/i],
               ["permission", /denied|cancelled|declined|rejected|permission/i],
               ["missing", /not found|cannot find|no such|not recognized|os error 2\b/i],
-              ["shell", /bash|powershell|wsl/i],
+              ["powershell", /powershell|pwsh/i],
+              ["bash", /bash|wsl/i],
+              ["setup", /initialize|sandbox|administrator|setup|elevation|elevated/i],
+              ["command", /command|process|spawn|cannot start/i],
+              ["schema", /parameter|argument|unknown field|not a tool|unrecognized/i],
+              ["encoding", /encoding|unicode|utf-?8/i],
+              ["ok", /success|completed|exited with code 0/i],
+              ["timeout", /timed out|timeout/i],
               ["working-directory", /workdir|workspace|directory/i],
               ["unsupported", /not supported|unavailable|unsupported/i],
               ["invalid", /invalid|malformed/i],
@@ -92,6 +99,8 @@ export async function endpoint(launch, env, context) {
         }
       }
       const action = requestedAction(launch, matched ? turn : undefined, data);
+      if (provider === "muse-code" && ["powershell", "bash", "shell"].includes(action?.[0]))
+        reached.add(`tool-${action[0]}`);
       reply({ p, req, res, data, model, provider, action });
       reached.add("response");
     } catch {

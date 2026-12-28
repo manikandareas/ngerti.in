@@ -1,5 +1,11 @@
 // This gateway has no action that returns input, a session, a Keychain reference,
 // browser state, a page, or a credential-bearing request to the WebView.
+#[cfg(target_os = "macos")]
+mod prompt;
+// Other platforms run the same protected report protocol only against the
+// disposable TLS fixture. No login prompt or vault ships in their builds.
+#[cfg(all(test, not(target_os = "macos")))]
+#[path = "fixture.rs"]
 mod prompt;
 mod report;
 mod store;
@@ -115,7 +121,7 @@ fn reply(state: &str) -> Response {
 }
 
 pub(super) async fn handle(state: &GatewayState, request: Request<Body>) -> Response {
-    if !cfg!(target_arch = "aarch64") {
+    if !cfg!(all(target_arch = "aarch64", target_os = "macos")) {
         return reply("unsupported");
     }
     let Some(app) = &state.app else {
@@ -301,8 +307,11 @@ fn configured_portal() -> Option<(LoginMode, Url)> {
     let url = approved_url(&std::env::var("NGERTIIN_PROTECTED_REPORT_URL").ok()?)?;
     let mode = login_mode(
         crate::local_runtime::private_credential_device(),
-        cfg!(all(debug_assertions, target_arch = "aarch64"))
-            && std::env::var("NGERTIIN_SAME_DEVICE_CREDENTIALS").as_deref() == Ok("1"),
+        cfg!(all(
+            debug_assertions,
+            target_os = "macos",
+            target_arch = "aarch64"
+        )) && std::env::var("NGERTIIN_SAME_DEVICE_CREDENTIALS").as_deref() == Ok("1"),
         &url,
     )?;
     Some((mode, url))
@@ -431,6 +440,9 @@ impl Desk<'_> {
             && match mode {
                 // Dedicated mode forbids runtime startup. Sample isolation again
                 // at each authorization boundary, never across a native dialog.
+                #[cfg(not(target_os = "macos"))]
+                LoginMode::Dedicated => false,
+                #[cfg(target_os = "macos")]
                 LoginMode::Dedicated => {
                     self.state
                         .local_runtime

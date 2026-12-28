@@ -43,7 +43,10 @@ impl Export {
     }
 }
 
-async fn destination(app: &tauri::AppHandle) -> Result<Option<PathBuf>, StatusCode> {
+async fn destination(
+    app: &tauri::AppHandle,
+    indonesian: bool,
+) -> Result<Option<PathBuf>, StatusCode> {
     let guard = PICKER.try_lock().map_err(|_| StatusCode::CONFLICT)?;
     let window = app
         .get_webview_window("main")
@@ -52,6 +55,11 @@ async fn destination(app: &tauri::AppHandle) -> Result<Option<PathBuf>, StatusCo
     app.dialog()
         .file()
         .set_parent(&window)
+        .set_title(if indonesian {
+            "Simpan ekspor pribadi"
+        } else {
+            "Save private export"
+        })
         .add_filter("ZIP", &["zip"])
         .set_file_name("ngertiin-private-export.zip")
         .save_file(move |picked| {
@@ -104,7 +112,11 @@ pub(super) async fn handle(
     // Start the authenticated GET only after the user confirms the dialog.
     let current_team = team.clone();
     let save = async {
-        let Some(path) = destination(app).await? else {
+        let indonesian = state
+            .cua
+            .indonesian
+            .load(std::sync::atomic::Ordering::Acquire);
+        let Some(path) = destination(app, indonesian).await? else {
             return Ok(StatusCode::NO_CONTENT.into_response());
         };
         let reply = proxy(state, download, &state.session.remote.origin, false).await;

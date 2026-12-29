@@ -12,7 +12,7 @@ import {
 } from '../../views/settings/settingsNav'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 
-import { newWork } from './code/workMode'
+import { messageBot, newWorkspaceConversation } from './messageBot'
 import { usePaneId, useWorkspacePane } from './WorkspacePaneContext'
 
 import type { WorkspaceActiveTabResult } from './useWorkspaceActiveTab'
@@ -44,10 +44,7 @@ function openNewChat(
   { teamId, paneId }: Pick<Pane, 'teamId' | 'paneId'>,
 ) {
   setSettingsOpen(false)
-  workspaceActions.selectSession(null, {
-    teamId: teamId ?? undefined,
-    draftSurface: newWork(teamId, paneId),
-  })
+  newWorkspaceConversation(teamId, paneId, workspaceActions)
 }
 
 function setDesktopMode(
@@ -99,7 +96,8 @@ function useTrayActions(a: Args, { paneId, paneActive, teamId }: Pane, takeoverO
       if (detail.action === 'settings') {
         openSettingsSection(USER_SETTINGS_DEFAULT_SECTION)
       } else if (detail.action === 'new-chat') {
-        openNewChat({ setSettingsOpen, workspaceActions }, { teamId, paneId })
+        setSettingsOpen(false)
+        if (teamId) messageBot(teamId, paneId, workspaceActions)
       } else if (
         detail.action === 'open-chat' &&
         teamId &&

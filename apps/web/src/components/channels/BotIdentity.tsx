@@ -1,4 +1,4 @@
-import { ListTodo, Monitor, Pencil } from 'lucide-react'
+import { Monitor, Pencil } from 'lucide-react'
 import { useState } from 'react'
 
 import { api } from '../../api'
@@ -25,7 +25,7 @@ export function BotIdentity({
   runtimeLabel,
   needsRuntime = false,
   owned,
-  onOpenTask,
+  workMenu,
   canOpenDesktop,
   onEdited,
 }: {
@@ -36,7 +36,7 @@ export function BotIdentity({
   runtimeLabel?: string
   needsRuntime?: boolean
   owned: boolean
-  onOpenTask?: (sessionId: string) => void
+  workMenu?: React.ReactNode
   canOpenDesktop: boolean
   onEdited: () => void
 }) {
@@ -46,7 +46,7 @@ export function BotIdentity({
 
   return (
     <>
-      {(onOpenTask || desktop) && (
+      {(workMenu || desktop) && (
         <div className="absolute right-4 top-2.5 flex gap-1.5">
           {desktop && (
             <button
@@ -63,17 +63,7 @@ export function BotIdentity({
               <Monitor className="size-4" />
             </button>
           )}
-          {onOpenTask && (
-            <button
-              type="button"
-              className={heroAction}
-              aria-label={t('Open Task')}
-              title={t('Open Task')}
-              onClick={() => onOpenTask(bot)}
-            >
-              <ListTodo className="size-4" />
-            </button>
-          )}
+          {workMenu}
         </div>
       )}
       <div className="bot-avatar relative -mt-14 shrink-0">

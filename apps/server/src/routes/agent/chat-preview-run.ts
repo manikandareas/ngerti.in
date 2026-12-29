@@ -43,6 +43,8 @@ export type PreviewChatTurnArgs = {
     /** Supplied only by the server's one-time private introduction queue entry. */
     introductionChannelId?: string
     ownerPostIds: string[]
+    workPostIndices?: number[]
+    taskReportId?: string
     firstPostIndex?: number
     answers?: import('@/lib/agent/proactive-replies').BriefingRequest[]
   }

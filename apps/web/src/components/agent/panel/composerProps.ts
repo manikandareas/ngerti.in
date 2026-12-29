@@ -50,6 +50,7 @@ export type ComposerProps = {
   dropRegisterRef?: { current: ((dt: DataTransfer) => void) | null }
   /** Where this composer's unsent text is kept; see composerDraftKey. */
   draftKey?: string
+  recoverDraft?: { key: string; label: string }
   /** Turns on @teammate mentions; with a session, mentioned outsiders get an
    *  invite prompt after sending. */
   mentionScope?: Parameters<typeof useComposerMentions>[2]

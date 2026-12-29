@@ -120,6 +120,9 @@ async function channelsSection(
   // Ids only: a title is free text the channel's creator, maybe not the owner, chose.
   const ids = channels.map((channel) => channel.sessionId).join(', ')
 
+  if (activeChannelId)
+    return `## Active chat\nOnly channel_post publishes to ${ids}. Deliver requested results and blockers there. ${OWNER_DECISION_NOTE}`
+
   return `## Channels you are in\nYou are a member of the channels ${ids}; channel_read shows who is in each. The people in a channel see you only there: nothing you write in this conversation reaches them, and only channel_post does. Whatever woke this turn (a channel, a sub-agent, an Inbox answer, a Trigger, a Ngertiin notice or your owner here), when it produced something a channel's people are meant to see, such as a result, a finding or a blocker for work they asked for, post it in that channel with channel_post. ${OWNER_DECISION_NOTE}`
 }
 

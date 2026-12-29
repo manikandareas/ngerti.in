@@ -89,7 +89,7 @@ export function createCoordinationTools(userId: string, sessionId: string, teamI
     report_task: withLabel(
       tool({
         description:
-          'Record a structured update on this Task and reliably notify its current parent. ' +
+          'Record a structured update for the current Task action. Use a new report_id for each revision. Include only user-facing findings, evidence and accessible outputs. ' +
           'Use for a useful result, a material blocker, or when handing off for review. Keep routine progress quiet. ' +
           'Use ready when review is pending; done only after verification. waiting means waiting for an external event. ' +
           'For a human question use request_user_decision; this report cannot approve anything or answer a question. ' +

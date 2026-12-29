@@ -2,7 +2,7 @@ import { logEvent } from '@/lib/observability'
 
 import {
   runtimeBuildInfo,
-  runtimeJobs,
+  runtimeJobs as advertisedJobs,
   supportsPermissionRelay,
   supportsProjectTerminals,
   supportsRuntimeAuthority,
@@ -197,7 +197,7 @@ export function createTeamRuntimeRegistry<Client extends TeamPreviewClient>(
             }
 
             projectTerminals.set(key, supportsProjectTerminals(initialized))
-            jobsByKey.set(key, runtimeJobs(initialized))
+            jobsByKey.set(key, advertisedJobs(initialized))
 
             return runtimeBuildInfo(initialized)
           } catch (error) {
@@ -243,6 +243,13 @@ export function createTeamRuntimeRegistry<Client extends TeamPreviewClient>(
     return connecting
   }
 
+  /** Only an initialized connection on this exact route, never a pending dial. */
+  const connected = (teamId: string, endpoint: TeamRuntimeEndpoint) => {
+    const key = teamRuntimeKey(teamId, endpoint)
+
+    return connectedAt.has(key) ? runtimes.get(key) : undefined
+  }
+
   /** Connection observability for the runtime-status endpoint. */
   const connectionInfo = (
     teamId: string,
@@ -274,7 +281,7 @@ export function createTeamRuntimeRegistry<Client extends TeamPreviewClient>(
   }
 
   /** Named jobs the connected runtime advertised on initialize. */
-  const runtimeJobsOf = (teamId: string, endpoint: TeamRuntimeEndpoint): readonly string[] =>
+  const runtimeJobs = (teamId: string, endpoint: TeamRuntimeEndpoint): readonly string[] =>
     jobsByKey.get(teamRuntimeKey(teamId, endpoint)) ?? []
 
   const terminalSupport = (teamId: string, endpoint: TeamRuntimeEndpoint) =>
@@ -285,5 +292,5 @@ export function createTeamRuntimeRegistry<Client extends TeamPreviewClient>(
     return jobs && (jobs.includes('attachments') || jobs.includes('panel'))
   }
 
-  return { acquire, connectionInfo, runtimeJobs: runtimeJobsOf, terminalSupport, attachmentSupport }
+  return { acquire, connected, connectionInfo, runtimeJobs, terminalSupport, attachmentSupport }
 }

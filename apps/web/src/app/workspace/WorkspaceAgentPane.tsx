@@ -168,7 +168,7 @@ export function WorkspaceAgentPane(props: Parameters<typeof useAgentPane>[0]) {
               shortcutsActive={paneInFront && ws.chatShortcutsLive && !workspaceExpanded}
               onRename={() => setRenamingSessionId(savedSessionId)}
               onFork={() => setAgentSidebarPendingFork(savedSessionId)}
-              canFork={!selectedSessionReadOnly}
+              canFork={Boolean(codeHost) && !selectedSessionReadOnly}
               onClosePane={pane?.split ? pane.closePane : undefined}
               summaryInMenu={tight && !sidebar}
             />

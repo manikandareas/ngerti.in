@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { applyChange, pushed } from './agentChanges.ts'
+import { applyChange, pushed, refreshSentPost } from './agentChanges.ts'
 
 const { createQueryClient } = await import('../../lib/query/client.ts')
 const { queryKeys } = await import('../../lib/query/keys.ts')
@@ -35,6 +35,126 @@ test("a Bot's change reads every chat it is a member of again", () => {
   assert.equal(client.getQueryState(withBot)?.isInvalidated, true, 'its name and face show there')
   assert.equal(client.getQueryState(without)?.isInvalidated, false)
   client.clear()
+})
+
+test('a work hint refreshes the correct card across pages, and a reconnect refreshes only its team', () => {
+  const client = createQueryClient()
+  const keys = [
+    queryKeys.linkedWork('team', 'dm'),
+    queryKeys.linkedWork('team', 'another'),
+    queryKeys.linkedWork('other', 'dm'),
+  ]
+  const seed = () =>
+    keys.forEach((key, i) =>
+      client.setQueryData(key, {
+        pages: [{ items: [] }, { items: [{ sessionId: i === 1 ? 'sibling' : 'child' }] }],
+      }),
+    )
+  const stale = () => keys.map((key) => client.getQueryState(key)?.isInvalidated === true)
+
+  seed()
+  applyChange(client, { teamId: 'team', sessionId: 'child' })
+  assert.deepEqual(stale(), [true, false, false])
+  seed()
+  applyChange(client, { teamId: 'team', sessionId: 'another' })
+  assert.deepEqual(stale(), [false, true, false])
+  applyChange(client, { teamId: 'team', sessionId: null })
+  assert.deepEqual(stale(), [true, true, false])
+  client.clear()
+})
+
+test('a status hint updates work without reloading the transcript or sidebar', () => {
+  const client = createQueryClient()
+  const keys = [
+    queryKeys.linkedWork('t', 'a'),
+    queryKeys.channel('t', 'a'),
+    queryKeys.agentSessions('t'),
+  ]
+
+  for (const key of keys) client.setQueryData(key, {})
+  applyChange(client, { teamId: 't', sessionId: 'a', workOnly: true })
+  assert.deepEqual(
+    keys.map((key) => client.getQueryState(key)?.isInvalidated),
+    [true, false, false],
+  )
+  client.clear()
+})
+
+test('a read receipt refreshes the sidebar without a chat or work request', () => {
+  const client = createQueryClient()
+  const keys = [
+    queryKeys.linkedWork('t', 'a'),
+    queryKeys.channel('t', 'a'),
+    queryKeys.agentSessions('t'),
+  ]
+
+  for (const key of keys) client.setQueryData(key, {})
+  applyChange(client, { teamId: 't', sessionId: 'a', listingChanged: true, listingOnly: true })
+  assert.deepEqual(
+    keys.map((key) => client.getQueryState(key)?.isInvalidated),
+    [false, false, true],
+  )
+  client.clear()
+})
+
+test('an in-flight transcript can confirm a sent post without a second full read', async () => {
+  const client = createQueryClient()
+  const queryKey = queryKeys.channel('t', 'chat')
+  const gate = Promise.withResolvers<void>()
+  let refreshes = 0
+  const refresh = () => {
+    refreshes++
+  }
+  const load = client.query({
+    queryKey,
+    queryFn: async () => {
+      await gate.promise
+
+      return { detail: { messages: [{ id: 'first' }], pendingPosts: [{ id: 'queued' }] } }
+    },
+  })
+  const check = (id: string) => refreshSentPost(client, 't', 'chat', id, refresh)
+  const first = check('first')
+
+  gate.resolve()
+  await Promise.all([load, first])
+  await check('queued')
+  assert.equal(refreshes, 0)
+  await check('missing')
+  assert.equal(refreshes, 1)
+  client.clear()
+})
+
+test('a burst during a read schedules just one fresh read', async () => {
+  const { QueryObserver } = await import('@tanstack/react-query')
+  const client = createQueryClient()
+  const key = queryKeys.linkedWork('t', 'active')
+  let release!: () => void
+  const gate = new Promise<void>((done) => {
+    release = done
+  })
+  let reads = 0
+  const observer = new QueryObserver(client, {
+    queryKey: key,
+    queryFn: async () => {
+      reads++
+      await gate
+
+      return { pages: [] }
+    },
+  })
+  const dispose = observer.subscribe(() => {})
+
+  try {
+    for (let i = 0; i < 20; i++) applyChange(client, { teamId: 't', sessionId: 'active' })
+    assert.equal(reads, 1)
+    release()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    assert.equal(reads, 2)
+  } finally {
+    dispose()
+    client.clear()
+  }
 })
 
 test('being told again that the push is up reads nothing again', () => {

@@ -20,6 +20,8 @@ export function serializeConversationDoc(
     projectSettlementActions: _projectSettlementActions,
     projectFork,
     delegation,
+    workUpdatedAt: _workAt,
+    workStop: _workStop,
     botCreation: _botCreation,
     chiefRevision: _chiefRevision,
     chiefIdentityId: _chiefIdentityId,
@@ -56,7 +58,7 @@ export function serializeConversationDoc(
       ...visible
     } = delegation as NonNullable<AgentConversation['delegation']>
 
-    rest.delegation = visible
+    rest.delegation = visible.flow ? { flow: true } : visible
   }
   if (projectFork && typeof projectFork === 'object') {
     const {

@@ -1,5 +1,10 @@
 import { useEffect, useRef } from 'react'
 
+import { t } from '../../../i18n'
+import { toast } from '../../ui/toast'
+
+import { loadComposerDraft } from './composerDrafts'
+
 import { useCloudComposer } from '../../cloud/useCloudComposer'
 import { TaskHome } from '../../runtime/TaskHome'
 
@@ -34,7 +39,30 @@ export function Composer(props: ComposerProps) {
     />
   )
 
-  if (!layout.taskHome) return field
+  const recover = props.recoverDraft
+
+  if (!layout.taskHome)
+    return (
+      <>
+        {recover &&
+          !props.readOnly &&
+          isEmpty &&
+          !filePaths.length &&
+          loadComposerDraft(recover.key) && (
+            <button
+              type="button"
+              className="mb-1 max-w-full truncate rounded-lg bg-state-hover px-2.5 py-1.5 text-xs text-link hover:underline"
+              onClick={() => {
+                if (!composer.recoverDraft(recover.key))
+                  toast.error(t('Could not restore this draft.'))
+              }}
+            >
+              {recover.label}
+            </button>
+          )}
+        {field}
+      </>
+    )
 
   return (
     <TaskHome

@@ -28,7 +28,7 @@ export type PaletteCommand = {
 }
 
 const ACTIONS: { id: PaletteAction; label: string; icon: ComponentType<{ size: number }> }[] = [
-  { id: 'new-chat', label: t('New task'), icon: SquarePen },
+  { id: 'new-chat', label: t('Message a Bot'), icon: SquarePen },
   { id: 'toggle-sidebar', label: t('Toggle sidebar'), icon: PanelLeft },
   { id: 'open-settings', label: t('User settings'), icon: Settings },
   { id: 'open-team-settings', label: t('Team settings'), icon: Users },
@@ -67,6 +67,7 @@ export function matchPaletteCommands(
   otherTeams: { id: string; name: string }[] = [],
   code: PaletteCommand[] = [],
   suggestProjectSearch = false,
+  codeMode = false,
 ): PaletteCommand[] {
   const text = query.trim()
 
@@ -79,7 +80,10 @@ export function matchPaletteCommands(
     icon: ArrowLeftRight,
   }))
 
-  const matches = [...PALETTE_COMMANDS, ...code, ...teamCommands]
+  const commands = codeMode
+    ? PALETTE_COMMANDS.map((item) => item.id === 'new-chat' ? { ...item, label: t('New task') } : item)
+    : PALETTE_COMMANDS
+  const matches = [...commands, ...code, ...teamCommands]
     .map((command) => ({
       command,
       rank:

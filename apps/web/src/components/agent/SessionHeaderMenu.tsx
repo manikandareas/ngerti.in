@@ -3,7 +3,6 @@ import {
   Bell,
   BellOff,
   Bot,
-  BotOff,
   ChevronRight,
   Copy,
   GitBranch,
@@ -24,7 +23,7 @@ import { openChangeBotAvatar } from '../../lib/changeBotAvatar'
 import { copyLinkWithFeedback } from '../../lib/copyLink'
 import { sessionShortcutCombo } from '../../lib/sessionShortcuts'
 import { useIsSubAgent } from '../../lib/subAgentIds'
-import { makeBot, turnIntoTask } from '../channels/botChannel'
+import { makeBot } from '../channels/botChannel'
 import {
   Menu,
   MenuContent,
@@ -105,8 +104,6 @@ export function SessionHeaderMenu({
       )
     })
   }
-  // "Turn into a Task" takes the face and the chats away; "Make this a Bot" is shared with the row menu.
-  const setBot = (bot: boolean) => void (bot ? makeBot : turnIntoTask)(teamId, sessionId)
   // Rename waits for the popup to finish closing; otherwise focus returning to
   // the trigger blurs the title input, and blur saves and closes it.
   const renameOnClose = useRef(false)
@@ -218,12 +215,12 @@ export function SessionHeaderMenu({
             {t('Change avatar')}
           </MenuItem>
         )}
-        {canRename && (isBot || !subAgent) && (
+        {canRename && !isBot && !subAgent && (
           <MenuItem
-            icon={isBot ? <BotOff className="h-3.5 w-3.5" /> : <Bot className="h-3.5 w-3.5" />}
-            onClick={() => setBot(!isBot)}
+            icon={<Bot className="h-3.5 w-3.5" />}
+            onClick={() => void makeBot(teamId, sessionId)}
           >
-            {isBot ? t('Turn into a Task') : t('Make this a Bot')}
+            {t('Make this a Bot')}
           </MenuItem>
         )}
         {watching !== undefined && (

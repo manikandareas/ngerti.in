@@ -8,6 +8,7 @@ import { registry, sessionsByConversation } from './agent-chat-registry'
 import { runClaudeCodePreviewPrompt } from './agent-chat-runtime'
 import { agentHostAway } from './openab-acp-connect'
 import { OpenAbRpcError } from './openab-acp-errors'
+import { readyForBotNotice } from './prompt-admission'
 import { classifyPreviewInterruption } from './preview-transcript'
 import { OpenAbTimeoutError, RuntimeStateProbeError, turnDiagnostics } from './turn-diagnostics'
 
@@ -144,6 +145,74 @@ const runFresh = () =>
 test('observes through control before attaching a replacement prompt socket', async () => {
   expect(await run()).toEqual({ stopReason: 'end_turn' })
   expect(calls).toEqual(['observe-control', 'load', 'prompt'])
+})
+
+test('a push-confirmed idle Pi DM uses the same socket for atomic admission', async () => {
+  const session = sessionsByConversation.get('team:conversation')!
+  const runtime = { provider: 'pi' as const, env: { NGERTIIN_BOT_DM: 'dm' } }
+  const route = {
+    ...endpoint,
+    provider: runtime.provider,
+    local: { userId: 'user', deviceId: 'device' },
+  }
+  const connected = spyOn(registry, 'connected').mockReturnValue(Promise.resolve(replacement))
+  const prompt = () =>
+    runClaudeCodePreviewPrompt({
+      teamId: 'team',
+      conversationId: 'conversation',
+      userId: 'user',
+      locale: 'en-US',
+      message: '',
+      text: 'Continue',
+      signal: new AbortController().signal,
+      endpoint: route,
+      runtime,
+      onTextDelta: noop,
+    })
+
+  session.endpoint = route
+  session.runtime = runtime
+  session.contextDeliveredAt = Date.now()
+  session.client = replacement
+  session.runtimeExecutionSnapshot = {
+    state: 'idle',
+    phase: 'idle',
+    schemaVersion: 2,
+    actions: { send: true, cancel: false, steer: false },
+  }
+  const target = {
+    userId: 'user',
+    teamId: 'team',
+    sessionId: 'conversation',
+    agentRuntime: 'pi',
+    claudeCodePreview: attachment,
+  } as Parameters<typeof readyForBotNotice>[0]
+
+  loaded = true
+  try {
+    expect(await readyForBotNotice(target, 'dm')).toBe(true)
+    expect(await readyForBotNotice(target, 'another')).toBe(false)
+    expect(await readyForBotNotice({ ...target, runtimeId: 'moved' }, 'dm')).toBe(false)
+    expect(await prompt()).toEqual({ stopReason: 'end_turn' })
+    expect(calls).toEqual(['prompt'])
+    promptError = new OpenAbRpcError('Session busy', -32001)
+    await expect(prompt()).rejects.toMatchObject({
+      status: 409,
+      code: 'runtime_not_accepting_message',
+    })
+    expect(calls).toEqual(['prompt', 'prompt'])
+    promptError = undefined
+    sendAllowed = false
+    session.runtimeExecutionSnapshot.phase = 'active'
+    await expect(prompt()).rejects.toMatchObject({ status: 409 })
+    session.runtimeExecutionSnapshot.phase = 'idle'
+    connected.mockReturnValue(undefined)
+    expect(await readyForBotNotice(target, 'dm')).toBe(false)
+    await expect(prompt()).rejects.toMatchObject({ status: 409 })
+    expect(calls.slice(2)).toEqual(['observe-control', 'observe-control'])
+  } finally {
+    connected.mockRestore()
+  }
 })
 
 test('a busy runtime is rejected without loading or prompting a replacement socket', async () => {

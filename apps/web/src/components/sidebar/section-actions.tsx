@@ -26,12 +26,12 @@ import type { ReactNode } from 'react'
 export function chatSectionActions(
   teamId: string,
   onSelect: (key: string) => void,
-  onNewTask?: () => void,
+  round = false,
 ): Record<string, ReactNode> {
   return {
     Channels: (
       <NewChatButton
-        onNewTask={onNewTask}
+        round={round}
         teamId={teamId}
         onCreated={(sessionId) => {
           void queryClient.invalidateQueries({ queryKey: queryKeys.proactive(teamId) })

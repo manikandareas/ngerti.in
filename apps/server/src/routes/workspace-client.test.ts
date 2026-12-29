@@ -709,6 +709,24 @@ test('conversation changes stream through the authenticated workspace transport'
   expect(tools.status).toBe(404)
 })
 
+test('signed-in clients can stop a linked run using the current work id', async () => {
+  const path = '/_workspace/agent/conversations/fixture-session/work'
+  const headers = { 'x-ngertiin-client': 'workspace', cookie: 'ngertiin_session=fixture-session' }
+  const app = new Hono().route(
+    '/_workspace',
+    workspaceClient((request) => {
+      expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
+
+      return Response.json({ ok: true })
+    }),
+  )
+  const url = `${path}/${'b'.repeat(64)}/stop`
+
+  expect((await app.request(url, { headers, method: 'POST' })).status).toBe(200)
+  expect((await app.request(url, { headers })).status).toBe(404)
+  expect((await app.request(`${path}/wrong/stop`, { headers, method: 'POST' })).status).toBe(404)
+})
+
 test('the workspace forwards queue reads and sender takebacks to the conversation routes', async () => {
   const path = '/agent/conversations/fixture-session/queue'
   const headers = { 'x-ngertiin-client': 'workspace', cookie: 'ngertiin_session=fixture-session' }

@@ -103,7 +103,7 @@ export function useComposer({
       : undefined
   const sendBlocked =
     Boolean(fileBlock ?? runtimeSendBlock ?? agentSendBlock) || modelControl.saving
-  const { preserveCodeDraft, restoreFocus } = useComposerDraft(
+  const { preserveCodeDraft, restoreFocus, recoverDraft } = useComposerDraft(
     state,
     readOnly ? undefined : draftKey,
     autoFocus && !readOnly,
@@ -292,6 +292,7 @@ export function useComposer({
     filePaths,
     isEmpty,
     stash,
+    recoverDraft,
     sendDisabled,
   }
 }

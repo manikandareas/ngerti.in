@@ -1,7 +1,23 @@
 import { expect, test } from 'bun:test'
 
 import { parseSessionConfigOptions } from './session-config-options'
-import { turnDefaults, workspaceDirectory } from './session-context'
+import { previewSessionPrincipalChanged, turnDefaults, workspaceDirectory } from './session-context'
+
+test('the Pi chat shortcut stays bound to exactly one DM across session reuse', () => {
+  const runtime = { env: { NGERTIIN_BOT_DM: 'a' } }
+  const current = { userId: 'owner', runtime }
+
+  expect(previewSessionPrincipalChanged(current, 'owner', runtime)).toBe(false)
+  expect(previewSessionPrincipalChanged(current, 'owner', { env: { NGERTIIN_BOT_DM: 'b' } })).toBe(
+    true,
+  )
+  expect(previewSessionPrincipalChanged(current, 'owner', { env: {} })).toBe(true)
+  expect(
+    previewSessionPrincipalChanged({ userId: 'owner', runtime: { env: {} } }, 'owner', {
+      env: { NGERTIIN_BOT_WORK: 'work' },
+    }),
+  ).toBe(true)
+})
 
 test('a turn sends the settings stored now, not those the session opened with', () => {
   const session = { runtime: { defaults: { model: 'sol', effort: 'low' } } }

@@ -59,6 +59,7 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
     access,
     handleTool,
     permissionRequest,
+    preview,
   } = dispatch
 
   let workspaceRun: Awaited<ReturnType<typeof beginProjectRun>>
@@ -126,6 +127,7 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
 
           return
         }
+        preview?.observe(update)
         handleTool(update)
       },
       onPermissionRequest: permissionRequest,
@@ -195,6 +197,8 @@ export async function runClaudeCodePreviewChatTurn(args: PreviewChatTurnArgs): P
         )
       await journal.turnEnd({ finishReason: state.signal.aborted ? 'aborted' : 'error' })
       throw err
+    } finally {
+      preview?.close()
     }
   })()
 

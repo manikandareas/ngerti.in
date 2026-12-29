@@ -21,6 +21,7 @@ import { ATLAS_WEB_BASE_URL, toAbsoluteAtlasUrl } from '../../lib/webBaseUrl'
 import { settingsLinkTarget, settingsSectionForPage } from '../../views/settings/settingsNav'
 
 import { navigationForLink } from './linkNavigation'
+import { messageBot } from './messageBot'
 import { selectActiveTab, selectCurrentBucket, selectScope } from './store/workspaceState'
 import { useProjectLink } from './useProjectLink'
 import { useWorkspacePane } from './WorkspacePaneContext'
@@ -172,8 +173,9 @@ export function useWorkspaceLinkOpeners(a: Args) {
       if (navigation.active === 'team.agent') {
         if (navigation.agentSessionId) {
           openConversationInNewTab(navigation.agentSessionId, navigation.scope.teamId)
-        } else {
-          workspaceActions.selectSession(null)
+        } else if (navigation.scope.teamId && isTeamId(navigation.scope.teamId)) {
+          if (paneId) messageBot(navigation.scope.teamId, paneId, workspaceActions)
+          else workspaceActions.openBotChat(navigation.scope.teamId)
         }
 
         return true
@@ -204,6 +206,7 @@ export function useWorkspaceLinkOpeners(a: Args) {
     },
     [
       openProjectLink,
+      paneId,
       accountsByTeam,
       openConversationInNewTab,
       openSessionBeside,

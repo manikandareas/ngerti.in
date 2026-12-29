@@ -9,12 +9,14 @@ export type ThreadActor = {
   sessionId: string
   locale: string
   activeChannelId?: string
+  originPostIndex?: number
   sharedChannel?: true
   turnKey?: string
   streamId?: string
 }
 export type ThreadTurn = ThreadActor & {
   durable?: boolean
+  fromChat?: boolean
   targetSessionId: string
   messageId: string
   prompt: string

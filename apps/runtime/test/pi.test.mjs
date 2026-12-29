@@ -82,6 +82,7 @@ test("a session's MCP servers become the mcp.json Pi reads", () => {
         url: 'https://example.com/mcp',
         headers: [{ name: 'X-Key', value: 'v' }],
       },
+      { type: 'http', name: 'ngertiin-tools', url: 'https://example.com/tools' },
     ])
     assert.deepEqual(readJson(join(dir, 'mcp.json')), {
       mcpServers: {
@@ -92,6 +93,18 @@ test("a session's MCP servers become the mcp.json Pi reads", () => {
           exposure: 'deferred',
         },
         web: { url: 'https://example.com/mcp', headers: { 'X-Key': 'v' }, exposure: 'deferred' },
+        'ngertiin-tools': {
+          url: 'https://example.com/tools',
+          headers: {},
+          exposure: 'deferred',
+          toolExposure: {
+            channel_post: 'direct',
+            create_thread: 'direct',
+            lookup_work: 'direct',
+            send_message_to_thread: 'direct',
+            report_task: 'direct',
+          },
+        },
       },
     })
   } finally {
@@ -474,10 +487,191 @@ test('an org API key reaches Pi only through the proxy, never beside the runtime
   }
 })
 
-test('pi-acp patch drops the startup update notice', async () => {
+test('pi-acp patch wires native steering and rejects a changed adapter', async () => {
   const { patchAdapter } = await import('../image/pi-acp/patch-adapter.mjs')
-  const source = 'a\n    const updateNotice = buildUpdateNotice();\nb'
+  const source = [
+    'const updateNotice = buildUpdateNotice();',
+    '      protocolVersion: requested === supportedVersion ? requested : supportedVersion,',
+    '  async prompt(params) {',
+    '  handlePiEvent(ev) {',
+    '  async settleTurn() {',
+  ].join('\n')
+  const patched = patchAdapter(source)
 
-  assert.equal(patchAdapter(source), 'a\n    const updateNotice = null;\nb')
+  assert.match(patched, /const updateNotice = null;/)
+  assert.match(patched, /_meta: \{ steering: \{ supported: true \} \}/)
+  assert.match(patched, /_session\/steering/)
+  assert.match(patched, /await settlePiSteering\(this\)/)
   assert.throws(() => patchAdapter('a'), /found 0/)
+  assert.throws(() => patchAdapter(source + source), /found 2/)
+  assert.throws(() => patchAdapter(source.replace('handlePiEvent', 'other')), /found 0/)
+})
+
+test('Pi 1.8 streams only the explicit DM answer with its original tool id', async () => {
+  const { piReplyDelta } = await import('../image/pi-acp/patch-adapter.mjs')
+  const turn = {}
+  const send = (part, now = 0) => {
+    const event = { type: 'message_update', assistantMessageEvent: { contentIndex: 1, ...part } }
+
+    piReplyDelta(turn, event, now)
+    return event.assistantMessageEvent.toolCall
+  }
+  const start = (toolName) => send({ type: 'toolcall_start', toolName, id: 'native' })
+  const delta = (value, now) => send({ type: 'toolcall_delta', delta: value }, now)
+
+  start('tool_search')
+  assert.equal(delta('{"text":"Private'), undefined)
+  start('channel_post')
+  assert.equal(delta('{"brief":"Private","text":"Unrelated'), undefined)
+  start('channel_post')
+  assert.equal(delta('{"text":"Hello","text":"Unrelated'), undefined)
+  start('channel_post')
+  assert.equal(delta('{"text":"Hello","brief":"Private'), undefined)
+  start('channel_post')
+  assert.equal(delta('{"replyTo":4,"text":"Hello\\'), undefined)
+  assert.equal(send({ type: 'toolcall_delta', contentIndex: 0, delta: 'private' }), undefined)
+  assert.deepEqual(delta('nWorld'), { id: 'native', name: 'channel_post', arguments: { text: 'Hello\nWorld' } })
+  assert.equal(delta('!', 10), undefined)
+  assert.equal(delta(' 🙂', 120).arguments.text, 'Hello\nWorld! 🙂')
+  const final = { id: 'native', name: 'channel_post', arguments: { text: 'Final', replyTo: 4 } }
+
+  assert.equal(send({ type: 'toolcall_end', toolCall: final }), final)
+  assert.equal(delta('more', 500), undefined)
+  start('channel_post')
+  assert.equal(delta('{"text":"' + 'a'.repeat(2100)).arguments.text.length, 2000)
+  assert.equal(delta('more', 500), undefined)
+})
+
+function steeringSession() {
+  const calls = []
+  const session = {
+    pendingTurn: {},
+    inAgentLoop: true,
+    proc: {
+      async request(command) {
+        calls.push(command.type)
+        if (command.type === 'get_state')
+          return { success: true, data: { isStreaming: true, pendingMessageCount: 0 } }
+        if (command.type === 'steer') {
+          session.pendingTurn.queue = { steering: [command.message], followUp: [] }
+          return { success: true, data: { disposition: 'queued' } }
+        }
+        if (command.type === 'clear_queue') return { success: true }
+        throw new Error('Unexpected Pi request')
+      },
+    },
+  }
+
+  return { session, calls }
+}
+
+const steerParams = { prompt: [{ type: 'text', text: 'A second question' }] }
+const convert = ([{ text }]) => ({ message: text, images: [] })
+
+test('Pi steers inside the current loop without a second prompt', async () => {
+  const { steerPi, settlePiSteering } = await import('../image/pi-acp/patch-adapter.mjs')
+  const { session, calls } = steeringSession()
+  const first = steerPi(session, steerParams, convert)
+
+  assert.equal((await steerPi(session, steerParams, convert)).outcome, 'promptRequired')
+  assert.deepEqual(await first, { outcome: 'injected' })
+  session.pendingTurn.queue = { steering: [], followUp: [] }
+  await settlePiSteering(session)
+  assert.deepEqual(calls, ['get_state', 'steer'])
+  assert.equal((await steerPi(session, steerParams, convert)).outcome, 'promptRequired')
+})
+
+test('Pi never steers a missing, idle, changing or cancelled prompt', async () => {
+  const { steerPi } = await import('../image/pi-acp/patch-adapter.mjs')
+  const { session, calls } = steeringSession()
+
+  for (const target of [
+    undefined,
+    { ...session, pendingTurn: null },
+    { ...session, cancelRequested: true },
+    { ...session, inAgentLoop: false },
+  ])
+    assert.equal((await steerPi(target, steerParams, convert)).outcome, 'promptRequired')
+  assert.deepEqual(calls, [])
+  const changed = steerPi(session, steerParams, convert)
+
+  session.pendingTurn = {}
+  assert.equal((await changed).outcome, 'promptRequired')
+  assert.deepEqual(calls, ['get_state'])
+})
+
+test('a steer crossing Pi settlement cannot leak into the next user turn', async () => {
+  const { steerPi, settlePiSteering } = await import('../image/pi-acp/patch-adapter.mjs')
+  const { session, calls } = steeringSession()
+  const steering = steerPi(session, steerParams, convert)
+
+  await Promise.resolve()
+  await settlePiSteering(session)
+  assert.equal((await steering).outcome, 'promptRequired')
+  assert.deepEqual(calls, ['get_state', 'steer', 'clear_queue'])
+})
+
+test('a steer Pi has already consumed remains accepted across settlement', async () => {
+  const { steerPi, settlePiSteering } = await import('../image/pi-acp/patch-adapter.mjs')
+  const { session, calls } = steeringSession()
+  const steering = steerPi(session, steerParams, convert)
+
+  await Promise.resolve()
+  session.pendingTurn.queue = { steering: [], followUp: [] }
+  await settlePiSteering(session)
+  assert.deepEqual(await steering, { outcome: 'injected' })
+  assert.deepEqual(calls, ['get_state', 'steer'])
+})
+
+test('Pi leaves idle, busy and incomplete RPC states to the application queue', async () => {
+  const { steerPi } = await import('../image/pi-acp/patch-adapter.mjs')
+
+  for (const data of [
+    { isStreaming: false, pendingMessageCount: 0 },
+    { isStreaming: true, pendingMessageCount: 1 },
+    { isStreaming: true },
+    undefined,
+  ]) {
+    const { session } = steeringSession()
+
+    session.proc.request = async ({ type }, { timeoutMs }) => {
+      assert.equal(type, 'get_state')
+      assert.ok(timeoutMs > 0)
+      return { success: true, data }
+    }
+    assert.equal((await steerPi(session, steerParams, convert)).outcome, 'promptRequired')
+  }
+})
+
+test('Pi requires a native acknowledgement and releases a refused steer for retry', async () => {
+  const { steerPi } = await import('../image/pi-acp/patch-adapter.mjs')
+  const { session } = steeringSession()
+  const request = session.proc.request
+  let response = { success: false }
+
+  session.proc.request = async (command, options) => {
+    if (command.type !== 'steer') return request(command)
+    assert.ok(options.timeoutMs > 0)
+    return response
+  }
+  assert.equal((await steerPi(session, steerParams, convert)).outcome, 'promptRequired')
+  response = { success: true, data: {} }
+  await assert.rejects(steerPi(session, steerParams, convert), /Invalid Pi steering/)
+  session.proc.request = request
+  assert.equal((await steerPi(session, steerParams, convert)).outcome, 'injected')
+})
+
+test('Pi settlement never clears another queued instruction', async () => {
+  const { settlePiSteering } = await import('../image/pi-acp/patch-adapter.mjs')
+  const { session, calls } = steeringSession()
+
+  for (const queue of [
+    { steering: ['unrelated'], followUp: [] },
+    { steering: ['ours', 'unrelated'], followUp: [] },
+    { steering: ['ours'], followUp: ['later'] },
+  ]) {
+    session.pendingTurn = { steeredMessage: 'ours', queue }
+    await settlePiSteering(session)
+  }
+  assert.deepEqual(calls, [])
 })

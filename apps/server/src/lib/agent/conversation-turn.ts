@@ -9,7 +9,7 @@ import {
   hasPendingUserMessage,
   enqueuePendingUserMessage,
 } from './pending-messages'
-import { retryQueuedTurn } from './session-released'
+import { retryQueuedTurn, sessionReleased } from './session-released'
 import { recordFailedFires } from './trigger-failed-runs'
 import { turnRunner } from './turn-runner'
 import { keepUndelivered } from './undelivered-send'
@@ -18,7 +18,7 @@ import type { MessageMetadata } from './message-metadata'
 import type { PendingUserMessage } from './pending-messages'
 
 import { deliverTurn } from './turn-delivery'
-import type { ConversationTurn, DeliveredTo } from './turn-delivery'
+import type { ConversationTurn, DeliveredTo } from './pending-message-types'
 
 type TurnArgs = [
   data: ConversationTurn,
@@ -65,24 +65,29 @@ export async function startConversationTurn(
     id: data.messageId,
     ...(data.projectOccurrence ? { projectOccurrence: data.projectOccurrence } : {}),
     ...(data.trigger ? { trigger: data.trigger } : {}),
-    ...(data.trigger && !data.projectOccurrence && target.runtimeId
+    ...((data.workBrief || data.taskResult || (data.trigger && !data.projectOccurrence)) &&
+    target.runtimeId
       ? { placementRevision: await (await import('./routine-placement')).routinePlacement(target) }
       : {}),
     ...(data.resourceWatch ? { resourceWatch: data.resourceWatch } : {}),
     ...(data.introductionChannelId ? { introductionChannelId: data.introductionChannelId } : {}),
     ...(data.websiteReply ? { websiteReply: data.websiteReply } : {}),
+    ...(data.workBrief ? { workBrief: data.workBrief } : {}),
+    ...(data.taskResult ? { taskResult: data.taskResult } : {}),
     ...(data.answers ? { answers: data.answers } : {}),
     ...(data.briefingAnswer ? { briefingAnswer: data.briefingAnswer } : {}),
   }
 
-  if (data.queueOnly || (await workspaceQueueBlocked(target))) {
+  if (data.persistBeforeStart || data.queueOnly || (await workspaceQueueBlocked(target))) {
     if (!(await enqueuePendingUserMessage(data.userId, data.targetSessionId, message)))
       throw new AppError(
         429,
         'conversation_queue_unavailable',
         'Thread message could not be queued.',
       )
-    retryQueuedTurn(data.userId, data.targetSessionId)
+    // The queue starter still checks the current run, checkout lease and runtime.
+    if (data.persistBeforeStart) sessionReleased(data.userId, data.targetSessionId)
+    else retryQueuedTurn(data.userId, data.targetSessionId)
 
     return queued
   }
@@ -137,6 +142,20 @@ export async function reportUndelivered(
       await (
         await import('./projects/routine-occurrence')
       ).settleProjectOccurrence(message.projectOccurrence, 'failed')
+    if (message.taskResult) {
+      const { taskReports } = await import('./task-reports')
+
+      await taskReports().updateOne(
+        { _id: message.taskResult.reportId, postedAt: { $exists: false } },
+        { $set: { deliveryError: 'The Bot could not return this result. Check the Task.' } },
+      )
+      if (data.teamId) {
+        const { announceWork } = await import('./work-events')
+
+        await announceWork(data.teamId, message.taskResult.channelId)
+      }
+      continue
+    }
     const senderId = message.metadata?.sourceSessionId
 
     await keepUndelivered(data, message, reason, error)
@@ -161,15 +180,43 @@ export async function reportUndelivered(
         (data.teamId && sender.teamId !== data.teamId)
       )
         continue
+      if (message.workBrief) {
+        const { workLinks } = await import('./work-binding')
+        const { announceWork } = await import('./work-events')
+        const { latestWork, resolveWorkChat } = await import('./work-chat')
+        const link = await workLinks().findOneAndUpdate(
+          {
+            userId: data.userId,
+            teamId: sender.teamId,
+            sourceId: senderId,
+            targetId: data.targetSessionId,
+            messageId: message.id,
+          },
+          { $set: { executionFailedAt: new Date() } },
+        )
+
+        if (!link) continue
+        await announceWork(link.teamId, link.originId)
+        const current = await resolveWorkChat(link)
+
+        if (
+          !current ||
+          current.task.workStop?.linkId === link._id ||
+          (await latestWork(link))?._id !== link._id
+        )
+          continue
+      }
       const excerpt = message.renderedText.slice(0, 200)
-      const notice = `Your message to thread ${data.targetSessionId} ${reason} It began: "${excerpt}". Check that thread before resending anything, since work may be partly done. If its agent is unavailable, move it to a running agent (update_thread runtimeId) first.`
+      const notice = message.workBrief
+        ? `The delegated turn for Task ${data.targetSessionId} did not finish normally. Check its state before continuing. Do not repeat uncertain effects or change the selected account. Its originating chat has a status card.`
+        : `Your message to thread ${data.targetSessionId} ${reason} It began: "${excerpt}". Check that thread before resending anything, since work may be partly done. If its agent is unavailable, move it to a running agent (update_thread runtimeId) first.`
       // Not awaited: this turn still holds its own target, and the sender may be busy.
       const { run } = await startConversationTurn(
         {
           ...data,
           teamId: sender.teamId,
           targetSessionId: senderId,
-          messageId: randomUUID(),
+          messageId: message.workBrief ? `failure-${message.id}` : randomUUID(),
           locale: data.locale ?? 'en',
         },
         sender,

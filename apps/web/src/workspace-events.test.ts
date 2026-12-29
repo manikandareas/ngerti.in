@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import {
   followWorkspaceAgentChanges,
   onWorkspaceAgentChanges,
+  onWorkspaceReply,
   stopWorkspaceAgentChanges,
   workspaceEvents,
 } from './workspace-events.ts'
@@ -91,6 +92,8 @@ test('workspace Team changes are shared by panes and released on the last unmoun
     body: ReadableStreamDefaultController<Uint8Array>
   }[] = []
   const received: unknown[] = []
+  const drafts: unknown[] = []
+  const stopReplies = onWorkspaceReply((event) => drafts.push(event))
   const unsubscribe = onWorkspaceAgentChanges((event) => received.push(event))
   const settle = () => new Promise<void>((resolve) => setImmediate(resolve))
 
@@ -126,7 +129,18 @@ test('workspace Team changes are shared by panes and released on the last unmoun
     await settle()
     assert.equal(requests[1]?.url, '/_workspace/teams/team-b/agent-changes')
     requests[1]?.body.enqueue(
-      new TextEncoder().encode('data: {"sessionId":"chat-b","listingChanged":true}\n\n'),
+      new TextEncoder().encode(
+        'data: {"sessionId":"chat-b","replyPreview":{"botId":"bot","id":"one","text":"Hello"}}\n\ndata: {"sessionId":"chat-b","replyPreview":{"id":"invalid"}}\n\ndata: {"sessionId":"chat-b","replyPreview":null}\n\n',
+      ),
+    )
+    await settle()
+    assert.deepEqual(drafts, [
+      { teamId: 'team-b', sessionId: 'chat-b', botId: 'bot', id: 'one', text: 'Hello', posted: false },
+    ])
+    requests[1]?.body.enqueue(
+      new TextEncoder().encode(
+        'data: {"sessionId":"chat-b","listingChanged":true,"listingOnly":true}\n\ndata: {"sessionId":"chat-b","workOnly":true,"revision":"2026-12-29T01:00:00.000Z"}\n\n',
+      ),
     )
     requests[1]?.body.enqueue(
       new TextEncoder().encode(
@@ -138,7 +152,13 @@ test('workspace Team changes are shared by panes and released on the last unmoun
       { teamId: 'team-a', sessionId: null, connected: true },
       { teamId: 'team-a', sessionId: null, connected: false },
       { teamId: 'team-b', sessionId: null, connected: true },
-      { teamId: 'team-b', sessionId: 'chat-b', listingChanged: true },
+      { teamId: 'team-b', sessionId: 'chat-b', listingChanged: true, listingOnly: true },
+      {
+        teamId: 'team-b',
+        sessionId: 'chat-b',
+        workOnly: true,
+        revision: '2026-12-29T01:00:00.000Z',
+      },
       { teamId: 'team-b', sessionId: null, projectRegistry: true },
       { teamId: 'team-b', sessionId: 'task', workspaceChanged: true },
     ])
@@ -153,6 +173,7 @@ test('workspace Team changes are shared by panes and released on the last unmoun
     assert.equal(requests[2]?.signal.aborted, true)
     await settle()
   } finally {
+    stopReplies()
     stopWorkspaceAgentChanges()
     unsubscribe()
     globalThis.fetch = originalFetch

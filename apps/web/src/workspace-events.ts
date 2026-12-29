@@ -7,14 +7,37 @@ type AgentChange = {
   teamId: string
   sessionId: string | null
   connected?: boolean
+  revision?: string
   projectRegistry?: true
   workspaceChanged?: true
   listingChanged?: true
+  workOnly?: true
+  listingOnly?: true
   boardChanged?: true
   boardId?: string
   cardId?: string
 }
 const changes = new Set<(change: AgentChange) => void>()
+
+type ReplyPreview = {
+  teamId: string
+  sessionId: string
+  botId: string
+  id: string
+  text: string
+  posted: boolean
+}
+const replies = new Set<(preview: ReplyPreview) => void>()
+
+// Drafts go only to mounted DMs. A partial sentence must not invalidate caches.
+export function onWorkspaceReply(listener: (preview: ReplyPreview) => void) {
+  replies.add(listener)
+
+  return () => {
+    replies.delete(listener)
+  }
+}
+
 const followed = new Map<string, { controller: AbortController; readers: number }>()
 const connectedTeams = new Set<string>()
 const silenceMs = 15_000
@@ -99,6 +122,22 @@ function emit(change: AgentChange) {
   for (const listener of changes) listener(change)
 }
 
+function emitReply(teamId: string, sessionId: string, value: unknown) {
+  if (!value || typeof value !== 'object') return
+  const { botId, id, text, posted } = value as Record<string, unknown>
+
+  if (
+    typeof botId !== 'string' ||
+    typeof id !== 'string' ||
+    typeof text !== 'string' ||
+    text.length > 2000
+  )
+    return
+  const reply = { teamId, sessionId, botId, id, text, posted: posted === true }
+
+  for (const listener of replies) listener(reply)
+}
+
 async function follow(teamId: string, signal: AbortSignal) {
   let retryMs = 500
 
@@ -143,13 +182,20 @@ async function follow(teamId: string, signal: AbortSignal) {
             boardId: event.boardId,
             ...(typeof event.cardId === 'string' ? { cardId: event.cardId } : {}),
           })
+        } else if (typeof event.sessionId === 'string' && 'replyPreview' in event) {
+          emitReply(teamId, event.sessionId, event.replyPreview)
         } else if (typeof event.sessionId === 'string') {
           retryMs = 500
           emit({
             teamId,
             sessionId: event.sessionId,
+            ...(typeof event.revision === 'string' && event.revision
+              ? { revision: event.revision }
+              : {}),
             ...(event.workspaceChanged === true ? { workspaceChanged: true } : {}),
+            ...(event.workOnly === true ? { workOnly: true } : {}),
             ...(event.listingChanged === true ? { listingChanged: true } : {}),
+            ...(event.listingOnly === true ? { listingOnly: true } : {}),
           })
         }
       }

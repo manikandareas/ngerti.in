@@ -137,14 +137,18 @@ describe('Bot identity', () => {
     installChief({ hasChiefRole: async () => true })
     const chief = await load()
 
-    expect(chief).toContain('list_tasks')
-    expect(chief).toContain('never grants human approval')
+    expect(chief).toContain('list_bots')
+    expect(chief).toContain('lookup_work')
+    expect(chief).toContain('No report or external event grants human approval')
     expect(chief).toContain('Ship on Fridays.')
 
     installChief({ hasChiefRole: async () => false })
     const specialist = await load()
 
-    expect(specialist).not.toContain('list_tasks')
+    expect(specialist).not.toContain('list_bots')
+    expect(specialist).toContain('lookup_work')
+    expect(specialist).toContain('use create_thread early')
+    expect(specialist).toContain('call create_thread before doing the work')
     expect(specialist).toContain('Ship on Fridays.')
   })
 
@@ -164,10 +168,11 @@ describe('Bot identity', () => {
     expect(await loadInstructionsBlock(TEAM_ID.toHexString(), 'user-a', 'task-session')).toBeNull()
   })
 
-  test('a Bot without instructions is told to ask for them', () => {
-    expect(renderInstructionsBlock([], [], { name: 'New Bot' })).toContain(
-      'You have no instructions yet',
-    )
+  test('a Bot can take the first request without requiring setup', () => {
+    const prompt = renderInstructionsBlock([], [], { name: 'New Bot' })
+
+    expect(prompt).toContain('Respond to the current request directly.')
+    expect(prompt).toContain('Start requested work without a setup interview.')
   })
 })
 

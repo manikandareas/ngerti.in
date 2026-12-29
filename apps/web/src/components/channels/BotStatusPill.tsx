@@ -15,9 +15,11 @@ import type { BotWork, Step } from './botWork'
 import type { RefObject } from 'react'
 
 function stepText(step: Step): string {
-  if (step.kind === 'command') return t('Running: {command}', { command: step.command })
+  if (step.kind === 'command') return t('Working…')
   if (step.kind === 'tool') {
-    if (step.title.startsWith('mcp.ngertiin-tools.')) return t('Working…')
+    if (
+      /^(?:mcp[.]ngertiin[-_]tools[.]|mcp__ngertiin[-_]tools__|ngertiin[-_]tools:|channel_post$|create_thread$)/i.test(step.title)
+    ) return t('Working…')
 
     return t('Using {tool}', { tool: step.title })
   }
@@ -108,7 +110,7 @@ export function BotStatusPill({
     return () => observer.disconnect()
   }, [containerRef, reduceMotion, text])
 
-  if (!work || !botId) return null
+  if (!work || !botId || (work.kind === 'waiting' && !onOpenTask)) return null
   const asking = work.kind === 'asking' || work.kind === 'permission'
   const onClick =
     work.kind === 'permission'

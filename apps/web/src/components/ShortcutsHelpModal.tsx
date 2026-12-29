@@ -1,5 +1,6 @@
 import { t } from '../i18n'
 import { codeCommands, useCodeBindings } from '../app/workspace/code/codeBindings'
+import { workspaceDesktopBridge } from '../workspace-oauth'
 import { SHORTCUT_GROUPS } from '../lib/shortcutsCatalog'
 
 import { Modal } from './Modal'
@@ -14,7 +15,16 @@ type Props = {
 export function ShortcutsHelpModal({ open, onClose }: Props) {
   const keys = useCodeBindings()
   const groups = [
-    ...SHORTCUT_GROUPS,
+    ...SHORTCUT_GROUPS.map((group) => ({
+      ...group,
+      entries: group.entries.flatMap((entry) => {
+        if (!entry.combos.includes('mod+n')) return [entry]
+
+        return workspaceDesktopBridge()
+          ? [{ ...entry, label: `Flow · ${entry.label} / Code · ${t('New task')}` }]
+          : []
+      }),
+    })),
     {
       title: t('Code'),
       entries: codeCommands.flatMap(([id, label]) =>

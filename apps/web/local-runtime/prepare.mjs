@@ -86,6 +86,7 @@ const SHIM_SOURCES = [
   'hermes-session.mjs',
   'opencode-session.mjs',
   'pi-session.mjs',
+  'pi-chat.mjs',
   'mcp-bridge-config.mjs',
   'mcp-http-bridge.mjs',
   'runtime-defaults.mjs',
@@ -310,6 +311,7 @@ export async function prepare({ targets, openab, skipOpenab, require }) {
     cpSync(join(RUNTIME_DIR, 'hermes-providers.json'), join(out, 'hermes-providers.json'))
     cpSync(join(RUNTIME_DIR, 'pi-login.mjs'), join(out, 'pi-login.mjs'))
     cpSync(join(RUNTIME_DIR, 'pi-session.mjs'), join(out, 'pi-session.mjs'))
+    cpSync(join(RUNTIME_DIR, 'pi-chat.mjs'), join(out, 'pi-chat.mjs'))
     // The `panel` job a machine Ngertiin made offers, the one the runtime image runs.
     cpSync(join(RUNTIME_DIR, 'panel-job.mjs'), join(out, 'panel-job.mjs'))
     // A desktop per session on a Linux Box: the MCP wrapper Claude runs there.

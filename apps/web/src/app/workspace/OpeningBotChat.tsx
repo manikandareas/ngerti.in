@@ -32,7 +32,7 @@ export function OpeningBotChat({
     if (!current.openingBotChat || current.teamScope?.teamId !== teamId) return
     // Show Flow during the lookup, even when the last visit ended in a Code draft.
     setWorkMode(teamId, paneId, { mode: 'flow' })
-    if (!rows) return
+    if (listing.isError || !rows) return
     const saved = workMode(teamId, paneId)
     const chat = recentBotChat(rows, teamId, saved.lastBotChat ?? saved.flow)
 
@@ -44,11 +44,11 @@ export function OpeningBotChat({
     setSidebarMode(teamId, 0)
     setWorkMode(teamId, paneId, { flow: sessionId })
     store.actions.selectSession(sessionId, { teamId })
-  }, [store, teamId, paneId, rows, settings, chief.isPending])
+  }, [store, teamId, paneId, rows, settings, chief.isPending, listing.isError])
 
   return (
     <div role="status" className="m-auto text-sm text-secondary">
-      {listing.isError && !rows ? (
+      {listing.isError ? (
         <Button variant="secondary" onClick={() => void listing.refetch()}>
           {t('Retry')}
         </Button>

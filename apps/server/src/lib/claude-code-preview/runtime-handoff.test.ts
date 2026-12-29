@@ -45,6 +45,8 @@ const loads: { session: string; servers: unknown }[] = []
 const persisted: { sessionId: string; userId: string; parts: unknown[] }[] = []
 const workLost: { sessionId: string; reason: BackgroundWorkLoss }[] = []
 let replay: OpenAbSessionUpdate[] = []
+let parentSessionId: string | undefined
+let routedConnection: string | undefined
 let hasAttachment = true
 let attachedRuntimeUrl = endpoint.url
 let activeStream: string | null = null
@@ -94,13 +96,22 @@ useRedis({
     } as never),
 })
 useDb({
-  db: () => ({ collection: () => ({ findOne: async () => null, updateOne: async () => ({}) }) }),
+  db: () => ({
+    collection: () => ({
+      findOne: async (filter: { sessionId?: string }) =>
+        filter.sessionId === 'bot'
+          ? { sessionId: 'bot', userId: 'owner', teamId: 'team', providerConnectionId: 'selected' }
+          : null,
+      updateOne: async () => ({}),
+    }),
+  }),
 })
 useAgentDb({
   getConversationBySessionId: async (sessionId: string) => ({
     sessionId,
     teamId: 'team',
     userId: 'owner',
+    parentSessionId,
     claudeCodePreview: hasAttachment
       ? { ...attachment, runtimeUrl: attachedRuntimeUrl }
       : undefined,
@@ -122,7 +133,15 @@ useAgentDb({
   },
 })
 useConversationChatRoute({
-  resolveConversationChatRuntime: async () => ({ endpoint }),
+  resolveConversationChatRuntime: async (
+    _team: unknown,
+    _conversation: unknown,
+    request?: { providerConnectionId?: string },
+  ) => {
+    routedConnection = request?.providerConnectionId
+
+    return { endpoint }
+  },
 })
 
 async function until(check: () => boolean): Promise<void> {
@@ -141,6 +160,8 @@ const handoff = (at: number): RuntimeHandoff => ({
 beforeEach(() => {
   stored.clear()
   replay = []
+  parentSessionId = undefined
+  routedConnection = undefined
   hasAttachment = true
   attachedRuntimeUrl = endpoint.url
   activeStream = null
@@ -246,7 +267,9 @@ test('a failed adoption is retried a bounded number of times, never dropped sile
 test('an offline race does not consume the handoff retry budget', async () => {
   stored.set('team:conv', JSON.stringify(handoff(Date.now() - HANDOFF_SETTLE_MS)))
   for (let round = 0; round < 7; round++) {
-    await adoptRuntimeHandoffs(async () => { throw new AppError(409, 'runtime_offline', 'Computer offline') })
+    await adoptRuntimeHandoffs(async () => {
+      throw new AppError(409, 'runtime_offline', 'Computer offline')
+    })
   }
   expect(JSON.parse(stored.get('team:conv') ?? '{}').attempts).toBe(0)
   await adoptRuntimeHandoffs(async () => {})
@@ -368,6 +391,17 @@ test('a handoff for an offline computer is dropped once the conversation has mov
 
   expect(tries).toEqual([])
   expect(stored.size).toBe(0)
+})
+
+test('a delegated session reattaches through its Bot connection only at its existing placement', async () => {
+  parentSessionId = 'bot'
+  attachedRuntimeUrl = 'wss://old.invalid/acp'
+  await adoptRuntimeHandoff(handoff(Date.now()))
+  expect(loads).toHaveLength(0)
+  attachedRuntimeUrl = endpoint.url
+  await adoptRuntimeHandoff(handoff(Date.now()))
+  expect(routedConnection).toBe('selected')
+  expect(loads).toHaveLength(1)
 })
 
 test('the adopting replica streams and saves the rest of the turn', async () => {

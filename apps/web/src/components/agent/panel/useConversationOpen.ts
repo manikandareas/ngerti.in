@@ -89,13 +89,16 @@ export function useConversationOpen(acc: Acc) {
 
           return
         }
+        if (detail.kind === 'channel' || detail.avatar || !(detail.taskMode === 'code' || detail.workspace?.projectId)) {
+          setOpeningConversation(null)
+
+          return
+        }
         if (
           teamId &&
           detail.isOwner === true &&
           detail.workspace?.projectId &&
-          detail.workspace.state === 'ready' &&
-          !detail.avatar &&
-          detail.kind !== 'channel'
+          detail.workspace.state === 'ready'
         ) {
           const result = await createWorkspaceFork(teamId, sourceSessionId, {
             forkSessionId: crypto.randomUUID(),

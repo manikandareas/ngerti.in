@@ -5,7 +5,13 @@ import { agentConversations } from './db/shared'
 import type { AgentConversation } from './db/shared'
 import type { ChangeStream, ChangeStreamDocument } from 'mongodb'
 
-import { watchedFields, listingFields, workspaceFields } from './conversation-change-types'
+import {
+  watchedFields,
+  listingFields,
+  workspaceFields,
+  readMarkers,
+} from './conversation-change-types'
+
 import type {
   Subscription,
   ChangedProjectRegistry,
@@ -204,6 +210,8 @@ function watch() {
 
     publish({
       ...conversation,
+      workOnly: keys.length === 1 && keys[0] === 'workUpdatedAt',
+      listingOnly: keys.length > 0 && keys.every((key) => readMarkers.test(key)),
       listingChanged: keys.some((key) => listingFields.test(key)),
       workspaceChanged:
         event.operationType === 'insert' ||

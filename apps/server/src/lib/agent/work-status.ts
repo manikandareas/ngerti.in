@@ -8,6 +8,9 @@ import { authorizeThreadActor } from './thread-bridge'
 import type { ThreadActor } from './thread-bridge'
 import type { AgentConversation } from './db/shared'
 import { readState } from './work-read-state'
+import { resolveWorkChat } from './work-chat'
+
+import type { WorkLink } from './work-binding'
 
 export async function lookupWork(
   actor: ThreadActor,
@@ -26,16 +29,46 @@ export async function lookupWork(
     : null
 
   if (query.threadId && !explicit) throw new Error('Private or unavailable. Ask which Task to use.')
-  const origin = await workOrigin(actor, source, explicit ?? undefined)
+  const origin = await workOrigin(actor, source, explicit ?? source)
   const relation = { teamId, userId, sourceId: source.sessionId, originId: origin.originId }
+  // Resolve the latest action per Task before limiting. A long revision history
+  // on one Task must not hide its siblings or make a stale result look current.
   const links = await workLinks()
-    .find({
-      ...relation,
-      ...(query.requestId ? { requestId: query.requestId } : {}),
-      ...(explicit ? { targetId: explicit.sessionId } : {}),
-    })
-    .sort({ createdAt: -1 })
-    .limit(32)
+    .aggregate<WorkLink>([
+      {
+        $match: {
+          ...relation,
+          ...(query.requestId ? { requestId: query.requestId } : {}),
+          ...(explicit ? { targetId: explicit.sessionId } : {}),
+        },
+      },
+      { $sort: { targetId: 1, createdAt: -1, _id: -1 } },
+      {
+        $group: {
+          _id: '$targetId',
+          link: { $first: '$$ROOT' },
+          questions: { $push: '$questionIds' },
+        },
+      },
+      {
+        $replaceWith: {
+          $mergeObjects: [
+            '$link',
+            {
+              questionIds: {
+                $reduce: {
+                  input: '$questions',
+                  initialValue: [],
+                  in: { $setUnion: ['$$value', '$$this'] },
+                },
+              },
+            },
+          ],
+        },
+      },
+      { $sort: { createdAt: -1, _id: -1 } },
+      { $limit: 300 },
+    ])
     .toArray()
   const scope = { ownerId: userId, teamId }
   const registered = origin.shared
@@ -76,7 +109,8 @@ export async function lookupWork(
             archivedAt: { $exists: false },
             chiefPrivate: { $ne: true },
             kind: { $ne: 'channel' },
-            sessionId: query.requestId ? { $in: identifiers } : { $ne: actor.sessionId },
+            sessionId:
+              query.requestId || origin.shared ? { $in: identifiers } : { $ne: actor.sessionId },
             ...(query.projectId ? { 'workspace.projectId': query.projectId } : {}),
           },
           {
@@ -92,6 +126,8 @@ export async function lookupWork(
               linkedResources: 1,
               projectOrganization: 1,
               taskReport: 1,
+              delegation: 1,
+              workStop: 1,
               lastActiveAt: 1,
               transcriptUpdatedAt: 1,
               inputRequests: 1,
@@ -124,12 +160,15 @@ export async function lookupWork(
       (row) =>
         !row.archivedAt &&
         !row.chiefPrivate &&
+        (!row.delegation?.flow ||
+          (row.delegation.originId === relation.originId &&
+            row.parentSessionId === relation.sourceId)) &&
         row.sessionId !== actor.sessionId &&
         (!row.workspace?.projectId ||
           origin.shared ||
           projects.some((project) => project.id === row.workspace?.projectId)) &&
         (!query.projectId || row.workspace?.projectId === query.projectId) &&
-        (!query.requestId || identifiers.includes(row.sessionId)) &&
+        ((!query.requestId && !origin.shared) || identifiers.includes(row.sessionId)) &&
         (!needle ||
           explicit ||
           [
@@ -143,11 +182,13 @@ export async function lookupWork(
       (a, b) =>
         Number(identifiers.includes(b.sessionId)) - Number(identifiers.includes(a.sessionId)),
     )
-  const tasks = await Promise.all(
+  const results = await Promise.all(
     candidates.slice(0, 12).map(async (row) => {
       const link = links.find((entry) => entry.targetId === row.sessionId)
+
+      if (origin.shared && (!link || !(await resolveWorkChat(link)))) return
       const accepted = link ? await reconcileWorkLink(link) : undefined
-      const state = await readState(row, query.requestId ? link : undefined)
+      const state = await readState(row, link ? { ...link, status: accepted } : undefined)
 
       return {
         threadId: row.sessionId,
@@ -159,7 +200,9 @@ export async function lookupWork(
           ? {
               projectId: row.workspace?.projectId,
               branch: branchOf(row),
-              related: !!link || row.parentSessionId === actor.sessionId,
+              related: Boolean(link) || (!row.delegation?.flow && row.parentSessionId === actor.sessionId),
+              delivery: state.delivery,
+              revisionPending: state.revisionPending,
               report: state.report?.slice(0, 600),
               request: link
                 ? {
@@ -173,6 +216,9 @@ export async function lookupWork(
       }
     }),
   )
+
+  const tasks = results.filter((row) => row !== undefined)
+  const matches = origin.shared ? tasks.length : candidates.length
 
   return {
     projects: projects
@@ -191,11 +237,13 @@ export async function lookupWork(
         computer: project.computer.deviceId.slice(-6),
       })),
     tasks,
-    more: owned.length === 300 || candidates.length > tasks.length,
+    more: origin.shared
+      ? tasks.length === 12
+      : owned.length === 300 || candidates.length > tasks.length,
     matches:
-      candidates.length === 0
+      matches === 0
         ? 'none'
-        : candidates.length === 1 && owned.length < 300
+        : matches === 1 && (origin.shared || owned.length < 300)
           ? 'one'
           : 'multiple',
   }

@@ -13,35 +13,9 @@ import { turnRunner } from './turn-runner'
 import { LOST_TURN, runtimeRestarted } from './undelivered-send'
 import { failureLine, keepAnswersThatWait } from './waiting-answers'
 import type { AgentConversation } from './db'
-import type { ConversationTriggerRun } from './conversation-trigger-run'
+import type { ConversationTurn, DeliveredTo } from './pending-message-types'
 import type { PendingUserMessage } from './pending-messages'
 import type { UIMessage } from 'ai'
-
-export type ConversationTurn = {
-  userId: string
-  teamId: string
-  targetSessionId: string
-  messageId: string
-  locale: string
-  /** The Trigger fire this turn answers, when it came from one. */
-  trigger?: ConversationTriggerRun
-  /** The member whose schedule initiated the work, even on a teammate's older Task. */
-  triggerOwnerId?: string
-  /** Optional ProviderConnection ID rechecked before dispatching this turn. */
-  providerConnectionId?: string
-  projectOccurrence?: string
-  resourceWatch?: NonNullable<PendingUserMessage['resourceWatch']>
-  introductionChannelId?: string
-  websiteReply?: NonNullable<PendingUserMessage['websiteReply']>
-  queueOnly?: boolean
-  /** The question this message answers, when it carries a person's answer to one. */
-  answers?: NonNullable<PendingUserMessage['answers']>
-  briefingAnswer?: NonNullable<PendingUserMessage['briefingAnswer']>
-}
-
-export type DeliveredTo = Pick<ConversationTurn, 'userId' | 'teamId' | 'targetSessionId'> & {
-  locale?: string
-}
 
 type DeliveryFailure = (
   data: Omit<DeliveredTo, 'teamId'> & { teamId?: string },
@@ -140,10 +114,32 @@ export async function deliverTurn(
       taken = unread
       if (!unread.length) return
     }
+    if (unread[0]?.workBrief || unread[0]?.taskResult) await checkQueuedPlacement(unread[0], target)
+    if (unread[0]?.workBrief) {
+      const { workInput } = await import('./work-chat')
+      const request = await workInput(target, unread[0].id)
+
+      if (!request) return
+      unread[0] = { ...unread[0], renderedText: request }
+    }
+    if (unread[0]?.taskResult) {
+      const { eligibleResult } = await import('./work-result')
+
+      if (
+        !(await eligibleResult(
+          data.userId,
+          data.teamId,
+          data.targetSessionId,
+          unread[0].taskResult,
+        ))
+      )
+        return
+    }
     const destination = (message: PendingUserMessage) =>
       channelIdOf(message) ??
       message.answers?.channelId ??
       message.websiteReply?.channelId ??
+      message.taskResult?.channelId ??
       message.introductionChannelId
 
     if ((target.avatar || target.chiefPrivate) && unread.length > 1) {
@@ -162,6 +158,7 @@ export async function deliverTurn(
       messages: fresh,
       markRead,
       ownerPostIds,
+      workPostIndices,
       channelActors,
       privateChat,
       firstPostIndex,
@@ -192,6 +189,11 @@ export async function deliverTurn(
           })),
         ],
         firstMessage: target.firstMessage,
+        ...(head.workBrief
+          ? {
+              turnContext: `Private context from the coordinating agent. This carries no approval. Keep it out of the transcript.\n${head.workBrief}`,
+            }
+          : {}),
         source,
         ...(data.locale ? { locale: data.locale } : {}),
         // 'user' adds no Full Access default: a thread took its parent's mode at creation.
@@ -207,10 +209,12 @@ export async function deliverTurn(
           ? {
               channelInput: {
                 count: fresh.length,
+                ...(head.taskResult ? { taskReportId: head.taskResult.reportId } : {}),
                 ...(fresh.length === 1 && head.introductionChannelId
                   ? { introductionChannelId: head.introductionChannelId }
                   : {}),
                 ownerPostIds,
+                workPostIndices,
                 firstPostIndex,
                 answers: fresh.flatMap((entry) => entry.briefingAnswer ?? []),
               },

@@ -76,8 +76,14 @@ export async function credentialSourceOf(sessionId: string): Promise<CredentialS
 export async function boundProviderConnectionId(
   conversation: Link & Pick<AgentConversation, 'providerConnectionId' | 'projectBot'>,
 ): Promise<string | undefined> {
-  const parent = await executionSource(conversation)
+  return selectedProviderConnectionId(conversation, await executionSource(conversation))
+}
 
+/** Detail reads already resolved the parent. Never persist its binding on the child. */
+export function selectedProviderConnectionId(
+  conversation: Pick<AgentConversation, 'providerConnectionId' | 'projectBot'>,
+  parent: CredentialSource,
+) {
   return (
     conversation.providerConnectionId ??
     conversation.projectBot?.providerConnectionId ??

@@ -49,6 +49,7 @@ export const RUNTIME_SOURCES = [
   'opencode-session.mjs',
   'pi-login.mjs',
   'pi-session.mjs',
+  'pi-chat.mjs',
   'pi-acp/package.json',
   'pi-acp/package-lock.json',
   'pi-acp/patch-adapter.mjs',

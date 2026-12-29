@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { announceWork } from './work-events'
+
 import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 import { agentConversations, agentMessages } from './db/shared'
@@ -18,6 +20,7 @@ export async function workOrigin(
   actor: ThreadActor,
   source: AgentConversation,
   target?: AgentConversation,
+  dispatch = false,
 ) {
   if (
     source.archivedAt ||
@@ -46,12 +49,6 @@ export async function workOrigin(
   )
     throw unavailable()
   const messageId = context?.activeTurnMessageId
-  const notice = messageId
-    ? await agentMessages().findOne(
-        { userId: actor.userId, sessionId: source.sessionId, messageId, role: 'user' },
-        { projection: { metadata: 1 } },
-      )
-    : null
 
   if (!channelId) return { originId: source.sessionId, originMessageId: messageId, shared: false }
   const channel = await agentConversations().findOne({
@@ -70,23 +67,51 @@ export async function workOrigin(
     conversationParticipantIds(channel).length > 1 ||
     generalAccessOf(channel) !== 'none'
 
-  if (shared) {
-    const post = notice?.metadata?.channelPost
+  if (shared && (!target || !audienceCanRead(channel, target))) throw unavailable()
+  if (
+    dispatch &&
+    (channel.external ||
+      (shared &&
+        (!channel.group ||
+          generalAccessOf(channel) !== 'none' ||
+          conversationParticipantIds(channel).some((id) => id !== actor.userId))))
+  )
+    throw unavailable()
+  const indices = context?.workPostIndices
 
-    if (!post || post.sender.id !== actor.userId || !target || !audienceCanRead(channel, target))
-      throw unavailable()
-    const original = await agentMessages().findOne(
+  if (dispatch && indices?.length && indices.length > 1 && actor.originPostIndex === undefined)
+    throw new AppError(
+      409,
+      'work_origin_ambiguous',
+      'Choose the requesting owner post by originPostIndex.',
+    )
+  const index = actor.originPostIndex ?? indices?.at(-1)
+
+  if (index !== undefined && !indices?.includes(index)) throw unavailable()
+  if (index !== undefined) {
+    const post = await agentMessages().findOne(
       {
         sessionId: channelId,
-        messageId: post.id,
+        userId: channel.userId,
+        index,
         'metadata.sender.id': actor.userId,
+        'metadata.sender.type': 'user',
         ...(channel.group && !channel.external ? { 'metadata.replyAgentId': actor.sessionId } : {}),
       },
-      { projection: { _id: 1 } },
+      { projection: { messageId: 1 } },
     )
 
-    if (!original) throw unavailable()
+    if (!post) throw unavailable()
+
+    return { originId: channelId, originMessageId: post.messageId, shared }
   }
+  if (shared || (dispatch && (indices || source.avatar))) throw unavailable()
+  const notice = messageId
+    ? await agentMessages().findOne(
+        { userId: actor.userId, sessionId: source.sessionId, messageId, role: 'user' },
+        { projection: { metadata: 1 } },
+      )
+    : null
 
   return {
     originId: channelId,
@@ -123,11 +148,14 @@ export async function reconcileWorkLink(link: WorkLink) {
 
   return status
 }
+
 async function acceptLink(link: WorkLink, status: 'started' | 'queued') {
-  await workLinks().updateOne(
+  const update = await workLinks().updateOne(
     { _id: link._id, signature: link.signature, status: { $exists: false } },
     { $set: { acceptedAt: new Date(), status }, $unset: { lease: '', failedAt: '' } },
   )
+
+  if (update.modifiedCount) await announceWork(link.teamId, link.originId)
 }
 
 // Persist each action and checkout separately. A lost response is reconciled by
@@ -189,6 +217,7 @@ export async function deliverWork(args: {
     prompt,
     criteria ?? null,
     target.workspace?.workspaceId,
+    ...(target.delegation?.flow ? [origin.originMessageId] : []),
   ])
   const candidate: WorkLink = {
     _id,
@@ -256,6 +285,7 @@ export async function deliverWork(args: {
       { _id, 'lease.key': key },
       { $unset: { lease: '' }, $set: { failedAt: new Date() } },
     )
+    await announceWork(teamId, origin.originId)
     throw error
   }
 }

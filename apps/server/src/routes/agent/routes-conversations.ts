@@ -10,6 +10,7 @@ import {
   getConversations,
   getReadableConversation,
 } from '@/lib/agent/db'
+import { selectedProviderConnectionId } from '@/lib/agent/db/credential-source'
 import { channelFacesField } from '@/lib/agent/channel-faces'
 import { recheckLinkedResources } from '@/lib/agent/resource-recheck'
 import { runChannels } from '@/lib/agent/run-admission'
@@ -165,11 +166,19 @@ agent.get('/conversations/:sessionId', async (c) => {
     getLocalActiveAgentRun(result.conversation.userId, sessionId) ??
     (await getActiveAgentRunForSession(result.conversation.userId, sessionId))
   const transportRun = liveRun?.deferredHeartbeat ? null : liveRun
-  // Opening a chat (`runtimeState=omit`) probes the runtime only to confirm a run.
-  const probe = transportRun || c.req.query('runtimeState') !== 'omit'
-  const probed = probe ? await conversationExecutionState(result.conversation) : undefined
   const { teamId: conversationTeamId } = result.conversation
   const openabSessionId = liveAttachment(result.conversation)?.openabSessionId
+  const storedState = async () =>
+    conversationTeamId && openabSessionId
+      ? (await readRuntimeStates(conversationTeamId, [openabSessionId]))[0]
+      : null
+  // Opening a running Task can attach to its live stream using the matching
+  // runtime push. Probe if it disagrees or the caller needs a fresh snapshot.
+  const omit = c.req.query('runtimeState') === 'omit'
+  const stored =
+    omit && transportRun && result.conversation.delegation?.flow ? await storedState() : undefined
+  const probe = !omit || (transportRun && stored?.state !== 'active')
+  const probed = probe ? await conversationExecutionState(result.conversation) : undefined
   // An unreachable runtime answers the way the list does, never "disconnected":
   // whether its Box is online is the agent's own status, not this session's.
   // A runtime still saying active once its run ended answers as resting, as the list does.
@@ -177,12 +186,7 @@ agent.get('/conversations/:sessionId', async (c) => {
     probed && probed.state !== 'disconnected' && (probed.state !== 'active' || transportRun)
       ? probed
       : await withSessionDesktops(
-          restingRuntimeState(
-            conversationTeamId && openabSessionId
-              ? (await readRuntimeStates(conversationTeamId, [openabSessionId]))[0]
-              : null,
-            Boolean(transportRun),
-          ),
+          restingRuntimeState(stored ?? (await storedState()), Boolean(transportRun)),
           result.conversation,
         )
   const runtimeState = withRunChannels(resting, {
@@ -239,6 +243,9 @@ agent.get('/conversations/:sessionId', async (c) => {
       c.req.query('messages') === 'omit',
     )),
     ...(inherited ? { credentialSource: { sessionId: source.sessionId } } : {}),
+    ...(inherited && conversationForViewer.isOwner && !source.parentSessionId
+      ? { providerConnectionId: selectedProviderConnectionId(result.conversation, source) }
+      : {}),
     ...(await channelFacesField(result.conversation, viewer.id, ownerById)),
     // A failed historical binding lookup still fails closed to protect transcript history.
     readOnly: slackThreadLookupFailed ? true : conversationForViewer.readOnly,

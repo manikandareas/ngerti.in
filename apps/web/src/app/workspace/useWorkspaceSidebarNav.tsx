@@ -113,6 +113,11 @@ export function useWorkspaceSidebarNav(a: Args) {
         const teamId = selectScope(workspaceStore.getState())?.teamId
 
         if (sessionId && focusSession?.(sessionId, teamId)) return
+        if (!sessionId && teamId && draftSurface(teamId, paneId) === 'flow') {
+          workspaceActions.openBotChat(teamId)
+
+          return
+        }
         workspaceActions.selectSession(sessionId ?? null, {
           draftSurface: !sessionId && teamId ? draftSurface(teamId, paneId) : undefined,
         })

@@ -1,17 +1,23 @@
+import { getSessionBypass, initializeSessionBypass } from './auto-mode/store'
 import { agentConversations, getConversationBySessionId } from './db'
+import { workLinks } from './work-binding'
 import { delegationThreadId, deliverDelegation } from './thread-bridge'
 import { getTeamMembership } from '@/lib/identity'
 import { logError } from '@/lib/observability'
 
 /** Reuse the existing durable delivery id; never create another Task or assume
- * that a prompt reached the native runtime. Only ready preparations qualify. */
+ * that a prompt reached the native runtime. Inherited Flow settings are already
+ * stamped on the shell. An explicit model selection requires a deliberate retry. */
 export async function recoverProjectDelegations() {
   const tasks = await agentConversations()
     .find({
-      'delegation.ready': true,
       'delegation.cancelledAt': { $exists: false },
       'delegation.pendingPrompt': { $exists: true },
-      'workspace.projectId': { $exists: true },
+      $or: [
+        { 'workspace.projectId': { $exists: true }, 'delegation.ready': true },
+        { 'delegation.flow': true, 'delegation.ready': true },
+        { 'delegation.flow': true, 'delegation.inherited': true },
+      ],
       archivedAt: { $exists: false },
       lastActiveAt: { $lt: new Date(Date.now() - 15_000) },
     })
@@ -40,6 +46,40 @@ export async function recoverProjectDelegations() {
         !(await getTeamMembership(task.userId, task.teamId))
       )
         continue
+      if (request.flow) {
+        const link = await workLinks().findOne({
+          userId: task.userId,
+          teamId: task.teamId,
+          sourceId: actor.sessionId,
+          targetId: task.sessionId,
+          action: 'create',
+        })
+
+        if (
+          link?.failedAt ||
+          task.workStop ||
+          !parent.avatar ||
+          (request.inherited && parent.runtimeId !== task.runtimeId)
+        )
+          continue
+        if (!request.ready && request.inherited) {
+          await initializeSessionBypass(
+            task.sessionId,
+            task.userId,
+            await getSessionBypass(parent.sessionId, task.userId),
+          )
+          await agentConversations().updateOne(
+            {
+              userId: task.userId,
+              teamId: task.teamId,
+              sessionId: task.sessionId,
+              'delegation.cancelledAt': { $exists: false },
+              'delegation.pendingPrompt': request.pendingPrompt,
+            },
+            { $set: { 'delegation.ready': true } },
+          )
+        }
+      }
       const latest = await getConversationBySessionId(task.sessionId)
 
       if (!latest?.delegation?.pendingPrompt || latest.delegation.cancelledAt) continue

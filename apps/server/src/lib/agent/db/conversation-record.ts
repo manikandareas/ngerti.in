@@ -46,6 +46,9 @@ export type ConversationPreviewContext = {
   activeWorkPromptId?: string
   activeTurnMessageId?: string
   activeChannelId?: string
+  /** Authored posts admitted to this turn, scoped to activeChannelId. */
+  workPostIndices?: number[]
+  activeTaskReportId?: string
   sharedChannel?: true
   briefingPostIds?: string[]
   briefingRequests?: BriefingRequest[]

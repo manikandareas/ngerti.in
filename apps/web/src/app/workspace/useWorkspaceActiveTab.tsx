@@ -59,7 +59,8 @@ export function useWorkspaceActiveTab(a: Args) {
     () => tabs.find((tab) => tab.id === activeTabId) ?? null,
     [tabs, activeTabId],
   )
-  const pendingChatPrompt = pendingChatPromptQueue[0] ?? null
+  const pendingChatPrompt = pendingChatPromptQueue.find((seed) => !seed.botTeamId) ?? null
+  const pendingBotPrompt = pendingChatPromptQueue.find((seed) => seed.botTeamId && seed.botTeamId === workspaceScope?.teamId)
   const activePageUrl = activeTab
     ? toAbsoluteAtlasUrl(pageLocationForTab(activeTab).href)
     : undefined
@@ -154,6 +155,7 @@ export function useWorkspaceActiveTab(a: Args) {
   return {
     activeTab,
     pendingChatPrompt,
+    pendingBotPrompt,
     activePageUrl,
     activeExternalLink,
     toolbarPageUrl,

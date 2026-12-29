@@ -1,4 +1,4 @@
-import { Ban, Clock, CornerUpLeft, Pause } from 'lucide-react'
+import { CornerUpLeft } from 'lucide-react'
 import { memo, useCallback, useMemo, useState } from 'react'
 
 import { t } from '../../i18n'
@@ -9,6 +9,7 @@ import { VirtualRows } from '../agent/panel/virtualRows'
 import { ContextMenu } from '../ContextMenu'
 
 import { ChannelDelegation } from './ChannelDelegation'
+import { ChannelNotice } from './ChannelNotice'
 import { ChannelMessage } from './ChannelPost'
 import { endsInboxAnswer, replyTo, textOf } from './channelReply'
 import { ChannelReplyFailed } from './ChannelReplyFailed'
@@ -33,33 +34,8 @@ import type {
 } from '../../api'
 import type { MouseEvent as ReactMouseEvent, ReactNode, RefObject } from 'react'
 
-/** A line from the chat itself. A permission result never repeats the command. */
-function Notice({ event }: { event: AgentTimelineEvent }) {
-  const permission = event.kind === 'permission_not_granted'
-  const expired = event.outcome === 'expired'
-  const Icon = permission ? (expired ? Clock : Ban) : Pause
-
-  return (
-    <div className="flex items-center gap-3 py-1">
-      <span className="h-px flex-1 bg-surface-sunken" />
-      <span className="flex items-center gap-1.5 rounded-full border border-line-control/60 bg-main px-3 py-1 text-[12px] text-secondary">
-        <Icon className="h-3 w-3 shrink-0 text-warning" strokeWidth={2.5} />
-        {permission
-          ? expired
-            ? t('Request expired')
-            : t('Permission denied')
-          : t(
-              'Bots paused after {count} replies to each other. They pick up again when someone posts.',
-              { count: event.turns ?? 10 },
-            )}
-      </span>
-      <span className="h-px flex-1 bg-surface-sunken" />
-    </div>
-  )
-}
-
 /** A line placed in the chat by its time, beside the posts. */
-export type TimelineRow = { at: number; key: string; node: ReactNode }
+export type TimelineRow = { at: number; key: string; node: ReactNode; originMessageId?: string }
 
 const stamp = (value: string | undefined) => Date.parse(value ?? '') || 0
 // The chat's own lines among its timeline events; the rest belong to a Task's transcript.
@@ -123,15 +99,10 @@ export const ChannelMessages = memo(function ChannelMessages({
   // What was here on opening stays put; only posts that arrive later spring in.
   const owned = useMemo(
     () =>
-      new Set(
-        agents.filter((agent) => agent.ownerId === viewerId).map((agent) => agent.sessionId),
-      ),
+      new Set(agents.filter((agent) => agent.ownerId === viewerId).map((agent) => agent.sessionId)),
     [agents, viewerId],
   )
-  const agentsById = useMemo(
-    () => new Map(agents.map((agent) => [agent.sessionId, agent])),
-    [agents],
-  )
+  const agentsById = useMemo(() => new Map(agents.map((a) => [a.sessionId, a])), [agents])
   const [openedAt] = useState(Date.now)
   const [menu, setMenu] = useState<{ reply: AgentMessageReply; x: number; y: number } | null>(null)
   const handleMenuMessage = useCallback(
@@ -168,9 +139,15 @@ export const ChannelMessages = memo(function ChannelMessages({
     let lastPostAt = 0
 
     for (const entry of parsedEntries) if (entry.at > lastPostAt) lastPostAt = entry.at
+    const postTimes = new Map(parsedEntries.map((entry) => [entry.message.id, entry.at]))
+    const anchored = extraRows.map((row) => {
+      const sent = row.originMessageId && postTimes.get(row.originMessageId)
+
+      return typeof sent === 'number' ? { ...row, at: sent + 0.5 } : row
+    })
     const boundaries = [
       ...events.filter((event) => LINE_KINDS.has(event.kind)).map((event) => stamp(event.at)),
-      ...extraRows.map((row) => row.at),
+      ...anchored.map((row) => row.at),
     ]
     const sameRun = (
       left: (typeof parsedEntries)[number] | undefined,
@@ -178,12 +155,12 @@ export const ChannelMessages = memo(function ChannelMessages({
     ) =>
       Boolean(
         left &&
-          right &&
-          joinsChatRun(
-            { sender: left.sender, at: left.at },
-            { sender: right.sender, at: right.at },
-            boundaries,
-          ),
+        right &&
+        joinsChatRun(
+          { sender: left.sender, at: left.at },
+          { sender: right.sender, at: right.at },
+          boundaries,
+        ),
       )
 
     const items: (VirtualRow & { at: number })[] = [
@@ -242,7 +219,7 @@ export const ChannelMessages = memo(function ChannelMessages({
             estimate: 56,
             render: () =>
               event.kind === 'agents_paused' || event.kind === 'permission_not_granted' ? (
-                <Notice event={event} />
+                <ChannelNotice event={event} />
               ) : event.kind === 'delegated' ? (
                 <ChannelDelegation event={event} teamId={teamId} onOpenSession={onOpenSession} />
               ) : (
@@ -260,7 +237,7 @@ export const ChannelMessages = memo(function ChannelMessages({
               ),
           }
         }),
-      ...extraRows.map((row) => ({ ...row, estimate: 140 })),
+      ...anchored.map((row) => ({ ...row, estimate: 140 })),
     ]
 
     return items.sort((a, b) => a.at - b.at)
@@ -284,6 +261,8 @@ export const ChannelMessages = memo(function ChannelMessages({
     fixes,
   ])
 
+  const latest = botId && parsedEntries.findLast((row) => row.sender === botId)?.message.id
+
   return (
     <div className="chat-redesign-timeline flex flex-col gap-3">
       <VirtualRows
@@ -293,7 +272,14 @@ export const ChannelMessages = memo(function ChannelMessages({
         gap={12}
         estimate={140}
       />
-      <Typing agents={agents} channelId={channelId} botId={botId} pendingPost={pendingPost} />
+      <Typing
+        key={JSON.stringify([teamId, channelId, botId, latest])}
+        teamId={teamId}
+        agents={agents}
+        channelId={channelId}
+        botId={botId}
+        pendingPost={pendingPost}
+      />
       {menu && onReply && (
         <ContextMenu
           x={menu.x}

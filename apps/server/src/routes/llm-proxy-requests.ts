@@ -1,3 +1,5 @@
+import { gunzipSync } from 'node:zlib'
+
 import { AppError } from '@/lib/errors'
 import { blockedUrlReason } from '@/lib/net/safe-outbound'
 import { stripTrailingSlashes } from '@/lib/agent/text-scan'
@@ -88,6 +90,38 @@ export function extractBearerToken(header: string | undefined): string | null {
   const match = /^Bearer\s+([^\s]+)$/iu.exec(header.trim())
 
   return match?.[1] ?? null
+}
+
+// The private Pi DM adapter may wrap a large JSON request to our own proxy.
+// Decode only after authenticating the caller, before checking its selected
+// model and usage limits. The upstream always receives the original JSON.
+export function unpackChatRequest(raw: string): string {
+  if (!raw.startsWith('{"ngertiinGzip":')) return raw
+  const invalid = () => new AppError(400, 'invalid_chat_request', 'Invalid compressed chat request')
+
+  if (raw.length > 524_288) throw invalid()
+  try {
+    const { ngertiinGzip, stream, model } = JSON.parse(raw) as Record<string, unknown>
+
+    if (
+      typeof ngertiinGzip !== 'string' ||
+      stream !== true ||
+      typeof model !== 'string' ||
+      !model.trim()
+    )
+      throw invalid()
+    const body = gunzipSync(Buffer.from(ngertiinGzip, 'base64'), {
+      maxOutputLength: 524_288,
+    }).toString('utf8')
+    const request = JSON.parse(body) as Record<string, unknown>
+
+    if (request.model !== model || request.stream !== true || !Array.isArray(request.messages))
+      throw invalid()
+
+    return body
+  } catch {
+    throw invalid()
+  }
 }
 
 export function extractRequestedModel(

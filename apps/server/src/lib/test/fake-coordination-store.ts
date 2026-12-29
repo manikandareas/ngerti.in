@@ -15,6 +15,7 @@ function matches(row: Row, filter: Row): boolean {
 
     if (value && typeof value === 'object' && !(value instanceof Date)) {
       return Object.entries(value).every(([op, expected]) => {
+        if (op === '$in' && Array.isArray(expected)) return expected.includes(actual)
         if (op === '$exists') return (actual !== undefined) === expected
         if (op === '$ne') return actual !== expected
         if (op === '$type') return typeof actual === expected
@@ -25,7 +26,7 @@ function matches(row: Row, filter: Row): boolean {
       })
     }
 
-    return actual === value
+    return Array.isArray(actual) ? actual.includes(value) : actual === value
   })
 }
 

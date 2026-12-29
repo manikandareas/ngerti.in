@@ -1,4 +1,3 @@
-import { newWork } from './code/workMode'
 import { usePaneId } from './WorkspacePaneContext'
 import { useCallback } from 'react'
 
@@ -7,6 +6,7 @@ import {
   TEAM_SETTINGS_DEFAULT_SECTION,
   USER_SETTINGS_DEFAULT_SECTION,
 } from '../../views/settings/settingsNav'
+import { newWorkspaceConversation } from './messageBot'
 
 import type { WorkspaceController } from './useWorkspaceController'
 
@@ -29,10 +29,7 @@ export function usePaletteCommand(ws: WorkspaceController) {
     (id: string, searchText?: string) => {
       setSessionSearchOpen(false)
       if (id === 'new-chat') {
-        workspaceActions.selectSession(null, {
-          teamId: teamId ?? undefined,
-          draftSurface: newWork(teamId, paneId),
-        })
+        newWorkspaceConversation(teamId, paneId, workspaceActions)
       } else if (id.startsWith('code.'))
         window.dispatchEvent(
           new CustomEvent('ngertiin:code-shortcut', {

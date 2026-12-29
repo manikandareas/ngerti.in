@@ -1,3 +1,4 @@
+import { boundProviderConnectionId } from './db/credential-source'
 import { wakeOfflineBox } from '@/lib/agent/devices/box-wake'
 import { resolveConversationChatRuntime } from '@/lib/claude-code-preview/conversation-chat-route'
 import { fallBackBeforeTurn } from '@/lib/claude-code-preview/runtime-fallback'
@@ -14,9 +15,12 @@ import type { ThreadTurn } from './thread-authorization'
  * Answered before any receipt: a target whose agent cannot run, removed, signed
  * out or offline, is the sender's error now rather than a "started" that never runs.
  */
-async function assertTargetCanRun(target: AgentConversation): Promise<boolean> {
+async function assertTargetCanRun(target: AgentConversation, fromChat: boolean): Promise<boolean> {
   try {
-    await resolveConversationChatRuntime(target.teamId, target, { userId: target.userId })
+    await resolveConversationChatRuntime(target.teamId, target, {
+      userId: target.userId,
+      ...(fromChat ? { providerConnectionId: await boundProviderConnectionId(target) } : {}),
+    })
 
     return true
   } catch (error) {
@@ -31,6 +35,12 @@ async function assertTargetCanRun(target: AgentConversation): Promise<boolean> {
       error instanceof AppError &&
       error.code === 'runtime_offline' &&
       (await wakeOfflineBox(target.runtimeId))
+
+    if (fromChat && !box)
+      throw new Error(
+        'The selected Task runtime is unavailable. Check the account and computer before retrying.',
+        { cause: error },
+      )
 
     throw new Error(
       box
@@ -47,24 +57,33 @@ async function assertTargetCanRun(target: AgentConversation): Promise<boolean> {
 export async function startThreadTurn(data: ThreadTurn) {
   const { source, target: delivered } = await authorizeThreadDelivery(data)
 
+  if (delivered.delegation?.flow && (delivered.delegation.cancelledAt || delivered.archivedAt))
+    throw new Error('This Task is no longer active.')
   // A thread's turn acts as its owner.
   if (delivered.workspace?.projectId) {
     await assertWorkTarget(data, delivered)
     if (delivered.workspace.state !== 'ready' || delivered.delegation?.cancelledAt)
       throw new Error('This Project Task is not ready. Check its status before sending again.')
   }
-  const target = delivered.workspace?.projectId
-    ? delivered
-    : await fallBackBeforeTurn(delivered, delivered.userId)
+  const target =
+    delivered.workspace?.projectId || delivered.delegation?.flow
+      ? delivered
+      : await fallBackBeforeTurn(delivered, delivered.userId)
 
-  const ready = await assertTargetCanRun(target)
+  const privateBrief = Boolean(target.delegation?.flow || data.fromChat)
+  const ready = await assertTargetCanRun(target, privateBrief)
   // Lazy so importing the tools does not pull in the route graph.
   const { startConversationTurn } = await import('./conversation-turn')
   const prompt = data.prompt + relatedQuestionsNote(target, data.sessionId, 'sub-agent thread')
   const { status, run } = await startConversationTurn(
-    { ...data, queueOnly: !ready || data.durable },
+    {
+      ...data,
+      queueOnly: !ready,
+      persistBeforeStart: ready && data.durable,
+      ...(privateBrief ? { workBrief: prompt } : {}),
+    },
     target,
-    prompt,
+    privateBrief ? target.title : prompt,
     'agent.thread',
     {
       version: 1,

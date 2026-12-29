@@ -10,6 +10,15 @@ test('a page name finds its sidebar page', () => {
   )
 })
 
+test('the shortcut names the actual destination in each mode', () => {
+  const action = (q: string, code = false) => matchPaletteCommands(q, [], [], false, code).find((item) => item.id === 'new-chat')
+
+  assert.equal(action('New task'), undefined)
+  assert.equal(action('Message a Bot')?.combo, 'mod+n')
+  assert.equal(action('New task', true)?.combo, 'mod+n')
+  assert.equal(action('Message a Bot', true), undefined)
+})
+
 test('every action carries its shortcut from the cheat sheet', () => {
   for (const command of PALETTE_COMMANDS.filter(({ group }) => group === 'Actions')) {
     assert.ok(command.combo, command.id)

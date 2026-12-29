@@ -1,4 +1,6 @@
 import { z } from 'zod'
+import { stopAgentThread } from '@/lib/agent/thread-stop'
+import { currentChatWork } from '@/lib/agent/work-chat'
 import { controlReview } from '@/lib/agent/work-review'
 import { getReadableConversation } from '@/lib/agent/db'
 import { linkedWorkPage } from '@/lib/agent/work-feed'
@@ -21,6 +23,37 @@ agent.get('/conversations/:sessionId/work', async (c) => {
   const page = await linkedWorkPage(origin, userId, cursor === 'latest' ? undefined : cursor)
 
   return c.json(cursor ? page : page.items)
+})
+
+agent.post('/conversations/:sessionId/work/:id/stop', async (c) => {
+  const userId = c.get('userId')
+  const teamId = await resolveVerifiedTeamId(c, readTeamIdCandidate(c))
+  const originId = c.req.param('sessionId')
+  const value = z
+    .object({ streamId: z.string().min(1).max(160).optional() })
+    .strict()
+    .safeParse(await c.req.json().catch(() => null))
+
+  if (!value.success) throw new AppError(400, 'invalid_request', 'Select a current run.')
+  if (!c.get('sessionId') || !teamId || !(await getReadableConversation(originId, userId, teamId)))
+    throw new AppError(404, 'not_found', 'Conversation not found.')
+  const { link, privateChat, task } = await currentChatWork(
+    userId,
+    teamId,
+    originId,
+    c.req.param('id'),
+  )
+
+  if (!privateChat || !task.delegation?.flow)
+    throw new AppError(403, 'work_unavailable', 'Open the Task to manage this work.')
+
+  return c.json(
+    await stopAgentThread(
+      { userId, teamId, sessionId: link.sourceId, locale: 'en' },
+      link.targetId,
+      { linkId: link._id, streamId: value.data.streamId },
+    ),
+  )
 })
 
 const reviewChange = z

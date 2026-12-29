@@ -69,8 +69,10 @@ export function usePanelPlanPane(acc: Acc) {
 
     return findLatestPlanReference(activeTab.messages)
   }, [activeTab])
+  // Flow decisions arrive through the transcript and Inbox. The historical
+  // Plan API can read a referenced ID but has no list endpoint to poll.
   const resolvedPlanRef = useConversationPlanReference(
-    activeTab?.sessionId,
+    activeTab?.flowWork ? undefined : activeTab?.sessionId,
     activeTab?.streaming ?? false,
     teamId,
     latestPlanRef,

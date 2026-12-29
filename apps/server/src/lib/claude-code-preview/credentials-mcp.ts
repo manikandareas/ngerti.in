@@ -121,6 +121,10 @@ export type PreviewSessionAccessOptions = {
   parentSessionId?: string
   /** A Bot's own session, which it resumes for weeks. */
   bot?: boolean
+  /** A private Pi Bot chat. Only a routing hint, never a grant. */
+  botDm?: string
+  /** An ordinary non-Code work channel started from a Bot. */
+  botWork?: boolean
 }
 
 export async function previewSessionAccess(
@@ -187,6 +191,14 @@ export async function previewSessionAccess(
           config.cloud.enabled && userId !== conversationOwnerUserId ? userId : undefined,
         sessionActor: previewSessionActor(userId, conversationOwnerUserId, options?.humanTurn),
       }),
+      ...(options?.bot && options.turn && options.botDm && userId === conversationOwnerUserId
+        ? { NGERTIIN_BOT_DM: options.botDm, NGERTIIN_LLM_PROXY_ENCODING: 'gzip-json-v1' }
+        : options?.botWork &&
+            options.parentSessionId &&
+            options.turn &&
+            userId === conversationOwnerUserId
+          ? { NGERTIIN_BOT_WORK: conversationId, NGERTIIN_LLM_PROXY_ENCODING: 'gzip-json-v1' }
+          : {}),
       // A Bot compacts at a 200k window, not the model's full one (its ~57k fixed prompt
       // needs the headroom, #3970), and skips the next-prompt suggestion nobody sees.
       ...(options?.bot

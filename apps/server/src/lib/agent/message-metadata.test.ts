@@ -52,6 +52,8 @@ test('a channel reply uses delivery even when the owner asks for no external too
 
   expect(instructions).toContain('channel_post is the ordinary reply transport')
   expect(instructions).toContain('does not authorize other tools')
+  expect(instructions).toContain('channel_read only for missing posts or files')
+  expect(instructions).toContain('skip a separate acknowledgement')
   expect(instructions).toContain('nothing you write in this conversation is posted for you')
 })
 

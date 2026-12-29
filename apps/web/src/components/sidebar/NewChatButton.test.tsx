@@ -97,6 +97,7 @@ test('connect before creating, preserving the name and avatar when returning to 
       root.render(
         createElement(NewChatButton, {
           teamId: 'team',
+          round: true,
           onCreated: (id) => opened.push(id),
         }),
       ),
@@ -120,6 +121,7 @@ test('connect before creating, preserving the name and avatar when returning to 
 
   try {
     await render()
+    assert.deepEqual([...container.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent?.trim()), ['New Bot', 'New Group Chat'])
     await pick('New Bot')
     const input = container.querySelector('input')!
     const form = container.querySelector('form')!

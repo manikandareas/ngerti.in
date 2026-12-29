@@ -2,11 +2,15 @@ import { clsx } from 'clsx'
 import { ArrowLeft } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
+import { AgentAvatar } from '../../components/agent/AgentAvatar'
+import { useAgentSessions } from '../../components/sidebar/agentSessions'
+import { useLinkedWork } from '../../components/channels/useLinkedWork'
 import { AgentPanel } from '../../components/agent/AgentPanel'
 import { AgentProviderIcon } from '../../components/agent/panel/icons'
 import { ChatSummaryPanel } from '../../components/agent/summary/ChatSummaryPanel'
 import { ChatSummaryToggle } from '../../components/agent/summary/ChatSummaryToggle'
 import { useSessionInputRequests } from '../../components/agent/summary/useSessionInputRequests'
+import { workStatusNames } from '../../components/channels/linkedWorkModel'
 import { SkeletonReveal } from '../../components/SkeletonReveal'
 import { HeaderEdge } from '../../components/ui/header-edge'
 import { useDetailSidebarTransition } from '../../hooks/useDetailSidebarTransition'
@@ -75,15 +79,16 @@ function BotTaskBody({
   const [title, setTitle] = useState('')
   const [provider, setProvider] = useState<AgentProvider | undefined>()
   const corner = useWorkspacePane()?.cornerPane ?? false
-  const { contentOpen, open, panelRef, requestClose } = useDetailSidebarTransition(
-    onBack,
-    undefined,
-    { closeOnEscape: false },
-  )
-  // The conversation's first render is most of the cost of opening, so it waits for the slide.
+  const { work } = useLinkedWork(teamId, ws.selectedSessionId ?? null, true, onSessionChange)
+  const linked = work.find((row) => row.sessionId === sessionId)
+  const parent = useAgentSessions(teamId).data?.find((row) => row.sessionId === linked?.sourceId)
+  const { open, panelRef, requestClose } = useDetailSidebarTransition(onBack, undefined, {
+    closeOnEscape: false,
+  })
+  // Start fetching as the panel opens, in parallel with the slide.
   const [settled, setSettled] = useState(false)
 
-  if (contentOpen && !settled) setSettled(true)
+  if (open && !settled) setSettled(true)
 
   return (
     <section
@@ -94,7 +99,7 @@ function BotTaskBody({
     >
       <header
         className={clsx(
-          'sheet-titlebar-row chat-titlebar-overlay titlebar-drag flex items-center gap-3 pl-3 pr-3',
+          'sheet-titlebar-row chat-titlebar-overlay titlebar-drag @container/task-title flex items-center gap-1.5 px-3',
           corner && CORNER_TITLEBAR_CLASS,
         )}
       >
@@ -102,14 +107,42 @@ function BotTaskBody({
         <button
           type="button"
           onClick={requestClose}
+          aria-label={t('Back to conversation')}
+          title={t('Back to conversation')}
           className="titlebar-no-drag flex h-7 flex-shrink-0 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-secondary hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-line-focus"
         >
           <ArrowLeft className="size-4" strokeWidth={1.7} />
-          {t('Back to conversation')}
+          <span className="hidden @[640px]/task-title:inline">{t('Back to conversation')}</span>
         </button>
         <div className="flex min-w-0 flex-1 items-center gap-2 text-[13px] font-medium text-main">
-          <AgentProviderIcon provider={provider} className="size-4 shrink-0" />
-          <span className="truncate">{title || t('Task')}</span>
+          {parent ? (
+            <span className="flex shrink-0 items-center gap-2" title={parent.title}>
+              <AgentAvatar
+                agentId={parent.sessionId}
+                avatar={parent.avatar}
+                avatarBackground={parent.avatarBackground}
+                size={20}
+              />
+              <span className="hidden max-w-32 truncate text-secondary @[520px]/task-title:inline">
+                {parent.title} ·
+              </span>
+            </span>
+          ) : (
+            <AgentProviderIcon provider={provider} className="size-4 shrink-0" />
+          )}
+          <span className="flex min-w-0 flex-1 flex-col leading-4 @[520px]/task-title:flex-row @[520px]/task-title:items-center @[520px]/task-title:gap-2">
+            <span className="truncate" title={title || linked?.title}>
+              {title || linked?.title || t('Task')}
+            </span>
+            {linked && (
+              <span
+                className="truncate text-xs text-secondary @[520px]/task-title:max-w-[45%] @[520px]/task-title:shrink-0"
+                role="status"
+              >
+                {workStatusNames[linked.status]}
+              </span>
+            )}
+          </span>
         </div>
         <ChatSummaryToggle
           active={pane?.active !== false}

@@ -13,7 +13,6 @@ import { markChannelRead } from './channel-cursor'
 import { agentConversations, agentMessages } from './shared'
 
 import type { AgentConversation } from './shared'
-import type { MessageMetadata } from '../message-metadata'
 
 export { chatName }
 
@@ -208,6 +207,8 @@ export async function readChannelMessages(
             }
           : null,
         sentAt: metadata?.sentAt ?? null,
+        ...(fromOwner(metadata, ownerId) && metadata?.references?.length
+          ? { references: metadata.references } : {}),
         // Only the wake path needs private owner post identities. Never serialize routing guidance.
         ...(peek && channel.chiefDestination && fromOwner(metadata, ownerId)
           ? { ownerPostId: doc.messageId }

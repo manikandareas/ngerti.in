@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { randomBytes } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
 
 import { Hono } from 'hono'
 
@@ -131,6 +132,34 @@ describe('internal LLM credential proxy (P1.3)', () => {
     })
 
     expect(badAuth.status).toBe(401)
+  })
+
+  test('only forwards the original chat request and checks its actual model and size', async () => {
+    const connection = makeConnection({ provider: 'custom-openai', baseUrl: 'https://example.test/api' })
+    const { app, captured } = buildApp({ connection })
+    const token = await mintLlmProxyToken({
+      runId: 'pi-chat', teamId: TEAM_ID, actorId: USER_A, connectionId: connection.connectionId,
+      identity: providerIdentity(connection), allowedModels: ['selected'],
+    })
+    const send = (input: string, model = 'selected') => app.request('/internal/llm-proxy/custom-openai/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ngertiinGzip: gzipSync(input).toString('base64'), stream: true, model }),
+    })
+    const original = JSON.stringify({
+      model: 'selected', messages: [{ role: 'user', content: 'こんにちは' }], stream: true,
+      temperature: 0.4, reasoning_effort: 'high',
+    })
+
+    expect((await send(original)).status).toBe(200)
+    expect(captured[0]?.body).toBe(original)
+    expect((await send('invalid data')).status).toBe(400)
+    expect((await send(original + ' '.repeat(524288))).status).toBe(400)
+    const other = original.replace('selected', 'other')
+
+    expect((await send(other)).status).toBe(400)
+    expect((await send(other, 'other')).status).toBe(403)
+    expect(captured).toHaveLength(1)
   })
 
   test('refuses a token whose run has ended, before touching the key', async () => {

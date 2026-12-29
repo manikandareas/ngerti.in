@@ -28,7 +28,9 @@ export function previewSessionPrincipalChanged(
   return (
     session.userId !== nextUserId ||
     (nextRuntime !== undefined &&
-      session.runtime?.env?.NGERTIIN_SESSION_ACTOR !== nextRuntime.env?.NGERTIIN_SESSION_ACTOR)
+      (session.runtime?.env?.NGERTIIN_SESSION_ACTOR !== nextRuntime.env?.NGERTIIN_SESSION_ACTOR ||
+        session.runtime?.env?.NGERTIIN_BOT_DM !== nextRuntime.env?.NGERTIIN_BOT_DM ||
+        session.runtime?.env?.NGERTIIN_BOT_WORK !== nextRuntime.env?.NGERTIIN_BOT_WORK))
   )
 }
 

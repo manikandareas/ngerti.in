@@ -1,7 +1,12 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
 
 import { isImageAttachmentPath } from './attachments.ts'
-import { isCodeDraftKey, loadComposerDraft, saveComposerDraft } from './composerDrafts.ts'
+import {
+  isCodeDraftKey,
+  loadComposerDraft,
+  recoverFlowDraft,
+  saveComposerDraft,
+} from './composerDrafts.ts'
 import { draftSelection, focusDraft } from './composerSelection.ts'
 import { draftMentions, restoreEditorText } from './composerSerialize.ts'
 
@@ -45,18 +50,12 @@ export function useComposerDraft(
       const key = activeKey.current
 
       if (key && ref.current) {
-        const text = readText()
-        const files = restoredFiles.current ?? filePaths
+        // Blur and pagehide listeners outlive the render that installed them.
+        // A selection change must never restore that render's empty file list.
+        const saved = loadComposerDraft(key)
 
-        if (text.trim() || files.length) {
-          saveComposerDraft(key, {
-            ...(selection.current ? { selection: selection.current } : {}),
-            text,
-            mentions: draftMentions(ref.current),
-            filePaths: files,
-            folderPaths: [...folderPaths],
-          })
-        }
+        if (saved?.text === readText())
+          saveComposerDraft(key, { ...saved, selection: selection.current })
       }
     }
   }
@@ -178,6 +177,39 @@ export function useComposerDraft(
 
   return {
     preserveCodeDraft,
+    recoverDraft: (source: string) => {
+      const editor = ref.current
+
+      if (
+        !editor ||
+        !draftKey ||
+        activeKey.current !== draftKey ||
+        state.composingRef.current ||
+        readText() ||
+        filePaths.length ||
+        restoredFiles.current ||
+        folderPaths.size
+      )
+        return false
+      flush()
+      const draft = recoverFlowDraft(source, draftKey)
+
+      if (!draft) return false
+      selection.current = draft.selection
+      restoredFiles.current = draft.filePaths.length ? draft.filePaths : null
+      restoreEditorText(
+        editor,
+        draft.text,
+        draft.filePaths.filter(isImageAttachmentPath).length,
+        draft.mentions,
+      )
+      setFilePaths(draft.filePaths)
+      setFolderPaths(new Set(draft.folderPaths))
+      syncEmpty()
+      focusDraft(editor, draft.selection)
+
+      return true
+    },
     restoreFocus: () => {
       if (ref.current) focusDraft(ref.current, selection.current)
     },

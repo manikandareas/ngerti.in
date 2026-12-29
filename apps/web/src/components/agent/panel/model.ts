@@ -166,6 +166,7 @@ export type Tab = {
   activitySource?: AgentConversation['activitySource']
   /** Poll for runtime-owned turns (for example ScheduleWakeup) while this tab is visible. */
   claudeCodeRuntimeAttached?: boolean
+  flowWork?: boolean
   agentRuntime?: AgentProvider
   workspace?: AgentConversation['workspace']
   runtimeId?: string

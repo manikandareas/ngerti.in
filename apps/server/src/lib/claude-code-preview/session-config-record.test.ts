@@ -160,6 +160,32 @@ test('a busy or replaced session leaves the stored settings alone', async () => 
   expect(await chip()).not.toContainEqual(['fast', 'off'])
 })
 
+test('a Pi DM releases immediately and a late settings read cannot replace a newer pick', async () => {
+  await conversation()
+  const previous = (await agentConversations().findOne({ sessionId: 'chat' }))!.claudeCodePreview!
+  const session = {
+    conversationId: 'chat',
+    teamId: TEAM,
+    openabSessionId: 'live',
+    endpoint: { url: 'ws://runtime', provider: 'pi' },
+    runtime: { env: { NGERTIIN_BOT_DM: 'dm' } },
+  } as unknown as Parameters<typeof settledTurn>[1]
+  const gate = Promise.withResolvers<{ configOptions: typeof afterReply }>()
+  const stop = await settledTurn(
+    { getSessionConfigOptions: () => gate.promise },
+    session,
+    { stopReason: 'end_turn' },
+    '',
+    previous,
+  )
+
+  expect(stop).toBe('end_turn')
+  await conversation([{ ...afterReply[1], kind: 'effort', currentValue: 'low' }])
+  gate.resolve({ configOptions: afterReply })
+  await new Promise((resolve) => setImmediate(resolve))
+  expect(await chip()).toContainEqual(['effort', 'low'])
+})
+
 test('a finished Claude Code turn stores its settings before it settles', async () => {
   await conversation([{ ...afterReply[2], kind: 'fast', currentValue: 'on' }])
   const session = {

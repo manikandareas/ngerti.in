@@ -1,4 +1,5 @@
 import { Hono } from 'hono'
+import { websocket as bunWebSocket } from 'hono/bun'
 import { getCookie } from 'hono/cookie'
 import { cors } from 'hono/cors'
 import { requestId } from 'hono/request-id'
@@ -49,7 +50,12 @@ import { internalWellKnownRoutes, wellKnownRoutes } from '@/routes/well-known'
 import { sessionCookie, workspaceClient } from '@/routes/workspace-client'
 import { workspaceStreams } from '@/routes/workspace-streams'
 
-export { websocket } from 'hono/bun'
+// Negotiate stateless compression. Only large session frames opt in on send.
+// Shared deflaters reset their dictionary between messages on the device tunnel.
+export const websocket = {
+  ...bunWebSocket,
+  perMessageDeflate: { compress: 'shared', decompress: 'shared' } as const,
+}
 
 export const app = new Hono()
 

@@ -16,10 +16,7 @@ import { useComposerOverlay } from './composerOverlay'
 import { FeedbackCommentDialog } from './conversationBanners'
 import { isOwnMessage } from './conversationFollow'
 import { ConversationMessageList } from './conversationMessageList'
-import {
-  lastStreamTokenFor,
-  localCommandToolTokenFor,
-} from './conversationStreamTokens'
+import { lastStreamTokenFor, localCommandToolTokenFor } from './conversationStreamTokens'
 import { HistoryPages } from './HistoryPages'
 import { JumpToLatestButton } from './JumpToLatestButton'
 import { fromPersistedMessages } from './persistence'
@@ -35,7 +32,7 @@ import { useTranscriptPageKeys } from './useTranscriptPageKeys'
 import type { ConversationProps } from './conversationProps'
 
 export function Conversation({
-  tab,
+  tab: source,
   teamId,
   currentUrl,
   sidebar = false,
@@ -53,6 +50,31 @@ export function Conversation({
   onLoadEarlier,
   onMessageFeedback,
 }: ConversationProps) {
+  // Keep the underlying transcript intact for resume. The work surface shows
+  // outputs, user decisions and files, without the runtime's command log.
+  const tab = useMemo(
+    () =>
+      source.flowWork
+        ? {
+            ...source,
+            messages: source.messages.map((message) =>
+              message.role !== 'assistant'
+                ? message
+                : {
+                    ...message,
+                    parts: message.parts.filter((part) =>
+                      part.type === 'tool'
+                        ? /(?:request_user_decision|update_user_decision|transfer_push|request_permission|exit_plan_mode)$/i.test(
+                            part.toolName,
+                          )
+                        : !['reasoning', 'memory-ingest', 'memory-provenance'].includes(part.type),
+                    ),
+                  },
+            ),
+          }
+        : source,
+    [source],
+  )
   const ref = useRef<HTMLDivElement>(null)
   const currentUserId = useCurrentUser()?.id
   const scrollKey = JSON.stringify([currentUserId, teamId, tab.sessionId])
@@ -88,7 +110,7 @@ export function Conversation({
   const localCommandToolToken = useMemo(() => localCommandToolTokenFor(lastMsg), [lastMsg])
   const lastStreamToken = useMemo(() => lastStreamTokenFor(lastMsg), [lastMsg])
   const status = computeStatus(tab, lastMsg)
-  const statusLabel = status?.label ?? null
+  const statusLabel = tab.flowWork && status ? t('Working…') : (status?.label ?? null)
   // Presentation only: bridge the local send and the next runtime snapshot.
   const sendingFeedback =
     !statusLabel &&
@@ -135,7 +157,7 @@ export function Conversation({
 
   // Reserve space above the messages for the floating page-mode controls.
   const floatingPreview = Boolean(useCodeHost())
-  const preview = visible && teamId && !tab.foreign && !tab.readOnly && (
+  const preview = !tab.flowWork && visible && teamId && !tab.foreign && !tab.readOnly && (
     <AgentPreview
       key={JSON.stringify([
         currentUserId,

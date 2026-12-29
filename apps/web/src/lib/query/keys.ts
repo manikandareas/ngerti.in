@@ -2,6 +2,8 @@
  *  of it. Build keys here, never inline. */
 export const queryKeys = {
   team: (teamId: string) => ['team', teamId] as const,
+  linkedWork: (teamId: string, originId: string | null) =>
+    [...queryKeys.team(teamId), 'linked-work', originId, 'pages'] as const,
   marketplace: (teamId: string, userId: string) =>
     [...queryKeys.team(teamId), 'marketplace', userId] as const,
   marketplaceCatalog: (teamId: string, userId: string, url: string) =>

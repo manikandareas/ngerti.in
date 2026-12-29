@@ -22,6 +22,7 @@ import {
   isProxyProvider,
   extractRequestedModel,
   resolveUpstreamUrl,
+  unpackChatRequest,
   FORWARD_REQUEST_HEADERS,
 } from './llm-proxy-requests'
 import { customerResponse } from './llm-proxy-response'
@@ -150,12 +151,20 @@ async function customerBinding(c: Context, deps: LlmProxyDeps, claims: LlmProxyT
 async function customerRequest(c: Context, providerParam: ProxyProviderKind) {
   const method = c.req.method.toUpperCase()
   const contentType = c.req.header('content-type')
-  const bodyText = method === 'GET' || method === 'HEAD' ? undefined : await c.req.text()
-  const requestedModel = extractRequestedModel(bodyText, contentType)
+  const raw = method === 'GET' || method === 'HEAD' ? undefined : await c.req.text()
 
   const reqUrl = new URL(c.req.url)
   const prefixMatch = new RegExp(`/${providerParam}/(.*)$`, 'u').exec(reqUrl.pathname)
   const suffix = prefixMatch?.[1] ?? ''
+  const bodyText =
+    raw &&
+    method === 'POST' &&
+    providerParam === 'custom-openai' &&
+    suffix === 'chat/completions' &&
+    contentType?.toLowerCase().includes('application/json')
+      ? unpackChatRequest(raw)
+      : raw
+  const requestedModel = extractRequestedModel(bodyText, contentType)
   const museModels =
     providerParam === 'muse-code' && method === 'GET' && suffix === 'muse-code/models'
 

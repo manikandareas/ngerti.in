@@ -131,9 +131,9 @@ export const routes: Record<string, RegExp[]> = {
     new RegExp(`^${watches}/[a-f0-9]{24}/confirm$`),
     new RegExp(`^/agent/chat/${id}/(?:abort|report-failure)$`),
     new RegExp(
-      `^${conversation}/(?:agents(?:/${id}/wake)?|participants|channel-messages|bot-onboarding|bot|read|runtime|forks|edit-forks|cancel-runtime|steer)$`,
+      `^${conversation}/(?:agents(?:/${id}/wake)?|participants|channel-messages|channel-prepare|bot-onboarding|bot|read|runtime|forks|edit-forks|cancel-runtime|steer)$`,
     ),
-    new RegExp(`^${conversation}/(?:queue/control|work/[a-f0-9]{64}/review)$`),
+    new RegExp(`^${conversation}/(?:queue/control|work/[a-f0-9]{64}/(?:review|stop))$`),
     new RegExp(`^${conversation}/decisions/${id}/(?:answer|snooze|resolve)$`),
     new RegExp(`^${conversation}/messages/${id}/(?:retract|feedback)$`),
     new RegExp(`^${runtimes}/(?:probe-provider|external|pair)$`),

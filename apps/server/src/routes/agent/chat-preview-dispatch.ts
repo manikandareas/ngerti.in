@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { createChatPermission, noteChatPermissionNotGranted } from '@/lib/agent/chat-permission'
 import { agentConversations } from '@/lib/agent/db/shared'
+import { dmReplyPreview } from '@/lib/agent/dm-reply-preview'
 import { recordLocalRuntimeTurn } from '@/lib/agent/devices/local-runtime/activity'
 import { previewRuntimeObservability } from '@/lib/claude-code-preview/agent-chat-runtime'
 import { handleOpenAbPermissionRequest } from '@/lib/claude-code-preview/openab-permission-bridge'
@@ -175,7 +176,20 @@ export async function preparePreviewDispatch(args: PreviewChatTurnArgs) {
     })
   }
 
+  const privateChatId = prepared.accessOptions?.botDm
+  const preview =
+    privateChatId && !args.channelInput?.taskReportId && args.channelInput?.workPostIndices?.length
+      ? dmReplyPreview(
+          { ownerId: userId, teamId, sessionId },
+          privateChatId,
+          requestId,
+          run.streamId,
+          state.signal,
+        )
+      : undefined
+
   return {
+    preview,
     run,
     sessionId,
     teamId,

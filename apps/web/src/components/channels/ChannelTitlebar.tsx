@@ -6,6 +6,7 @@ import { SessionParticipants } from '../agent/SessionParticipants'
 import { ChatSummaryToggle } from '../agent/summary/ChatSummaryToggle'
 
 import { ChannelHeading } from './BotDetails'
+import { ChatWorkMenu } from './ChatWorkMenu'
 import { BotStatusPill } from './BotStatusPill'
 
 import type { ChannelPaneModel } from './useChannelPane.ts'
@@ -57,7 +58,7 @@ export function ChannelTitlebar({ channelPane }: { channelPane: ChannelPaneModel
     scrollRef,
     title,
     bot,
-    canOpenTask,
+    linked,
   } = channelPane
 
   return (
@@ -70,14 +71,17 @@ export function ChannelTitlebar({ channelPane }: { channelPane: ChannelPaneModel
       {titlebarLeading}
       <div className="titlebar-drag flex min-w-0 flex-1 self-stretch items-center gap-2 overflow-hidden text-[13px] font-medium text-secondary">
         <ChannelHeading chat={chat} title={title} visible={visible} />
-        <BotStatusPill
-          teamId={teamId}
-          botId={bot}
-          channelId={channelId}
-          chat={scrollRef}
-          onOpenTask={canOpenTask ? (onOpenTask ?? onOpenSession) : undefined}
-          onOpenLink={onOpenNgertiinLink}
-        />
+        {linked.work.length > 0 ? (
+          <ChatWorkMenu linked={linked} onOpen={onOpenTask ?? onOpenSession} />
+        ) : (
+          <BotStatusPill
+            teamId={teamId}
+            botId={bot}
+            channelId={channelId}
+            chat={scrollRef}
+            onOpenLink={onOpenNgertiinLink}
+          />
+        )}
       </div>
       {/* A Bot's 1:1 chat stays the two of you; a group chat starts from New. */}
       {!bot && <ChannelParticipants channelPane={channelPane} />}

@@ -182,8 +182,7 @@ function useSidebarModes(items: ReturnType<typeof useSidebarItems>) {
 
   const createTask = () => {
     setSidebarMode(teamId, 1)
-    if (mode === 'code') newCodeDraft(teamId, paneId, state.filter)
-    else setWorkMode(teamId, paneId, { flow: null })
+    newCodeDraft(teamId, paneId, state.filter)
     selectFlat('team.agent')
   }
   const flatSections: Section[] = [

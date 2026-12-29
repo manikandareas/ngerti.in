@@ -66,6 +66,7 @@ export type AgentConversation = {
   projectBot?: { sessionId: string }
   /** The conversation that opened this one as a thread; the sidebar nests it there. */
   parentSessionId?: string
+  delegation?: { flow?: boolean }
   workspace?: {
     kind: 'folder'
     path: string

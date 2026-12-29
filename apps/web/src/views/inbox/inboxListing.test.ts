@@ -92,3 +92,33 @@ test("a listing still loading for the team left behind does not hold back the sh
   await new Promise((resolve) => setImmediate(resolve))
   client.clear()
 })
+
+test('a burst of runtime changes reads the Inbox immediately and once after the burst', async (t) => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
+  const client = createQueryClient()
+  const shown = new QueryObserver(client, inboxListingQuery('team'))
+
+  pages.push(Promise.resolve(page('initial')))
+  const stop = shown.subscribe(() => {})
+
+  try {
+    await new Promise((resolve) => setImmediate(resolve))
+    pages.push(Promise.resolve(page('first')), Promise.resolve(page('latest')))
+    reloadListings(client)
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(shown.getCurrentResult().data?.[0]?.sessionId, 'first')
+    for (let i = 0; i < 16; i++) {
+      t.mock.timers.tick(10)
+      reloadListings(client)
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    assert.equal(pages.length, 1)
+    t.mock.timers.tick(200)
+    await new Promise((resolve) => setImmediate(resolve))
+    assert.equal(shown.getCurrentResult().data?.[0]?.sessionId, 'latest')
+    assert.equal(pages.length, 0)
+  } finally {
+    stop()
+    client.clear()
+  }
+})

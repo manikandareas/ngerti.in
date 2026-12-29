@@ -93,7 +93,8 @@ export function usePanelConversation({ c }: { c: PanelViewCtx }) {
     refetchInterval: 2_000,
     retry: false,
   })
-  const workspace = useCodeHost()?.workspace
+  const codeHost = useCodeHost()
+  const workspace = codeHost?.workspace
   const binding =
     workspace && workspace.sessionId === activeTab?.sessionId ? workspace.binding : undefined
   const workspaceKey =
@@ -154,7 +155,7 @@ export function usePanelConversation({ c }: { c: PanelViewCtx }) {
   const canReply = activeTab !== null && !activeTab.readOnly && Boolean(questions?.length)
   // The fork needs the chat stored on the server; each message is then gated on its author.
   const editableSessionId =
-    activeTab && !activeTab.readOnly && !activeTab.unsaved ? activeTab.sessionId : undefined
+    codeHost && activeTab && !activeTab.readOnly && !activeTab.unsaved ? activeTab.sessionId : undefined
   const foreignChat = Boolean(activeTab?.foreign)
   const currentUserId = useCurrentUser()?.id
   const activeMessages = activeTab?.messages

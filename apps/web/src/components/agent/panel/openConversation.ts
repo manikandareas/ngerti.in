@@ -168,6 +168,7 @@ export async function runOpenConversation(
       claudeCodeRuntimeAttached: detail.claudeCodeRuntimeAttached,
       agentRuntime: detail.agentRuntime,
       workspace: detail.workspace,
+      flowWork: detail.delegation?.flow,
       runtimeId: detail.runtimeId,
       providerConnectionId: detail.providerConnectionId,
       runtimeLabel: detail.runtimeLabel,

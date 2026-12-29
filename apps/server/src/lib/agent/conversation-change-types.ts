@@ -5,7 +5,13 @@ import type { AgentConversation } from './db/shared'
 export type ChangedConversation = Pick<
   AgentConversation,
   'sessionId' | 'teamId' | 'userId' | 'generalAccess' | 'kind' | 'participantIds' | 'chiefPrivate'
-> & { transcriptUpdatedAt?: Date; workspaceChanged?: boolean; listingChanged?: boolean }
+> & {
+  transcriptUpdatedAt?: Date
+  workspaceChanged?: boolean
+  listingChanged?: boolean
+  workOnly?: boolean
+  listingOnly?: boolean
+}
 
 export type ChangedProjectRegistry = { projectRegistry: true; teamId: string; ownerId: string }
 export type ChangedBoardResource = {
@@ -16,12 +22,28 @@ export type ChangedBoardResource = {
   /** Set for private boards so only the board owner hears of the change. */
   ownerId?: string
 }
+/** Ephemeral owner-only public DM draft. Never write this to a transcript or revision. */
+export type ReplyPreview = { botId: string; id: string; text: string; posted?: true }
+export type PrivateReplyChange = {
+  teamId: string
+  ownerId: string
+  sessionId: string
+  replyPreview: ReplyPreview
+}
 export type ChangedAgentResource =
-  ChangedConversation | ChangedProjectRegistry | ChangedBoardResource
+  ChangedConversation | ChangedProjectRegistry | ChangedBoardResource | PrivateReplyChange
 
 /** What a viewer hears: which conversation, project registry, or board changed. */
 export type ConversationChange =
-  | { sessionId: string; revision: string; workspaceChanged?: true; listingChanged?: true }
+  | Pick<PrivateReplyChange, 'sessionId' | 'replyPreview'>
+  | {
+      sessionId: string
+      revision: string
+      workspaceChanged?: true
+      listingChanged?: true
+      workOnly?: true
+      listingOnly?: true
+    }
   | { projectRegistry: true }
   | { boardChanged: true; boardId: string; cardId?: string }
 
@@ -49,10 +71,11 @@ export function seesChange(conversation: ChangedConversation, teamId: string, vi
 export const workspaceFields = /^(workspace|projectOrganization|archivedAt|runtimeId)(\.|$)/
 // The unread counter is committed separately from the transcript. Prompt and watch updates
 // may have no transcript change at all. Emit an invalidation, never their content.
+export const readMarkers = /^(activitySeq|readSeq|memberReadSeq)(\.|$)/
 export const listingFields =
   /^(title|activitySeq|inputRequests|linkedResources|readSeq|memberReadSeq|providerConnectionId|messageCount)(\.|$)/
 export const watchedFields =
-  /^(transcriptUpdatedAt|messageCount|title|agentSessionIds|faces|timelineEvents|workspace|projectOrganization|archivedAt|runtimeId)(\.|$)/
+  /^(workUpdatedAt|workStop|taskReport|delegation|claudeCodePreviewContext\.activeTurnStreamId|transcriptUpdatedAt|messageCount|title|agentSessionIds|faces|timelineEvents|workspace|projectOrganization|archivedAt|runtimeId)(\.|$)/
 
 export type Listener = (resource: ChangedAgentResource) => void
 export type Subscription = { listener: Listener; unavailable: () => void }

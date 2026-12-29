@@ -66,7 +66,7 @@ export async function preparePreviewTurn(
     ? await botAudience(args, bot)
     : { audience: {}, channel: undefined, briefing: undefined }
 
-  await persistPreviewTurnContext(args, requestId, audience)
+  await persistPreviewTurnContext(args, requestId, audience, conversation)
   if (bot) await activateBotAudience(bot, audience, requestId)
 
   const promptMessages = turnPromptMessages(args.messages, args.resume)
@@ -177,6 +177,20 @@ export async function preparePreviewTurn(
       toolsVersion,
       parentSessionId: conversation?.parentSessionId,
       bot: isBot(conversation),
+      ...(args.endpoint.provider === 'pi' &&
+        conversation?.delegation?.flow && conversation.parentSessionId &&
+        !conversation.workspace && !bot && !args.run.proactive && actorUserId === userId &&
+        { botWork: true }),
+      ...(args.endpoint.provider === 'pi' &&
+        bot &&
+        channel &&
+        actorUserId === userId &&
+        !audience.sharedChannel &&
+        !channel.chiefDestination &&
+        !bot.chiefPrivate &&
+        !bot.isChiefOfStaff &&
+        !args.run.proactive &&
+        !args.groupRoutineChannelId && { botDm: channel.sessionId }),
     },
     message: lead(),
     text,

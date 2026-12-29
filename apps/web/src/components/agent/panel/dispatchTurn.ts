@@ -188,8 +188,13 @@ export async function runDispatchTurn(
           : t,
       ),
     )
+    // Counting the live reply before it is stored forces a 409 and a second send.
+    const prefix = current.messages.filter(
+      (m) => m.id !== messageId && !(m.role === 'assistant' && m.id === current.streamId),
+    )
+
     void (forkImport(tabId) ?? Promise.resolve())
-      .then(() => startTurn([...current.messages.filter((m) => m.id !== messageId), userMsg]))
+      .then(() => startTurn([...prefix, userMsg]))
       .catch((err: unknown) => {
         setTabs((prev) => prev.map((t) => (t.id === tabId ? withoutQueued(t, messageId) : t)))
         toast.apiError(t('Could not send your message'), err)

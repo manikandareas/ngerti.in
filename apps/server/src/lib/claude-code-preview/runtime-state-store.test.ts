@@ -9,6 +9,7 @@ import {
   readRuntimeStates,
   rememberPushedRuntimeState,
   rememberRuntimeState,
+  waitForSteerableState,
 } from './runtime-state-store'
 
 // The conversation list reads each session's runtime status from what the
@@ -58,6 +59,35 @@ function push(from: object, sessionId: string, value: Record<string, unknown>) {
 const settle = () => Bun.sleep(real && redisOn ? 20 : 0)
 
 function cases() {
+  test('only a newer steerable push wakes queued posts for its own team and conversation', async () => {
+    const release = holdRuntimeState(connection, 'team-a', 'sess-a', 'conv-a')
+    const active = {
+      ...snapshot,
+      state: 'active',
+      actions: { send: false, cancel: true, steer: true },
+    }
+
+    try {
+      push(connection, 'sess-a', snapshot)
+      const stale = waitForSteerableState('team-a', 'conv-a', 60)
+
+      push(connection, 'sess-a', { ...active, revision: 6 })
+      push(connection, 'sess-a', { ...snapshot, state: 'active', revision: 8 })
+      expect(await stale).toBe(false)
+
+      const current = waitForSteerableState('team-a', 'conv-a', 1000)
+      const otherTeam = waitForSteerableState('team-b', 'conv-a', 60)
+      const otherConversation = waitForSteerableState('team-a', 'conv-b', 60)
+
+      push(connection, 'sess-a', { ...active, revision: 9 })
+      expect(await current).toBe(true)
+      expect((await readRuntimeStates('team-a', ['sess-a']))[0]?.revision).toBe(9)
+      expect(await Promise.all([otherTeam, otherConversation])).toEqual([false, false])
+    } finally {
+      release()
+    }
+  })
+
   test('a held session’s push is what the list reads back, epoch and revision intact', async () => {
     const release = holdRuntimeState(connection, 'team-a', 'sess-a', 'conv-a')
 

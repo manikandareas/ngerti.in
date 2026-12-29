@@ -106,10 +106,9 @@ export function channelToolModule({
           'you pushed attached as download cards. This is the only way you speak in a channel, ' +
           'including in a turn the channel woke: nothing you write in this conversation is ' +
           'posted for you, and people there do not see your own chat. Write like a person in a ' +
-          'group chat: short messages, one idea each, so split a longer answer into several ' +
-          'calls rather than one wall of text. For work that takes a while, post a quick ' +
-          'acknowledgement first, then post results as they come in instead of staying silent ' +
-          'until the end. No headings or long tables; attach images as files, not inside ' +
+          'group chat. The work card confirms delegation. Reply to new messages without waiting for the work. A Task ' +
+          'report turn can post one concise verified result or blocker in its original chat. ' +
+          'Keep routine progress quiet. No headings or long tables; attach images as files, not inside ' +
           'tables. If you have nothing to say, do not post. A choice, approval or information ' +
           'you need from your owner (the person you work for) goes in a request_user_decision ' +
           'card, with at most one short post pointing to it; ask other members in a post.',
@@ -118,10 +117,10 @@ export function channelToolModule({
       {
         name: 'channel_create',
         description:
-          'Open a new Ngertiin channel (a group chat in the Chats sidebar) and invite teammates ' +
+          'Open a group chat in the Chats sidebar and invite teammates ' +
           'into it, with you in it as a member. Use it when the user asks you to start a ' +
-          'channel or chat with people, or when work needs several teammates (or agents) to ' +
-          'talk together; for a one-person question use request_user_decision instead. Only ' +
+          'group chat with people. For a separate work channel use create_thread. To have several teammates (or agents) ' +
+          'talk together, invite them here. For a one-person question use request_user_decision. Only ' +
           'team members can be invited; agents you add must be the owner’s Bots. A chat holds ' +
           'people and Bots: a Task is not a member, the Bot above it joins for it. Pass ' +
           '`message` to post your opening words; then reply with channel_post when woken.',
@@ -154,17 +153,25 @@ export function channelToolModule({
 
         return answer(
           memberChannel(ctx, id).then(async ({ self }) => {
-            const messageId = await postAsAgent(
-              id,
-              self,
-              text,
-              await agentFileParts(self, files),
-              replyTo,
-            )
+            const reportId = self.claudeCodePreviewContext?.activeTaskReportId
+            const attachments = await agentFileParts(self, files)
+            const messageId = reportId
+              ? await (
+                  await import('@/lib/agent/work-result')
+                ).postResult(reportId, id, ctx, (reserved, original) =>
+                  postAsAgent(id, self, text, attachments, original, reserved),
+                )
+              : await postAsAgent(id, self, text, attachments, replyTo)
 
             if (!messageId) throw new Error('The Bot is no longer in this Group Chat.')
 
-            return { posted: true, channelId: id, messageId, files: files.length }
+            return {
+              posted: true,
+              channelId: id,
+              messageId,
+              files: files.length,
+              ...(ctx.dmPostIndices && { dmPostIndices: ctx.dmPostIndices }),
+            }
           }),
         )
       },

@@ -169,6 +169,8 @@ export type PanelCtx = {
   expandCurrentSession: (opts?: { newTab?: boolean }) => void
   pendingOpenRef: Ref<string | null>
   startNewChat: () => void
+  newChatLabel: string
+  canFork: boolean
   queueTranscriptSync: (tab: Tab, delayMs: number) => void
   appendTextToStream: (streamId: string, delta: string) => void
   drainTextBuffer: (streamId: string) => void

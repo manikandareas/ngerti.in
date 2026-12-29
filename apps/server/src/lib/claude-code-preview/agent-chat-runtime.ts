@@ -8,10 +8,10 @@ import { backgroundWorkPrompt, markBackgroundWorkLost } from './background-work'
 import { openConversationSession } from './open-conversation-session'
 import { redactedPromptUpdates } from './redacted-prompt-updates'
 import { retractedPrompt } from './retracted-notice'
+import { checkAdmission, directChatAdmission } from './prompt-admission'
 import { promptFailure } from './prompt-failure'
 import { materializeRuntimeAttachments } from './runtime-attachments'
 import { assertConversationRuntimeAvailable } from './runtime-portability-store'
-import { refusal } from './runtime-refusal'
 import {
   previewSessionPrincipalChanged,
   sessionContextStale,
@@ -19,17 +19,14 @@ import {
 } from './session-context'
 import { pushSessionCredentials } from './session-credential-push'
 import { settledTurn } from './session-config-record'
-import { probeExecutionState } from './session-execution-state'
-import { observeSession, resumeSessionOn } from './session-reattach'
+import { observeSession } from './session-reattach'
 import {
   MAX_PREVIEW_CONVERSATION_ID_LENGTH,
   cancelActiveTeamTurn,
   RUNTIME_CWD,
 } from './team-openab-runtime'
 import { renewTurnCredentials } from './turn-credential-renewal'
-import { probeFailure } from './turn-diagnostics'
 
-import type { previewSessionAccess } from './credentials-mcp'
 import type { AcpHttpMcpServer, PreviewAgentUpdate } from './openab-acp-client'
 import type { OpenAbPermissionHandler, OpenAbSessionRuntime } from './openab-acp-session'
 import type { RuntimeAttachment } from './runtime-attachments'
@@ -49,7 +46,10 @@ export {
   type ClaudeCodeAutonomousPermission,
   type ClaudeCodeAutonomousUpdate,
 } from './autonomous-session-observer'
-export { resolveConversationChatRuntime, type ConversationChatRuntime } from './conversation-chat-route'
+export {
+  resolveConversationChatRuntime,
+  type ConversationChatRuntime,
+} from './conversation-chat-route'
 
 // A handoff lets go of the stream only; the runtime keeps running the turn.
 const cancels = (signal: AbortSignal) => signal.aborted && !(signal.reason instanceof RunHandoff)
@@ -128,44 +128,18 @@ export async function runClaudeCodePreviewPrompt(args: {
   if (projectDirectory && session.runtime?.workingDirectory !== projectDirectory.path)
     throw new Error('Native session is attached to a different project checkout.')
 
-  // Query runtime admission without attaching a replacement prompt socket.
-  const observe = () =>
-    probeExecutionState({
-      teamId: session.teamId,
-      sessionId: session.conversationId,
-      userId: session.conversationOwnerUserId ?? session.userId,
-      agentRuntime: session.endpoint.provider ?? 'claude-code',
-      runtimeId: session.endpoint.runtimeId,
-      claudeCodePreview: {
-        runtimeUrl: session.endpoint.url,
-        openabSessionId: session.openabSessionId,
-      },
-    }).catch(async (cause: unknown) => {
-      throw await probeFailure(cause, session.conversationId, session.endpoint)
-    })
-  const observed = await observe()
-
-  if (observed.schemaVersion === 2 && observed.phase === 'resume_disconnected') {
-    await resumeSessionOn(session, await registry.acquire(session.teamId, session.endpoint))
-    const reattached = await observe()
-
-    // Still parked: the next prompt would only land here again. Fail this one.
-    if (reattached.schemaVersion === 2 && reattached.phase === 'resume_disconnected')
-      throw new Error('The agent could not be reattached to its background work. Try again later.')
-    // The same refusal admission gives a busy runtime: the client keeps the
-    // message queued and sends it once the continuation finishes.
-    throw refusal(
-      'Reconnected to the agent; it is continuing after a background task. Send again once it finishes.',
-    )
-  }
-  if (observed.schemaVersion !== 2)
-    throw new Error(
-      typeof observed.label === 'string' ? observed.label : 'Agent is not accepting messages',
-    )
-  if (!observed.actions?.send)
-    throw refusal(observed.label ?? 'The agent cannot accept a message yet')
-
   const principalChanged = previewSessionPrincipalChanged(session, args.userId, args.runtime)
+  const opening =
+    fresh &&
+    !currentAttachment &&
+    session.runtime?.env === args.runtime?.env &&
+    session.mcpServers === args.mcpServers
+  const direct =
+    !principalChanged &&
+    !args.beforePrompt &&
+    (await directChatAdmission(session, args.runtime, args.systemPrompt, opening))
+
+  if (!direct) await checkAdmission(session)
 
   const nextContext = {
     mcpServers: args.mcpServers ?? session.mcpServers,
@@ -193,7 +167,9 @@ export async function runClaudeCodePreviewPrompt(args: {
   try {
     // Later turns stay on the runtime the conversation was placed on, even if
     // the team's resolved runtime set has changed since.
-    const client = await registry.acquire(session.teamId, session.endpoint)
+    const client = direct
+      ? session.client
+      : await registry.acquire(session.teamId, session.endpoint)
 
     activeTurn.client = client
     if (activeTurn.cancelled) return { stopReason: 'cancelled', unsent: true }
@@ -264,6 +240,7 @@ export async function runClaudeCodePreviewPrompt(args: {
     // A refusal or transport failure does not grant authority to cancel or
     // replace the runtime session. Its snapshot remains the lifecycle source.
     await args.beforePrompt?.(session.openabSessionId)
+    const context = args.beforePrompt ? { ...nextContext, captureOutputReceipt: true } : nextContext
     const result = await client
       .prompt(
         session.openabSessionId,
@@ -278,7 +255,9 @@ export async function runClaudeCodePreviewPrompt(args: {
           session.activeTurn = activeTurn
           if (activeTurn.cancelled) client.cancel(session.openabSessionId)
         },
-        args.beforePrompt ? { ...nextContext, captureOutputReceipt: true } : nextContext,
+        // session/new just installed this exact context, including the turn's
+        // credentials. Subsequent prompts always replace the credential bundle.
+        direct && opening ? undefined : context,
         attachments,
         lead,
       )
@@ -289,7 +268,9 @@ export async function runClaudeCodePreviewPrompt(args: {
         text.flush()
       })
 
-    return { stopReason: await settledTurn(client, session, result, text.last()) }
+    return {
+      stopReason: await settledTurn(client, session, result, text.last(), currentAttachment),
+    }
   } finally {
     renewal?.stop()
     args.signal.removeEventListener('abort', onAbort)

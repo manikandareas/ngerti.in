@@ -73,16 +73,13 @@ export function threadToolModule(
       {
         name: 'create_thread',
         description:
-          'Start a Ngertiin sub-agent: a separate Ngertiin conversation. Use it when asked to create a Task, delegate or start background work. Use lookup_work first to resolve coding targets. Use a distinct requestId for each new Task and return partial successes independently. ' +
+          'Start a Ngertiin sub-agent: a separate Ngertiin conversation. This is the work channel for background requests. Delegate early for an independent, time-consuming deliverable. In Bot chats the work card confirms acceptance. Answer any new messages now, otherwise end the turn. Do not poll. Use lookup_work first to resolve coding targets. Use a distinct requestId for each new Task and return partial successes independently. ' +
           'It does not inherit your transcript. It always runs in the permission mode of the ' +
           'conversation at the top of yours. It runs on your agent, or on the ' +
           'one runtimeId names from list_agent_runtimes. ' +
           'It uses the credentials and computers of the conversation at the top of yours, ' +
           'always the same as yours, and changes when that selection changes. ' +
-          "model, effort and fast set its model picker before its first turn; its agent's defaults otherwise. " +
-          'Unless the person named a model for this work, choose them yourself from the models ' +
-          'list_agent_runtimes shows for its agent: a lighter, cheaper model for simple or mechanical ' +
-          'work, a stronger one for hard reasoning or risky changes. Say why in modelReason. ' +
+          'Omit model, effort, fast and runtimeId to inherit the current selection. Only look up other choices when needed. Use a short user-facing title. In chat, always specify originPostIndex of the requesting owner post. ' +
           'The current chat stays available. Specify a completion condition and ask the worker to use ' +
           'report_task to report results or blockers. Supply requestId and reuse it with the same prompt on retries to avoid duplicate Tasks. Returns a Ngertiin threadId (not a Codex internal ID). ' +
           'For a Project Task, workspaceMode defaults to inherit; choose isolated for parallel coding on the same Computer. A stable requestId is required. Shared checkout work waits behind work already using it; do not wait synchronously on a shared child while holding that checkout. Only available for conversations owned by the current actor.',
@@ -91,7 +88,7 @@ export function threadToolModule(
       {
         name: 'send_message_to_thread',
         description:
-          'Send work or a completion report to another Ngertiin thread you own in this team. ' +
+          'Send an instruction to an existing Ngertiin thread you own. Use a new stable requestId for each revision. In chat, always include originPostIndex. A delegated Task returns results with report_task. ' +
           'The target keeps its own runtime. status is "started" when an ' +
           'idle thread started a turn now, "queued" when a busy thread will run it as its own turn ' +
           'after the turns ahead of it; neither means the task is done. ' +
@@ -182,9 +179,28 @@ export function threadToolModule(
         if (!parsed.success) return toolError(parsed.error.message)
 
         return presentedByRuntime(publish, ctx, 'create_thread', parsed.data, () =>
-          duringTurn(ctx, () =>
-            createAgentThread(ctx, parsed.data.prompt, parsed.data.title, parsed.data),
-          ),
+          duringTurn(ctx, async () => {
+            const { useOwnerPost, originPostIndex, prompt } = parsed.data
+            const brief = useOwnerPost
+              ? await (
+                  await import('@/lib/agent/work-brief')
+                ).ownerWorkBrief(ctx, originPostIndex, prompt)
+              : prompt
+            const receipt = await createAgentThread(
+              { ...ctx, originPostIndex },
+              brief,
+              parsed.data.title,
+              parsed.data,
+            )
+
+            return {
+              ...receipt,
+              ...(ctx.dmPostIndices && {
+                dmPostIndices: ctx.dmPostIndices,
+                channelId: ctx.activeChannelId,
+              }),
+            }
+          }),
         )
       },
       send_message_to_thread: async (args) => {
@@ -195,7 +211,7 @@ export function threadToolModule(
         return presentedByRuntime(publish, ctx, 'send_message_to_thread', parsed.data, () =>
           duringTurn(ctx, () =>
             sendAgentThreadMessage(
-              ctx,
+              { ...ctx, originPostIndex: parsed.data.originPostIndex },
               parsed.data.threadId,
               parsed.data.prompt,
               parsed.data.requestId,

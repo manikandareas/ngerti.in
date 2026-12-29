@@ -437,7 +437,7 @@ fn menu(
     })
     .enabled(false)
     .build(app)?;
-    let quick = MenuItemBuilder::with_id("tray-quick-chat", "Quick Chat…")
+    let quick = MenuItemBuilder::with_id("tray-quick-chat", "Message a Bot…")
         .enabled(connected)
         .build(app)?;
     let board_item = MenuItemBuilder::with_id(

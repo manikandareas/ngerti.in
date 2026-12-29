@@ -120,6 +120,9 @@ export type WindowShellApi = {
       projectRegistry?: true
       workspaceChanged?: true
       listingChanged?: true
+      revision?: string
+      workOnly?: true
+      listingOnly?: true
     }) => void,
   ): () => void
   onAgentPlanUpdated(cb: (payload: { plan: Plan }) => void): () => void

@@ -43,6 +43,7 @@ const RUNTIME_FILES = [
   'openab',
   'openab-LICENSE',
   'panel-job.mjs',
+  'pi-chat.mjs',
   'pi-login.mjs',
   'pi-session.mjs',
   'runtime-guard.sh',

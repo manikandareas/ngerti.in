@@ -31,6 +31,7 @@ export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
     agents,
     pane,
     setReplying,
+    setWorkReply,
     scrollRef,
     dropRef,
     bot,
@@ -63,10 +64,11 @@ export function ChannelPane(props: Parameters<typeof useChannelPane>[0]) {
   )
   const handleReply = useCallback(
     (reply: AgentMessageReply) => {
+      setWorkReply(null)
       setReplying(reply)
       focusComposer()
     },
-    [setReplying, focusComposer],
+    [setReplying, setWorkReply, focusComposer],
   )
   const chatRef = useRef<HTMLDivElement>(null)
 

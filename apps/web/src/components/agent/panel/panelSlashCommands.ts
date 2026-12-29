@@ -13,12 +13,13 @@ import type { PanelViewCtx } from './ctx'
  * when it has a model control.
  */
 export function usePanelSlashCommands(c: PanelViewCtx): SlashCommand[] {
-  const { activeTab, forkConversation, onOpenNgertiinLink, startNewChat, teamId } = c
-  const forkableSessionId = activeTab && !activeTab.unsaved ? activeTab.sessionId : undefined
+  const { activeTab, forkConversation, onOpenNgertiinLink, startNewChat, newChatLabel, teamId } = c
+  const forkableSessionId =
+    c.canFork && activeTab && !activeTab.unsaved ? activeTab.sessionId : undefined
 
   return useMemo(
     () => [
-      { id: 'new', title: t('New task'), description: t('New task'), run: startNewChat },
+      { id: 'new', title: '/new', description: newChatLabel, run: startNewChat },
       ...(forkableSessionId
         ? [
             {
@@ -45,6 +46,6 @@ export function usePanelSlashCommands(c: PanelViewCtx): SlashCommand[] {
           ]
         : []),
     ],
-    [forkConversation, forkableSessionId, onOpenNgertiinLink, startNewChat, teamId],
+    [forkConversation, forkableSessionId, onOpenNgertiinLink, startNewChat, newChatLabel, teamId],
   )
 }

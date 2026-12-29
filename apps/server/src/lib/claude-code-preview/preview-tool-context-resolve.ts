@@ -30,6 +30,15 @@ export async function resolvePreviewToolContext(args: {
     ...(context?.activeTurnKey ? { turnKey: context.activeTurnKey, streamId } : {}),
     ...(context?.activeChannelId ? { activeChannelId: context.activeChannelId } : {}),
     ...(context?.sharedChannel ? { sharedChannel: true } : {}),
+    ...(context?.activeChannelId &&
+    !context.sharedChannel &&
+    !context.groupRoutineChannelId &&
+    context.activeTurnKind === 'ordinary' &&
+    conversation?.avatar &&
+    conversation.userId === args.userId &&
+    (context.workPostIndices?.length || context.activeTaskReportId)
+      ? { dmPostIndices: context.workPostIndices ?? [] }
+      : {}),
     ...(context?.activeTurnOrigin ? { turnOrigin: context.activeTurnOrigin } : {}),
     ...(context?.activeTurnKey && context.groupRoutineChannelId
       ? { groupRoutineChannelId: context.groupRoutineChannelId }

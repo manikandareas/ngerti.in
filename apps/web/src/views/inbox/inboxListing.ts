@@ -4,6 +4,7 @@ import { api } from '../../api.ts'
 import { onInputRequestsRefresh } from '../../lib/inputRequestRefresh.ts'
 import { queryClient } from '../../lib/query/client.ts'
 import { queryKeys } from '../../lib/query/keys.ts'
+import { refreshQuery } from '../../lib/query/refreshQuery.ts'
 
 import type { AgentConversation } from '../../api/agent-types'
 
@@ -45,28 +46,12 @@ export const inboxListingQuery = (teamId: string) =>
 // The moments a question may have been asked, answered or dismissed reload the listing shown.
 const isListing = (query: { queryKey: readonly unknown[] }) =>
   query.queryKey[0] === 'team' && query.queryKey[2] === 'inbox'
-const queued = new Set<string>()
 
-/** A listing already running may predate what was asked, so it is joined, not cancelled (a burst
- *  would cancel every read), and read once more after it lands. Each listing queues on its own,
- *  so a slow read for one team never holds back another's. */
+/** The first question can show immediately. Collapse start, tool and finish
+ * frames into at most one trailing read for each visible team's listing. */
 export function reloadListings(client = queryClient) {
-  for (const { queryKey, queryHash, state } of client.getQueryCache().findAll({
-    predicate: isListing,
-  })) {
-    if (queued.has(queryHash)) continue
-    const reload = () =>
-      client.invalidateQueries({ queryKey, exact: true }, { cancelRefetch: false })
-
-    if (state.fetchStatus !== 'fetching') {
-      void reload()
-      continue
-    }
-    queued.add(queryHash)
-    void reload().finally(() => {
-      queued.delete(queryHash)
-      void reload()
-    })
+  for (const { queryKey } of client.getQueryCache().findAll({ predicate: isListing })) {
+    refreshQuery(client, queryKey, 320)
   }
 }
 

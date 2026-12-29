@@ -1,20 +1,113 @@
 import { expect, test } from 'bun:test'
 
-import { useRuntimeRegistry } from '@/lib/test/doubles/runtime-registry'
-
+import { forgetRuntimeState } from './runtime-state-store'
 import {
   READY_FOR_NEXT_MESSAGE,
   conversationExecutionState,
   probeExecutionState,
+  steerConversationRuntime,
 } from './session-execution-state'
 
 import type { AgentConversation } from '@/lib/agent/db'
+import { systemSender } from '@/lib/agent/message-metadata'
+import { takeSteerSender } from '@/lib/agent/steer-senders'
+import { useRuntimeRegistry } from '@/lib/test/doubles/runtime-registry'
 
 let endpoint = ''
+let computer = false
 
 useRuntimeRegistry({
   resolveTeamRuntimeEndpoints: () =>
-    Promise.resolve([{ url: endpoint, authKey: 'operator-fixture' }]),
+    Promise.resolve([
+      {
+        url: endpoint,
+        authKey: 'operator-fixture',
+        ...(computer ? { local: { userId: 'owner', deviceId: 'device' } } : {}),
+      },
+    ]),
+})
+
+test('a computer reuses its control connection but checks the live session on each probe', async () => {
+  const methods: string[] = []
+  let revision = 0
+  const response = (method: string) => {
+    if (method === 'initialize')
+      return {
+        protocolVersion: 1,
+        agentCapabilities: {
+          _meta: { 'dev.openab/permissionRelay': true, 'dev.openab/sessionAuthority': 2 },
+        },
+      }
+    if (method === '_openab/session/steer') return { outcome: 'injected' }
+    const ready = revision === 0
+
+    return {
+      schemaVersion: 2,
+      epoch: 'runtime',
+      revision: ++revision,
+      state: ready ? 'idle' : 'active',
+      phase: ready ? 'idle' : 'thinking',
+      label: ready ? 'Ready' : 'Thinking',
+      tools: [],
+      actions: { send: ready, cancel: !ready, steer: !ready },
+    }
+  }
+  const server = Bun.serve({
+    port: 0,
+    fetch(request, listener) {
+      if (listener.upgrade(request)) return
+
+      return new Response('upgrade required', { status: 400 })
+    },
+    websocket: {
+      message(ws, data) {
+        const frame = JSON.parse(String(data))
+
+        methods.push(frame.method)
+        const result = response(frame.method)
+
+        ws.send(JSON.stringify({ jsonrpc: '2.0', id: frame.id, result }))
+      },
+    },
+  })
+
+  endpoint = `ws://127.0.0.1:${String(server.port)}/acp`
+  computer = true
+  const conversation = {
+    sessionId: 'bot',
+    teamId: 'team',
+    userId: 'owner',
+    agentRuntime: 'claude-code',
+    claudeCodePreview: { openabSessionId: 'live', runtimeUrl: endpoint },
+  } as AgentConversation
+
+  try {
+    expect((await probeExecutionState(conversation)).actions?.send).toBe(true)
+    expect((await probeExecutionState(conversation, 3000)).actions?.steer).toBe(true)
+    const steer = {
+      text: 'question',
+      userId: 'owner',
+      metadata: systemSender('channel', 'DM', '/dm'),
+    }
+
+    await steerConversationRuntime(conversation, steer, 'test-steer')
+    expect(methods).toEqual([
+      'initialize',
+      '_openab/session/state',
+      '_openab/session/state',
+      '_openab/session/steer',
+    ])
+    endpoint += '/moved'
+    await expect(steerConversationRuntime(conversation, steer, 'wrong-route')).rejects.toThrow(
+      'attached to this conversation is unavailable',
+    )
+    expect(methods).toHaveLength(4)
+  } finally {
+    computer = false
+    await takeSteerSender('bot', 'test-steer')
+    forgetRuntimeState('team', 'live')
+    await server.stop(true)
+  }
 })
 
 test('a nonempty channel does not resolve an OpenAB runtime for status reads', async () => {

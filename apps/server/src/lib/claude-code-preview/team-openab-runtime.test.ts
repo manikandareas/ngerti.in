@@ -320,8 +320,14 @@ test('a runtime reached through another route gets its own connection', async ()
   const direct = { url: 'ws://rt/acp', authKey: 'k' }
   const joined = { ...direct, tunnelUrl: 'ngertiin-device://runtime/owner/device-a?team=t' }
 
-  const first = await registry.acquire('t', direct)
+  const opening = registry.acquire('t', direct)
 
+  expect(registry.connected('t', direct)).toBeUndefined()
+  const first = await opening
+
+  expect(await registry.connected('t', direct)).toBe(first)
+  expect(registry.connected('other-team', direct)).toBeUndefined()
+  expect(registry.connected('t', joined)).toBeUndefined()
   expect(await registry.acquire('t', direct)).toBe(first)
   expect(await registry.acquire('t', joined)).not.toBe(first)
   expect(dialed).toEqual(['ws://rt/acp', joined.tunnelUrl])

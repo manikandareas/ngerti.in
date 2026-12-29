@@ -1,21 +1,10 @@
-import { randomUUID } from 'node:crypto'
-
 import { AppError } from '@/lib/errors'
-import { logError } from '@/lib/observability'
 
 import { canReply, conversationAccess } from './db/access'
 import { markChannelNotice } from './db/channel-cursor'
 import { newestPost } from './channel-newest-post'
 import { CHANNEL_SENDER_PREFIX, readChannelMessages } from './db/channels'
 import { agentConversations } from './db/shared'
-import {
-  listPendingUserMessages,
-  requeuePendingAtHead,
-  takePendingUserMessages,
-} from './pending-queue'
-import { sessionReleased } from './session-released'
-
-import type { AgentConversation } from './db'
 import { systemSender } from './message-metadata'
 
 import type { MessageMetadata } from './message-metadata'
@@ -36,121 +25,6 @@ export const channelNoticeSender = (
     `/teams/${teamId}/agent/${channelId}`,
   )
 
-/**
- * Steers the agent's running turn with the notice and the posts it has not
- * read, through the composer's steer. Only a turn its owner runs takes it, as
- * the composer lets only a turn's actor steer. False when there is no such
- * turn or the runtime cannot take it: the notice then queues.
- */
-export async function steerRunningTurn(
-  agent: AgentConversation,
-  channelId: string,
-  metadata: MessageMetadata,
-) {
-  // Lazy so importing this does not pull in the runtime graph.
-  const [{ addRunChannels, getActiveAgentRunForSession }, { steerConversationRuntime }] =
-    await Promise.all([
-      import('@/lib/agent/run-store'),
-      import('@/lib/claude-code-preview/session-execution-state'),
-    ])
-  const active = await getActiveAgentRunForSession(agent.userId, agent.sessionId)
-
-  if (
-    !active ||
-    active.deferredHeartbeat ||
-    (active.actorUserId && active.actorUserId !== agent.userId)
-  )
-    return false
-  // An owner post can authorize an assignment. Give it its own durable input binding.
-  if (agent.chiefPrivate) return false
-  if (agent.avatar) {
-    const { runChannels } = await import('./run-admission')
-    const channels = await runChannels({
-      userId: agent.userId,
-      sessionId: agent.sessionId,
-      streamId: active.streamId,
-    })
-
-    if (channels.length !== 1 || channels[0] !== channelId) return false
-  }
-  const notice = { source: 'agent.resource', metadata, renderedText: channelNotice(channelId) }
-  const { messages, markRead, channelActors } = await withChannelPosts(
-    agent.sessionId,
-    agent.userId,
-    [notice],
-    agent.teamId,
-  )
-
-  // A running turn's proxy was minted for its original actors. Queue a new principal.
-  if (channelActors.some((id) => id !== agent.userId)) return false
-
-  // Already read, during the very turn it would steer.
-  if (!messages[0]) return true
-  try {
-    await steerConversationRuntime(
-      agent,
-      { text: messages[0].renderedText, userId: agent.userId, metadata: messages[0].metadata },
-      randomUUID(),
-    )
-  } catch {
-    return false
-  }
-  // The turn now answers this channel too, so the channel shows it typing.
-  await addRunChannels(agent.userId, active.streamId, [channelId])
-  await markRead()
-
-  return true
-}
-
-/** How long a queued notice keeps trying to reach the turn it waits behind. */
-export const QUEUED_NOTICE_STEER = { attempts: 15, delayMs: 2_000 }
-
-/**
- * A person's post whose notice queued behind a turn that could not take a
- * steer yet (it was still starting) must not wait for that whole turn to end.
- * Like a waiting message the composer steers, the notice leaves the queue,
- * steers, and goes back to the front if the turn still refuses it. Once no turn
- * runs, the queue starts it as its own turn.
- */
-export function steerQueuedNotice(
-  agent: AgentConversation,
-  channelId: string,
-  metadata: MessageMetadata,
-  noticeId: string,
-) {
-  // The notice stays queued, so a failure here only leaves it to the turn's end.
-  retrySteer(agent, channelId, metadata, noticeId).catch((error: unknown) => {
-    logError('agent.channel.steer_failed', error, {
-      channel_id: channelId,
-      session_id: agent.sessionId,
-    })
-  })
-}
-
-async function retrySteer(
-  agent: AgentConversation,
-  channelId: string,
-  metadata: MessageMetadata,
-  noticeId: string,
-) {
-  const { userId, sessionId } = agent
-
-  for (let attempt = 0; attempt < QUEUED_NOTICE_STEER.attempts; attempt++) {
-    await new Promise((resolve) => setTimeout(resolve, QUEUED_NOTICE_STEER.delayMs))
-    const waiting = (await listPendingUserMessages(userId, sessionId)).find(
-      (message) => message.id === noticeId,
-    )
-    // A turn took it, or another attempt holds it.
-    const [notice] = waiting ? await takePendingUserMessages(userId, sessionId, [waiting]) : []
-
-    if (!notice) return
-    if (await steerRunningTurn(agent, channelId, metadata)) return
-    await requeuePendingAtHead(userId, sessionId, [notice])
-    // The turn may have ended while the notice was off the queue.
-    sessionReleased(userId, sessionId)
-  }
-}
-
 /** The channel a message is the wake notice of, if it is one. */
 export function channelIdOf(message: { source?: string; metadata?: MessageMetadata }) {
   const id = message.metadata?.sender?.id
@@ -170,6 +44,7 @@ export async function withChannelPosts<
 >(agentSessionId: string, ownerId: string, messages: M[], teamId?: string) {
   const kept: M[] = []
   const ownerPostIds = new Set<string>()
+  const workPostIndices: number[] = []
   const channelActors = new Set<string>()
   let privateChat = false
   let firstPostIndex: number | undefined
@@ -210,6 +85,7 @@ export async function withChannelPosts<
       if (post.sender.type === 'user') {
         if (!canReply(conversationAccess(channel, post.sender.id)))
           throw new AppError(403, 'chat_changed', 'The sender can no longer post to this chat.')
+        if (post.sender.id === ownerId) workPostIndices.push(post.index)
         channelActors.add(post.sender.id)
       } else if (post.sender.type === 'agent') {
         const author = await agentConversations().findOne(
@@ -241,6 +117,7 @@ export async function withChannelPosts<
   return {
     messages: kept,
     ownerPostIds: [...ownerPostIds],
+    workPostIndices,
     channelActors: [...channelActors],
     privateChat,
     firstPostIndex,
@@ -269,8 +146,7 @@ export async function withChannelPosts<
 function channelPage(page: Awaited<ReturnType<typeof readChannelMessages>>): string {
   const files = page.messages.some((message) => message.uploads)
 
-  return JSON.stringify(
-    {
+  return JSON.stringify({
       ...page,
       messages: page.messages.map(({ uploads, ownerPostId: _ownerPostId, ...message }) =>
         uploads ? { ...message, files: uploads.length } : message,
@@ -281,8 +157,5 @@ function channelPage(page: Awaited<ReturnType<typeof readChannelMessages>>): str
           ? ' Call channel_read to get the files posted with these messages on this runtime.'
           : '') +
         (page.more ? ' More was posted: call channel_read for the rest.' : ''),
-    },
-    null,
-    2,
-  )
+    })
 }

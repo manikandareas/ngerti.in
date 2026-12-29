@@ -3,6 +3,7 @@ import { z } from 'zod'
 
 import { isTimeZone } from '@/lib/agent/agent-stats-time'
 import { conversationChangesBody, onConversationChange } from '@/lib/agent/conversation-changes'
+import { onPrivateReplies } from '@/lib/agent/dm-reply-events'
 import { boxUsageView } from '@/lib/agent/devices/box-instabox-limit'
 import { listBoxUsageHistory } from '@/lib/agent/devices/box-usage-history'
 import { usageNames } from '@/lib/agent/usage-names'
@@ -119,10 +120,12 @@ teamScoped.get('/agent-changes', async (c) => {
     viewerId: userId,
     subscribe: (id, listener, end) => {
       const off = onConversationChange(id, listener, end)
+      const stopReplies = onPrivateReplies(id, userId, listener)
       const revoke = isCloud() ? onRemoval(id, userId, end) : undefined
 
       return () => {
         revoke?.()
+        stopReplies()
         off()
       }
     },

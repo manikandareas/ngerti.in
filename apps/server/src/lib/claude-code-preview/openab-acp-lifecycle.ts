@@ -54,10 +54,12 @@ export abstract class OpenAbAcpLifecycle {
     attachments: PromptAttachment[] = [],
     lead = '',
   ): Promise<Record<string, unknown>> {
-    return this.call('_openab/session/steer', {
-      ...attachmentPrompt(sessionId, text, attachments, {}, lead),
-      messageId,
-    })
+    return this.call(
+      '_openab/session/steer',
+      { ...attachmentPrompt(sessionId, text, attachments, {}, lead), messageId },
+      {},
+      15_000,
+    )
   }
 
   /**
@@ -124,8 +126,11 @@ export abstract class OpenAbAcpLifecycle {
   closeSession(sessionId: string): Promise<Record<string, unknown>> {
     return this.call('session/close', { sessionId })
   }
-  getSessionExecutionState(sessionId: string): Promise<Record<string, unknown>> {
-    return this.call('_openab/session/state', { sessionId })
+  getSessionExecutionState(
+    sessionId: string,
+    timeoutMs?: number,
+  ): Promise<Record<string, unknown>> {
+    return this.call('_openab/session/state', { sessionId }, {}, timeoutMs)
   }
   getSessionOutputReceipt(sessionId: string, epoch: string, executionId: string) {
     return this.call('_openab/session/output_receipt', { sessionId, epoch, executionId })

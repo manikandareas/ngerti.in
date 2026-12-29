@@ -9,6 +9,14 @@ import type { ReactNode } from 'react'
 const none = () => null
 
 mock.module('../../components/agent/AgentPanel', () => ({ AgentPanel: none }))
+mock.module('../../components/sidebar/agentSessions', () => ({
+  useAgentSessions: () => ({ data: [] }),
+}))
+mock.module('../../components/channels/useLinkedWork', () => ({
+  useLinkedWork: () => ({
+    work: [{ sessionId: 'bot', status: 'working', title: 'Compare plans' }],
+  }),
+}))
 mock.module('../../components/agent/summary/ChatSummaryPanel', () => ({
   ChatSummaryPanel: ({ open, sessionId }: { open: boolean; sessionId: string }) =>
     open ? createElement('aside', { 'aria-label': 'Task summary' }, sessionId) : null,
@@ -92,7 +100,8 @@ test('a Bot Task exposes its summary without changing the underlying conversatio
     assert.ok(toggle, 'Bot Task has the ordinary Task summary control')
     const header = container.querySelector('header')
 
-    assert.ok(header?.classList.contains('pr-3'))
+    assert.ok(header?.classList.contains('px-3'))
+    assert.ok(header.textContent?.includes('Working'))
     ws.dockOpen = false
     await act(render)
     assert.equal(container.querySelector('aside'), null)

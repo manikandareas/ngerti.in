@@ -1,6 +1,7 @@
 import clsx from 'clsx'
 
 import { t } from '../../i18n'
+import { workspaceDesktopBridge } from '../../workspace-oauth'
 import { comboText } from '../../lib/platform'
 
 import { Highlight } from './SearchResultRow'
@@ -55,7 +56,7 @@ export function PaletteCommandRows({
             <span className="shrink-0 text-xs text-tertiary">
               {command.group === 'Go to' ? t('Go to') : t('Actions')}
             </span>
-            {command.combo && (
+            {command.combo && (command.id !== 'new-chat' || workspaceDesktopBridge()) && (
               <span className="shrink-0 text-xs text-tertiary">{comboText(command.combo)}</span>
             )}
           </div>

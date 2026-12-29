@@ -7,6 +7,7 @@ import {
   composerDraftKey,
   loadComposerDraft,
   newChatDraftKey,
+  recoverFlowDraft,
   saveComposerDraft,
 } from './composerDrafts.ts'
 
@@ -25,6 +26,39 @@ function memoryStorage() {
 }
 
 const draft = (text: string, filePaths: string[] = []) => ({ text, filePaths, folderPaths: [] })
+
+test('a legacy draft moves once, with files, only to an empty chat in the same team', () => {
+  const storage = memoryStorage()
+  const source = newChatDraftKey('team', 'primary')
+  const dest = composerDraftKey('team', 'chat')
+  const whole = { ...draft('report', ['/report.pdf']), selection: { anchor: 1, focus: 3 } }
+
+  claimComposerDrafts('me', storage)
+  saveComposerDraft(source, whole, storage)
+  saveComposerDraft(dest, draft('in progress'), storage)
+  assert.equal(recoverFlowDraft(source, dest, storage), null)
+  assert.equal(loadComposerDraft(dest, storage)?.text, 'in progress')
+  saveComposerDraft(dest, draft(''), storage)
+  assert.equal(recoverFlowDraft(source, composerDraftKey('other', 'chat'), storage), null)
+  assert.equal(
+    recoverFlowDraft(source, dest, {
+      ...storage,
+      setItem: () => {
+        throw new Error('quota')
+      },
+    }),
+    null,
+  )
+  assert.deepEqual(loadComposerDraft(source, storage), whole)
+  assert.deepEqual(recoverFlowDraft(source, dest, storage), whole)
+  assert.equal(loadComposerDraft(source, storage), null)
+  assert.deepEqual(loadComposerDraft(dest, storage), whole)
+  assert.equal(recoverFlowDraft(source, dest, storage), null)
+  const code = newChatDraftKey('team', 'code:test')
+
+  saveComposerDraft(code, whole, storage)
+  assert.equal(recoverFlowDraft(code, composerDraftKey('team', 'new-dm'), storage), null)
+})
 
 test('switching to another conversation and back restores the unsent draft', () => {
   const storage = memoryStorage()

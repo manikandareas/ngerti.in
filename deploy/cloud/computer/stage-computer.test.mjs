@@ -69,7 +69,13 @@ function inputs(change = () => {}) {
     write(join(tree.agent, file), 'export {}\n')
   for (const file of ['openab-LICENSE', 'ngertiin-LICENSE', 'ngertiin-NOTICE', 'claude-login.mjs'])
     write(join(tree.agent, file), 'text')
-  for (const file of ['panel-job.mjs', 'pi-login.mjs', 'pi-session.mjs', 'runtime-guard.sh'])
+  for (const file of [
+    'panel-job.mjs',
+    'pi-chat.mjs',
+    'pi-login.mjs',
+    'pi-session.mjs',
+    'runtime-guard.sh',
+  ])
     cpSync(join(RUNTIME_DIR, file), join(tree.agent, file))
   for (const file of ['session-home.mjs', 'mcp-http-bridge.mjs']) {
     mkdirSync(adapter, { recursive: true })
@@ -124,6 +130,7 @@ test('stages only the Pi host, identically from the same inputs', () => {
 
   assert.deepEqual(Object.keys(manifest.adapters), ['pi'])
   assert.deepEqual(readdirSync(join(output, 'runtime/adapters')), ['pi'])
+  assert.ok(existsSync(join(output, 'runtime/pi-chat.mjs')))
   assert.ok(!existsSync(join(output, 'runtime/claude-login.mjs')))
   assert.ok(!existsSync(join(output, 'pi/node_modules/.bin')))
   assert.equal(readFileSync(join(output, 'runtime-version'), 'utf8'), `${version}\n`)

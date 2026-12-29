@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { config } from '@/config'
 import { assertConversationRuntimeAvailable } from '@/lib/claude-code-preview/runtime-portability-store'
 import { AppError } from '@/lib/errors'
-import { redisEnabled } from '@/lib/redis'
+import { redisEnabled, withRedis } from '@/lib/redis'
+import { activeRunReservationKey } from './run-store/shared'
 import { reserveActiveAgentRunForSession } from './run-store'
 import { codeQueueBlocked } from './code-queue-store'
 import { sessionReleased } from './session-released'
@@ -12,6 +13,16 @@ import {
   agentRunSessionReservationKey,
   agentRunSessionReservations,
 } from './run-activity'
+
+/** A claimed queue item can be in transit before there is a stream to stop. */
+export async function hasRunReservation(userId: string, sessionId: string) {
+  if (agentRunSessionReservations.has(agentRunSessionReservationKey(userId, sessionId))) return true
+
+  return (
+    redisEnabled() &&
+    (await withRedis((client) => client.exists(activeRunReservationKey(userId, sessionId)))) === 1
+  )
+}
 
 export async function claimAgentRunForSession(
   userId: string,

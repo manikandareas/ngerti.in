@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef } from 'react'
 
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
+import { t } from '../../../i18n'
+import { ATLAS_WEB_BASE_URL } from '../../../lib/webBaseUrl'
+
 import { HOME_TAB_ID } from './model'
 
 import type { PanelCtx } from './ctx'
@@ -15,6 +19,7 @@ type Acc = Pick<
   | 'lastCredentialSyncedRef'
   | 'onDockToSidebar'
   | 'onExpandToPage'
+  | 'onOpenNgertiinLink'
   | 'setActiveId'
   | 'setCredentialsSaving'
   | 'setHistory'
@@ -36,6 +41,7 @@ export function usePanelNav(acc: Acc) {
     lastCredentialSyncedRef,
     onDockToSidebar,
     onExpandToPage,
+    onOpenNgertiinLink,
     setActiveId,
     setCredentialsSaving,
     setHistory,
@@ -79,11 +85,18 @@ export function usePanelNav(acc: Acc) {
   // null, which navigates the workspace tab to Agent Home and records it.
   const pendingOpenRef = useRef<string | null>(null)
 
+  const code = Boolean(useCodeHost())
   const startNewChat = useCallback(() => {
+    if (!code) {
+      if (teamId)
+        onOpenNgertiinLink?.(`${ATLAS_WEB_BASE_URL}/teams/${encodeURIComponent(teamId)}/agent`)
+
+      return
+    }
     pendingOpenRef.current = null
     setOpeningConversation(null)
     setActiveId(HOME_TAB_ID)
-  }, [])
+  }, [code, teamId, onOpenNgertiinLink, setOpeningConversation, setActiveId])
 
   // Reset session state only when teamId actually changes. The naive form
   // (`useEffect(reset, [teamId])`) also fires on mount and races the
@@ -140,6 +153,8 @@ export function usePanelNav(acc: Acc) {
     expandCurrentSession,
     pendingOpenRef,
     startNewChat,
+    newChatLabel: code ? t('New task') : t('Message a Bot'),
+    canFork: code,
     queueTranscriptSync,
   }
 }

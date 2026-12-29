@@ -23,11 +23,13 @@ A first-time user should be able to give a Bot work, see progress, answer a ques
 
 ## Interaction decisions
 
+In Flow, start [background work](bot-work.md) by asking a Bot. The conversation stays available while the Task runs. In Code, people can also create a Task directly.
+
 - Keep one explicit workspace confirmation. The user can accept a localized suggestion immediately, edit it or join an invited team. Preserve the account, costs and permission steps for each execution option. The desktop introduction lasts at most 800 ms before continuing automatically and respects reduced motion.
 - Keep the pixel office and character artwork in setup, the Bot profile and the creation dialog. Use one consistent group icon in the conversation list and title bar. A group with one Bot still has group visibility.
-- Use **New** for tasks, Bots and groups. The desktop shortcut continues to create a task. The web menu omits a shortcut reserved by the browser. Import is available under **New Bot → More**.
+- Flow **New** offers **New Bot** and **New Group Chat**. Import is available under **New Bot → More**. The Flow shortcut and palette action **Message a Bot** focus an eligible DM. Quick Chat does the same from the tray. In Code, the shortcut creates a draft in the selected Project. Keep browser shortcuts available to the browser.
 - Briefly greet the owner in the selected locale without posting a fabricated owner message or requiring preference cards. Keep the editable, explicitly billed first message for managed plans. Existing transcripts and pending questions stay intact.
-- Keep pending questions in Inbox. Use **Search** to find tasks and **New → New task** to start work. An idle task is not proof of completion.
+- Keep pending questions in Inbox. Use the conversation header to find active work and recent results, or **Search** for older Tasks. A card opens the Task, and a revision updates the same card. Show completion only with evidence for the current request.
 - Use the stored schedule zone for both the recurrence and the next instant. Display Indonesian zone abbreviations when appropriate. For a custom expression outside the supported presets, show a custom schedule label and the next known time. Keep the original expression for editing.
 - Use the 280 px Orbit sidebar in the shared web and desktop renderer. Flow scrolls as a whole. Keep the native title bar, collapse control and history on desktop. Preserve project filters, task navigation and attention indicators in Code.
 - **Obrolan** is selected in Flow by default. The bottom shortcuts are Chat, Inbox and Board in one centered row. The profile sits next to Marketplace. The profile menu retains team switching, settings and the account controls. Settings retains the existing role checks.
@@ -38,6 +40,7 @@ A first-time user should be able to give a Bot work, see progress, answer a ques
 
 ## API changes
 
+- A channel message accepts an optional `workId` for a validated Task reference. The originating chat exposes its own linked work through `GET /agent/conversations/:sessionId/work`. Owners can stop an eligible Flow run with `POST /agent/conversations/:sessionId/work/:id/stop`, passing the displayed `streamId` for an active run. A stale run returns 409. The response records stop intent and the card shows confirmation separately.
 - Custom OpenAI configuration requires an API base URL and at least one explicit model ID when creating or activating a connection. Existing incomplete configurations can be repaired. Changing the endpoint requires a new key. Disabling or revoking an incomplete connection remains possible.
 - The administrator action `POST /teams/:teamId/providers/check-models` reads the HTTPS model catalog using only the URL and key submitted together. It does not save the key or run inference. Providers without a compatible catalog still accept manual IDs. A configured connection is distinct from a verified inference result.
 - Bot creation accepts an optional `providerConnectionId` alongside the runtime ID. Resolve the owner's access, account compatibility and private placement on the server. Keep the selected ID for later turns. Presence checks use that connection's eligibility without relying on the CLI subscription login.

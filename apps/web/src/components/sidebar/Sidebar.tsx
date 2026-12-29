@@ -236,7 +236,6 @@ function WorkspaceHeader({ navigation }: { navigation: ReturnType<typeof useSide
     openMode,
     teamId,
     selectFlat,
-    createTask,
   } = navigation
   // Keep the draggable window strip, traffic light clearance and history on desktop.
   const titlebar = !teamView || Boolean(workspaceDesktopBridge())
@@ -278,7 +277,7 @@ function WorkspaceHeader({ navigation }: { navigation: ReturnType<typeof useSide
             newMenu={
               <>
                 {onSearch && <SidebarSearchButton round onSearch={onSearch} />}
-                {chatSectionActions(teamId, selectFlat, createTask).Channels}
+                {chatSectionActions(teamId, selectFlat, true).Channels}
               </>
             }
           />

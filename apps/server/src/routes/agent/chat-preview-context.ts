@@ -1,3 +1,6 @@
+import type { AgentConversation } from '@/lib/agent/db'
+
+import { announceWork } from '@/lib/agent/work-events'
 import { deliveredWorkId } from '@/lib/agent/work-prompts'
 import { clearConversationPreviewLocalTools, setConversationPreviewContext } from '@/lib/agent/db'
 import { parseMessageMetadata } from '@/lib/agent/message-metadata'
@@ -14,13 +17,26 @@ export async function persistPreviewTurnContext(
   args: PreviewChatTurnArgs,
   requestId: string,
   audience: Awaited<ReturnType<typeof botAudience>>['audience'] = {},
+  conversation?: AgentConversation | null,
 ): Promise<void> {
   if (args.humanTurn) await answerHumanTurn(args)
   const lastUser = args.messages.findLast((message) => message.role === 'user')
-  const workPrompt =
+  let workPrompt =
     !args.resume &&
     lastUser &&
     deliveredWorkId(lastUser.id, parseMessageMetadata(lastUser.metadata)?.source)
+
+  if (
+    conversation?.delegation?.flow &&
+    !args.resume &&
+    args.humanTurn &&
+    lastUser &&
+    !args.decisionReplyTo
+  ) {
+    const { recordDirectWork } = await import('@/lib/agent/work-chat')
+
+    workPrompt = await recordDirectWork(conversation, args.actorUserId ?? args.userId, lastUser.id)
+  }
   // A review wake has its own binding. It never acts as a human request or
   // grants authority to change goals, credentials or other Bot settings.
   const review =
@@ -63,11 +79,21 @@ export async function persistPreviewTurnContext(
       ...(args.diagramId ? { diagramId: args.diagramId } : {}),
       ...(args.kubeContext ? { kubeContext: args.kubeContext } : {}),
     })
+    // The origin may still be loading its first card and cannot match a child-only hint yet.
+    if (workPrompt && conversation?.delegation?.flow && conversation.delegation.originId)
+      void announceWork(args.teamId, conversation.delegation.originId)
 
     return
   } catch (err: unknown) {
     traceAgentChatError('agent.chat.preview_context.error', err, args.run.trace, {})
-    if (args.groupRoutineChannelId || args.run.proactive || audience.activeChannelId) throw err
+    if (
+      workPrompt ||
+      conversation?.delegation?.flow ||
+      args.groupRoutineChannelId ||
+      args.run.proactive ||
+      audience.activeChannelId
+    )
+      throw err
   }
   // A stale `true` left by an earlier turn is this turn's own answer anyway.
   if (args.localToolsEnabled) return

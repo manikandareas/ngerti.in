@@ -3,23 +3,14 @@
 
 import { config } from '@/config'
 import { isCloud } from '@/lib/instance/cloud'
-import { withRedis } from '@/lib/redis'
 
 import { codeQueue, codeQueueSweep, parkCodeMessages, takeCodeMessages } from './code-queue'
+import { tryRedis } from './pending-message-store'
 import { TRANSCRIPT_SOURCES } from './pending-message-types'
 import { localQueues, pendingKey, QUEUED_SESSIONS_KEY, queuedSession } from './pending-messages'
 import { deliveredWorkId } from './work-prompts'
 
 import type { PendingUserMessage } from './pending-message-types'
-import type { Redis } from 'ioredis'
-
-async function tryRedis<T>(op: (client: Redis) => Promise<T>): Promise<T | null> {
-  try {
-    return await withRedis(op)
-  } catch {
-    return null
-  }
-}
 
 function parse(raw: unknown): PendingUserMessage | null {
   if (typeof raw !== 'string') return null
@@ -39,7 +30,11 @@ export async function listPendingUserMessages(
 ): Promise<PendingUserMessage[]> {
   const storedCode = await codeQueue(userId, sessionId)
 
-  if (storedCode) return storedCode.items
+  return storedCode?.items ?? listPendingFlowMessages(userId, sessionId)
+}
+
+/** A Flow Task has no project queue. Avoid a checkout query for each card. */
+export async function listPendingFlowMessages(userId: string, sessionId: string) {
   const key = pendingKey(userId, sessionId)
   const raw = await tryRedis((c) => c.lrange(key, 0, -1))
   const stored = (Array.isArray(raw) ? raw : []).map(parse).filter((m) => m !== null)
@@ -91,6 +86,16 @@ function senderOf(message: PendingUserMessage, ownerUserId: string): string {
     : person
 }
 
+// Reports, human chat turns and linked actions each own a separate receipt.
+function separateTurn(message: PendingUserMessage) {
+  return (
+    message.chat ??
+    message.taskResult ??
+    message.projectOccurrence ??
+    deliveredWorkId(message.id, message.source)
+  )
+}
+
 /**
  * The messages the next turn answers: the oldest transcript message, plus the
  * messages right behind it from the same sender. An app send always runs
@@ -110,18 +115,11 @@ export function queueHead(
   const first = waiting[0]
 
   if (!first) return []
-  if (first.chat || first.projectOccurrence || deliveredWorkId(first.id, first.source))
-    return [first]
+  if (separateTurn(first)) return [first]
   const head = [first]
 
   for (const next of waiting.slice(1)) {
-    if (
-      next.chat ||
-      deliveredWorkId(next.id, next.source) ||
-      next.projectOccurrence ||
-      senderOf(next, ownerUserId) !== senderOf(first, ownerUserId)
-    )
-      break
+    if (separateTurn(next) || senderOf(next, ownerUserId) !== senderOf(first, ownerUserId)) break
     head.push(next)
   }
 

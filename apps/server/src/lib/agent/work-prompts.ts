@@ -65,7 +65,7 @@ export async function linkWorkQuestion(
   if (!teamId || !messageId) return
   const { workLinks } = await import('./work-binding')
 
-  await workLinks().updateOne(
+  const linked = await workLinks().findOneAndUpdate(
     {
       userId,
       teamId,
@@ -79,5 +79,12 @@ export async function linkWorkQuestion(
       ],
     },
     { $addToSet: { questionIds: requestId, answerTurns: answerTurnId(sessionId, requestId) } },
+    { projection: { originId: 1 } },
   )
+
+  if (linked) {
+    const { announceWork } = await import('./work-events')
+
+    await announceWork(teamId, linked.originId)
+  }
 }

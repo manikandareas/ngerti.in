@@ -6,6 +6,7 @@ import { parseSessionConfigOptions } from './session-config-options'
 import type { OpenAbAcpClient } from './openab-acp-client'
 import type { SessionConfigOption } from './session-config-options'
 import type { TeamSession } from './team-openab-runtime'
+import type { ConversationPreviewAttachment } from '@/lib/agent/db/conversation-record'
 import type { SettingsChangeBy } from '@/lib/agent/db/settings-history'
 
 /** A session's settings as the chip reads them. Scoped to the session id, so a newer session's are never overwritten. */
@@ -15,9 +16,18 @@ export async function storeSessionConfig(
   openabSessionId: string,
   options: SessionConfigOption[],
   by: SettingsChangeBy,
+  expected?: ConversationPreviewAttachment,
 ) {
   await updateConversationSettings(
-    { sessionId: conversationId, teamId, 'claudeCodePreview.openabSessionId': openabSessionId },
+    {
+      sessionId: conversationId,
+      teamId,
+      'claudeCodePreview.openabSessionId': openabSessionId,
+      ...(expected && {
+        'claudeCodePreview.runtimeDefaults': expected.runtimeDefaults ?? { $exists: false },
+        'claudeCodePreview.sessionConfig': expected.sessionConfig ?? { $exists: false },
+      }),
+    },
     { $set: { 'claudeCodePreview.sessionConfig': options } },
     by,
   )
@@ -35,6 +45,7 @@ export async function recordSessionConfig(
   conversationId: string,
   teamId: string | undefined,
   openabSessionId: string,
+  expected?: ConversationPreviewAttachment,
 ) {
   try {
     const result = await client.getSessionConfigOptions(openabSessionId)
@@ -42,23 +53,47 @@ export async function recordSessionConfig(
 
     // What the session reports after a turn is the agent's own doing.
     if (options.length)
-      await storeSessionConfig(conversationId, teamId, openabSessionId, options, {
-        actorId: 'system',
-        via: 'runtime_reported',
-      })
+      await storeSessionConfig(
+        conversationId,
+        teamId,
+        openabSessionId,
+        options,
+        {
+          actorId: 'system',
+          via: 'runtime_reported',
+        },
+        expected,
+      )
   } catch {
     // The reply already succeeded; the chip keeps its last stored settings.
   }
 }
 
-/** A finished reply's stop reason, once the settings it ran on are stored for the chip. */
+/** A finished reply's stop reason and a refresh of the session settings chip. */
 export async function settledTurn(
   client: Pick<OpenAbAcpClient, 'getSessionConfigOptions'>,
   session: TeamSession,
   result: Record<string, unknown>,
   lastTextChunk: string,
+  previous?: ConversationPreviewAttachment | null,
 ): Promise<string> {
-  await recordSessionConfig(client, session.conversationId, session.teamId, session.openabSessionId)
+  // A DM reply is already public. Release the conversation while reading back
+  // its settings, but discard the result if a newer pick or session won.
+  const background =
+    session.endpoint.provider === 'pi' &&
+    session.runtime?.env?.NGERTIIN_BOT_DM &&
+    previous?.openabSessionId === session.openabSessionId
+      ? previous
+      : undefined
+  const recording = recordSessionConfig(
+    client,
+    session.conversationId,
+    session.teamId,
+    session.openabSessionId,
+    background,
+  )
+
+  if (!background) await recording
 
   return settledCodexStopReason(session, result, lastTextChunk)
 }

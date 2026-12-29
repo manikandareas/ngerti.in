@@ -5,7 +5,7 @@ import { attributionHeader } from '@/lib/agent/message-metadata'
 import { recordSteerSender, takeSteerSender } from '@/lib/agent/steer-senders'
 import { AppError } from '@/lib/errors'
 import { resolveConversationChatRuntime } from './conversation-chat-route'
-import { OpenAbAcpClient } from './openab-acp-client'
+import { controlRegistry } from './agent-chat-registry'
 import { materializeRuntimeAttachments, runtimeAttachments } from './runtime-attachments'
 import { steerNotInjected, steerRejected } from './steer-refusal'
 import { steeringText } from './steering-receipt'
@@ -126,15 +126,12 @@ export async function steerConversationRuntime(
   const metadata =
     steer.metadata ??
     (await createMessageMetadata(steer.userId, 'ngertiin', steer.deviceId, steer.cliToken))
-  const client = await OpenAbAcpClient.connect({
-    ...endpoint,
-    connectTimeoutMs: 3_000,
-    callTimeoutMs: 15_000,
-  })
+  // Resolve grants on every send, then reuse the initialized control transport
+  // for this team and runtime. The prompt transport has no operator authority.
+  const client = await controlRegistry.acquire(conversation.teamId, endpoint)
 
   await recordSteerSender(conversation.sessionId, messageId, metadata)
   try {
-    await client.initialize()
     const result = await client.steerSession(
       attachment.openabSessionId,
       text,
@@ -152,7 +149,5 @@ export async function steerConversationRuntime(
     // A refused steer has no receipt to read its sender back.
     await takeSteerSender(conversation.sessionId, messageId)
     throw steerRejected(error)
-  } finally {
-    client.close()
   }
 }

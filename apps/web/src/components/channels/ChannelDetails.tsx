@@ -3,6 +3,7 @@ import { api } from '../../api'
 import { t } from '../../i18n'
 import { ChatSummaryPanel } from '../agent/summary/ChatSummaryPanel'
 import { toast } from '../ui/toast'
+import { ChatWorkMenu } from './ChatWorkMenu'
 import { BotDetailsPanel } from './BotDetails'
 import { showBotQuestion } from './showBotQuestion'
 
@@ -27,7 +28,7 @@ export function ChannelDetails({ channelPane }: { channelPane: ChannelPaneModel 
     botState,
     botOwned,
     needsRuntime,
-    canOpenTask,
+    linked,
     questions,
   } = channelPane
 
@@ -61,7 +62,11 @@ export function ChannelDetails({ channelPane }: { channelPane: ChannelPaneModel 
           needsRuntime={needsRuntime}
           owned={botOwned}
           botState={botState}
-          onOpenTask={canOpenTask ? (onOpenTask ?? onOpenSession) : undefined}
+          workMenu={
+            linked.work.length > 0 && (
+              <ChatWorkMenu linked={linked} onOpen={onOpenTask ?? onOpenSession} />
+            )
+          }
           onEdited={refresh}
           onOpenSession={onOpenSession}
           onOpenLink={onOpenNgertiinLink}

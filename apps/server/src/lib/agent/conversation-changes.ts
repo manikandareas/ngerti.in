@@ -3,7 +3,11 @@
 import { isParticipant } from './db/access'
 
 import { MEMBERSHIP_RECHECK_MS, seesChange, changeQueueBytes } from './conversation-change-types'
-import type { Listener, ConversationChange } from './conversation-change-types'
+import type {
+  Listener,
+  ConversationChange,
+  ChangedAgentResource,
+} from './conversation-change-types'
 
 type StreamDeps = {
   teamId: string
@@ -13,6 +17,97 @@ type StreamDeps = {
   heartbeatMs: number
   verifyEveryChange?: boolean
   now?: () => number
+}
+
+function visibleChange(
+  resource: ChangedAgentResource,
+  teamId: string,
+  viewerId: string,
+): ConversationChange | undefined {
+  if (resource.teamId !== teamId) return
+  if ('replyPreview' in resource) {
+    if (resource.ownerId !== viewerId) return
+
+    return { sessionId: resource.sessionId, replyPreview: resource.replyPreview }
+  }
+  if ('projectRegistry' in resource) {
+    if (resource.ownerId !== viewerId) return
+
+    return { projectRegistry: true }
+  }
+  if ('boardChanged' in resource) {
+    if (resource.ownerId && resource.ownerId !== viewerId) return
+
+    return {
+      boardChanged: true,
+      boardId: resource.boardId,
+      ...(resource.cardId ? { cardId: resource.cardId } : {}),
+    }
+  }
+  if (!seesChange(resource, teamId, viewerId)) return
+  const listed =
+    resource.listingChanged && (resource.userId === viewerId || isParticipant(resource, viewerId))
+
+  return {
+    sessionId: resource.sessionId,
+    revision: resource.transcriptUpdatedAt?.toISOString() ?? '',
+    ...(resource.workOnly ? { workOnly: true } : {}),
+    ...(listed
+      ? { listingChanged: true, ...(resource.listingOnly ? { listingOnly: true } : {}) }
+      : {}),
+    ...(resource.workspaceChanged && resource.userId === viewerId
+      ? { workspaceChanged: true }
+      : {}),
+  }
+}
+
+// Each preview replaces the previous one. While membership is being checked,
+// retain the latest per DM and let committed changes evict drafts first.
+function pendingChanges() {
+  const updates: Uint8Array[] = []
+  const drafts = new Map<string, Uint8Array>()
+  let bytes = 0
+  let draftBytes = 0
+
+  function clear() {
+    updates.length = 0
+    drafts.clear()
+    bytes = 0
+    draftBytes = 0
+  }
+
+  return {
+    clear,
+    add(change: ConversationChange, frame: Uint8Array) {
+      if ('sessionId' in change) {
+        draftBytes -= drafts.get(change.sessionId)?.byteLength ?? 0
+        drafts.delete(change.sessionId)
+      }
+      if ('replyPreview' in change) {
+        if (bytes + draftBytes + frame.byteLength <= changeQueueBytes) {
+          drafts.set(change.sessionId, frame)
+          draftBytes += frame.byteLength
+        }
+
+        return true
+      }
+
+      if (bytes + frame.byteLength > changeQueueBytes) return false
+      updates.push(frame)
+      bytes += frame.byteLength
+      if (bytes + draftBytes > changeQueueBytes) {
+        drafts.clear()
+        draftBytes = 0
+      }
+
+      return true
+    },
+    flush(send: (frame: Uint8Array, draft?: boolean) => void) {
+      for (const frame of updates) send(frame)
+      for (const frame of drafts.values()) send(frame, true)
+      clear()
+    },
+  }
 }
 
 /**
@@ -34,13 +129,12 @@ export function conversationChangesBody({
   let closed = false
   let checkedAt = now()
   let checkingMembership = false
-  const pending: Uint8Array[] = []
-  let pendingBytes = 0
+  const pending = pendingChanges()
 
   const stop = () => {
     if (closed) return
     closed = true
-    pending.length = 0
+    pending.clear()
     unsubscribe?.()
     clearInterval(timer)
   }
@@ -53,8 +147,11 @@ export function conversationChangesBody({
           stop()
           controller.close()
         }
-        const send = (frame: Uint8Array) => {
+        const send = (frame: Uint8Array, draft = false) => {
           if (closed) return
+          // Progress is optional. Reserve room for real posts on a slow link.
+          if (draft && (controller.desiredSize ?? 0) < frame.byteLength + changeQueueBytes / 4)
+            return
           // Reconnection makes the client revalidate after dropped notifications.
           if ((controller.desiredSize ?? 0) < frame.byteLength) {
             end()
@@ -87,9 +184,7 @@ export function conversationChangesBody({
                 return
               }
               checkingMembership = false
-              for (const frame of pending) send(frame)
-              pending.length = 0
-              pendingBytes = 0
+              pending.flush(send)
             }, end)
         }
 
@@ -104,47 +199,21 @@ export function conversationChangesBody({
           teamId,
           (resource) => {
             if (closed) return
-            let change: ConversationChange
+            const change = visibleChange(resource, teamId, viewerId)
 
-            if ('projectRegistry' in resource) {
-              if (resource.teamId !== teamId || resource.ownerId !== viewerId) return
-              change = { projectRegistry: true }
-            } else if ('boardChanged' in resource) {
-              if (resource.teamId !== teamId) return
-              if (resource.ownerId && resource.ownerId !== viewerId) return
-              change = {
-                boardChanged: true,
-                boardId: resource.boardId,
-                ...(resource.cardId ? { cardId: resource.cardId } : {}),
-              }
-            } else {
-              if (!seesChange(resource, teamId, viewerId)) return
-              change = {
-                sessionId: resource.sessionId,
-                revision: resource.transcriptUpdatedAt?.toISOString() ?? '',
-                ...(resource.listingChanged &&
-                (resource.userId === viewerId || isParticipant(resource, viewerId))
-                  ? { listingChanged: true }
-                  : {}),
-                ...(resource.workspaceChanged && resource.userId === viewerId
-                  ? { workspaceChanged: true }
-                  : {}),
-              }
-            }
+            if (!change) return
             const frame = encoder.encode(`data: ${JSON.stringify(change)}\n\n`)
 
             if (!verifyEveryChange && !checkingMembership && !checkDue()) {
-              send(frame)
+              send(frame, 'replyPreview' in change)
 
               return
             }
-            if (pendingBytes + frame.byteLength > changeQueueBytes) {
+            if (!pending.add(change, frame)) {
               end()
 
               return
             }
-            pending.push(frame)
-            pendingBytes += frame.byteLength
             recheckMembership(verifyEveryChange)
           },
           end,

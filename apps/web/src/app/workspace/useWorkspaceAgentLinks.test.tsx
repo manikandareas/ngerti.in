@@ -8,9 +8,7 @@ import type { AgentPromptSeed } from '../../app/workspaceTabState'
 
 const TEAM = '0123456789abcdef01234567'
 
-// #3012: a deep link that opens a new task with a prompt, arriving while the
-// sidebar is on the Bots page, left the prompt behind the New Bot screen.
-test('a chat deep link switches the sidebar to Tasks, where its prompt sends', async () => {
+test('a Flow deep link opens a Bot and keeps its prompt and attachments for review', async () => {
   const { Window } = await import('happy-dom')
   const dom = new Window()
   let deepLink: ((payload: AgentChatDeepLinkPayload) => void) | undefined
@@ -33,6 +31,7 @@ test('a chat deep link switches the sidebar to Tasks, where its prompt sends', a
   Object.assign(dom, { api })
   const values = {
     window: dom,
+    Event: dom.Event,
     document: dom.document,
     navigator: dom.navigator,
     location: dom.location,
@@ -51,19 +50,29 @@ test('a chat deep link switches the sidebar to Tasks, where its prompt sends', a
   const { createWorkspaceState } = await import('./store/workspaceState')
   const { createWorkspaceStore } = await import('./store/workspaceStore')
   const { useWorkspaceAgentLinks } = await import('./useWorkspaceAgentLinks')
+  const { useWorkspaceScopeActions } = await import('./useWorkspaceScopeActions')
   const store = createWorkspaceStore({
     ...createWorkspaceState(),
     teamsKnown: true,
     teamScope: { kind: 'team', teamId: TEAM },
   })
-  const queue: AgentPromptSeed[] = []
+  let queue: AgentPromptSeed[] = []
   const Pane = () => {
+    const { openAgentChatWithPrompt } = useWorkspaceScopeActions({
+      workspaceStore: store,
+      workspaceActions: store.actions,
+      setWorkspaceDockExpanded: () => {},
+      chatPromptNonceRef: { current: 0 },
+      setPendingChatPromptQueue: (next: (prev: AgentPromptSeed[]) => AgentPromptSeed[]) => {
+        queue = next(queue)
+      },
+    } as never)
+
     useWorkspaceAgentLinks({
       user: { id: 'u1' },
       workspaceStore: store,
       workspaceActions: store.actions,
-      chatPromptNonceRef: { current: 0 },
-      enqueueChatPrompt: (seed: AgentPromptSeed) => queue.push(seed),
+      openAgentChatWithPrompt,
     } as never)
 
     return null
@@ -76,13 +85,18 @@ test('a chat deep link switches the sidebar to Tasks, where its prompt sends', a
       root.render(createElement(Pane))
     })
     await act(async () => {
-      deepLink?.({ prompt: 'Look at this log.', autoSend: true } as AgentChatDeepLinkPayload)
+      deepLink?.({
+        prompt: 'Look at this log.',
+        files: ['/project/check.log'],
+        autoSend: true,
+      } as AgentChatDeepLinkPayload)
     })
 
-    assert.equal(sidebarMode(TEAM, 0), 1)
+    assert.equal(sidebarMode(TEAM, 0), 0)
+    assert.equal(store.getState().openingBotChat, true)
     assert.deepEqual(
-      queue.map((seed) => [seed.text, seed.newChat]),
-      [['Look at this log.', true]],
+      queue.map((seed) => [seed.text, seed.filePaths, seed.autoSend, seed.newChat, seed.botTeamId]),
+      [['Look at this log.', ['/project/check.log'], false, undefined, TEAM]],
     )
   } finally {
     await act(async () => {

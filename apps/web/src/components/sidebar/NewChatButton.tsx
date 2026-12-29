@@ -1,14 +1,12 @@
-import { Bot, Plus, Users, SquarePen } from 'lucide-react'
+import { Bot, Plus, Users } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { api } from '../../api'
 import { locale, t } from '../../i18n'
 import { receiveAgentAvatars } from '../../lib/agentAvatarChoices'
 import { botAvatarName, newPixelAvatarId } from '../../lib/botAvatars'
-import { comboText } from '../../lib/platform'
 import { FirstChatRuntimeSelect } from '../../views/onboarding/setup/FirstChatRuntimeSelect'
 import { LocalAgentSetupCards } from '../../views/onboarding/setup/LocalAgentsStep'
-import { workspaceDesktopBridge } from '../../workspace-oauth'
 import { BotIdentityFields } from '../agent/BotIdentityFields'
 import { createBotChannel } from '../channels/botChannel'
 import { BotImportDialog } from '../channels/BotImportDialog'
@@ -28,13 +26,13 @@ import type { BotAvatarBackground } from '../../lib/botAvatarBackgrounds'
 export function NewChatButton({
   teamId,
   onCreated,
-  onNewTask,
+  round = false,
   empty = false,
   visible = true,
   firstBot = false,
 }: {
   teamId: string
-  onNewTask?: () => void
+  round?: boolean
   empty?: boolean
   visible?: boolean
   firstBot?: boolean
@@ -60,23 +58,14 @@ export function NewChatButton({
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
             className={
-              onNewTask
+              round
                 ? 'grid size-9 cursor-pointer place-items-center rounded-full border border-line-control/80 bg-state-hover text-primary hover:bg-state-selected focus-visible:ring-2 focus-visible:ring-line-focus data-[popup-open]:bg-state-selected'
                 : 'ml-auto inline-flex h-5 w-5 items-center justify-center rounded text-tertiary hover:bg-[var(--sidebar-overlay-hover)] hover:text-secondary'
             }
           >
-            <Plus size={onNewTask ? 21 : 14} strokeWidth={onNewTask ? 1.75 : 2} />
+            <Plus size={round ? 21 : 14} strokeWidth={round ? 1.75 : 2} />
           </MenuTrigger>
           <MenuContent align="end">
-            {onNewTask && (
-              <MenuItem
-                icon={<SquarePen className="size-3.5" />}
-                hint={workspaceDesktopBridge() ? comboText('mod+n') : undefined}
-                onClick={onNewTask}
-              >
-                {t('New task')}
-              </MenuItem>
-            )}
             <MenuItem icon={<Bot className="size-3.5" />} onClick={() => setOpen(true)}>
               {t('New Bot')}
             </MenuItem>

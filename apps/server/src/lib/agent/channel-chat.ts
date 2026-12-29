@@ -127,7 +127,8 @@ export async function postAsAgent(
   text: string,
   files: object[] = [],
   /** The index of the one post it answers, which it then quotes. */
-  replyTo?: number,
+  replyTo?: number | string,
+  reservedId?: string,
 ): Promise<string | undefined> {
   const channel = await getConversationBySessionId(channelId)
 
@@ -137,7 +138,7 @@ export async function postAsAgent(
   const id =
     channel.external === 'slack'
       ? await slackPost(channel, agent, text, files, quote)
-      : randomUUID()
+      : reservedId ?? randomUUID()
 
   await postChannelMessage(
     channel,

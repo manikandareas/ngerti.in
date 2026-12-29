@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { getConversationBySessionId } from './db'
 import { deliverWork, workOrigin } from './work-links'
-import { delegationThreadId } from './thread-delegation'
-import { prepareThread } from './thread-delegation'
+import { delegationThreadId, prepareThread } from './thread-delegation'
+
 import type { AgentConversation } from './db'
 import type { ThreadModelPick } from './thread-runtime'
 
@@ -43,11 +43,18 @@ export async function createAgentThread(
   const source = await authorizeThreadActor(actor)
   const { threadId, messageId } = await prepareThread(actor, source, prompt, title, pick)
 
-  if ((source.workspace?.projectId || pick.projectId) && pick.requestId) {
+  const chat =
+    source.avatar && (source.claudeCodePreviewContext?.activeChannelId || actor.activeChannelId)
+
+  if ((source.workspace?.projectId || pick.projectId || chat) && pick.requestId) {
     const target = await getConversationBySessionId(threadId)
 
-    if (!target?.delegation?.ready || target.delegation.cancelledAt || !target.workspace?.projectId)
-      throw new Error('This Project Task is not ready for delivery.')
+    if (
+      !target?.delegation?.ready ||
+      target.delegation.cancelledAt ||
+      (!target.workspace?.projectId && !target.delegation.flow)
+    )
+      throw new Error('This Task is not ready for delivery.')
     const started = await deliverDelegation(actor, source, target, prompt)
 
     return { ...receipt(actor, messageId, started), sourceThreadId: actor.sessionId }
@@ -81,7 +88,14 @@ export async function deliverDelegation(
     origin: { originId, originMessageId: definition.originMessageId },
     criteria: definition.reviewCriteria,
     dispatch: () =>
-      startThreadTurn({ ...actor, targetSessionId: threadId, messageId, prompt, durable: true }),
+      startThreadTurn({
+        ...actor,
+        targetSessionId: threadId,
+        messageId,
+        prompt,
+        durable: true,
+        fromChat: Boolean(source.avatar) && originId !== source.sessionId,
+      }),
   })
   const { markProjectDelegationAccepted } = await import('./project-delegation-status')
 
@@ -102,8 +116,8 @@ export async function sendAgentThreadMessage(
     targetSessionId: threadId,
   })
 
-  if (target.workspace?.projectId && !requestId)
-    throw new Error('Send a stable requestId for this Code Task. Reuse it for every retry.')
+  if ((target.workspace?.projectId || target.delegation?.flow) && !requestId)
+    throw new Error('Send a stable requestId for this Task. Reuse it for every retry.')
   const data = {
     ...actor,
     targetSessionId: threadId,
@@ -112,7 +126,13 @@ export async function sendAgentThreadMessage(
   }
 
   if (requestId && !target.avatar) {
-    const origin = await workOrigin(actor, originator, target)
+    const origin = await workOrigin(actor, originator, target, true)
+
+    if (
+      target.delegation?.flow &&
+      (target.parentSessionId !== actor.sessionId || origin.originId !== target.delegation.originId)
+    )
+      throw new Error('This Task can only be revised from its original chat.')
     const started = await deliverWork({
       actor,
       source: originator,
@@ -123,7 +143,16 @@ export async function sendAgentThreadMessage(
       prompt,
       messageId: data.messageId,
       criteria: reviewCriteria,
-      dispatch: () => startThreadTurn({ ...data, durable: !!target.workspace?.projectId }),
+      dispatch: () =>
+        startThreadTurn({
+          ...data,
+          durable: Boolean(target.workspace?.projectId) || Boolean(target.delegation?.flow),
+          fromChat:
+            Boolean(originator.avatar) &&
+            origin.originId !== actor.sessionId &&
+            target.parentSessionId === actor.sessionId &&
+            target.delegation?.originId === origin.originId,
+        }),
     })
 
     return receipt(actor, data.messageId, { ...started, target, run: Promise.resolve(undefined) })

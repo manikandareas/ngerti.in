@@ -28,7 +28,7 @@ export const SIDEBAR_ITEM_SHORTCUTS: Partial<Record<string, string>> = {
 
 const NEW_CHAT_NAV_ITEM: TeamOverviewNavItem = {
   key: 'team.agent',
-  label: t('New Bot'),
+  label: t('Message a Bot'),
   icon: SquarePen,
 }
 

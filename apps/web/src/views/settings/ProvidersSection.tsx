@@ -1,20 +1,21 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { SearchBox } from '../../components/Toolbar'
 import { useState } from 'react'
 
 import { api } from '../../api'
 import { ConfirmDialog } from '../../components/ConfirmDialog'
+import { SearchBox } from '../../components/Toolbar'
 import { toast } from '../../components/ui/toast'
+import { RUNTIME_INSTANCES_CHANGED } from '../../hooks/useRuntimeInstances'
 import { useToolbarPrimaryAction } from '../../hooks/useToolbarPrimaryAction'
 import { t } from '../../i18n'
-import { providerBadgeLabel } from '../../lib/providerPresentation'
+import { needsProviderSetup, providerBadgeLabel } from '../../lib/providerPresentation'
 
 import { AddProviderDialog } from './AddProviderDialog'
 import { EditProviderDialog, ProviderShareDialog } from './ProviderDialogs'
 import { ProviderGroup } from './ProviderGroupList'
-import { UsageSwitch } from './UsageControls'
 import { LoadFailed } from './shared'
 import { NoTeam, SettingsPageFrame } from './TeamPageSections'
+import { UsageSwitch } from './UsageControls'
 
 import type { AtlasTeam } from '../../types'
 import type { ProviderConnection } from '../../types/provider-connections'
@@ -91,12 +92,19 @@ function ProvidersSectionBody({
 
   useToolbarPrimaryAction(isAdmin ? t('Add API key') : null, () => onAdding(true))
 
-  const reload = () => void client.invalidateQueries({ queryKey })
+  const reload = () => {
+    void client.invalidateQueries({ queryKey })
+    window.dispatchEvent(new Event(RUNTIME_INSTANCES_CHANGED))
+  }
 
   const needle = filter.trim().toLowerCase()
   const orgProviders = (query.data ?? []).filter((connection) => {
     if (connection.scope !== 'org') return false
-    if (status !== 'all' && (connection.status === 'ready') !== (status === 'ready')) return false
+    if (
+      status !== 'all' &&
+      (connection.status === 'ready' && !needsProviderSetup(connection)) !== (status === 'ready')
+    )
+      return false
     if (!needle) return true
     const haystack =
       `${connection.label} ${providerBadgeLabel(connection)} ${connection.provider} ${connection.limits?.allowedModels?.join(' ') ?? ''}`.toLowerCase()
@@ -154,7 +162,7 @@ function ProvidersSectionBody({
           options={
             [
               { value: 'all', label: t('All') },
-              { value: 'ready', label: t('Ready') },
+              { value: 'ready', label: t('Configured') },
               { value: 'other', label: t('Not ready') },
             ] as const
           }

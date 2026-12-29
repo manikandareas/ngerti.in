@@ -5,8 +5,7 @@ import { AlertTriangle, Loader2 } from 'lucide-react'
 import { t } from '../../i18n'
 import { request, withQuery } from '../../workspace-request'
 
-import { Ghost, Loading, POLL_MS, Quiet, SectionHead } from './parts'
-import { PIXEL_ART } from './pixelArt'
+import { Loading, POLL_MS, Quiet, SectionHead } from './parts'
 
 import type { OpenPage } from './parts'
 
@@ -20,7 +19,6 @@ type BoardItem = {
   run_status: 'unknown' | 'cancel_requested' | 'running' | 'waiting_deps' | 'queued' | 'blocked'
   session_id: string | null
 }
-
 
 // ─── Board ─────────────────────────────────────────────────────────────────
 
@@ -43,8 +41,13 @@ export function BoardSection({ teamId, page }: { teamId: string; page: OpenPage 
     refetchInterval: POLL_MS,
   })
   const items = data
-    ? [...data.attention, ...data.working.filter((w) => !data.attention.some((a) => a.card_id === w.card_id))]
+    ? [
+        ...data.attention,
+        ...data.working.filter((w) => !data.attention.some((a) => a.card_id === w.card_id)),
+      ]
     : []
+
+  if (!isError && !items.length) return null
 
   return (
     <section>
@@ -60,10 +63,6 @@ export function BoardSection({ teamId, page }: { teamId: string; page: OpenPage 
         <Loading />
       ) : isError ? (
         <Quiet>{t('Could not load the Board')}</Quiet>
-      ) : items.length === 0 ? (
-        <Ghost art={PIXEL_ART.board} note={t('No tickets in progress')}>
-          <BoardRows items={sampleTickets()} />
-        </Ghost>
       ) : (
         <BoardRows items={items} page={page} />
       )}
@@ -71,15 +70,7 @@ export function BoardSection({ teamId, page }: { teamId: string; page: OpenPage 
   )
 }
 
-/** Sample rows behind an empty Board section. */
-const sampleTickets = (): BoardItem[] => [
-  { board_id: '', card_id: 's1', key: 'NGT-214', title: t('Drag tickets between columns'), stage: 'work', run_status: 'blocked', session_id: null },
-  { board_id: '', card_id: 's2', key: 'NGT-198', title: t('Move webhooks to the gateway'), stage: 'review', run_status: 'running', session_id: null },
-  { board_id: '', card_id: 's3', key: 'NGT-220', title: t('Thread replies drop images'), stage: 'work', run_status: 'running', session_id: null },
-]
-
-/** Without `page` the rows only show, as behind an empty section. */
-function BoardRows({ items, page }: { items: BoardItem[]; page?: OpenPage }) {
+function BoardRows({ items, page }: { items: BoardItem[]; page: OpenPage }) {
   return (
     <ul className="divide-y divide-line-control/60 rounded-[20px] bg-surface-sunken p-1.5">
       {items.map((item) => {
@@ -90,7 +81,9 @@ function BoardRows({ items, page }: { items: BoardItem[]; page?: OpenPage }) {
             <button
               type="button"
               onClick={() =>
-                page?.(`board/${encodeURIComponent(item.board_id)}/${encodeURIComponent(item.card_id)}`)
+                page(
+                  `board/${encodeURIComponent(item.board_id)}/${encodeURIComponent(item.card_id)}`,
+                )
               }
               className="flex w-full items-center gap-3 rounded-xl px-3.5 py-3 text-left hover:bg-state-hover"
             >

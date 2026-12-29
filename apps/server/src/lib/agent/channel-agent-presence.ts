@@ -31,20 +31,26 @@ async function presences<T extends Listed>(teamId: string, agents: T[]) {
   const [rows, runs, members] = await Promise.all([
     agentConversations()
       .find({ sessionId: { $in: agents.map((agent) => agent.sessionId) } })
-      .project<{ sessionId: string; runtimeId?: string }>({ _id: 0, sessionId: 1, runtimeId: 1 })
+      .project<{ sessionId: string; runtimeId?: string; providerConnectionId?: string }>({
+        _id: 0,
+        sessionId: 1,
+        runtimeId: 1,
+        providerConnectionId: 1,
+      })
       .toArray(),
     getActiveAgentRunsForSessions(
       agents.map((agent) => ({ userId: agent.ownerId, sessionId: agent.sessionId })),
     ),
     Promise.all(owners.map((owner) => isActiveTeamMember(owner, teamId))),
   ])
-  const runtimeIdOf = new Map(rows.map((row) => [row.sessionId, row.runtimeId]))
+  const placement = new Map(rows.map((row) => [row.sessionId, row]))
   const removed = new Set(owners.filter((_, i) => !members[i]))
   const runtimes = await botRuntimes(
     teamId,
     agents.map((agent) => ({
       userId: agent.ownerId,
-      runtimeId: runtimeIdOf.get(agent.sessionId),
+      runtimeId: placement.get(agent.sessionId)?.runtimeId,
+      providerConnectionId: placement.get(agent.sessionId)?.providerConnectionId,
     })),
   )
 

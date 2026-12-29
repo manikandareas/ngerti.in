@@ -1,8 +1,11 @@
 import { resolveForNewSession } from '@/lib/agent/memory-slots/session-stamp'
+
 import { fallbackTitle } from '../title-fallback'
+
 import { initialReadGrants } from './access'
 import { agentConversations, withTeamScope } from './shared'
 import { initialWatcherIds } from './watch'
+
 import type { ConversationShellInput } from './conversation-shell-input'
 
 export async function upsertConversationShell(
@@ -51,7 +54,7 @@ export async function upsertConversationShell(
     ...(data.botOnboarding ? { botOnboarding: data.botOnboarding } : {}),
     ...(data.workspace ? { workspace: data.workspace } : {}),
     ...(data.runtimeBinding ? { runtimeBinding: data.runtimeBinding } : {}),
-    ...(data.providerConnectionId && (data.projectFork || data.runtimeBinding)
+    ...(data.providerConnectionId && (data.projectFork || data.runtimeBinding || data.bot)
       ? { providerConnectionId: data.providerConnectionId }
       : {}),
     ...(data.projectFork ? { projectFork: data.projectFork } : {}),

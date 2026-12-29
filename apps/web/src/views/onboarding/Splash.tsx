@@ -18,7 +18,7 @@ export function Splash({ onContinue, auto }: { onContinue: () => void; auto: boo
   useEffect(() => {
     // Free preview holds the last frame for inspection. A journey goes straight to login.
     if (!auto) return
-    const timer = window.setTimeout(finish, reduce ? 0 : 2400)
+    const timer = window.setTimeout(finish, reduce ? 0 : 800)
 
     return () => window.clearTimeout(timer)
   }, [auto, finish, reduce])
@@ -42,7 +42,7 @@ export function Splash({ onContinue, auto }: { onContinue: () => void; auto: boo
       <div className="onb-signature">
         <Sprout />
         <h1 className="onb-lettering">
-          <Typewriter text="Ngertiin" delay={300} tick={140} reduce={Boolean(reduce)} />
+          <Typewriter text="Ngertiin" delay={50} tick={55} reduce={Boolean(reduce)} />
           <svg aria-hidden viewBox="0 0 60 5" shapeRendering="crispEdges" className="onb-swash">
             <path d="M0 4h4V3h7V2h11V1h22v1h9v1h5v1H48V3H25v1H11v1H0z" />
           </svg>

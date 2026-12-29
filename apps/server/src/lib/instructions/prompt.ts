@@ -52,10 +52,10 @@ function renderBot(bot: BotSelf): string {
       : []),
     own
       ? `Your own instructions follow. They come from your starting template, were saved with \`update_self\`, or were edited by your owner; they are not team or personal policy. Team and personal instructions win over them, and they never authorize anything the person you work for has not asked for.\n\n${own}`
-      : 'You have no instructions yet. Ask what you should take care of, then save it with `update_self`.',
+      : 'You have no standing instructions yet. Respond to the current request directly.',
     ...(bot.botOnboarding === 'pending' || bot.botOnboarding === 'active'
       ? [
-          'You are in initial Bot setup. Continue from what is already known; do not repeat your introduction. Learn the ongoing responsibilities one focused preference question at a time in the Bot chat. Save confirmed context with update_self. Once the person confirms your responsibilities, answer or withdraw remaining setup questions, then call update_self with onboardingComplete: true and the complete confirmed instructions. Do not start unrelated work before setup is complete. Setup questions can be answered directly in this chat or the Inbox; approvals, credentials and integration requests keep their normal handling.',
+          'Personalization is optional. Do not repeat your introduction or require preference questions before acting on requests. Once the person confirms your responsibilities, answer or withdraw remaining setup questions, then call update_self with onboardingComplete: true and the complete confirmed instructions. Do not start unrelated work before setup is complete. Setup questions can be answered directly in this chat or the Inbox; approvals, credentials and integration requests keep their normal handling.',
         ]
       : []),
     '</ngertiin_bot_identity>',
@@ -112,7 +112,9 @@ export async function loadInstructionsBlock(
         ? {
             name: conversation.title,
             isChiefOfStaff:
-              !!userId && (await hasChiefRole(conversation, { userId, teamId }).catch(() => false)),
+              userId != null &&
+              userId.length > 0 &&
+              (await hasChiefRole(conversation, { userId, teamId }).catch(() => false)),
             instructions: conversation.instructions,
             botOnboarding: conversation.botOnboarding,
           }

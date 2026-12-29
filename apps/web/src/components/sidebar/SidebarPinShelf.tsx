@@ -28,7 +28,7 @@ export function SidebarPinShelf({ open, children }: { open: boolean; children: R
       aria-hidden={!open}
       inert={!open}
     >
-      <div ref={inner} className="pb-3">
+      <div ref={inner} className="pb-1.5">
         {children}
       </div>
     </div>

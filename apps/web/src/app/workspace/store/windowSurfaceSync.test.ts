@@ -7,6 +7,7 @@ import { createWorkspaceTab } from '../../workspaceTabFactory.ts'
 import {
   applyPaneSurface,
   createWindowSurfaceReporter,
+  openChatsOnLaunch,
   paneSurfaceOf,
   restoredPaneBucketKeys,
   restoredPaneSeed,
@@ -194,4 +195,45 @@ test('the reporter sends each distinct window surface once', () => {
   report({ ...surface, panes: { primary: chat('t') } })
 
   assert.equal(reported.length, 2)
+})
+
+test('the primary pane waits for its team and resolves one default without a blank Back entry', () => {
+  const store = setup()
+
+  openChatsOnLaunch(store)
+  assert.equal(store.getState().openingBotChat, false)
+  store.actions.retainTeams([TEAM_A, TEAM_B], TEAM_A)
+  assert.equal(store.getState().openingBotChat, true)
+  assert.equal(paneSurfaceOf(store.getState()), null)
+  store.actions.selectSession('bot-a', { teamId: TEAM_A })
+  assert.deepEqual(paneSurfaceOf(store.getState()), chat('bot-a'))
+  assert.equal(store.getState().surfaceHistoryIndex, 0)
+
+  store.actions.selectSession(null, { draftSurface: 'flow' })
+  store.actions.retainTeams([TEAM_A, TEAM_B], TEAM_A)
+  assert.equal(store.getState().openingBotChat, false)
+  store.actions.switchTeam(TEAM_B)
+  assert.equal(store.getState().openingBotChat, true)
+  assert.equal(store.getState().teamScope?.teamId, TEAM_B)
+  store.actions.openMainPage(TEAM_B)
+  assert.equal(store.getState().openingBotChat, false)
+})
+
+test('explicit navigation wins before and during the initial chat lookup', () => {
+  for (const act of [
+    (store: ReturnType<typeof setup>) => store.actions.selectSession('linked'),
+    (store: ReturnType<typeof setup>) => store.actions.openMainPage(TEAM_A),
+    (store: ReturnType<typeof setup>) =>
+      store.actions.selectSession(null, { draftSurface: 'flow' }),
+  ]) {
+    for (const before of [true, false]) {
+      const store = setup()
+
+      if (before) act(store)
+      openChatsOnLaunch(store)
+      store.actions.retainTeams([TEAM_A], TEAM_A)
+      if (!before) act(store)
+      assert.equal(store.getState().openingBotChat, false)
+    }
+  }
 })

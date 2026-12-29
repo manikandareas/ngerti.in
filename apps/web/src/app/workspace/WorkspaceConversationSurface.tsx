@@ -1,7 +1,3 @@
-import { useAgentSessions } from '../../components/sidebar/agentSessions'
-import { readTask, taskMode, useWorkTarget, setWorkMode, workMode } from './code/workMode'
-import { t } from '../../i18n'
-import { toast } from '../../components/ui/toast'
 import { clsx } from 'clsx'
 import {
   Activity,
@@ -15,23 +11,29 @@ import {
   useRef,
   useState,
 } from 'react'
-import { usePaneId } from './WorkspacePaneContext'
+
+import { useAgentSessions } from '../../components/sidebar/agentSessions'
+import { toast } from '../../components/ui/toast'
+import { t } from '../../i18n'
 import { useRegisterPaneSession } from '../../lib/chatSummaryPanel'
+
+import { BotTaskMode } from './BotTaskMode'
+import { readTask, taskMode, useWorkTarget, setWorkMode, workMode } from './code/workMode'
 import {
   ConversationSidebarContext,
   ConversationSidebarMetaContext,
 } from './ConversationSidebarContext'
-import type { ReactNode } from 'react'
-import type { SidebarDetails } from './ConversationSidebarContext'
-
-import { BotTaskMode } from './BotTaskMode'
 import { ModeSlide } from './ModeSlide'
+import { OpeningBotChat } from './OpeningBotChat'
 import { WorkspaceDockPanels } from './WorkspaceDockPanels'
 import { WorkspaceMainPage } from './WorkspaceMainPage'
+import { usePaneId } from './WorkspacePaneContext'
 import { WorkspaceSessionPane } from './WorkspaceSessionPane'
 
+import type { SidebarDetails } from './ConversationSidebarContext'
 import type { WorkspaceController } from './useWorkspaceController'
 import type { UserInfo } from '../../types'
+import type { ReactNode } from 'react'
 
 const CodeWorkspace = lazy(() =>
   import('./code/CodeWorkspace').then((module) => ({ default: module.CodeWorkspace })),
@@ -57,8 +59,7 @@ export function WorkspaceConversationSurface({
     if (!teamId || ws.mainPageOpen || ws.selectedSessionId || !destination) return
     const saved = workMode(teamId, paneId)
 
-    if (destination === 'flow')
-      setWorkMode(teamId, paneId, { mode: 'flow', flow: null, page: undefined })
+    if (destination === 'flow') setWorkMode(teamId, paneId, { mode: 'flow', flow: null })
     else if (destination.startsWith('code:')) {
       const draftId = destination.slice('code:'.length)
 
@@ -68,6 +69,8 @@ export function WorkspaceConversationSurface({
   }, [destination, teamId, paneId, ws.selectedSessionId, ws.mainPageOpen])
   useRegisterPaneSession(paneId, ws.selectedSessionId)
   if (!teamId) return null
+  if (ws.openingBotChat)
+    return <OpeningBotChat teamId={teamId} paneId={paneId} store={ws.workspaceStore} />
 
   const code = target.mode === 'code'
   const flow = target.mode === 'flow'
@@ -112,18 +115,20 @@ function ModeCache({
   retain: boolean
   children: ReactNode
 }) {
-  const [warm, setWarm] = useState(false)
+  const [warm, setWarm] = useState(active && retain)
+
+  // Only the active view knows whether its draft or board should stay mounted.
+  if (active && warm !== retain) setWarm(retain)
+
   useEffect(() => {
-    if (active) {
-      setWarm(retain)
-      return
-    }
-    if (!warm) return
+    if (active || !warm) return
     const expiry = setTimeout(() => setWarm(false), 30_000)
+
     return () => clearTimeout(expiry)
-  }, [active, retain, warm])
+  }, [active, warm])
 
   if (!active && !warm) return null
+
   return (
     <Activity mode={active ? 'visible' : 'hidden'}>
       <ModeContent active={active}>{children}</ModeContent>
@@ -166,7 +171,7 @@ function FlowWorkspace({
 
     return () => setRegistered((current) => (current === details ? null : current))
   }, [])
-  const details = owner && registered && registered.owner === owner ? registered : null
+  const details = owner && registered?.owner === owner ? registered : null
   const detailsVisible = Boolean(details?.open && !ws.dockOpen)
   const visible = ws.dockOpen || detailsVisible
   const lastSidebar = useRef<{ owner: string | null; tool: boolean } | undefined>(undefined)

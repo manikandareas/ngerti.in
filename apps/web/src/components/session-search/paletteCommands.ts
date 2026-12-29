@@ -28,7 +28,7 @@ export type PaletteCommand = {
 }
 
 const ACTIONS: { id: PaletteAction; label: string; icon: ComponentType<{ size: number }> }[] = [
-  { id: 'new-chat', label: `${t('New Bot')} / ${t('New task')}`, icon: SquarePen },
+  { id: 'new-chat', label: t('New task'), icon: SquarePen },
   { id: 'toggle-sidebar', label: t('Toggle sidebar'), icon: PanelLeft },
   { id: 'open-settings', label: t('User settings'), icon: Settings },
   { id: 'open-team-settings', label: t('Team settings'), icon: Users },

@@ -45,8 +45,6 @@ export function WorkspacePageToolbar({
   const cornerPane = useWorkspacePane()?.cornerPane ?? false
   // In the dock this page sits right of the chat; only as the main page does it own the corner.
   const corner = mainPage && cornerPane
-  // Home is live and offers no dock toggle, so its header carries no page actions.
-  const home = activeTab?.active === 'team.home'
 
   if (!scope || (!corner && FULL_BLEED_PAGE_KEYS.has(activeTab?.active ?? ''))) return null
 
@@ -93,7 +91,6 @@ export function WorkspacePageToolbar({
           </>
         }
         onRefresh={onRefresh}
-        pageActions={!home}
         hasControls={toolbarHasControls}
         showFilter={showListControls}
         namespaces={showListControls && scope.kind === 'cluster' ? namespaces : undefined}

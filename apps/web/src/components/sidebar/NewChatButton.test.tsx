@@ -10,6 +10,7 @@ import { newPixelAvatarId } from '../../lib/botAvatars'
 import type { RuntimeInstance } from '../../types/runtime'
 import type { ReactNode } from 'react'
 
+let account: RuntimeInstance | undefined
 let runtime: RuntimeInstance | null = null
 const created: unknown[] = []
 const groups: unknown[][] = []
@@ -18,6 +19,8 @@ const introductions: string[] = []
 mock.module('../agent/panel/useNewConversationRuntime', () => ({
   useNewConversationRuntime: () => ({
     newConversationRuntime: runtime,
+    newConversationAgent: account,
+    newConversationOptions: account ? [account] : undefined,
     runtimeInstancesLoading: false,
     runtimeInstancesError: null,
   }),
@@ -168,6 +171,28 @@ test('connect before creating, preserving the name and avatar when returning to 
     assert.deepEqual(groups, [['team', true]])
     assert.deepEqual(opened, ['made-chat', 'made-group'])
     assert.deepEqual(introductions, ['made-bot'])
+    runtime = { ...runtime, id: 'local-pi', provider: 'pi', kind: 'local' }
+    account = {
+      ...runtime,
+      id: 'local-pi#key:team',
+      label: 'Team account',
+      chat: { privateComputer: true, keys: [] },
+      apiKeyOf: { connectionId: 'team', scope: 'org', runtimeId: runtime.id },
+    }
+    await pick('New Bot')
+    const next = container.querySelector('input')!
+
+    await act(() => {
+      Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')!.set!.call(
+        next,
+        'Second',
+      )
+      next.dispatchEvent(new dom.Event('input', { bubbles: true }))
+    })
+    await submit()
+    assert.equal(created.length, 2)
+    assert.equal((created[1] as { runtimeId: string }).runtimeId, 'local-pi')
+    assert.equal((created[1] as { providerConnectionId: string }).providerConnectionId, 'team')
   } finally {
     await act(() => root.unmount())
     await dom.happyDOM.close()

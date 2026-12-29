@@ -9,6 +9,7 @@ import { BoardSection } from './HomeBoard'
 import { EmptyHeader, Header } from './HomeHeader'
 import { InboxSection } from './HomeInbox'
 import { GoalsPanel, RoutinePanel } from './HomePanels'
+import { HomeWork } from './HomeWork'
 import { Loading } from './parts'
 
 import type { HomeProps } from './parts'
@@ -102,11 +103,11 @@ export function HomeView({ teamId, onOpenConversation, onOpenLink }: HomeProps) 
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto w-full max-w-[720px] space-y-12 px-6 py-14">
+      <div className="mx-auto w-full max-w-[720px] space-y-8 px-6 py-10">
         {sessions.data && bots.length === 0 ? (
           <EmptyHeader teamId={teamId} page={page} />
         ) : (
-          <Header bots={bots} teamId={teamId} />
+          <Header bots={bots} teamId={teamId} onOpenConversation={onOpenConversation} page={page} />
         )}
         <InboxSection
           teamId={teamId}
@@ -114,8 +115,9 @@ export function HomeView({ teamId, onOpenConversation, onOpenLink }: HomeProps) 
           onOpenLink={onOpenLink}
           page={page}
         />
+        <HomeWork sessions={sessions.data ?? []} onOpenConversation={onOpenConversation} />
         <BoardSection teamId={teamId} page={page} />
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-3 empty:hidden">
           <GoalsPanel teamId={teamId} onOpenConversation={onOpenConversation} />
           <RoutinePanel teamId={teamId} onOpenConversation={onOpenConversation} />
         </div>

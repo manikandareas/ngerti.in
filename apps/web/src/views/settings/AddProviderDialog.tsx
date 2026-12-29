@@ -7,7 +7,7 @@ import { toast } from '../../components/ui/toast'
 import { t } from '../../i18n'
 import { ADDABLE_PROVIDER_KINDS, PROVIDER_KIND_META } from '../../lib/providerPresentation'
 
-import { ModelRestrictions, ProviderMark } from './ProviderFields'
+import { ModelRestrictions, ProviderMark, ModelDiscovery } from './ProviderFields'
 import { Field } from './shared'
 import { inputClasses } from './styles'
 
@@ -32,8 +32,14 @@ export function AddProviderDialog({
 
   const meta = PROVIDER_KIND_META[provider]
 
+  const custom = provider === 'custom-openai'
+  const incomplete =
+    !apiKey.trim() ||
+    (custom && (!baseUrl.trim() || !allowedModels.split(',').some((v) => v.trim())))
+
   async function submit(e: React.SyntheticEvent) {
     e.preventDefault()
+    if (incomplete) return
     const trimmedLabel = label.trim() || meta.label
     const models = allowedModels
       .split(',')
@@ -76,7 +82,12 @@ export function AddProviderDialog({
           <Button variant="ghost" disabled={saving} onClick={onClose}>
             {t('Cancel')}
           </Button>
-          <Button className="min-h-10 grow" disabled={saving} type="submit" form="add-provider">
+          <Button
+            className="min-h-10 grow"
+            disabled={saving || incomplete}
+            type="submit"
+            form="add-provider"
+          >
             {saving ? t('Adding…') : t('Add API key')}
           </Button>
         </div>
@@ -99,7 +110,12 @@ export function AddProviderDialog({
                   className="ml-auto size-3.5 shrink-0 accent-current"
                   value={kind}
                   checked={provider === kind}
-                  onChange={() => setProvider(kind)}
+                  onChange={() => {
+                    setProvider(kind)
+                    setApiKey('')
+                    setAllowedModels('')
+                    setBaseUrl('')
+                  }}
                 />
               </label>
             ))}
@@ -142,6 +158,14 @@ export function AddProviderDialog({
           />
         </Field>
 
+        {custom && (
+          <ModelDiscovery
+            teamId={teamId}
+            baseUrl={baseUrl}
+            apiKey={apiKey}
+            onChange={setAllowedModels}
+          />
+        )}
         <ModelRestrictions provider={provider} value={allowedModels} onChange={setAllowedModels} />
       </form>
     </RuntimeModal>

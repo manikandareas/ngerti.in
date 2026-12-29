@@ -69,12 +69,12 @@ function ModelPickerControl({ failed, control }: { failed: boolean; control: Mod
   if (control.data?.status === 'unsupported') return null
 
   return (
-    <div className="pt-2">
-      <p className="text-sm font-medium">{t('Model')}</p>
+    <details className="pt-1">
+      <summary className="cursor-pointer text-[13px] text-secondary">{t('Model settings')}</summary>
       <div className="gb-field gb-picker">
         <ModelSelector hero disabled={false} control={control} />
       </div>
-    </div>
+    </details>
   )
 }
 

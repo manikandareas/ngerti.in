@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react'
 import { flushSync } from 'react-dom'
 
-import { workMode, setWorkMode } from './code/workMode'
 import { api } from '../../api'
 import { isConversationUnavailable } from '../../api/errors'
 import { useStableCallback } from '../../hooks/useStableCallback'
 
 import {
   applyPaneSurface,
-  openHomeOnLaunch,
+  openChatsOnLaunch,
   createWindowSurfaceReporter,
   restoredPaneBucketKeys,
   restoredPaneSeed,
@@ -37,9 +36,9 @@ type Args = {
 }
 
 /**
- * A relaunch reopens the window as it was left: its split panes, the focused
- * one, and what each pane showed with its dock. From then on every change is
- * reported to the main process, which saves it with the window.
+ * Relaunch into the primary pane's most recent Bot chat. Keep the split layout,
+ * focus and the other panes' saved sessions and docks. Report subsequent changes
+ * to the main process once every pane is ready.
  */
 export function useWindowRestore({
   layout,
@@ -92,7 +91,7 @@ export function useWindowRestore({
 
   useEffect(() => {
     let stopped = false
-    let stopHome = () => {}
+    let stopLaunch = () => {}
     // Only a conversation the backend says is gone or forbidden is skipped. An
     // outage at launch is retried, and nothing is saved until it is answered.
     const check = (id: string, pane: PaneSurface & { sessionId: string }) => {
@@ -156,86 +155,13 @@ export function useWindowRestore({
         }
         const primary = stores.get('primary')
 
-        if (primary)
-          stopHome = openHomeOnLaunch(primary, (teamId) => {
-            const last = workMode(teamId, 'primary')
-
-            if (last.mode === 'flow' && last.page) return false
-            const sessionId = last[last.mode]
-
-            if (!sessionId) {
-              if (
-                last.mode === 'code' &&
-                last.draftId &&
-                last.drafts.some((row) => row.id === last.draftId)
-              ) {
-                primary.actions.selectSession(null, {
-                  teamId,
-                  draftSurface: 'code:' + last.draftId,
-                })
-
-                return true
-              }
-
-              return false
-            }
-            const previous = primary.getState()
-            const restore = () => {
-              if (stopped || primary.getState().teamScope?.teamId !== teamId) return
-              const current = primary.getState()
-
-              if (
-                current.sessionId ||
-                current.mainPageOpen ||
-                current.newChatRequest !== previous.newChatRequest ||
-                workMode(teamId, 'primary') !== last
-              )
-                return
-              handle.unconfirmed.add('primary')
-              void api
-                .agentGetConversation(sessionId, teamId, { messages: 'omit', runtimeState: 'omit' })
-                .then((task) => {
-                  if (stopped) return
-                  const next = primary.getState()
-
-                  if (
-                    !next.sessionId &&
-                    !next.mainPageOpen &&
-                    next.teamScope?.teamId === teamId &&
-                    next.newChatRequest === previous.newChatRequest &&
-                    workMode(teamId, 'primary') === last
-                  )
-                    primary.actions.selectSession(sessionId, {
-                      teamId,
-                      readOnly: task.readOnly === true,
-                    })
-                })
-                .catch((error) => {
-                  if (stopped || workMode(teamId, 'primary') !== last) return
-                  if (!isConversationUnavailable(error)) {
-                    setTimeout(restore, RETRY_MS)
-
-                    return
-                  }
-                  setWorkMode(teamId, 'primary', { [last.mode]: null })
-                  if (last.mode === 'flow') openHomeOnLaunch(primary)
-                })
-                .finally(() => {
-                  handle.unconfirmed.delete('primary')
-                  if (!stopped) handle.bump()
-                })
-            }
-
-            restore()
-
-            return true
-          })
+        if (primary) stopLaunch = openChatsOnLaunch(primary)
         setRestored(true)
       })
 
     return () => {
       stopped = true
-      stopHome()
+      stopLaunch()
     }
   }, [closeGone, handle, seeds, setActiveId, setLayout, stores])
 

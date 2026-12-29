@@ -7,6 +7,7 @@ import { useChatSummaryOpen } from '../../lib/chatSummaryPanel'
 import { usesWorkspaceClient } from '../../workspace-client'
 import { useConversationRead } from '../agent/panel/useConversationRead'
 
+import { groupTitle } from './newGroup'
 import { useBotChatQuestions } from './useBotChatQuestions'
 import { useChannel } from './useChannel'
 import { useChannelBot } from './useChannelBot'
@@ -23,7 +24,8 @@ import type { ReactNode } from 'react'
 
 const EDITOR = '[contenteditable="true"]'
 
-const chatTitle = (chat?: AgentConversation) => (chat ? chat.title || t('New Group Chat') : '')
+const chatTitle = (chat?: AgentConversation) =>
+  chat?.group ? groupTitle(chat.title) : chat ? chat.title || t('New Group Chat') : ''
 
 /** Only the web client draws a group's summary. */
 const hasGroupSummary = (webClient: boolean, chat?: AgentConversation) =>

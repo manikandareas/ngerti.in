@@ -3,6 +3,8 @@
 import { Popover } from '@base-ui/react/popover'
 import { clsx } from 'clsx'
 import { X } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+
 import { ComputerUseConfirm } from '../../components/agent/ComputerUseConfirm'
 import { agentSessionUrl } from '../../components/agent/sessionUrl'
 import {
@@ -11,12 +13,14 @@ import {
   TitlebarDragSuspender,
 } from '../../components/agent/ShareCard'
 import { useSessionShare } from '../../components/agent/useSessionShare'
-import { Section } from './rows'
-import { iconButton } from './rows'
-import type { ChannelAgent } from '../../api'
+import { t } from '../../i18n'
+import { takeGroupInvite } from '../channels/newGroup'
 
-import { LinkRow, AccessRow, PersonRow } from './ShareRows'
 import { AddSection } from './AddSection'
+import { Section, iconButton } from './rows'
+import { LinkRow, AccessRow, PersonRow } from './ShareRows'
+
+import type { ChannelAgent } from '../../api'
 
 /** The titlebar's Share button and its card, in place of the production SessionParticipants. */
 export function SharePopover({
@@ -38,11 +42,17 @@ export function SharePopover({
 }) {
   const share = useSessionShare({ sessionId, teamId, currentUserId, canManage, channel })
   const chat = channel !== undefined
+  const trigger = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (chat && canManage && trigger.current && takeGroupInvite(sessionId)) trigger.current.click()
+  }, [chat, canManage, sessionId])
 
   return (
     <Popover.Root onOpenChange={share.onOpenChange}>
       <Popover.Trigger
-        title="Share with a teammate"
+        ref={trigger}
+        title={t('Share with a teammate')}
         className="ssr-share titlebar-no-drag flex h-7 flex-shrink-0 items-center gap-2 rounded-md px-1.5 text-[12px] font-medium text-secondary transition-colors hover:bg-state-hover hover:text-main data-[popup-open]:bg-state-selected data-[popup-open]:text-main"
       >
         <ShareButtonFace participants={share.everyone} compact={compact} />
@@ -63,7 +73,7 @@ export function SharePopover({
             {share.added ? (
               <AddedReceipt
                 added={share.added}
-                detail="They can view and reply"
+                detail={t('They can view and reply')}
                 undoing={share.pending === 'undo'}
                 onUndo={share.undo}
               />
@@ -72,16 +82,23 @@ export function SharePopover({
                 <header className="flex shrink-0 items-start gap-2 px-5 pt-4 pb-3">
                   <div className="min-w-0 flex-1">
                     <Popover.Title className="text-[15px] font-semibold text-main">
-                      Share
+                      {t('Share')}
                     </Popover.Title>
                     <p className="truncate text-[12px] text-tertiary">{title}</p>
                   </div>
-                  <Popover.Close aria-label="Close" className={clsx('-mr-1.5', iconButton)}>
+                  <Popover.Close aria-label={t('Close')} className={clsx('-mr-1.5', iconButton)}>
                     <X className="size-4" />
                   </Popover.Close>
                 </header>
                 <div className="ssr-stack flex min-h-0 flex-col overflow-y-auto pb-4">
-                  <section aria-label="Link" className="ssr-sec">
+                  {share.canPick ? (
+                    <AddSection share={share} chat={chat} />
+                  ) : (
+                    <p className="px-2.5 text-[12px] text-tertiary">
+                      {t('Only the owner can change who has access.')}
+                    </p>
+                  )}
+                  <section aria-label={t('Link')} className="ssr-sec">
                     <ul className="ssr-group">
                       <LinkRow url={agentSessionUrl(teamId, sessionId)} />
                       <AccessRow
@@ -94,7 +111,7 @@ export function SharePopover({
                   </section>
                   <Section
                     id="share-people"
-                    title={chat ? 'In this chat' : 'People'}
+                    title={chat ? t('In this chat') : t('People')}
                     count={share.everyone.length}
                   >
                     <ul>
@@ -109,13 +126,6 @@ export function SharePopover({
                       ))}
                     </ul>
                   </Section>
-                  {share.canPick ? (
-                    <AddSection share={share} chat={chat} />
-                  ) : (
-                    <p className="px-2.5 text-[12px] text-tertiary">
-                      Only the owner can change who has access.
-                    </p>
-                  )}
                 </div>
               </div>
             )}

@@ -17,12 +17,20 @@ import type {
 import type { ProviderConnectionView, UpdateProviderConnectionPatch } from '@/lib/agent/providers'
 import type { NgertiinTeamRole } from '@/lib/identity/types'
 
+function checkCustomProvider(baseUrl?: string | null, allowed?: string[]) {
+  if (!baseUrl) throw new AppError(400, 'provider_url_required', 'Enter the API base URL.')
+  if (!allowed?.length)
+    throw new AppError(400, 'provider_models_required', 'Enter at least one model ID.')
+}
+
 export async function handleCreateProvider(
   deps: ProviderRouteDependencies,
   actor: { teamId: string; userId: string; role: NgertiinTeamRole },
   input: CreateProviderInput,
 ): Promise<ProviderConnectionView> {
   assertCreateProviderAllowed(input, actor.role)
+  if (input.provider === 'custom-openai')
+    checkCustomProvider(input.baseUrl, input.limits?.allowedModels)
   const encryptedSecret = input.apiKey ? deps.encryptSecret(input.apiKey) : undefined
   let access: { everyone: boolean; userIds: string[]; managerIds: string[] } | undefined
 
@@ -99,6 +107,19 @@ export async function handleUpdateProvider(
 
   const encryptedSecret = input.apiKey ? deps.encryptSecret(input.apiKey) : undefined
   const patch = buildUpdatePatch(input, connection.status, encryptedSecret)
+
+  if (
+    connection.provider === 'custom-openai' &&
+    patch.baseUrl &&
+    patch.baseUrl !== connection.baseUrl &&
+    !encryptedSecret
+  )
+    throw new AppError(400, 'provider_key_required', 'Enter a new key when changing the URL.')
+  if (connection.provider === 'custom-openai' && (patch.status ?? connection.status) === 'ready')
+    checkCustomProvider(
+      patch.baseUrl === undefined ? connection.baseUrl : patch.baseUrl,
+      (patch.limits === undefined ? connection.limits : patch.limits)?.allowedModels,
+    )
   const updated = await deps.updateConnection(actor.teamId, connectionId, patch)
 
   if (!updated) throw new AppError(404, 'provider_not_found', 'Provider connection not found')

@@ -6,6 +6,7 @@ import { Tooltip } from '../../components/ui/tooltip'
 import { t } from '../../i18n'
 import {
   PROVIDER_KIND_META,
+  needsProviderSetup,
   providerBadgeLabel,
   providerBilledToLabel,
   providerShareSummary,
@@ -55,7 +56,9 @@ export function ProviderGroup({
       {providers.map((connection) => {
         const status = providerStatusMeta(connection.status)
         const limits = connection.limits
+        const missing = connection.status === 'ready' && needsProviderSetup(connection)
         const busy = busyId === connection.connectionId
+
         return (
           <div
             key={connection.connectionId}
@@ -76,12 +79,31 @@ export function ProviderGroup({
               </div>
             </div>
             <span className="flex items-center gap-1.5 text-xs">
-              <span className={clsx('size-1.5 shrink-0 rounded-full', dots[status.tone])} />
-              {status.label}
+              <span
+                className={clsx(
+                  'size-1.5 shrink-0 rounded-full',
+                  dots[missing ? 'pending' : status.tone],
+                )}
+              />
+              {missing
+                ? t('Setup needed')
+                : connection.status === 'ready'
+                  ? t('Configured')
+                  : status.label}
             </span>
             <div className="min-w-0 text-xs [overflow-wrap:anywhere]">
               <span className="text-tertiary @[720px]:hidden">{t('Models')} · </span>
-              {limits?.allowedModels?.length ? limits.allowedModels.join(', ') : t('All models')}
+              {missing ? (
+                <button
+                  type="button"
+                  disabled={!connection.canManage || busy}
+                  onClick={() => onEdit(connection)}
+                >
+                  {connection.baseUrl ? t('Add model IDs') : t('Review configuration')}
+                </button>
+              ) : (
+                limits?.allowedModels?.join(', ') || t('All models')
+              )}
               {limits?.maxMonthlySpendUsd ? (
                 <div>{t('Cap: ${amount}/mo', { amount: String(limits.maxMonthlySpendUsd) })}</div>
               ) : null}

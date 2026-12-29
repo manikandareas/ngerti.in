@@ -1,5 +1,3 @@
-import { emptyNavigation } from '../../../lib/appRoutes.ts'
-
 import {
   createWorkspaceState,
   selectCurrentBucket,
@@ -14,7 +12,7 @@ import type { PaneLayout, PaneSurface, WindowSurface } from '../../../api/window
 
 /** Nothing until the teams arrive: a surface reported before then would lose its team. */
 export function paneSurfaceOf(state: WorkspaceState): PaneSurface | null {
-  if (!state.teamsKnown) return null
+  if (!state.teamsKnown || state.openingBotChat) return null
   const mainPageTeam = selectMainPageTab(state)?.scope.teamId
 
   return {
@@ -72,36 +70,20 @@ export function applyPaneSurface(store: WorkspaceStore, saved: PaneSurface) {
   }
 }
 
-/**
- * A launch lands on Home once the teams are known, unless something (a deep
- * link, a click) already opened a chat or a page. Returns a stop for unmount.
- */
-export function openHomeOnLaunch(
-  store: WorkspaceStore,
-  restoreLast?: (teamId: string) => boolean,
-): () => void {
-  let started = false
+/** Only an untouched primary pane requests a default. A deep link or explicit draft wins. */
+export function openChatsOnLaunch(store: WorkspaceStore): () => void {
   const settle = () => {
     const state = store.getState()
     const teamId = state.teamScope?.teamId
 
-    if (!state.teamsKnown || !teamId) return false
-    if (started) return true
-    started = true
-    if (state.sessionId === null && !state.mainPageOpen && !restoreLast?.(teamId)) {
-      store.actions.openMainPage(teamId, (tab) => ({
-        ...tab,
-        ...emptyNavigation({ kind: 'team', teamId }, 'team.home'),
-      }))
-    }
-
-    return true
+    if (!state.teamsKnown || !teamId) return
+    stop()
+    if (!state.sessionId && !state.mainPageOpen && !state.newChatRequest && !state.draftSurface)
+      store.actions.openBotChat(teamId)
   }
+  const stop = store.subscribe(settle)
 
-  if (settle()) return () => {}
-  const stop = store.subscribe(() => {
-    if (settle()) stop()
-  })
+  settle()
 
   return stop
 }

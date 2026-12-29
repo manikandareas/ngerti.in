@@ -514,6 +514,7 @@
   "POST /teams/:teamId/leave": "member",
   "POST /teams/:teamId/migration/export": "admin",
   "POST /teams/:teamId/providers": "member",
+  "POST /teams/:teamId/providers/check-models": "member",
   "POST /teams/:teamId/runtime-desktop/:sessionId": "member",
   "POST /teams/:teamId/runtime-desktop/runtime/:runtimeId": "member",
   "POST /teams/:teamId/skills/github/install": "member",

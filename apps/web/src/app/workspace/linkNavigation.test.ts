@@ -45,3 +45,12 @@ test('a plain conversation link leads where its mention did', () => {
   assert.equal(target?.type, 'agent-session')
   assert.deepEqual(navigationForLink(new URL(CHAT)), target && navigationFromMentionTarget(target))
 })
+
+test('a workspace link and the former Home link both request the last Bot chat', () => {
+  for (const suffix of ['', '/', '/home', '/home?from=favorite']) {
+    const target = navigationForLink(new URL(`/teams/team-1${suffix}`, CHAT))
+
+    assert.equal(target?.scope.teamId, 'team-1')
+    assert.equal(target?.active, 'team.chats')
+  }
+})

@@ -1,3 +1,5 @@
+import { UsersRound } from 'lucide-react'
+
 import { AgentAvatar } from '../agent/AgentAvatar'
 import { ChatIcon } from '../channels/channelParts'
 
@@ -8,6 +10,7 @@ import type { AgentConversation } from '../../api'
 
 /** A chat's faces, or a session's Runtime; execution status lives in ChatRowStatus. */
 export function chatRowIcon(conversation: AgentConversation): Pick<Item, 'icon' | 'iconNode'> {
+  if (conversation.group) return { icon: UsersRound }
   // A chat wears its members' faces, never an agent's own.
   if (conversation.kind === 'channel')
     return {

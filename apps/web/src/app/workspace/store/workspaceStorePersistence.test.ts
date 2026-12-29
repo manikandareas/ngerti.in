@@ -82,6 +82,7 @@ test('a saved Marketplace screen can only restore in the main pane', () => {
   })
   const saved = { tabs: [{ navHistory: [page], navHistoryIndex: 0 }], activeIndex: 0 }
   const state = hydrateWorkspaceState({ s: saved, [MAIN_PAGE_BUCKET_KEY]: saved })
+
   assert.equal(state.buckets.s, undefined)
   assert.deepEqual(state.buckets[MAIN_PAGE_BUCKET_KEY].tabs[0].marketplace, page.marketplace)
 })
@@ -254,4 +255,11 @@ test('a targetless desktop in a tab’s history is dropped and the current page 
   assert.equal(restored.filter, 'box-device-1')
   assert.equal(restored.navHistory.length, 1)
   assert.equal(restored.navHistoryIndex, 0)
+})
+
+test('retired Home tabs do not become empty workspace pages', () => {
+  const page = emptyNavigation({ kind: 'team', teamId: TEAM }, 'team.home')
+  const saved = { tabs: [{ navHistory: [page], navHistoryIndex: 0 }], activeIndex: 0 }
+
+  assert.deepEqual(hydrateWorkspaceState({ s: saved, [MAIN_PAGE_BUCKET_KEY]: saved }).buckets, {})
 })

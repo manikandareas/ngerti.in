@@ -178,7 +178,7 @@ test('closing a tab falls back to its left neighbour and keeps the dock open', (
   assert.equal(bucket.dockOpen, true)
 })
 
-test('switchTeam leaves the open session’s dock alone and lands on a new chat', () => {
+test('switchTeam preserves the previous dock while selecting the new team’s Bot chat', () => {
   const { store, actions } = setup()
 
   actions.retainTeams([TEAM_A, TEAM_B], TEAM_A)

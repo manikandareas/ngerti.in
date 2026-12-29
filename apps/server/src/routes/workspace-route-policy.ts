@@ -96,7 +96,7 @@ export const routes: Record<string, RegExp[]> = {
     /^\/auth\/pairings$/,
     chatPermission,
     briefing,
-    new RegExp(`^${providers}$`),
+    new RegExp(`^${providers}(?:/check-models)?$`),
     new RegExp(
       `^${conversation}/project-workspace/pulls/(?:lookup|inspect|link|create|reconcile|settle)$`,
     ),

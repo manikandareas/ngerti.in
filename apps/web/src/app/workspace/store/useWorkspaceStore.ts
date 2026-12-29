@@ -42,6 +42,7 @@ export function useWorkspaceStore() {
     mountedTabIds: bucket.mountedTabIds,
     dockOpen: bucket.dockOpen,
     selectedSessionId: state.sessionId,
+    openingBotChat: state.openingBotChat,
     newChatRequest: state.newChatRequest,
     mainPageOpen: state.mainPageOpen,
     mainPageTab: selectMainPageTab(state),

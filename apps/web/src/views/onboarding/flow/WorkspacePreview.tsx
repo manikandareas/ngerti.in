@@ -1,18 +1,20 @@
-import { ArrowUp } from 'lucide-react'
+import { ArrowUp, Plus, Search } from 'lucide-react'
 import { memo, useLayoutEffect, useRef, useState } from 'react'
 
-import { AgentAvatar } from '../../../components/agent/AgentAvatar'
 import { Avatar } from '../../../components/Avatar'
 import { ChatIcon } from '../../../components/channels/channelParts'
 import { ModeTitle } from '../../../components/sidebar/ModeTitle'
 import { SidebarSectionList } from '../../../components/sidebar/sections-list'
+import {
+  SidebarMarketplace,
+  WorkspaceShortcuts,
+} from '../../../components/sidebar/WorkspaceShortcuts'
 import { t } from '../../../i18n'
 
 import type { Item, Section } from '../../../components/sidebar/types'
 import type { UserInfo } from '../../../types'
-import type { AgentProvider } from '../../../types/runtime'
 
-const noop = () => undefined
+const noop = () => {}
 // The window is drawn at the app's own size, then scaled whole to sit in its column.
 const WINDOW = { width: 720, height: 560 }
 const FILL = 0.76
@@ -26,29 +28,23 @@ const BOTS: Bot[] = [
     id: 'bot-vermeer',
     name: 'Vermeer',
     avatar: '01-vermeer-girl',
-    preview: 'Drafted this week’s launch notes',
+    preview: t('Drafted this week’s launch notes'),
     time: '9:41',
   },
   {
     id: 'bot-ada',
     name: 'Ada',
     avatar: '07-ada',
-    preview: 'Tests pass on main. Merging.',
+    preview: t('Tests pass on main. Merging.'),
     time: '9:12',
   },
   {
     id: 'bot-mona',
     name: 'Mona',
     avatar: '03-mona-lisa',
-    preview: 'Inbox is clear, 3 replies sent',
-    time: 'Mon',
+    preview: t('Inbox is clear, 3 replies sent'),
+    time: t('Mon'),
   },
-]
-
-const TASKS: [string, string, AgentProvider, Item['taskState']][] = [
-  ['task-pricing', 'Compare pricing pages', 'claude-code', 'working'],
-  ['task-onboarding', 'Fix onboarding copy', 'codex', 'idle'],
-  ['task-digest', 'Weekly metrics digest', 'claude-code', 'idle'],
 ]
 
 function botItem({ id, name, avatar, preview, time }: Bot): Item {
@@ -63,20 +59,7 @@ function botItem({ id, name, avatar, preview, time }: Bot): Item {
   }
 }
 
-const SECTIONS: Section[] = [
-  { title: 'Channels', items: BOTS.map(botItem) },
-  {
-    title: 'Tasks',
-    items: TASKS.map(([id, label, provider, taskState]) => ({
-      key: `agent-session:${id}`,
-      label,
-      task: true,
-      taskState,
-      enabled: true,
-      iconNode: <AgentAvatar agentId={id} provider={provider} face={false} sidebar />,
-    })),
-  },
-]
+const SECTIONS: Section[] = [{ items: BOTS.map(botItem) }]
 
 const PreviewRows = memo(function PreviewRows() {
   return (
@@ -87,10 +70,25 @@ const PreviewRows = memo(function PreviewRows() {
           <span key={color} className="size-3 rounded-full" style={{ background: color }} />
         ))}
       </div>
-      <ModeTitle mode="flow" attention={false} change={noop} create={noop} />
-      <nav className="workspace-flat-sidebar min-h-0 flex-1 overflow-hidden px-2 pb-2">
+      <ModeTitle
+        mode="flow"
+        attention={false}
+        change={noop}
+        newMenu={
+          <>
+            {[Search, Plus].map((Icon, i) => (
+              <span
+                key={i}
+                className="grid size-9 place-items-center rounded-full border border-line-control/80 bg-state-hover text-primary"
+              >
+                <Icon size={19} strokeWidth={1.75} />
+              </span>
+            ))}
+          </>
+        }
+      />
+      <nav className="min-h-0 flex-1 overflow-hidden px-2 pt-3">
         <SidebarSectionList
-          compactRows
           sections={SECTIONS}
           scope={{ kind: 'team', teamId: TEAM }}
           active={`agent-session:${BOTS[0].id}`}
@@ -99,7 +97,7 @@ const PreviewRows = memo(function PreviewRows() {
           archivingIds={new Set()}
           isGroupCollapsed={never}
           toggleGroup={noop}
-          favoriteMatch={noop}
+          favoriteMatch={() => undefined}
           canFavorite={never}
           toggleFavorite={noop}
           onItemMenu={noop}
@@ -112,7 +110,7 @@ const PreviewRows = memo(function PreviewRows() {
 
 /**
  * A still of the app the workspace will become, drawn from the real sidebar parts with
- * sample Bots and Tasks; only the footer's workspace name follows what is typed.
+ * sample Bots. The team badge follows the workspace name as it is typed.
  */
 export function WorkspacePreview({ name, user }: { name: string; user: UserInfo }) {
   const label = name.trim() || t('Workspace')
@@ -144,6 +142,7 @@ export function WorkspacePreview({ name, user }: { name: string; user: UserInfo 
         >
           <div className="flex w-[260px] flex-shrink-0 flex-col border-r border-line-control/60">
             <PreviewRows />
+            <WorkspaceShortcuts active="team.chats" onSelect={noop} inboxCount={0} />
             <div className="flex items-center gap-3 px-4 pb-4 pt-2">
               <span className="relative shrink-0">
                 <Avatar
@@ -158,12 +157,7 @@ export function WorkspacePreview({ name, user }: { name: string; user: UserInfo 
                   className="absolute -bottom-1 -right-1.5 rounded-[5px] ring-2 ring-surface-canvas"
                 />
               </span>
-              <span className="min-w-0 leading-tight">
-                <span className="block truncate text-[13.5px] font-medium text-main">{label}</span>
-                <span className="block truncate text-[11.5px] text-tertiary">
-                  {user.name || user.email}
-                </span>
-              </span>
+              <SidebarMarketplace active="team.chats" onSelect={noop} />
             </div>
           </div>
           {/* The open Bot's chat: its latest exchange over a waiting composer. */}
@@ -178,10 +172,10 @@ export function WorkspacePreview({ name, user }: { name: string; user: UserInfo 
             </div>
             <div className="flex-1 space-y-4 px-5 pt-4">
               <div className="ml-auto w-fit max-w-[80%] rounded-2xl bg-state-selected px-3.5 py-2 text-[13px] text-main">
-                Draft the launch notes from this week’s merged work
+                {t('Draft the launch notes from this week’s merged work')}
               </div>
               <div className="space-y-2 text-[13px] leading-relaxed text-secondary">
-                <p className="text-main">Done. Three highlights, one fix worth calling out:</p>
+                <p className="text-main">{t('Done. Here are three highlights and a fix.')}</p>
                 <div className="h-2 w-[86%] rounded-full bg-state-selected" />
                 <div className="h-2 w-[72%] rounded-full bg-state-selected" />
                 <div className="h-2 w-[64%] rounded-full bg-state-selected" />

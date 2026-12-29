@@ -1,14 +1,18 @@
 import { clsx } from 'clsx'
 import { Check, ChevronDown, Copy, Link2, Lock, Users } from 'lucide-react'
 import { useState } from 'react'
+
 import { PersonFace } from '../../components/agent/PersonFace'
 import { ParticipantMenu } from '../../components/agent/ShareAccess'
-import { useSessionShare } from '../../components/agent/useSessionShare'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../../components/ui/menu'
 import { toast } from '../../components/ui/toast'
-import { LiveDot, Row, chip } from './rows'
+import { t } from '../../i18n'
+
 import { presenceLabel } from './rowLabels'
+import { LiveDot, Row, chip } from './rows'
+
 import type { GeneralAccess } from '../../api'
+import type { useSessionShare } from '../../components/agent/useSessionShare'
 
 export type Share = ReturnType<typeof useSessionShare>
 type Person = Share['everyone'][number]
@@ -17,9 +21,13 @@ const quiet = 'px-1 text-[12px] text-tertiary hover:text-main disabled:opacity-5
 // The production card's choices (ShareAccess.tsx). A chat has no computer, so only it lets the
 // whole team reply.
 const ACCESS = [
-  { value: 'none', title: 'Only people invited', detail: 'Only you and the people you invite' },
-  { value: 'view', title: 'Everyone in the team', detail: 'Can view' },
-  { value: 'reply', title: 'Everyone in the team', detail: 'Can view and reply' },
+  {
+    value: 'none',
+    title: t('Only people invited'),
+    detail: t('Only you and the people you invite'),
+  },
+  { value: 'view', title: t('Everyone in the team'), detail: t('Can view') },
+  { value: 'reply', title: t('Everyone in the team'), detail: t('Can view and reply') },
 ] as const satisfies { value: GeneralAccess; title: string; detail: string }[]
 
 export function LinkRow({ url }: { url: string }) {
@@ -31,17 +39,17 @@ export function LinkRow({ url }: { url: string }) {
         setCopied(true)
         setTimeout(() => setCopied(false), 1200)
       })
-      .catch(() => toast.error('Could not copy the link'))
+      .catch(() => toast.error(t('Could not copy the link')))
 
   return (
     <Row
       icon={<Link2 />}
-      title="Chat link"
+      title={t('Chat link')}
       note={url.replace(/^https?:\/\//, '')}
       end={
         <button type="button" onClick={copy} className={clsx(chip, copied && 'text-success')}>
           {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? t('Copied') : t('Copy')}
         </button>
       }
     />
@@ -119,10 +127,11 @@ export function PersonRow({
   const human = !person.isOwner && !person.agent
   const busy = share.pending !== null
   const canReply = person.role !== 'view'
-  let note = canReply ? 'Can reply' : 'Can view'
+  let note = canReply ? t('Can reply') : t('Can view')
 
-  if (person.isOwner) note = 'Owner'
-  else if (person.agent) note = person.agent.presence ? presenceLabel(person.agent.presence) : 'Bot'
+  if (person.isOwner) note = t('Owner')
+  else if (person.agent)
+    note = person.agent.presence ? presenceLabel(person.agent.presence) : t('Bot')
   else if (canManage && !self) note = person.email
 
   return (
@@ -133,7 +142,7 @@ export function PersonRow({
           {person.agent?.presence && <LiveDot live={person.agent.presence.state !== 'offline'} />}
         </span>
       }
-      title={self ? `${person.name} (you)` : person.name}
+      title={self ? t('{name} (you)', { name: person.name }) : person.name}
       note={note}
       muted={person.deactivated}
       end={
@@ -145,7 +154,7 @@ export function PersonRow({
               onClick={() => share.remove(person)}
               className={quiet}
             >
-              Remove
+              {t('Remove')}
             </button>
           )}
           {human && canManage && !self && (
@@ -163,7 +172,7 @@ export function PersonRow({
               onClick={() => share.remove(person)}
               className={quiet}
             >
-              Leave
+              {t('Leave')}
             </button>
           )}
         </>

@@ -8,6 +8,7 @@ import { botAvatarBackgroundColor } from '../../lib/botAvatarBackgrounds'
 import { newPixelAvatarId } from '../../lib/botAvatars'
 import { Button } from '../ui/button'
 import { PX_CROWN } from '../ui/chatGlyphs'
+import { Menu, MenuTrigger, MenuContent, MenuItem } from '../ui/menu'
 import { PixelIcon } from '../ui/PixelIcon'
 import { Tooltip } from '../ui/tooltip'
 
@@ -237,14 +238,17 @@ export function BotIdentityFields({
       </div>
       <div className="sticky bottom-0 z-10 flex flex-wrap justify-end gap-2 bg-surface-sheet px-5 pt-4 pb-5">
         {onImport && (
-          <button
-            type="button"
-            onClick={onImport}
-            disabled={locked}
-            className="mr-auto text-left text-[12px] text-secondary hover:text-main disabled:opacity-50"
-          >
-            {t('Import from Grok Bot…')}
-          </button>
+          <Menu>
+            <MenuTrigger
+              disabled={locked}
+              className="mr-auto flex items-center gap-1 rounded-md px-2 text-[13px] text-secondary hover:bg-state-hover"
+            >
+              {t('More')} <ChevronDown className="size-3.5" />
+            </MenuTrigger>
+            <MenuContent>
+              <MenuItem onClick={onImport}>{t('Import from Grok Bot…')}</MenuItem>
+            </MenuContent>
+          </Menu>
         )}
         <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
           {t('Cancel')}

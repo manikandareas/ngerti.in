@@ -39,6 +39,27 @@ export function patchAdapter(source, helper) {
   })
   if (count !== 3) throw new Error('Expected exactly three Codex session config handoffs.')
 
+  // Bind to the installed ACP session, never to a prompt field or a process-wide default.
+  const sessionState = '      additionalDirectories: sessionMetadata.additionalDirectories,'
+  const sendPrompt = 'this.codexAcpClient.sendPrompt(\n          '
+  const runTurn = 'this.codexClient.runTurn({\n      threadId: request.sessionId,'
+  if (
+    patched.split(sessionState).length !== 3 ||
+    patched.split(sendPrompt + 'params,').length !== 2 ||
+    patched.split(runTurn).length !== 2
+  )
+    throw new Error('Expected Codex session and turn instruction handoffs')
+  const withInstructions = patched
+    .replaceAll(
+      sessionState,
+      `${sessionState}\n      ngertiinContext: ngertiinCodexRestoredContext(request),`,
+    )
+    .replace(
+      sendPrompt + 'params,',
+      `${sendPrompt}{ ...params, ngertiinContext: sessionState.ngertiinContext },`,
+    )
+    .replace(runTurn, `${runTurn}\n      additionalContext: request.ngertiinContext,`)
+
   const steering = readFileSync(new URL('./steering.mjs', import.meta.url), 'utf8').replace(
     'export async function',
     'async function',
@@ -52,7 +73,7 @@ export function patchAdapter(source, helper) {
   const initializeAnchor = '      authMethods: getCodexAuthMethods(_params.clientCapabilities)'
   if (patched.split(routeAnchor).length !== 2 || patched.split(initializeAnchor).length !== 2)
     throw new Error('Expected Codex steering route and capability handoffs')
-  const withSteering = patched
+  const withSteering = withInstructions
     .replace(
       routeAnchor,
       routeAnchor +

@@ -1,5 +1,40 @@
+import { createHash as ngertiinInstructionHash } from 'node:crypto'
 import { sanitizeShellEnv } from '../provider-slot.mjs'
 import { ngertiinSessionHomeEnv } from '../session-home.mjs'
+
+// Codex restores the original developer message from history. Its keyed application
+// context delivers changes as developer messages without rewriting the user's input.
+export function ngertiinCodexRestoredContext(request) {
+  const instructions = request._meta?.['ai.ngertiin/codex']?.developerInstructions
+  if (!request.sessionId || typeof instructions !== 'string') return
+
+  // The pinned Codex clips each entry at 4,000 UTF-8 bytes. Version the entire
+  // ordered set so a deletion or a partial edit also supersedes the previous set.
+  const text = `The following Ngertiin instructions replace all earlier Ngertiin instructions for this session.\n\n${instructions}`
+  const revision = ngertiinInstructionHash('sha256').update(text).digest('hex').slice(0, 16)
+  const parts = []
+  let value = ''
+  let bytes = 0
+
+  for (const [word] of text.matchAll(/\S{1,900}|\s{1,900}/gu)) {
+    const size = Buffer.byteLength(word)
+    if (bytes + size > 3600) {
+      parts.push(value)
+      value = ''
+      bytes = 0
+    }
+    value += word
+    bytes += size
+  }
+  parts.push(value)
+
+  return Object.fromEntries(
+    parts.map((part, index) => [
+      `ngertiin_${revision}_${String(index).padStart(4, '0')}`,
+      { kind: 'application', value: part },
+    ]),
+  )
+}
 
 // Applied to thread/start and thread/resume on every ACP new/load/resume.
 // Never change process.env: concurrent conversations have different principals.

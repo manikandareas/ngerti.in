@@ -1,4 +1,4 @@
-import { Plus, Upload } from 'lucide-react'
+import { Plus } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 
 import { t } from '../../i18n'
@@ -9,14 +9,12 @@ import type { CSSProperties, ReactNode } from 'react'
 
 export function BotStartIntro({
   onCreate,
-  onImport,
   visible = true,
   firstBot = false,
 }: {
   visible?: boolean
   firstBot?: boolean
   onCreate: () => void
-  onImport: () => void
 }) {
   const intro = useRef<HTMLElement>(null)
 
@@ -70,10 +68,6 @@ export function BotStartIntro({
           <Button onClick={onCreate}>
             <Plus className="size-4" strokeWidth={1.8} />
             {t('New Bot')}
-          </Button>
-          <Button variant="secondary" onClick={onImport}>
-            <Upload className="size-4" strokeWidth={1.8} />
-            {t('Import from Grok Bot')}
           </Button>
         </div>
       </Line>

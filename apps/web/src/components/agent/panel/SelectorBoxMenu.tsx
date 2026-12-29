@@ -18,20 +18,16 @@ import { AgentProviderIcon } from './icons'
 import {
   boxAgentName,
   diskMeterHint,
-  selectorMetrics,
   sharedBoxOwner,
   showSharedComputerDisclosure,
   signInChoices,
 } from './selectorBoxes'
-import { SelectorBoxMeters } from './SelectorBoxMeters'
 
-import type { SelectorBox, SelectorMetrics } from './selectorBoxes'
+import type { SelectorBox } from './selectorBoxes'
 import type { PickerFixes } from './usePickerFixes'
 import type { AgentDevice } from '../../../api/device-types'
 import type { AgentUpdate } from '../../../hooks/useAgentUpdates'
 import type { RuntimeInstance, RuntimeQuota } from '../../../types/runtime'
-
-export { SelectorBoxMeters } from './SelectorBoxMeters'
 
 /** A quiet extra line: whose a teammate's shared computer is, or which agents share a quota. */
 function QuietLine({ text }: { text: string | null }) {
@@ -132,20 +128,17 @@ function AgentRow({
 /** The providers listed inside one computer, shared between submenu and pinned-project flat modes. */
 function BoxProviderItems({
   group,
-  metrics,
   listed,
   signIn,
   rowProps,
 }: {
   group: SelectorBox
-  metrics: SelectorMetrics | null
   listed: RuntimeInstance[]
   signIn: RuntimeInstance[]
   rowProps: Omit<Parameters<typeof AgentRow>[0], 'instance'>
 }) {
   return (
     <>
-      {metrics && <p className="px-2.5 pb-1.5 text-[10px] text-tertiary">{metrics.capacity}</p>}
       {showSharedComputerDisclosure(group) && (
         <p className="px-2.5 py-2 text-[11px] leading-snug text-secondary">
           {SHARED_COMPUTER_PRIVACY} <SharedComputerLearnMore />
@@ -198,10 +191,9 @@ export function SelectorBoxMenu({
   flat?: boolean
 }) {
   const current = group.agents.some((agent) => agent.id === selectedId)
-  const metrics = metricsUnavailable ? null : selectorMetrics(group.device)
   const BoxIcon = group.device?.box || !group.agents[0]?.local ? Box : Laptop
   const sharedBy = sharedBoxOwner(group, fixes.viewer.members)
-  const diskHint = diskMeterHint(group, fixes.viewer.members)
+  const diskHint = metricsUnavailable ? null : diskMeterHint(group, fixes.viewer.members)
   const { listed, signIn } = signInChoices(group.agents, quotas, selectedId)
   const rowProps = {
     selectedId,
@@ -248,7 +240,7 @@ export function SelectorBoxMenu({
         <QuietLine
           text={sharedBy ?? (group.category !== group.label ? (group.category ?? null) : null)}
         />
-        {metrics && <SelectorBoxMeters metrics={metrics} diskHint={diskHint} />}
+        {diskHint && <QuietLine text={diskHint} />}
       </span>
     </span>
   )
@@ -257,13 +249,7 @@ export function SelectorBoxMenu({
     return (
       <div className="border-b border-line-control/70 pb-1 last:border-none">
         <div className="px-2.5 pb-1 pt-2 text-xs text-secondary">{heading}</div>
-        <BoxProviderItems
-          group={group}
-          metrics={metrics}
-          listed={listed}
-          signIn={signIn}
-          rowProps={rowProps}
-        />
+        <BoxProviderItems group={group} listed={listed} signIn={signIn} rowProps={rowProps} />
       </div>
     )
   }
@@ -275,13 +261,7 @@ export function SelectorBoxMenu({
       </MenuSubmenuTrigger>
       <MenuContent className="w-72">
         <p className="truncate px-2.5 pb-1 pt-2 text-xs font-medium">{group.label}</p>
-        <BoxProviderItems
-          group={group}
-          metrics={metrics}
-          listed={listed}
-          signIn={signIn}
-          rowProps={rowProps}
-        />
+        <BoxProviderItems group={group} listed={listed} signIn={signIn} rowProps={rowProps} />
       </MenuContent>
     </MenuSubmenu>
   )

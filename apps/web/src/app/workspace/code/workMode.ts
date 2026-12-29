@@ -21,7 +21,8 @@ type ModeState = {
   mode: WorkMode
   flow: string | null
   code: string | null
-  page?: string
+  /** Only direct Bot conversations update this pointer. */
+  lastBotChat?: string
   filter?: string
   grouped?: boolean
   draftNumber?: number
@@ -136,7 +137,7 @@ export function newWork(teamId: string | null | undefined, paneId: string) {
   const state = workMode(teamId, paneId)
 
   if (state.mode === 'code') newCodeDraft(teamId, paneId, state.filter)
-  else setWorkMode(teamId, paneId, { flow: null, page: undefined })
+  else setWorkMode(teamId, paneId, { flow: null })
 
   return draftSurface(teamId, paneId)
 }

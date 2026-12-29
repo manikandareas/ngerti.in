@@ -36,7 +36,14 @@ useDb({
   }),
 })
 beforeEach(() => {
-  bot = { sessionId: 'bot', userId: 'u', teamId: 't', avatar: '07-ada', botOnboarding: 'pending' }
+  bot = {
+    metadata: { locale: 'id' },
+    sessionId: 'bot',
+    userId: 'u',
+    teamId: 't',
+    avatar: '07-ada',
+    botOnboarding: 'pending',
+  }
   chat = {
     sessionId: 'chat',
     userId: 'u',
@@ -59,7 +66,8 @@ test('concurrent requests introduce the Bot once, in its own chat', async () => 
   expect(bot.botOnboarding).toBe('active')
   expect(calls[0]).toContain('channelId chat')
   expect(calls[0]).toContain('channel_post')
-  expect(calls[0]).toContain('one focused question')
+  expect(calls[0]).toContain('Do not ask setup questions')
+  expect(calls[0]).toContain('UI locale "id"')
 })
 test('ordinary existing Bots are never reintroduced', async () => {
   delete bot.botOnboarding

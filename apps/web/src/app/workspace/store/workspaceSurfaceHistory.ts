@@ -135,7 +135,7 @@ export function goToSurface(state: WorkspaceState, index: number): WorkspaceStat
 
   if (!entry || index === state.surfaceHistoryIndex) return state
   const { page, at: _at, ...surface } = entry
-  const next = { ...state, ...surface, surfaceHistoryIndex: index }
+  const next = { ...state, ...surface, surfaceHistoryIndex: index, openingBotChat: false }
 
   if (!page) return next
   const bucket = selectBucket(next, MAIN_PAGE_BUCKET_KEY)

@@ -127,7 +127,7 @@ function divertManagementPages(
     activeTabId: mainTab.id,
   }
 
-  return { ...next, buckets, mainPageOpen: true }
+  return { ...next, buckets, mainPageOpen: true, openingBotChat: false }
 }
 
 function changedKeys(prev: WorkspaceState, next: WorkspaceState): string[] {

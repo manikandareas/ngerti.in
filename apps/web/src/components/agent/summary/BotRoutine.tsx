@@ -3,23 +3,11 @@ import { ArrowUpRight, ChevronRight } from 'lucide-react'
 import { t } from '../../../i18n'
 import { PixelIcon } from '../../secondary-sidebar/PixelIcon'
 
-import { nextRunLabel, routineLabel } from './triggerLabels'
+import { nextRunLabel, routineLabel, routineTime, routineName } from './triggerLabels'
 
 import type { SummaryRoutinesModel } from './useSummaryRoutines'
 import type { AgentTrigger } from '../../../api/agent-trigger-types'
 import type { ReactNode } from 'react'
-
-function shortTime(value: string) {
-  const date = new Date(value)
-
-  return date.toLocaleString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    year: date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
-  })
-}
 
 export function BotRoutine({
   trigger,
@@ -70,8 +58,11 @@ export function BotRoutine({
           </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2">
-              <span className="truncate text-[13px] font-semibold text-main" title={trigger.name}>
-                {trigger.name}
+              <span
+                className="truncate text-[13px] font-semibold text-main"
+                title={routineName(trigger)}
+              >
+                {routineName(trigger)}
               </span>
               <ChevronRight
                 className={`size-3.5 shrink-0 text-tertiary group-hover:text-main ${open ? 'rotate-90' : ''}`}
@@ -82,7 +73,10 @@ export function BotRoutine({
               {open && showNext && next && (
                 <span className="text-tertiary">
                   {' '}
-                  · <time dateTime={next}>{t('Next {time}', { time: shortTime(next) })}</time>
+                  ·{' '}
+                  <time dateTime={next}>
+                    {t('Next {time}', { time: routineTime(trigger, next) })}
+                  </time>
                 </span>
               )}
             </span>
@@ -92,6 +86,13 @@ export function BotRoutine({
       </div>
       {open && (
         <div className="mx-4 grid min-w-0 gap-3 pb-3 pt-1 text-xs leading-5 text-main [overflow-wrap:anywhere]">
+          {proactive && (
+            <p className="text-secondary">
+              {t(
+                'Your Bot checks for updates and flags important changes. You can pause these checks here.',
+              )}
+            </p>
+          )}
           {showNext && !next && <p className="text-tertiary">{nextRunLabel(trigger)}</p>}
           <dl className="empty:hidden">
             {recipient && (
@@ -121,7 +122,7 @@ export function BotRoutine({
                 <span className="text-[11.5px] text-tertiary">
                   {t('No changes')} ·{' '}
                   <time className="tabular-nums" dateTime={quiet}>
-                    {shortTime(quiet)}
+                    {routineTime(trigger, quiet)}
                   </time>
                 </span>
               )}

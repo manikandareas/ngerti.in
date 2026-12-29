@@ -228,3 +228,10 @@ export function chatAccounts(instances: RuntimeInstance[], context: 'private' | 
     return { ...account, label: `${account.label} · ${hostLabel}` }
   })
 }
+
+export function needsProviderSetup(connection: ProviderConnection) {
+  return (
+    connection.provider === 'custom-openai' &&
+    (!connection.baseUrl || !connection.limits?.allowedModels?.length)
+  )
+}

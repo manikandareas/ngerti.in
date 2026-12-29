@@ -64,6 +64,11 @@ export function AddAgentChoices({
 }) {
   return (
     <div className="space-y-2">
+      <p className="mb-3 text-[13px] text-secondary">
+        {t(
+          'Your AI account provides the model. Choose a computer where your Bot can work, even when this chat is closed.',
+        )}
+      </p>
       {boxAvailable &&
         (cloudComputer ? (
           <Choice
@@ -115,7 +120,7 @@ export type Step = 'accounts' | 'choose' | 'local' | 'box'
 
 const TITLE: Record<Step, string> = {
   accounts: t('Connect account'),
-  choose: t('Add computer'),
+  choose: t('Where should your Bot work?'),
   local: t('This computer'),
   box: t('Rent a computer from Ngertiin'),
 }

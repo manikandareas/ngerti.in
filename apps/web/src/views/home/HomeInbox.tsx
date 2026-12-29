@@ -1,5 +1,4 @@
 import { useCloudInbox } from '../../api/cloud'
-import { DecisionTitle } from '../../components/agent/panel/DecisionTitle'
 import { botChatQuestion } from '../../components/channels/botChatQuestion'
 import { CloudInboxItem } from '../../components/cloud/CloudRoutines'
 import { toast } from '../../components/ui/toast'
@@ -17,8 +16,7 @@ import { replyInInbox } from '../inbox/useInbox'
 import { useInboxQuestions } from '../inbox/useInboxQuestions'
 import { WebsiteCard } from '../website/WebsiteCard'
 
-import { Ghost, Loading, Pill, SectionHead } from './parts'
-import { PIXEL_ART } from './pixelArt'
+import { Loading, SectionHead } from './parts'
 
 import type { HomeProps, OpenPage } from './parts'
 import type { InboxQuestion } from '../inbox/inboxItems'
@@ -67,10 +65,12 @@ export function InboxSection({
     )
   }
 
+  if (!open && !paused) return null
+
   return (
     <section>
       <SectionHead
-        title={t('Inbox · only you can decide')}
+        title={t('Needs your input')}
         hint={
           <>
             {digits > 0 && (
@@ -157,45 +157,11 @@ function InboxContent({
   }
   if (paused) return <CloudInboxItem item={paused} onOpen={onOpenConversation} />
 
-  return (
-    <Ghost art={PIXEL_ART.inbox} note={t('Nothing needs you yet')}>
-      <SampleDecision />
-    </Ghost>
-  )
+  return null
 }
 
-/** How many of its options 1–9 choose: none for words, a form or a connection. */
 function digitsOf(request: InboxQuestion['request']) {
   const { part, typed } = botChatQuestion(request)
 
   return Math.min(pageChoice(part.input, typed)?.keyOptions?.length ?? 0, 9)
-}
-
-function ignoreSampleAction() {
-  // SampleDecision renders inside an inert Ghost preview and does not accept interaction.
-}
-
-/** What a question looks like, behind an empty Inbox. */
-function SampleDecision() {
-  return (
-    <div className="chat-ask decision-folder decision-home">
-      <DecisionTitle>{t('Allow this Bot to push its branch?')}</DecisionTitle>
-      <div className="mt-2">
-        <p className="text-[13.5px] text-secondary">
-          {t(
-            'Tests pass in the worktree. Pushing writes to GitHub with your credentials, so it waits for you.',
-          )}
-        </p>
-        <div className="mt-3 rounded-xl bg-surface-sunken px-4 py-3 font-mono text-[13px] text-primary">
-          git push -u origin feature
-        </div>
-        <div className="mt-3 flex justify-end gap-2">
-          <Pill onClick={ignoreSampleAction}>{t('Deny')}</Pill>
-          <Pill primary onClick={ignoreSampleAction}>
-            {t('Allow once')}
-          </Pill>
-        </div>
-      </div>
-    </div>
-  )
 }

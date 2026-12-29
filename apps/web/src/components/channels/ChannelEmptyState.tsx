@@ -1,3 +1,5 @@
+import { UsersRound } from 'lucide-react'
+
 import { t } from '../../i18n'
 
 import { ChatIcon } from './channelParts'
@@ -44,7 +46,11 @@ export function ChannelEmptyState({
 
   return (
     <div className="flex flex-col items-center gap-3 py-10 text-center">
-      <ChatIcon faces={faces} title={title} size={64} />
+      {bot ? (
+        <ChatIcon faces={faces} title={title} size={64} />
+      ) : (
+        <UsersRound className="size-9 text-tertiary" />
+      )}
       <div className="text-lg font-semibold leading-snug text-main">{title}</div>
       {bot ? (
         <div className="max-w-[480px] space-y-3 text-[13px] leading-relaxed text-secondary">
@@ -68,13 +74,18 @@ export function ChannelEmptyState({
       ) : (
         <div className="max-w-[560px] text-[13px] leading-relaxed text-secondary">
           {t(
-            'Everyone here sees each message and decides for themselves whether to reply, as in any group chat.',
+            'Everyone in this group can read your messages. Use Share to add members. Mention one Bot with @ to choose who replies.',
           )}
         </div>
       )}
       {!bot && faces && faces.length > 0 && (
         <div className="flex flex-wrap justify-center gap-2 text-[12px] text-tertiary">
-          {faces.map((face) => <span key={face.id} className="flex items-center gap-1"><ChatIcon faces={[face]} title={face.name} size={16} />{face.name}</span>)}
+          {faces.map((face) => (
+            <span key={face.id} className="flex items-center gap-1">
+              <ChatIcon faces={[face]} title={face.name} size={16} />
+              {face.name}
+            </span>
+          ))}
         </div>
       )}
       {banner && <div className="w-full max-w-[480px] pt-1">{banner}</div>}

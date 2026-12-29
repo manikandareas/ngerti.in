@@ -1,5 +1,7 @@
 import { clsx } from 'clsx'
 
+import { queryClient } from '../../lib/query/client'
+import { queryKeys } from '../../lib/query/keys'
 import { SessionParticipants } from '../agent/SessionParticipants'
 import { ChatSummaryToggle } from '../agent/summary/ChatSummaryToggle'
 
@@ -25,7 +27,10 @@ function ChannelParticipants({ channelPane }: { channelPane: ChannelPaneModel })
           ? {
               agents,
               ownerId: detail.owner?.id ?? (detail.isOwner ? user.id : ''),
-              onAgentsChange: refresh,
+              onAgentsChange: () => {
+                refresh()
+                void queryClient.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
+              },
             }
           : undefined
       }
@@ -74,7 +79,7 @@ export function ChannelTitlebar({ channelPane }: { channelPane: ChannelPaneModel
           onOpenLink={onOpenNgertiinLink}
         />
       </div>
-      {/* A Bot's 1:1 chat stays the two of you; a group chat starts from "+" on Bots. */}
+      {/* A Bot's 1:1 chat stays the two of you; a group chat starts from New. */}
       {!bot && <ChannelParticipants channelPane={channelPane} />}
       {(groupSummary || (sidebar && bot)) && (
         <ChatSummaryToggle

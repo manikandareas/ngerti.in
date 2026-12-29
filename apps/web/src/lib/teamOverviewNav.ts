@@ -7,7 +7,6 @@ import {
   Columns3,
   Store,
   Globe,
-  House,
   Monitor,
   Sparkles,
 } from 'lucide-react'
@@ -59,16 +58,8 @@ const LEGACY_INBOX_NAV_ITEM: TeamOverviewNavItem = {
   icon: Inbox,
 }
 
-/** The landing page: what waits on the viewer across Inbox, Board, Goals and Routines. */
-export const HOME_NAV_ITEM: TeamOverviewNavItem = {
-  key: 'team.home',
-  label: t('Home'),
-  icon: House,
-}
-
 const MAIN_PANE_NAV_ITEMS = [
   CONNECTORS_NAV_ITEM,
-  HOME_NAV_ITEM,
   ARCHIVED_CHATS_NAV_ITEM,
   LEGACY_INBOX_NAV_ITEM,
   { key: 'team.board', label: t('Board'), icon: Columns3 },
@@ -99,6 +90,7 @@ const TEAM_OVERVIEW_KEY_ALIASES: Record<string, string> = {
 /** A renamed page's key as stored by an older build (saved tabs, favorites),
  *  mapped to its current key. */
 const RENAMED_TEAM_NAV_KEYS: Record<string, string> = {
+  'team.home': 'team.chats',
   'team.calendar': 'team.schedule',
   'team.cost-management': 'team.dashboards',
   'team.linear-issue': 'team.linear',

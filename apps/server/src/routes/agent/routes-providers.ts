@@ -1,5 +1,7 @@
 import { Hono } from 'hono'
+import { z } from 'zod'
 
+import { readBoundedBody } from '@/lib/agent/inbound-files'
 import {
   defaultProviderAccessDeps,
   insertProviderConnection,
@@ -15,6 +17,7 @@ import {
 import { encryptDatabaseCredential } from '@/lib/database-credentials'
 import { AppError } from '@/lib/errors'
 import { getTeamMembers } from '@/lib/identity'
+import { pinnedFetch } from '@/lib/net/safe-outbound'
 import { zv } from '@/lib/validate'
 
 import {
@@ -23,6 +26,7 @@ import {
   handleUpdateProvider,
 } from './routes-providers-handlers'
 import {
+  baseUrlSchema,
   accessSchema,
   auditQuerySchema,
   connectionParamSchema,
@@ -62,6 +66,61 @@ const defaultDependencies: ProviderRouteDependencies = {
  */
 export function createProviderRoutes(deps: ProviderRouteDependencies = defaultDependencies) {
   const routes = new Hono<{ Variables: TeamAuthVariables }>()
+
+  // Check only the endpoint and key entered together in this form. Never forward a stored secret.
+  routes.post(
+    '/check-models',
+    zv(
+      'json',
+      z
+        .object({
+          baseUrl: baseUrlSchema,
+          apiKey: z.string().trim().min(1).max(4096),
+        })
+        .strict(),
+    ),
+    async (c) => {
+      if (c.get('teamRole') !== 'ADMINISTRATOR')
+        throw new AppError(403, 'admin_required', 'Only team administrators can check a provider.')
+      const { baseUrl, apiKey } = c.req.valid('json')
+      const url = new URL(baseUrl)
+
+      if (url.protocol !== 'https:' || url.search || url.hash)
+        throw new AppError(400, 'invalid_request', 'Enter an HTTPS API base URL.')
+      let path = url.pathname
+
+      while (path.endsWith('/')) path = path.slice(0, -1)
+      url.pathname = `${path}/models`
+      try {
+        const response = await pinnedFetch(url.href, {
+          headers: { authorization: `Bearer ${apiKey}` },
+          signal: AbortSignal.timeout(8000),
+        })
+
+        if (!response.ok) {
+          await response.body?.cancel()
+          throw new Error('Catalog unavailable')
+        }
+        const bytes = await readBoundedBody(response, 2 * 1024 * 1024)
+
+        if (!bytes) throw new Error('No catalog')
+        const { data } = z
+          .object({ data: z.array(z.object({ id: z.string() })) })
+          .parse(JSON.parse(new TextDecoder().decode(bytes)))
+        const models = [
+          ...new Set(data.map((item) => item.id).filter((id) => /^[^,\s]{1,200}$/u.test(id))),
+        ].slice(0, 1000)
+
+        return c.json({ models })
+      } catch {
+        throw new AppError(
+          502,
+          'model_catalog_unavailable',
+          'Could not list models. Check the connection or enter the model ID manually.',
+        )
+      }
+    },
+  )
 
   routes.get('/', async (c) => {
     const visible = await listVisibleProviderConnections(

@@ -70,9 +70,11 @@ function selectSession(
 
   const mainPageOpen = action.keepMainPage === true && state.mainPageOpen
 
+  const openingBotChat = Boolean(action.openingBotChat)
   const newChatRequest = action.resetHomeScroll ? state.newChatRequest + 1 : state.newChatRequest
 
   if (
+    openingBotChat === state.openingBotChat &&
     newChatRequest === state.newChatRequest &&
     action.sessionId === state.sessionId &&
     action.readOnly === state.sessionReadOnly &&
@@ -86,6 +88,7 @@ function selectSession(
     ...state,
     sessionId: action.sessionId,
     draftSurface: action.sessionId ? undefined : action.draftSurface,
+    openingBotChat,
     newChatRequest,
     sessionReadOnly: action.readOnly,
     teamScope,
@@ -113,7 +116,7 @@ function openMainPage(
     return updater && opened.activeTabId ? updateTabIn(opened, opened.activeTabId, updater) : opened
   })
 
-  return next.mainPageOpen ? next : { ...next, mainPageOpen: true }
+  return next.mainPageOpen ? next : { ...next, mainPageOpen: true, openingBotChat: false }
 }
 
 function retainTeams(
@@ -189,7 +192,9 @@ function applyTabAction(
         openTabIn(bucket, action.tab, action.options),
       )
     case 'activateTab':
-      return writeBucket(state, action.sessionKey, (b) => activateTabIn(b, action.tabId, action.openDock))
+      return writeBucket(state, action.sessionKey, (b) =>
+        activateTabIn(b, action.tabId, action.openDock),
+      )
     case 'mountTab':
       return writeBucket(state, action.sessionKey, (bucket) => mountTabIn(bucket, action.tabId))
     case 'openTeamTab':
@@ -254,7 +259,7 @@ function applyAction(
         activeTabId: tab.id,
       }))
 
-      return { ...next, teamScope: teamScopeOf(action.teamId) }
+      return { ...next, teamScope: teamScopeOf(action.teamId), openingBotChat: true }
     }
     case 'retainTeams':
       return retainTeams(state, action.teamIds, action.preferredTeamId)

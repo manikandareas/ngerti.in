@@ -1,3 +1,4 @@
+import { UsersRound } from 'lucide-react'
 import { useRef } from 'react'
 
 import { useConversationSidebarMeta } from '../../app/workspace/ConversationSidebarContext'
@@ -79,7 +80,11 @@ export function ChannelHeading({
 
   return (
     <>
-      <ChatHeaderIcon faces={chat?.faces} title={title} loading={!chat} />
+      {chat?.group ? (
+        <UsersRound className="size-4 shrink-0" />
+      ) : (
+        <ChatHeaderIcon faces={chat?.faces} title={title} loading={!chat} />
+      )}
       <span className="min-w-0 truncate text-main">{title}</span>
     </>
   )
@@ -163,8 +168,7 @@ export function BotDetailsPanel({
           onOpenTask={onOpenTask}
           canOpenDesktop={
             !sidebarOwner &&
-            sessionDesktopsOf(teamId, { runtimeState: botState, foreign: !owned }).canOpen ===
-              true
+            sessionDesktopsOf(teamId, { runtimeState: botState, foreign: !owned }).canOpen === true
           }
           onEdited={onEdited}
         />

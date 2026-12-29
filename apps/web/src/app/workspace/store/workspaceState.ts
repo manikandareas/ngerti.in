@@ -23,6 +23,8 @@ export type WorkspaceState = {
   draftSurface?: string
   /** A management page takes the chat's place; its tab lives in the main-page bucket. */
   mainPageOpen: boolean
+  /** The user requested their Bot conversations. Resolve once the team's list arrives. */
+  openingBotChat: boolean
   /** Runtime-only signal for repeated explicit New chat navigation. */
   newChatRequest: number
   sessionReadOnly: boolean
@@ -177,6 +179,7 @@ export function createWorkspaceState(
 
   return {
     ...surface,
+    openingBotChat: false,
     newChatRequest: 0,
     teamsKnown: false,
     buckets,

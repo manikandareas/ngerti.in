@@ -1,4 +1,8 @@
-import { attentionInputRequests, botIsOnboarding } from '../../lib/agentInputRequests.ts'
+import {
+  attentionInputRequests,
+  botIsOnboarding,
+  openInputRequests,
+} from '../../lib/agentInputRequests.ts'
 import { chatRowIndicator, runtimeTurnActive } from '../../lib/runtimeExecution.ts'
 import { subAgentState } from '../../lib/subAgentState.ts'
 
@@ -33,6 +37,8 @@ export function activityOf(bot: Run | undefined, kids: Run[]): Activity {
   if (
     bot &&
     botIsOnboarding(bot.conversation) &&
+    (bot.conversation.botOnboarding === 'pending' ||
+      openInputRequests(bot.conversation).length > 0) &&
     chatRowIndicator(bot.runtimeState, false) !== 'error'
   )
     return { kind: 'onboarding' }

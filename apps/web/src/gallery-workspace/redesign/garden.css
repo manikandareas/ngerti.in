@@ -1,0 +1,107 @@
+.garden-key {
+  --key-surface: rgb(var(--color-surface-raised));
+  --key-rim: rgb(var(--color-line-control));
+  --key-shadow: rgba(var(--color-text-onattention), 0.08);
+  color: rgb(var(--color-text-primary));
+  background: var(--key-surface);
+  border: 1px solid var(--key-rim);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 1px 1px var(--key-shadow),
+    0 3px 6px -3px var(--key-shadow);
+}
+
+.garden[data-garden='e'] .garden-key:first-child {
+  --key-tint: rgb(var(--color-avatar-sky));
+  --key-ink: #326ea5;
+}
+
+.garden[data-garden='e'] .garden-key:nth-child(2) {
+  --key-tint: rgb(var(--color-avatar-lilac));
+  --key-ink: #7554b5;
+}
+
+.garden[data-garden='e'] .garden-key:last-child {
+  --key-tint: rgb(var(--color-avatar-peach));
+  --key-ink: #ae532d;
+}
+
+.garden[data-garden='e'] .garden-key {
+  --key-surface: color-mix(in srgb, var(--key-tint) 13%, rgb(var(--color-surface-raised)));
+  --key-rim: color-mix(in srgb, var(--key-ink) 18%, var(--key-surface));
+  color: var(--key-tint);
+}
+
+html.light .garden[data-garden='e'] .garden-key {
+  --key-surface: color-mix(in srgb, var(--key-tint) 46%, rgb(var(--color-surface-raised)));
+  color: var(--key-ink);
+}
+
+.garden:is([data-garden='c'], [data-garden='f']) .garden-key {
+  --key-rim: color-mix(in srgb, rgb(var(--color-line-control)) 91%, rgb(var(--color-text-primary)));
+  border-bottom-width: 2px;
+  box-shadow:
+    inset 0 -2px 0 var(--key-shadow),
+    0 2px 2px -1px var(--key-shadow),
+    0 4px 8px -4px var(--key-shadow);
+}
+
+.garden[data-garden='c'] .garden-key {
+  --key-surface: color-mix(
+    in srgb,
+    rgb(var(--color-avatar-sand)) 14%,
+    rgb(var(--color-surface-raised))
+  );
+  --key-rim: color-mix(in srgb, rgb(var(--color-avatar-peach)) 36%, rgb(var(--color-line-control)));
+}
+
+.garden-key:is(:hover, :focus-visible) {
+  border-color: rgb(var(--color-line-active));
+}
+
+.garden-key:focus-visible {
+  outline: 2px solid rgb(var(--color-line-focus));
+  outline-offset: 2px;
+}
+
+.garden-key:active {
+  box-shadow: inset 0 2px 3px var(--key-shadow);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .garden-key {
+    transition: border-color var(--duration-quick);
+  }
+
+  .garden-key svg {
+    transition: translate var(--duration-quick) var(--ease-smooth-out);
+  }
+
+  .garden-key:is(:hover, :focus-visible) svg {
+    translate: 0 -1px;
+  }
+
+  .garden-key:active svg {
+    translate: 0 1px;
+  }
+
+  .garden[data-garden='f'] {
+    --garden-step: 48px;
+  }
+
+  .garden[data-garden='b'] {
+    --garden-step: 44px;
+  }
+
+  .garden-mascot {
+    transition: translate var(--duration-fast) steps(5);
+  }
+
+  .garden:has(.garden-key:first-child:is(:hover, :focus-visible)) .garden-mascot {
+    translate: calc(-1 * var(--garden-step, 0px)) 0;
+  }
+
+  .garden:has(.garden-key:last-child:is(:hover, :focus-visible)) .garden-mascot {
+    translate: var(--garden-step, 0px) 0;
+  }
+}

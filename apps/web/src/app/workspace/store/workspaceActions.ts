@@ -26,6 +26,7 @@ export type WorkspaceAction =
       sessionId: string | null
       readOnly: boolean
       teamId?: string
+      openingBotChat?: boolean
       keepMainPage?: boolean
       resetHomeScroll?: boolean
       draftSurface?: string

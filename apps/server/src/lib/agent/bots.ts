@@ -23,6 +23,7 @@ export type NewBot = {
   avatar?: BotAvatar
   background?: BotAvatarBackground
   agentRuntime?: NonNullable<AgentConversation['agentRuntime']>
+  providerConnectionId?: string
   runtimeId?: string
   runtimeLabel?: string
   /** IANA zone for the proactive check-in's active hours; UTC when absent. */
@@ -67,6 +68,7 @@ export async function createBot(
       ...(instructions !== undefined ? { instructions } : {}),
       ...(bot.onboarding ? { botOnboarding: 'pending' as const } : {}),
       ...(bot.locale ? { locale: bot.locale } : {}),
+      ...(bot.providerConnectionId ? { providerConnectionId: bot.providerConnectionId } : {}),
       ...(agentRuntime ? { agentRuntime } : {}),
       ...(runtimeId ? { runtimeId, ...(runtimeLabel ? { runtimeLabel } : {}) } : {}),
     },

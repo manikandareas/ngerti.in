@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Check, CircleAlert, Loader2, Target } from 'lucide-react'
+import { Check, CircleAlert, Target } from 'lucide-react'
 import { useEffect, useState } from 'react'
 
 import { t } from '../../../i18n'
@@ -111,30 +111,17 @@ export function ChatSummaryGoals({
       }
     : undefined
 
-  if (isError || !data?.goals.length) {
-    if (!groupAgents && !bot) return null
-
+  if (!isError && !data?.goals.length) return null
+  if (isError || !data)
     return (
       <BotSection title={t('Goals')} disclosure={disclosure}>
-        {isError ? (
-          <Empty compact icon={<CircleAlert />} title={t('Could not load Goals')}>
-            <Button size="sm" variant="ghost" onClick={() => void refetch()}>
-              {t('Retry')}
-            </Button>
-          </Empty>
-        ) : data ? (
-          <Empty
-            compact
-            icon={<Target />}
-            title={t('No Goals yet')}
-            note={t('Ask a Bot here to work toward a goal.')}
-          />
-        ) : (
-          <Empty compact icon={<Loader2 className="animate-spin" />} title={t('Loading…')} />
-        )}
+        <Empty compact icon={<CircleAlert />} title={t('Could not load Goals')}>
+          <Button size="sm" variant="ghost" onClick={() => void refetch()}>
+            {t('Retry')}
+          </Button>
+        </Empty>
       </BotSection>
     )
-  }
 
   return (
     <BotSection title={t('Goals')} disclosure={disclosure}>

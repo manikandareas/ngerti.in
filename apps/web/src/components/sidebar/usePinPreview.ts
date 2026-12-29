@@ -7,7 +7,6 @@ import type { Item } from './types'
 
 export function usePinPreview(pins: Item[], place: (item: Item, before: Item | null) => void) {
   const [zone, setZone] = useState<HTMLDivElement | null>(null)
-  const [columns, setColumns] = useState(1)
   const [cellWidth, setCellWidth] = useState(68)
 
   usePinReflow(zone)
@@ -21,9 +20,11 @@ export function usePinPreview(pins: Item[], place: (item: Item, before: Item | n
     const measure = () => {
       const capacity = pinGridColumns(element.clientWidth)
 
-      setColumns(capacity)
       setCellWidth(
-        Math.min(96, Math.max(68, (element.clientWidth - 8 - (capacity - 1) * 4) / capacity)),
+        Math.min(
+          96,
+          Math.max(68, Math.floor((element.clientWidth - 8 - (capacity - 1) * 4) / capacity)),
+        ),
       )
     }
     const observer = new ResizeObserver(measure)
@@ -69,5 +70,5 @@ export function usePinPreview(pins: Item[], place: (item: Item, before: Item | n
     place(item, pins.find((pin) => pin.key === before) ?? null)
   }
 
-  return { zone: setZone, columns, cellWidth, preview, move, commit, reset }
+  return { zone: setZone, cellWidth, preview, move, commit, reset }
 }

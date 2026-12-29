@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { botOfChannel, chooseBotChat, openBotChats, readBotChats } from './botChats.ts'
+import {
+  botOfChannel,
+  chooseBotChat,
+  openBotChats,
+  readBotChats,
+  recentBotChat,
+} from './botChats.ts'
 
 import type { AgentConversation, AgentConversationsPage } from '../../api/agent-types.ts'
 
@@ -77,4 +83,31 @@ test("a group chat with only one Bot in it is not that Bot's chat", () => {
 
   assert.equal(botOfChannel(dm), 'bot')
   assert.equal(botOfChannel({ ...dm, group: true }), undefined)
+})
+
+test('launch prefers the last Bot chat over a different Bot with newer activity', () => {
+  const latest = chat('active', 'a', '2026-11-02T00:00:00Z')
+  const last = chat('remembered', 'b', '2026-11-01T00:00:00Z')
+  const rows = [latest, last]
+
+  assert.equal(recentBotChat(rows, 'team', last.sessionId), last)
+  assert.equal(recentBotChat(rows, 'team', null), latest)
+  assert.equal(recentBotChat(rows, 'team', 'gone'), latest)
+})
+
+test('launch skips groups, people, tasks, archived, read-only and other team chats', () => {
+  const bot = chat('dm', 'bot', '2026-11-01T00:00:00Z')
+  const hidden: AgentConversation[] = [
+    { ...bot, sessionId: 'group', group: true },
+    { ...bot, sessionId: 'person', faces: [{ id: 'a', name: 'Alex' }] },
+    { ...bot, sessionId: 'task', kind: undefined },
+    { ...bot, sessionId: 'archive', archivedAt: bot.lastActiveAt },
+    { ...bot, sessionId: 'read-only', readOnly: true },
+    { ...bot, sessionId: 'another', teamId: 'other' },
+  ]
+
+  for (const row of hidden) {
+    assert.equal(recentBotChat([...hidden, bot], 'team', row.sessionId), bot)
+    assert.equal(recentBotChat(hidden, 'team', row.sessionId), undefined)
+  }
 })

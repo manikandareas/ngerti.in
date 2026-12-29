@@ -131,7 +131,7 @@ export const ChannelMessage = memo(function ChannelMessage({
   const files = shown({ ...posted, downloads: [] })
   // In the bubble it replies with; above a reply of files alone.
   const quote = metadata.replyTo && (
-    <ReplyQuote reply={metadata.replyTo} mine={mine && Boolean(text)} />
+    <ReplyQuote reply={metadata.replyTo} mine={mine && Boolean(text)} agent={agent} teamId={teamId} />
   )
   const answered = answeredInInbox && (
     <span className="flex items-center gap-1 px-1 text-[11px] leading-4 text-tertiary">

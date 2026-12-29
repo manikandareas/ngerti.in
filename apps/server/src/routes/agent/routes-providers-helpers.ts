@@ -33,7 +33,7 @@ export const accessSchema = z
   .strict()
 
 // The proxy sends the org's key here, so it must be a public host (checked again per request).
-const baseUrlSchema = z
+export const baseUrlSchema = z
   .string()
   .trim()
   .url()

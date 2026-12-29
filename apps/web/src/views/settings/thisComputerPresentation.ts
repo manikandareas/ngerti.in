@@ -15,19 +15,19 @@ export const MODES: {
 }[] = [
   {
     id: 'client_only',
-    title: 'Thin client',
+    title: 'Use a remote computer',
     badge: 'Default',
-    description: 'Agents run on a VPS. This Mac only displays your workspace.',
+    description: 'Use this Mac just for chat. Your Bots work on a remote computer.',
   },
   {
     id: 'device_bridge',
-    title: 'Device bridge',
+    title: 'Allow control of this Mac',
     badge: 'Private',
-    description: 'VPS agents can control this Mac and its browser. AI credentials stay on the VPS.',
+    description: 'Remote Bots can see and control this Mac and its browser after you grant access.',
   },
   {
     id: 'full_local_runtime',
-    title: 'Full local',
+    title: 'Run Bots on this Mac',
     description: 'Run agents directly on this Mac. Keep it awake while they work.',
   },
 ]

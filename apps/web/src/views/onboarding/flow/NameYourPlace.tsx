@@ -1,5 +1,4 @@
 import clsx from 'clsx'
-import { useReducedMotion } from 'framer-motion'
 import { CornerDownLeft } from 'lucide-react'
 import { useState } from 'react'
 
@@ -9,15 +8,11 @@ import { Button } from '../../../components/ui/button'
 import { InputGroupInput } from '../../../components/ui/input-group'
 import { t } from '../../../i18n'
 
-import { Typewriter } from './Typewriter'
-
 import type { CSSProperties, RefObject } from 'react'
 
 const BOTS = ['01-vermeer-girl.svg', '07-ada.svg', '03-mona-lisa.svg']
 
-// The entrance, in ms from mount: the greeting types, the scene draws in, the sign
-// drops from the ceiling, the Bots walk on, and the name appears on the sign.
-const AT = { title: 250, body: 1450, scene: 1500, sign: 2000, bots: 2250, name: 2300, footer: 2650 }
+const AT = { scene: 0, sign: 0, bots: 120, footer: 0 }
 const at = (ms: number) => ({ '--d': `${String(ms)}ms` }) as CSSProperties
 
 /**
@@ -41,10 +36,8 @@ export function NameYourPlace({
   canCreate: boolean
   creating: boolean
 }) {
-  const reduce = useReducedMotion() ?? false
-  // The suggested name types onto the sign once; typing over it shows it whole at once.
   const [touched, setTouched] = useState(false)
-  const suggesting = Boolean(name) && !reduce && !touched && !creating
+
   const title = firstName
     ? t('Hi {name}. Let’s put your team on the map.', { name: firstName })
     : t('Let’s put your team on the map.')
@@ -58,19 +51,12 @@ export function NameYourPlace({
       )}
     >
       <h1 className="text-balance [overflow-wrap:anywhere] text-[27px] font-semibold leading-tight tracking-[-0.02em] text-main">
-        <Typewriter text={title} delay={AT.title} tick={30} reduce={reduce} />
+        {title}
       </h1>
       <p className="mt-2.5 max-w-[46ch] text-pretty text-[14.5px] leading-relaxed text-secondary">
-        <Typewriter
-          text={t(
-            'Your Bots, Tasks and teammates all show up in one place. Give it a name. You can change it later.',
-          )}
-          delay={AT.body}
-          tick={45}
-          words
-          caret={false}
-          reduce={reduce}
-        />
+        {t(
+          'Your Bots, Tasks and teammates all show up in one place. Give it a name. You can change it later.',
+        )}
       </p>
 
       <div className="onb-in-scene mt-8" style={at(AT.scene)}>
@@ -86,11 +72,6 @@ export function NameYourPlace({
                   {t('Welcome to')}
                 </span>
                 <div className="relative mt-1 text-[22px] font-semibold tracking-[-0.01em]">
-                  {suggesting && (
-                    <span className="pointer-events-none absolute inset-x-0 truncate" aria-hidden>
-                      <Typewriter text={name} delay={AT.name} tick={45} reduce={reduce} />
-                    </span>
-                  )}
                   <InputGroupInput
                     ref={inputRef}
                     type="text"
@@ -114,7 +95,6 @@ export function NameYourPlace({
                     }}
                     className={clsx(
                       'w-full truncate bg-transparent text-center text-main outline-none placeholder:text-tertiary disabled:opacity-100',
-                      suggesting && 'opacity-0',
                     )}
                   />
                 </div>

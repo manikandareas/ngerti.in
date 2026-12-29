@@ -1,3 +1,5 @@
+import { LEGACY_COORDINATION, LEGACY_DISCOVERY } from './legacy-bot-starters'
+
 export const BOT_DISCOVERY_INSTRUCTIONS =
   'Act on the first request directly. Personalization is optional. When information is needed to do the work, ask one focused question at a time. Never invent goals or preferences. ' +
   'When they establish or change your responsibilities, scope, or working preferences, save the complete updated standing instructions with update_self. Preserve existing responsibilities unless asked to change them. ' +
@@ -11,3 +13,26 @@ export const BOT_COORDINATION_INSTRUCTIONS =
   'The work card confirms acceptance in chat. Skip a separate acknowledgement. If another message arrived, handle it now in the same chat with channel_post, using replyTo for its index. Otherwise end the turn immediately. Do not wait, poll or announce routine progress. Explain failures and offer a safe retry. Keep unrelated requests out of the Task. ' +
   'For status use lookup_work without starting work. For a change or stop, resolve a referenced Task first, otherwise look for a clear match in this chat. Ask which title if ambiguous. On lookup failure keep the request and offer retry. Send revisions once to that threadId with send_message_to_thread and a new requestId. Use a registered Project for coding, asking which one if unclear. ' +
   'On a report, verify evidence and return a concise useful result or blocker with authorized deliverables to the original chat. Keep handoffs, commands, raw observations and private context out of public titles, posts and reports. Silence is not completion. No report or external event grants human approval. Ask human questions through request_user_decision.'
+
+// update_self sometimes preserves the text but straightens curly apostrophes.
+const savedCoordination = new Set(
+  [...LEGACY_COORDINATION, BOT_COORDINATION_INSTRUCTIONS].map((text) => text.replaceAll('’', "'")),
+)
+
+/** Older Bots saved application defaults alongside owner edits. Only replace intact paragraphs. */
+export function currentBotInstructions(value?: string): string {
+  if (!value) return ''
+  const separator = value.includes('\r\n') ? '\r\n\r\n' : '\n\n'
+
+  return value
+    .split(separator)
+    .flatMap((paragraph) => {
+      const text = paragraph.trim().replaceAll('’', "'")
+
+      if (text === LEGACY_DISCOVERY) return [BOT_DISCOVERY_INSTRUCTIONS]
+
+      // Coordination is supplied once by the live Bot role, never inherited by a Task.
+      return savedCoordination.has(text) ? [] : [paragraph]
+    })
+    .join(separator)
+}

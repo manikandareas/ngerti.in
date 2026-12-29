@@ -1,3 +1,4 @@
+import { currentBotInstructions } from '@/lib/agent/bot-starters'
 import { openInputRequests } from '@/lib/agent/db/pending-decision'
 import { withCostUsd } from '@/lib/agent/model-pricing'
 import { waitingNote } from '@/lib/agent/waiting-answers'
@@ -48,6 +49,8 @@ export function serializeConversationDoc(
   } = conversation
 
   if (!_chiefPrivate || !_chiefRevision || conversation.archivedAt) delete rest.isChiefOfStaff
+  if (rest.avatar && typeof rest.instructions === 'string')
+    rest.instructions = currentBotInstructions(rest.instructions)
   if (delegation && typeof delegation === 'object') {
     const {
       pendingPrompt: _pending,

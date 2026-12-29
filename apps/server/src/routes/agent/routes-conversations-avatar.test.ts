@@ -4,6 +4,7 @@ import { beforeEach, expect, test } from 'bun:test'
 import { Hono } from 'hono'
 import { ObjectId } from 'mongodb'
 
+import { LEGACY_COORDINATION } from '@/lib/agent/legacy-bot-starters'
 import { errorHandler } from '@/lib/errors'
 import { hostedAvatarOwner } from '@/lib/identity/avatar-url'
 import { useAgentDb } from '@/lib/test/doubles/agent-db'
@@ -474,6 +475,11 @@ test('standing instructions use the Bot owner and verified workspace; agent cred
 
   expect((await patch('Watch releases.')).status).toBe(403)
   signedInPerson = true
+  const previous = `Watch releases.\n\n${LEGACY_COORDINATION[0]}`
+  const refreshed = await patch(previous)
+
+  expect(instructionsSaved).toBe(previous)
+  expect(await refreshed.json()).toMatchObject({ instructions: 'Watch releases.' })
   const savedInstructions = await patch('  Watch releases.  ')
 
   expect(savedInstructions.status).toBe(200)

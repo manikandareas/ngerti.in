@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { ObjectId } from 'mongodb'
 
+import { BOT_COORDINATION_INSTRUCTIONS, BOT_DISCOVERY_INSTRUCTIONS } from '@/lib/agent/bot-starters'
+import { LEGACY_COORDINATION, LEGACY_DISCOVERY } from '@/lib/agent/legacy-bot-starters'
 import { useAgentDb } from '@/lib/test/doubles/agent-db'
 import { useChiefStore } from '@/lib/test/doubles/chief-store'
 import { useModels } from '@/lib/test/doubles/models'
@@ -131,6 +133,33 @@ describe('loadInstructionsBlock', () => {
 })
 
 describe('Bot identity', () => {
+  test('refreshes saved starter paragraphs without changing the surrounding Bot preferences', () => {
+    const preferences = [
+      'Coordinate releases.',
+      'Only publish after review.',
+      'Reply in Indonesian.',
+    ]
+    const instructions = [
+      preferences[0],
+      LEGACY_DISCOVERY,
+      preferences[1],
+      LEGACY_COORDINATION[0].replaceAll('’', "'"),
+      preferences[2],
+    ].join('\n\n')
+    const render = (text: string) =>
+      renderInstructionsBlock([], [], { name: 'Helper', isChiefOfStaff: true, instructions: text })
+    const expected = [preferences[0], BOT_DISCOVERY_INSTRUCTIONS, ...preferences.slice(1)].join(
+      '\n\n',
+    )
+
+    expect(render(instructions)).toContain(expected)
+    expect(render(instructions)?.split(BOT_COORDINATION_INSTRUCTIONS)).toHaveLength(2)
+    for (const saved of LEGACY_COORDINATION) expect(render(saved)).toBe(render(''))
+    const edited = LEGACY_COORDINATION[0].replace('Handle simple work directly.', 'Ask me first.')
+
+    expect(render(edited)).toContain(edited)
+  })
+
   test('coordination follows the live Chief role and leaves the Bot’s own instructions intact', async () => {
     const load = () => loadInstructionsBlock(TEAM_ID.toHexString(), 'user-a', 'bot-session')
 

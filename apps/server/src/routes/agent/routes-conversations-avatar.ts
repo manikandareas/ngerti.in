@@ -9,6 +9,7 @@ import {
   derivedAvatar,
 } from '@/lib/agent/bot-avatars'
 import { startBotOnboarding } from '@/lib/agent/bot-onboarding'
+import { currentBotInstructions } from '@/lib/agent/bot-starters'
 import { createBot } from '@/lib/agent/bots'
 import { setChiefOfStaff } from '@/lib/agent/chief-setup'
 import { startConversationTurn } from '@/lib/agent/conversation-turn'
@@ -225,7 +226,7 @@ agent.patch('/conversations/:sessionId/bot-instructions', async (c) => {
   )
     throw new AppError(404, 'not_found', 'Bot not found')
 
-  return c.json({ instructions: body.data.instructions })
+  return c.json({ instructions: currentBotInstructions(body.data.instructions) })
 })
 
 const MAKE_BOT_PROMPT =

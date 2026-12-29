@@ -1,6 +1,67 @@
 import { describe, expect, test } from 'bun:test'
 
-import { lastPausedBy } from './instabox-machines'
+import { killMachine, lastPausedBy, listMachines } from './instabox-machines'
+
+test('a delete confirms only the selected machine, never the subsequent operation poll', async () => {
+  const seen: { path: string; method: string; confirmation: string | null }[] = []
+  const send = Object.assign(
+    async (...[input, init]: Parameters<typeof fetch>) => {
+      const url = new URL(input instanceof Request ? input.url : input)
+      const headers = new Headers(init?.headers)
+
+      expect(url.origin).toBe('https://instabox.test')
+      expect(headers.get('X-API-Key')).toBe('selected-account')
+      seen.push({
+        path: url.pathname,
+        method: init?.method ?? 'GET',
+        confirmation: headers.get('X-Confirm-Delete'),
+      })
+      if (init?.method === 'DELETE') expect(headers.get('Idempotency-Key')).toBeTruthy()
+
+      return Response.json({
+        id: 'op_1',
+        machineId: 'm_1',
+        type: 'delete',
+        state: init?.method === 'DELETE' ? 'running' : 'succeeded',
+      })
+    },
+    { preconnect: fetch.preconnect },
+  )
+
+  await killMachine(
+    {
+      apiKey: 'selected-account',
+      apiUrl: 'https://instabox.test',
+      fetch: send,
+      pollIntervalMs: 1,
+    },
+    'm_1',
+  )
+  expect(seen).toEqual([
+    { path: '/v1/machines/m_1', method: 'DELETE', confirmation: 'm_1' },
+    { path: '/v1/operations/op_1', method: 'GET', confirmation: null },
+  ])
+})
+
+test('lost-order cleanup ignores machines with missing or unrelated metadata', async () => {
+  const send = Object.assign(
+    async () =>
+      Response.json({
+        machines: [
+          { id: 'm_1', metadata: { deviceId: 'ours', teamId: 'team' } },
+          { id: 'm_2', metadata: { deviceId: 'elsewhere' } },
+          { id: 'm_3' },
+        ],
+      }),
+    { preconnect: fetch.preconnect },
+  )
+  const matches = await listMachines(
+    { apiKey: 'k', apiUrl: 'https://instabox.test', fetch: send },
+    { deviceId: 'ours' },
+  )
+
+  expect(matches.map((item) => item.sandboxId)).toEqual(['m_1'])
+})
 
 /** A connection whose instabox answers the machine's operation log with these operations. */
 const answering = (operations: unknown[], seen: string[] = []) => ({

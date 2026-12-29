@@ -11,12 +11,36 @@ export async function listMachines(
   conn: ConnectionOptions,
   metadata: Record<string, string>,
 ): Promise<{ sandboxId: string }[]> {
-  return Sandbox.list({ ...conn, metadata })
+  const machines = await Sandbox.list({ ...conn, metadata })
+  const expected = Object.entries(metadata)
+
+  // Cleanup also uses this lookup when an order lost its response. Never
+  // delete a different device if a provider ignores a metadata filter.
+  return machines.filter((machine) =>
+    expected.every(([key, value]) => machine.metadata[key] === value),
+  )
 }
 
 /** Deletes the machine and its disks. */
 export async function killMachine(conn: ConnectionOptions, sandboxId: string): Promise<void> {
-  await Sandbox.kill(sandboxId, conn)
+  const send = conn.fetch ?? fetch
+
+  // The installed SDK omits InstaBox's machine-specific delete confirmation.
+  // Keep its operation polling and idempotent retries on the selected account.
+  await Sandbox.kill(sandboxId, {
+    ...conn,
+    fetch: Object.assign(
+      (...[input, init]: Parameters<typeof fetch>) => {
+        if (init?.method !== 'DELETE') return send(input, init)
+        const headers = new Headers(init.headers)
+
+        headers.set('X-Confirm-Delete', sandboxId)
+
+        return send(input, { ...init, headers })
+      },
+      { preconnect: send.preconnect },
+    ),
+  })
 }
 
 /** The machine's state as instabox reports it, without waking a paused one. */

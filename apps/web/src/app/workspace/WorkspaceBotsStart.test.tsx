@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server'
 
 import { WorkspaceBotsStart } from './WorkspaceBotsStart'
 
-test('Bots has its own main-pane creation/import state without a Task composer', () => {
+test('first-Bot onboarding offers creation without a separate import action or Task composer', () => {
   const html = renderToStaticMarkup(
     createElement(WorkspaceBotsStart, {
       teamId: 'empty-team',
@@ -17,7 +17,7 @@ test('Bots has its own main-pane creation/import state without a Task composer',
 
   assert.ok(html.includes('Start with your first Bot'))
   assert.ok(html.includes('New Bot'))
-  assert.ok(html.includes('Import from Grok Bot'))
+  assert.ok(!html.includes('Import from Grok Bot'))
   assert.ok(!html.includes('contenteditable'))
 })
 
@@ -64,7 +64,7 @@ test('hiding and returning to Bots preserves its existing content and action nod
     const action = container.querySelector('button')
 
     assert.ok(content)
-    assert.ok(action)
+    assert.equal(action?.textContent, 'New Bot')
     await render(false)
     assert.ok(container.querySelector('main')?.classList.contains('hidden'))
     assert.equal(container.querySelector('main')?.getAttribute('aria-hidden'), 'true')
@@ -93,7 +93,7 @@ test('a team with Bots sees a creation page rather than first-Bot onboarding', (
 
   assert.ok(!html.includes('Start with your first Bot'))
   assert.ok(html.includes('New Bot'))
-  assert.ok(html.includes('Import from Grok Bot'))
+  assert.ok(!html.includes('Import from Grok Bot'))
 })
 
 test('until the Bots are listed the intro stays hidden, then its lines rise in', async () => {

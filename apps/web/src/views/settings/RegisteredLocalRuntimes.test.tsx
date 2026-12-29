@@ -280,7 +280,15 @@ test('Web onboarding can continue or add a Team computer', async () => {
     await ui.click('Set up later')
     assert.equal(ui.continued(), true)
     await ui.click('Add computer')
-    assert.match(dom.document.querySelector('[role="dialog"]')?.textContent ?? '', /Add computer/)
+    const dialog = dom.document.querySelector('[role="dialog"]')
+
+    assert.ok(dialog)
+    assert.match(dialog.textContent, /Where should your Bot work\?/)
+    assert.ok(
+      [...dialog.querySelectorAll('button')].some((button) =>
+        button.textContent.includes('Your own computer'),
+      ),
+    )
     assert.equal(ui.checks(), 1)
     assert.deepEqual(ui.activityRequests, [])
   } finally {

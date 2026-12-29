@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { before, beforeEach, mock, test } from 'node:test'
 
 import type { Tab } from './model.ts'
+import type { AgentConversation } from '../../../api/agent-types.ts'
 
 const identity = (value: unknown) => value
 let uploads: { sessionId: string; messages: unknown[]; import: boolean }[] = []
@@ -13,7 +14,7 @@ let link: () => Promise<void> = () => Promise.resolve()
 let fork: (source: string, edit?: { messageId: string; text: string }) => Promise<void>
 let sourceMessages = [{ id: 'u1', role: 'user', parts: [{ type: 'text', text: 'Hello' }] }]
 let sequence = 0
-let projectSource = false
+let sourceDetail: Partial<AgentConversation>
 let projectForks: unknown[] = []
 let opened: string[] = []
 
@@ -32,9 +33,7 @@ before(async () => {
           title: 'Source chat',
           messages: sourceMessages,
           runtimeId: 'source-runtime',
-          ...(projectSource
-            ? { isOwner: true, workspace: { projectId: 'project', state: 'ready' } }
-            : {}),
+          ...sourceDetail,
         }),
         agentSyncConversationTranscript: async (args: (typeof uploads)[number]) => {
           uploads.push(args)
@@ -98,7 +97,7 @@ before(async () => {
 
 beforeEach(async () => {
   uploads = []
-  projectSource = false
+  sourceDetail = { taskMode: 'code' }
   projectForks = []
   opened = []
   links = []
@@ -129,7 +128,7 @@ beforeEach(async () => {
   } as unknown as Parameters<typeof useConversationOpen>[0]).forkConversation
 })
 
-test('fork stores history before it is opened, without sending a message', async () => {
+test('a Code fork stores history before it is opened, without sending a message', async () => {
   let resolve!: () => void
 
   persist = () =>
@@ -201,8 +200,35 @@ test('a slower import cannot replace a newer fork', async () => {
   assert.equal(newer, uploads[1].sessionId)
 })
 
+test('only Code and project conversations can be forked, never Bots or channels', async () => {
+  for (const detail of [
+    {},
+    { taskMode: 'flow' },
+    { taskMode: 'code', avatar: '05-rembrandt' },
+    { taskMode: 'code', kind: 'channel' },
+  ] as const) {
+    sourceDetail = detail
+    await fork('source')
+    assert.equal(tabs[0].sessionId, 'source')
+    assert.deepEqual(uploads, [])
+    assert.deepEqual(links, [])
+    assert.deepEqual(projectForks, [])
+    assert.deepEqual(opened, [])
+    assert.deepEqual(errors, [])
+  }
+})
+
 test('project fork and edited-message fork preserve the registered checkout through the server route', async () => {
-  projectSource = true
+  sourceDetail = {
+    isOwner: true,
+    workspace: {
+      kind: 'folder',
+      path: '/project',
+      runtimeId: 'source-runtime',
+      projectId: 'project',
+      state: 'ready',
+    },
+  }
   await fork('source')
   await fork('source', { messageId: 'u1', text: 'Edited' })
   assert.equal(uploads.length, 0)

@@ -71,6 +71,15 @@ export const create = z
         'Use only for a self-contained, text-only owner DM request. Pass its index as originPostIndex. Omit for partial work or sensitive content.',
       ),
     title: z.string().trim().min(1).max(160),
+    acknowledgement: z
+      .string()
+      .trim()
+      .min(1)
+      .max(240)
+      .optional()
+      .describe(
+        'One short public sentence in the requester’s language about what you will do. Shown in the original chat only on acceptance. No private details, links or progress claims.',
+      ),
     runtimeId,
     ...workFields,
     projectId: z

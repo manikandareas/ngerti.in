@@ -103,10 +103,10 @@ export function channelToolModule({
         name: 'channel_post',
         description:
           'Post a message as yourself in a Ngertiin channel this conversation is in, with files ' +
-          'you pushed attached as download cards. This is the only way you speak in a channel, ' +
+          'you pushed attached as download cards. Use this for ordinary channel replies, ' +
           'including in a turn the channel woke: nothing you write in this conversation is ' +
           'posted for you, and people there do not see your own chat. Write like a person in a ' +
-          'group chat. The work card confirms delegation. Reply to new messages without waiting for the work. A Task ' +
+          'group chat. An accepted Task already shows your acknowledgement in the original chat. Reply to new messages without waiting for the work. A Task ' +
           'report turn can post one concise verified result or blocker in its original chat. ' +
           'Keep routine progress quiet. No headings or long tables; attach images as files, not inside ' +
           'tables. If you have nothing to say, do not post. A choice, approval or information ' +
@@ -119,7 +119,7 @@ export function channelToolModule({
         description:
           'Open a group chat in the Chats sidebar and invite teammates ' +
           'into it, with you in it as a member. Use it when the user asks you to start a ' +
-          'group chat with people. For a separate work channel use create_thread. To have several teammates (or agents) ' +
+          'group chat with people. After creating a group from a chat, confirm it there with a short channel_post linking to the returned URL. For a separate work channel use create_thread. To have several teammates (or agents) ' +
           'talk together, invite them here. For a one-person question use request_user_decision. Only ' +
           'team members can be invited; agents you add must be the owner’s Bots. A chat holds ' +
           'people and Bots: a Task is not a member, the Bot above it joins for it. Pass ' +

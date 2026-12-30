@@ -73,7 +73,7 @@ export function threadToolModule(
       {
         name: 'create_thread',
         description:
-          'Start a Ngertiin sub-agent: a separate Ngertiin conversation. This is the work channel for background requests. Delegate early for an independent, time-consuming deliverable. In Bot chats the work card confirms acceptance. Answer any new messages now, otherwise end the turn. Do not poll. Use lookup_work first to resolve coding targets. Use a distinct requestId for each new Task and return partial successes independently. ' +
+          'Start a Ngertiin sub-agent: a separate Ngertiin conversation. This is the work channel for background requests. Delegate early for an independent, time-consuming deliverable. In Bot chats include an acknowledgement. On acceptance, the chat displays it with the Task link immediately. Do not repeat it via channel_post. Answer any new messages now, otherwise end the turn. Do not poll. Use lookup_work first to resolve coding targets. Use a distinct requestId for each new Task and return partial successes independently. ' +
           'It does not inherit your transcript. It always runs in the permission mode of the ' +
           'conversation at the top of yours. It runs on your agent, or on the ' +
           'one runtimeId names from list_agent_runtimes. ' +

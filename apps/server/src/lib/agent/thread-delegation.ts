@@ -33,6 +33,7 @@ export async function prepareThread(
   prompt: string,
   title: string,
   pick: ThreadModelPick & {
+    acknowledgement?: string
     runtimeId?: string
     requestId?: string
     projectId?: string
@@ -92,6 +93,7 @@ export async function prepareThread(
                   JSON.stringify([
                     flow ? 'flow' : (pick.workspaceMode ?? 'inherit'),
                     ...(flow ? [title] : []),
+                    ...(chat && pick.acknowledgement ? [{ acknowledgement: pick.acknowledgement }] : []),
                     ...(pick.projectId ? [pick.projectId] : []),
                     ...(pick.reviewCriteria ? [pick.reviewCriteria] : []),
                     pick.runtimeId ?? null,
@@ -104,6 +106,7 @@ export async function prepareThread(
               pendingPrompt: prompt,
               originId: origin.originId,
               originMessageId: origin.originMessageId,
+              ...(chat && pick.acknowledgement ? { acknowledgement: pick.acknowledgement } : {}),
               ...(flow ? { flow: true as const, inherited: inherits } : {}),
               ...(pick.reviewCriteria?.length ? { reviewCriteria: pick.reviewCriteria } : {}),
             }

@@ -33,6 +33,7 @@ export async function createAgentThread(
   prompt: string,
   title: string,
   pick: ThreadModelPick & {
+    acknowledgement?: string
     runtimeId?: string
     requestId?: string
     projectId?: string

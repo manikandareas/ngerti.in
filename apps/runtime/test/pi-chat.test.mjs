@@ -133,7 +133,7 @@ test('a bound worker reports through the real tool and still owes its visible an
 
 test('a short handoff uses a stable key, with separate briefs for distinct outcomes', async (t) => {
   const { calls, run } = session(t)
-  const args = { originPostIndex: 7, title: 'Review' }
+  const args = { originPostIndex: 7, title: 'Review', acknowledgement: 'I’ll review the changes.' }
   const receipt = {
     channelId,
     dmPostIndices: [7],
@@ -144,6 +144,8 @@ test('a short handoff uses a stable key, with separate briefs for distinct outco
 
   assert.equal((await run('create_thread', args, receipt)).terminate, true)
   assert.equal(calls[0].input.useOwnerPost, true)
+  assert.equal(calls[0].input.acknowledgement, args.acknowledgement)
+  assert.ok(!calls[0].input.prompt.includes(args.acknowledgement))
   await assert.rejects(async () => run('create_thread', { ...args, part: 2 }, receipt), /brief/)
   assert.equal(calls.length, 1)
 })

@@ -10,6 +10,7 @@ export type ConversationTaskState = ConversationInputRequests & {
     workspaceKey?: string
     originId?: string
     originMessageId?: string
+    acknowledgement?: string
     reviewCriteria?: string[]
     pendingPrompt?: string
     flow?: true

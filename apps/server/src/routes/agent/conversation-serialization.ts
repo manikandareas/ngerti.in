@@ -54,6 +54,7 @@ export function serializeConversationDoc(
   if (delegation && typeof delegation === 'object') {
     const {
       pendingPrompt: _pending,
+      acknowledgement: _acknowledgement,
       workspaceKey: _workspaceKey,
       cancelledAt: _cancelled,
       dispatchAcceptedAt: _accepted,

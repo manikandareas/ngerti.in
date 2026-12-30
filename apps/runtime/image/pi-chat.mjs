@@ -146,20 +146,21 @@ export default function chat(pi) {
     label: 'Start work',
     reachesTools: () => ['mcp__ngertiin_tools__create_thread'],
     description:
-      'Start new non-Code background work on this runtime. The requestId and delivery instructions are automatic. Pass just the owner post index and a short public title for one self-contained text request. Supply a concise private brief only for a subset, context-dependent request, attachments or sensitive content. Never include secrets or delivery instructions. The card confirms acceptance. For multiple outcomes number each part starting at 1 and give each a brief.',
+      'Start new non-Code background work on this runtime. The requestId and delivery instructions are automatic. Include the owner post index, a short public title and one short public acknowledgement in the requester’s language. Supply a concise private brief only for a subset, context-dependent request, attachments or sensitive content. Never include secrets or delivery instructions. The chat shows your acknowledgement on acceptance. Do not repeat it. For multiple outcomes number each part starting at 1 and give each a brief.',
     parameters: {
       type: 'object',
       additionalProperties: false,
       properties: {
         originPostIndex: index,
         title: { type: 'string', minLength: 1, maxLength: 160 },
+        acknowledgement: { type: 'string', minLength: 1, maxLength: 240 },
         brief: { type: 'string', minLength: 1, maxLength: 2900 },
         part: { type: 'integer', minimum: 1 },
         more,
       },
       required: ['originPostIndex', 'title'],
     },
-    execute(_id, { originPostIndex: index, title, brief, part, more }, signal, _update, ctx) {
+    execute(_id, { originPostIndex: index, title, acknowledgement, brief, part, more }, signal, _update, ctx) {
       if (part !== undefined && !brief?.trim())
         throw new Error('Supply a brief for each separate outcome.')
       return deliver(
@@ -167,6 +168,7 @@ export default function chat(pi) {
         'create_thread',
         {
           title,
+          ...(acknowledgement && { acknowledgement }),
           originPostIndex: index,
           requestId: `dm-${channelId}-${index}-${part ?? 1}`,
           ...(!brief && { useOwnerPost: true }),
@@ -186,6 +188,6 @@ export default function chat(pi) {
   pi.on('before_agent_start', ({ systemPrompt }) => ({
     systemPrompt:
       systemPrompt +
-      '\nIn this DM call channel_post directly for answers. For one self-contained text request for new background work call create_thread with only originPostIndex and title. Routing, stable request IDs and reporting instructions are automatic. Use tool_search for the full MCP tools for Code, status, revisions or other work. Only channel_post publishes your words.',
+      '\nIn this DM call channel_post directly for answers. For one self-contained text request for new background work call create_thread with originPostIndex, title and acknowledgement. Routing, stable request IDs and reporting instructions are automatic. Use tool_search for the full MCP tools for Code, status, revisions or other work. The chat displays the acknowledgement when accepted.',
   }))
 }

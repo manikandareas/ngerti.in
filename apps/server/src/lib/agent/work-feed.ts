@@ -118,6 +118,14 @@ async function presentWork(
         throw error
       }
       const accepted = await reconcileWorkLink(link)
+      // Keep the original handoff through revisions. Preparing a Task is not acceptance.
+      const handoffAt =
+        origin.kind === 'channel' &&
+        source.avatar &&
+        task.parentSessionId === source.sessionId &&
+        task.delegation?.originId === origin.sessionId &&
+        (task.delegation.dispatchAcceptedAt ??
+          (link.action === 'create' && accepted && (link.acceptedAt ?? link.createdAt)))
       const state = await readState(task, { ...link, status: accepted })
       const shared =
         origin.group ||
@@ -133,6 +141,7 @@ async function presentWork(
         sourceId: link.sourceId,
         sessionId: task.sessionId,
         originMessageId: link.originMessageId,
+        ...(handoffAt && { handoff: { at: handoffAt, text: task.delegation?.acknowledgement } }),
         title: task.title,
         mode: task.workspace?.projectId ? 'code' : 'flow',
         at: link.anchorAt ?? link.createdAt,

@@ -127,6 +127,16 @@ export const servers = {
     })
   },
 
+  switchTeam(server: Server, team: { id: string; name: string }) {
+    if (servers.active() !== server || !servers.signedIn(server.id) || server.teamId === team.id)
+      return
+    forget(server.id)
+    write({
+      ...read(),
+      list: read().list.map((s) => (s === server ? { ...s, teamId: team.id, name: team.name } : s)),
+    })
+  },
+
   activate(id: string): void {
     if (find(id)) write({ ...read(), activeId: id })
   },

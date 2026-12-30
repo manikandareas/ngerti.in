@@ -62,7 +62,7 @@ export function StartSheet({ open, onClose }: SheetProps) {
   )
 }
 
-export function GroupForm({ onCreated }: { onCreated: (id: string) => void }) {
+function GroupForm({ onCreated }: { onCreated: (id: string) => void }) {
   const active = useSession()
   const conversations = useConversations()
   const bots = crew(conversations.data ?? [])

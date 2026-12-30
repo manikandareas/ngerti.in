@@ -20,9 +20,27 @@ export type Runtime = {
   label: string
   provider: string
   status: 'active' | 'disabled'
-  local?: { deviceId: string; agentLabel?: string; signedIn: boolean | null }
+  local?: {
+    ownerUserId?: string
+    deviceId: string
+    agentLabel?: string
+    accountLabel?: string
+    signedIn: boolean | null
+  }
   /** `blocked` says why a chat cannot run on it. An older server sends no `chat`. */
-  chat?: { blocked?: string }
+  chat?: {
+    blocked?: string
+    privateComputer?: boolean
+    keys?: {
+      connectionId: string
+      label: string
+      managed?: boolean
+      blocked?: string
+      scope: 'org' | 'personal'
+    }[]
+  }
+  deletion?: unknown
+  notReady?: boolean
 }
 
 export type ComputerRow = {
@@ -31,6 +49,7 @@ export type ComputerRow = {
   /** `mac` is a person's own computer, whatever its `platform`. */
   kind: 'mac' | 'box' | 'cloud'
   platform: string
+  mode?: NonNullable<AgentDevice['mode']>
   awake: boolean
   canWake: boolean
   /** 0 to 1, only while the Computer reports them. */
@@ -40,6 +59,9 @@ export type ComputerRow = {
     id: string
     name: string
     provider: string
+    account?: string
+    providerConnectionId?: string
+    scope?: 'personal' | 'org'
     signIn: 'signedIn' | 'signedOut' | 'unknown' | 'blocked'
   }[]
   /** Code Tasks running there now. */
@@ -56,6 +78,36 @@ export function runtimeStatus({ chat, local }: Runtime) {
 
 export const canStartBot = (status: ComputerRow['runtimes'][number]['signIn']) =>
   status === 'signedIn' || status === 'unknown'
+
+export function botAccounts(runtime: Runtime): ComputerRow['runtimes'] {
+  const { id, provider, chat, local } = runtime
+
+  if (
+    runtime.status !== 'active' ||
+    runtime.deletion ||
+    runtime.notReady ||
+    chat?.privateComputer === false
+  )
+    return []
+  const base = { id, provider, name: local?.agentLabel ?? runtime.label }
+  const signIn = runtimeStatus(runtime)
+  const choices: ComputerRow['runtimes'] = []
+
+  if (canStartBot(signIn)) choices.push({ ...base, signIn, account: local?.accountLabel })
+  if (chat?.privateComputer)
+    for (const key of chat.keys ?? []) {
+      if (!key.blocked && !key.managed)
+        choices.push({
+          ...base,
+          signIn: 'signedIn',
+          providerConnectionId: key.connectionId,
+          account: key.label,
+          scope: key.scope,
+        })
+    }
+
+  return choices
+}
 
 export function computerRows(
   devices: readonly AgentDevice[],
@@ -85,6 +137,7 @@ export function computerRows(
       name: device.label,
       kind: device.ref?.kind === 'vps_org' ? 'cloud' : box ? 'box' : 'mac',
       platform: device.platform,
+      mode: device.mode,
       awake: views[i].power === 'on',
       canWake: views[i].canWake,
       ...(metrics
@@ -93,16 +146,21 @@ export function computerRows(
             ...(metrics.memory.total ? { memory: metrics.memory.used / metrics.memory.total } : {}),
           }
         : {}),
-      runtimes: runtimes
-        .filter(({ local, status }) => status === 'active' && local?.deviceId === deviceId)
-        .map((runtime) => ({
-          id: runtime.id,
-          name: runtime.local?.agentLabel ?? runtime.label,
-          provider: runtime.provider,
-          signIn: runtimeStatus(runtime),
-        })),
+      runtimes:
+        device.mode === 'bridge'
+          ? []
+          : runtimes
+              .filter(({ local, status }) => status === 'active' && local?.deviceId === deviceId)
+              .map((runtime) => ({
+                id: runtime.id,
+                name: runtime.local?.agentLabel ?? runtime.label,
+                provider: runtime.provider,
+                signIn: runtimeStatus(runtime),
+              })),
       tasks: running.filter((at) => at === deviceId).length,
-      ...(desktopRuntimeId && (access === 'owner' || access === 'manage')
+      ...(desktopRuntimeId &&
+      (device.mode !== 'bridge' || access === 'owner') &&
+      (access === 'owner' || access === 'manage')
         ? { screen: { runtimeId: desktopRuntimeId } }
         : {}),
     }
@@ -134,6 +192,10 @@ export function useComputers() {
 
   return {
     status: statusOf(devices, runtimes),
+    accounts: (deviceId: string) =>
+      devices.data?.some((d) => d.deviceId === deviceId && d.mode === 'bridge')
+        ? []
+        : (runtimes.data ?? []).filter((r) => r.local?.deviceId === deviceId).flatMap(botAccounts),
     rows,
     refetch: (): Promise<unknown> =>
       Promise.all([devices.refetch(), runtimes.refetch(), conversations.refetch()]),

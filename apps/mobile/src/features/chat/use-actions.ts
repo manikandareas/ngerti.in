@@ -38,7 +38,7 @@ export function useActions(
       [place, id],
     ),
     send: useCallback(
-      ({ text, files, mentions, reply }: Outgoing) =>
+      ({ text, files, mentions, reply, workId }: Outgoing) =>
         outbox.add({
           id: randomUUID(),
           streamId: randomUUID(),
@@ -46,6 +46,7 @@ export function useActions(
           text,
           files,
           mentions,
+          workId,
           reply,
           at: Date.now(),
         }),

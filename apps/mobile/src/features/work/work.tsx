@@ -5,12 +5,13 @@ import {
   CircleDashed,
   CircleHelp,
   GitPullRequest,
-  ListFilter,
+  Inbox,
+  ListChecks,
   Search,
   X,
 } from 'lucide-react-native'
 import { useState } from 'react'
-import { FlatList, View } from 'react-native'
+import { FlatList, ScrollView, View } from 'react-native'
 
 import { useConversations } from '../../api/hooks'
 import { copy } from '../../copy'
@@ -28,7 +29,7 @@ import { Segmented } from '../../kit/segmented'
 import { Empty, Failed, LoadingRows } from '../../kit/state'
 import { T } from '../../kit/text'
 import { useNow } from '../../kit/use-now'
-import { chatWith } from '../chat/bots'
+import { chatWith, isFlowTask, isInterrupted, isRunning } from '../chat/bots'
 import { titleOf } from '../deck/title'
 import { useDecisions } from '../deck/use-decisions'
 import { nowRows } from '../office/now'
@@ -78,14 +79,19 @@ function Overview({ onRoutines }: { onRoutines: () => void }) {
   const { tabs } = useInsets()
   const router = useRouter()
   const { waiting } = useDecisions()
-  const { coming } = useToday()
+  const { coming: scheduled } = useToday()
+  const coming = scheduled.filter((r) => !r.paused)
   const focused = useIsFocused()
   const { data, refetch, isError } = useConversations({ enabled: focused })
   const pull = usePull(refetch)
   const now = useNow(60_000, focused)
-  const [only, setOnly] = useState(false)
+  const [filter, setFilter] = useState<'allWork' | 'attention' | 'running' | 'results'>('allWork')
+  const only = filter === 'attention'
   const [query, setQuery] = useState<string>()
   const words = copy().mobile
+  const inbox = waiting.length
+    ? `${words.inbox}, ${words.waitingCount(waiting.length)}`
+    : words.inbox
   const matches = (text: string) =>
     !query || text.toLowerCase().includes(query.trim().toLowerCase())
   const asked = new Set(waiting.map((d) => d.sessionId))
@@ -93,7 +99,7 @@ function Overview({ onRoutines }: { onRoutines: () => void }) {
     (a, b) => Number(a.kind === 'run') - Number(b.kind === 'run'),
   )
   const list = [
-    ...waiting.map((d) => ({
+    ...(filter === 'allWork' || only ? waiting : []).map((d) => ({
       key: d.key,
       at: d.askedAt,
       title: titleOf(d),
@@ -104,6 +110,11 @@ function Overview({ onRoutines }: { onRoutines: () => void }) {
     })),
     ...tasks.flatMap((t) => {
       if (t.kind === 'routine' || asked.has(t.sessionId) || (only && t.kind === 'run')) return []
+      if (
+        (filter === 'running' && t.kind !== 'run') ||
+        (filter === 'results' && t.kind !== 'review')
+      )
+        return []
       const status = {
         review: { icon: GitPullRequest, tone: 'text-status-success', label: words.ready },
         failed: {
@@ -131,26 +142,89 @@ function Overview({ onRoutines }: { onRoutines: () => void }) {
         },
       ]
     }),
+    ...(data ?? []).flatMap((row) => {
+      const id = row.sessionId
+
+      if (
+        row.archivedAt ||
+        !isFlowTask(row) ||
+        isRunning(row) ||
+        asked.has(id) ||
+        filter === 'running'
+      )
+        return []
+      const failed = isInterrupted(row)
+
+      if (
+        (only && !failed && (row.activitySeq ?? 0) <= (row.readSeq ?? 0)) ||
+        (filter === 'results' && (failed || !row.lastMessage?.text))
+      )
+        return []
+
+      return [
+        {
+          key: `flow:${id}`,
+          title: row.title || row.firstMessage,
+          at: Date.parse(row.lastActiveAt),
+          icon: failed ? AlertCircle : ListChecks,
+          tone: failed ? 'text-status-warning' : 'text-secondary',
+          note: failed ? words.failed : row.lastMessage?.text || words.history,
+          onPress: () => router.push(`/chat/${id}`),
+        },
+      ]
+    }),
   ].filter((t) => matches(`${t.title} ${t.note}`))
 
   return (
     <View className="flex-1" style={{ paddingBottom: tabs }}>
       <View className="mx-4 mt-4 flex-row items-center">
         <T className="flex-1 text-[20px] font-semibold">
-          {only ? words.attention : words.allTasks}
+          {filter === 'allWork' ? words.allTasks : words[filter]}
         </T>
+        <View>
+          <IconButton icon={Inbox} label={inbox} onPress={() => router.push('/deck')} />
+          {!!waiting.length && (
+            <View
+              pointerEvents="none"
+              className="absolute right-1.5 top-1.5 size-2.5 rounded-full border-2 border-surface-canvas bg-accent-primary"
+            />
+          )}
+        </View>
         <IconButton
           icon={query === undefined ? Search : X}
           label={query === undefined ? copy().search.title : copy().common.close}
           onPress={() => setQuery(query === undefined ? '' : undefined)}
         />
-        <IconButton
-          icon={ListFilter}
-          label={words.attention}
-          accessibilityState={{ selected: only }}
-          className={only ? 'bg-state-selected' : ''}
-          onPress={() => setOnly(!only)}
-        />
+      </View>
+      <View>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerClassName="gap-2 px-4 py-1"
+        >
+          {(['allWork', 'attention', 'running', 'results'] as const).map((k) => (
+            <Press
+              key={k}
+              onPress={() => setFilter(k)}
+              accessibilityState={{ selected: filter === k }}
+              className={
+                filter === k
+                  ? 'min-h-10 justify-center rounded-full bg-state-selected px-3'
+                  : 'min-h-10 justify-center rounded-full bg-surface-sunken px-3'
+              }
+            >
+              <T
+                className={
+                  filter === k
+                    ? 'text-[14px] font-semibold text-link'
+                    : 'text-[14px] text-secondary'
+                }
+              >
+                {words[k]}
+              </T>
+            </Press>
+          ))}
+        </ScrollView>
       </View>
       {query !== undefined && (
         <SearchField label={copy().search.tasks} value={query} onChange={setQuery} autoFocus />
@@ -160,7 +234,7 @@ function Overview({ onRoutines }: { onRoutines: () => void }) {
         {...pull}
         keyboardShouldPersistTaps="handled"
         keyExtractor={(t) => t.key}
-        ListHeaderComponent={list.length ? <Heading>{words.recentWork}</Heading> : undefined}
+
         renderItem={({ item: t }) => (
           <Row
             title={t.title}
@@ -181,11 +255,11 @@ function Overview({ onRoutines }: { onRoutines: () => void }) {
               <LoadingRows rows={3} />
             )
           ) : (
-            <Empty>{query ? copy().search.none : words.noWork}</Empty>
+            <Empty>{query || filter !== 'allWork' ? words.noResult : words.noWork}</Empty>
           )
         }
         ListFooterComponent={
-          !query && !only && coming.length ? (
+          !query && filter === 'allWork' && coming.length ? (
             <>
               <Heading
                 end={

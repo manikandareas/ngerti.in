@@ -89,6 +89,18 @@ test('a scanned code asks who you are, and "not me" ends the session', async () 
   expect(screen.getByText(words.scan.title)).toBeTruthy()
 })
 
+test('an account without a workspace can see invitations and refuses without saving a session', async () => {
+  replies['GET /teams'] = [200, { teams: [] }]
+  replies['GET /invitations'] = [200, { invitations: [{ id: 'i', team: { name: 'Studio' } }] }]
+  await show(LINK)
+  await fireEvent.press(await screen.findByText(words.enter))
+  expect(await screen.findByText(`${id.mobile.join} · Studio`)).toBeTruthy()
+  expect(screen.getByLabelText(id.mobile.workspaceName)).toBeTruthy()
+  expect(calls).not.toContain('DELETE /auth/sessions/current')
+  await fireEvent.press(screen.getByLabelText(id.common.back))
+  await waitFor(() => expect(calls).toContain('DELETE /auth/sessions/current'))
+})
+
 test('an old code says that a new one is coming', async () => {
   replies['POST /auth/pairings/redeem'] = refuse(410, 'pairing_expired')
   await show(LINK)

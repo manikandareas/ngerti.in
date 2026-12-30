@@ -1,7 +1,7 @@
 import { useRouter } from 'expo-router'
 import {
   ChevronDown,
-  Laptop,
+  Pin,
   MessageCircle,
   Plus,
   Search,
@@ -10,7 +10,6 @@ import {
   Users,
   X,
 } from 'lucide-react-native'
-import { useMemo } from 'react'
 import { FlatList, View } from 'react-native'
 
 import { useConversations } from '../../api/hooks'
@@ -20,29 +19,38 @@ import { IconButton } from '../../kit/buttons'
 import { Faces, Sprite } from '../../kit/face'
 import { Icon } from '../../kit/icon'
 import { Press } from '../../kit/press'
+import { ProviderIcon } from '../../kit/provider-icon'
 import { Row } from '../../kit/rows'
 import { T } from '../../kit/text'
 import { threads, waitingCounts } from '../chat/threads'
 import { useDecisions } from '../deck/use-decisions'
+
+import { useFavorites } from './favorites'
 
 export function WorkspaceRows({
   close,
   setSheet,
 }: {
   close: () => void
-  setSheet: (sheet: 'group' | 'servers') => void
+  setSheet: (sheet: 'start' | 'servers') => void
 }) {
   const words = copy()
   const router = useRouter()
   const { waiting } = useDecisions()
   const { data } = useConversations()
   const server = useServer()?.server
-  const list = useMemo(() => {
-    const rows = threads(data ?? [], new Set(waiting.map((d) => d.sessionId)))
+  const { position, manage } = useFavorites()
+  const rows = threads(data ?? [], new Set(waiting.map((d) => d.sessionId)))
 
-    return ['bots', ...rows.filter((t) => !t.group), 'groups', ...rows.filter((t) => t.group)]
-  }, [data, waiting])
-  const counts = useMemo(() => waitingCounts(data ?? [], waiting), [data, waiting])
+  const pins = rows
+    .filter((t) => !t.group && position(t) >= 0)
+    .sort((a, b) => position(a) - position(b))
+  const list = [
+    ...(pins.length ? ['pins', ...pins] : []),
+    'recent',
+    ...rows.filter((t) => t.group || position(t) < 0),
+  ]
+  const counts = waitingCounts(data ?? [], waiting)
   const choose = (next: () => void) => {
     close()
     next()
@@ -64,6 +72,7 @@ export function WorkspaceRows({
         </Press>
       </View>
       <FlatList
+        className="flex-1"
         showsVerticalScrollIndicator={false}
         data={list}
         keyExtractor={(item) => (typeof item === 'string' ? item : item.id)}
@@ -94,24 +103,23 @@ export function WorkspaceRows({
         }
         renderItem={({ item }) => {
           if (typeof item === 'string') {
-            const group = item === 'groups'
+            const pinned = item === 'pins'
 
             return (
-              <View className={group ? 'mt-5' : 'mt-[18px]'}>
-                <View className="flex-row items-center justify-between pl-2.5">
-                  <T
-                    accessibilityRole="header"
-                    className="text-[14px] font-semibold text-secondary"
-                  >
-                    {group ? words.mobile.groups : words.search.bots}
-                  </T>
+              <View className="mt-[18px] flex-row items-center justify-between pl-2.5">
+                <T accessibilityRole="header" className="text-[14px] font-semibold text-secondary">
+                  {pinned ? words.mobile.pinned : words.mobile.recent}
+                </T>
+                {pinned ? (
+                  <Icon of={Pin} size={16} className="my-3 mr-3 text-secondary" />
+                ) : (
                   <IconButton
                     icon={Plus}
                     tone="text-secondary"
-                    label={group ? words.mobile.newGroup : words.newBot.title}
-                    onPress={group ? () => choose(() => setSheet('group')) : () => go('/bot/new')}
+                    label={words.mobile.start}
+                    onPress={() => choose(() => setSheet('start'))}
                   />
-                </View>
+                )}
               </View>
             )
           }
@@ -122,12 +130,17 @@ export function WorkspaceRows({
           return (
             <Row
               drawer
+              lines={1}
               title={t.title}
+              note={t.state === 'working' ? words.mobile.working : t.last?.text?.slice(0, 70)}
+              onLongPress={group ? undefined : () => manage(t)}
               lead={
                 !group && t.faces.length ? (
                   <Faces of={t.faces} size={34} />
                 ) : (
-                  <Icon of={Users} size={21} className="text-secondary" />
+                  <View className="size-[34px] items-center justify-center rounded-full bg-surface-sunken">
+                    <Icon of={Users} size={20} className="text-secondary" />
+                  </View>
                 )
               }
               end={
@@ -137,29 +150,21 @@ export function WorkspaceRows({
                   </T>
                 ) : t.unread ? (
                   <View className="size-2 rounded-full bg-accent-primary" />
+                ) : t.bot?.agentRuntime ? (
+                  <ProviderIcon of={t.bot.agentRuntime} size={15} />
                 ) : null
               }
-              onPress={() => go(t.bot?.isChiefOfStaff ? '/' : `/chat/${t.id}`)}
+              onPress={() => go(`/chat/${t.id}`)}
             />
           )
         }}
-        ListFooterComponent={
-          <View className="mt-4">
-            <View className="mx-2.5 mb-2 border-t border-line-control/60" />
-            <Row
-              drawer
-              lead={<Icon of={Laptop} size={21} className="text-secondary" />}
-              title={words.account.pages.computers[0]}
-              onPress={() => go('/account/computers')}
-            />
-            <Row
-              drawer
-              lead={<Icon of={Settings2} size={21} className="text-secondary" />}
-              title={words.mobile.settings}
-              onPress={() => go('/account')}
-            />
-          </View>
-        }
+      />
+      <View className="mx-2.5 mb-1 mt-2 border-t border-line-control/60" />
+      <Row
+        drawer
+        lead={<Icon of={Settings2} size={21} className="text-secondary" />}
+        title={words.mobile.settings}
+        onPress={() => go('/account')}
       />
     </>
   )

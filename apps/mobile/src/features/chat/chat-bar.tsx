@@ -169,7 +169,9 @@ export function ChatIntro({
   chat,
   loading,
   spinner,
+  linked,
 }: {
+  linked?: boolean
   chat: Chat
   loading: boolean
   spinner: string
@@ -179,9 +181,14 @@ export function ChatIntro({
       {loading && <ActivityIndicator color={spinner} className="py-4" />}
       {chat.kind === 'task' && (
         <View className="items-center gap-1 px-6 pb-4">
-          <T numberOfLines={2} className="text-center text-[20px] font-semibold tracking-[-0.5px]">
-            {chat.title}
-          </T>
+          {!linked && (
+            <T
+              numberOfLines={2}
+              className="text-center text-[20px] font-semibold tracking-[-0.5px]"
+            >
+              {chat.title}
+            </T>
+          )}
           {chat.code ? (
             <ProjectNote chat={chat} />
           ) : (

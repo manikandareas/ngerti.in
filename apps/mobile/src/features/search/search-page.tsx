@@ -1,6 +1,6 @@
 // One field over Bots, chats, Tasks and the pages of the account.
 import { useRouter } from 'expo-router'
-import { Clock3, Code2 } from 'lucide-react-native'
+import { Clock3, Code2, ListChecks } from 'lucide-react-native'
 import { useDeferredValue, useState } from 'react'
 import { View } from 'react-native'
 
@@ -103,7 +103,7 @@ export function Search() {
           key={row.sessionId}
           lead={
             <View className="size-12 items-center justify-center rounded-[14px] bg-surface-sunken">
-              <Icon of={Code2} className="text-secondary" />
+              <Icon of={row.workspace?.projectId ? Code2 : ListChecks} className="text-secondary" />
             </View>
           }
           title={row.title}

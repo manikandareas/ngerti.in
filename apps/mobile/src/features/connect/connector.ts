@@ -156,6 +156,30 @@ export type Welcome = {
   computers: number
 }
 
+export type Invitation = {
+  id: string
+  team?: { name: string }
+  acceptedAt?: string
+  rejectedAt?: string
+}
+export async function invitations(at: string, who: Granted) {
+  const { invitations } = await member(at, who.token).get<{ invitations: Invitation[] }>(
+    '/invitations',
+  )
+
+  return invitations.filter((i) => !i.acceptedAt && !i.rejectedAt && i.team?.name)
+}
+export async function joinWorkspace(
+  at: string,
+  who: Granted,
+  pick: { name: string } | { invitation: string },
+) {
+  const api = member(at, who.token)
+
+  if ('name' in pick) await api.send('POST', '/teams', { name: pick.name.trim() })
+  else await api.send('POST', `/invitations/${encodeURIComponent(pick.invitation)}/accept`)
+}
+
 /** Keeps the session and reads what is waiting behind it. */
 export async function enter(origin: string, granted: Granted): Promise<Welcome> {
   const { token, user } = granted

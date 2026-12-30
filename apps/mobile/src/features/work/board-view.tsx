@@ -1,8 +1,9 @@
-import { ChevronDown, CircleDashed, CircleCheck } from 'lucide-react-native'
+import { Plus, ChevronDown, CircleDashed, CircleCheck } from 'lucide-react-native'
 import { useState } from 'react'
 import { SectionList, View } from 'react-native'
 
 import { copy } from '../../copy'
+import { IconButton } from '../../kit/buttons'
 import { Choice } from '../../kit/choice'
 import { haptics } from '../../kit/haptics'
 import { Icon } from '../../kit/icon'
@@ -14,12 +15,14 @@ import { Empty, Failed, LoadingRows } from '../../kit/state'
 import { T } from '../../kit/text'
 
 import { useBoard } from './board'
+import { NewTicket } from './new-ticket'
 import { Ticket, TicketSheet } from './ticket'
 
 import type { Column } from './board'
 
 export function BoardView() {
   const { boards, board, columns, status, choose, refresh, canMove } = useBoard()
+  const [creating, setCreating] = useState<string>()
   const [choosing, setChoosing] = useState(false)
   const words = copy().work
 
@@ -30,19 +33,39 @@ export function BoardView() {
 
   return (
     <View className="flex-1">
-      {boards.length === 1 ? (
-        <T className="mx-5 mt-4 text-[21px] font-semibold">{name}</T>
-      ) : (
-        <Press
-          onPress={() => setChoosing(true)}
-          accessibilityLabel={`${name}. ${words.changeBoard}`}
-          className="mx-5 mt-2 min-h-11 flex-row items-center gap-1.5 self-start"
-        >
-          <T numberOfLines={1} className="shrink text-[21px] font-semibold">
-            {name}
-          </T>
-          <Icon of={ChevronDown} size={16} className="text-tertiary" />
-        </Press>
+      <View className="flex-row items-center">
+        <View className="flex-1">
+          {boards.length === 1 ? (
+            <T className="mx-5 mt-4 text-[21px] font-semibold">{name}</T>
+          ) : (
+            <Press
+              onPress={() => setChoosing(true)}
+              accessibilityLabel={`${name}. ${words.changeBoard}`}
+              className="mx-5 mt-2 min-h-11 flex-row items-center gap-1.5 self-start"
+            >
+              <T numberOfLines={1} className="shrink text-[21px] font-semibold">
+                {name}
+              </T>
+              <Icon of={ChevronDown} size={16} className="text-tertiary" />
+            </Press>
+          )}
+        </View>
+        {canMove && (
+          <IconButton
+            icon={Plus}
+            label={copy().mobile.newTicket}
+            className="mr-3 mt-2"
+            onPress={() => setCreating(board)}
+          />
+        )}
+      </View>
+      {canMove && board && creating === board && (
+        <NewTicket
+          board={board}
+          columns={columns}
+          initial={boards.find((b) => b.id === board)?.default_project_id}
+          close={() => setCreating(undefined)}
+        />
       )}
       <Columns key={board} columns={columns} refresh={refresh} canMove={canMove} />
       <BottomSheet open={choosing} title={words.boards} onClose={() => setChoosing(false)}>

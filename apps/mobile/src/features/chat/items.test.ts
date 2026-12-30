@@ -24,6 +24,26 @@ test('a quote shows only where the message it quotes is not in view already', ()
   expect(quoted(post('a'), post('m', 'a', true))).toEqual(['m'])
 })
 
+test('a linked task follows its own message, even after earlier messages load', () => {
+  const task = {
+    id: 'work',
+    sourceId: 'bot',
+    sessionId: 'task',
+    title: 'Summary',
+    at: 'now',
+    mode: 'flow' as const,
+    status: 'done' as const,
+    originMessageId: 'question',
+  }
+
+  expect(
+    itemsOf([post('before'), post('question'), post('after')], undefined, [], [task]).map(
+      (row) => row.type,
+    ),
+  ).toEqual(['post', 'post', 'work', 'post'])
+  expect(itemsOf([post('other')], undefined, [], [task]).map((row) => row.type)).toEqual(['post'])
+})
+
 test('a post keeps its row until the row changes', () => {
   const [q, a] = [post('q', undefined, true), post('a', 'q')]
   const [, first] = itemsOf([q, a], undefined, [])

@@ -5,6 +5,7 @@ import { copy } from '../../copy'
 import { snack } from '../../kit/snack'
 
 import { Composer, mentionAt, namedIn } from './composer'
+import { draftOf, forgetDrafts, hasDrafts } from './drafts'
 
 import type { ComposerHandle } from './composer'
 
@@ -64,4 +65,30 @@ test('one microphone and a recoverable draft while an attachment is being saved'
   expect(send.mock.calls[1]).toEqual(send.mock.calls[0])
   expect(screen.getByLabelText('Message').props.value).toBe('')
   failed.mockRestore()
+})
+
+test('retargeting a draft keeps its text and discards the old task when reply is cleared', async () => {
+  const key = 'studio/chat'
+  const props = {
+    ref: createRef<ComposerHandle>(),
+    chatId: key,
+    hint: 'Message',
+    members: [],
+    busy: false,
+    onAdd: jest.fn(),
+    onClearReply: jest.fn(),
+    onSend: jest.fn(),
+  }
+  const work = { id: 'one', title: 'Recap' }
+
+  await render(<Composer {...props} />)
+  await fireEvent.changeText(screen.getByLabelText('Message'), 'Adjust')
+  await screen.rerender(<Composer {...props} work={work} />)
+  expect(draftOf(key)).toMatchObject({ text: 'Adjust', work })
+  await screen.rerender(<Composer {...props} />)
+  expect(draftOf(key)?.work).toBeUndefined()
+  expect(draftOf(key)?.text).toBe('Adjust')
+  expect(hasDrafts('studio')).toBe(true)
+  forgetDrafts('studio')
+  expect(draftOf(key)).toBeUndefined()
 })

@@ -37,7 +37,7 @@ export function DecisionCard({ decision, home }: { decision: Decision; home: boo
   async function decide() {
     // A chat that is covered while its keyboard closes comes back scrolled away from the end.
     await KeyboardController.dismiss()
-    router.push({ pathname: '/deck', params: { key: decision.key } })
+    router.push({ pathname: '/deck', params: { key: decision.key, origin: decision.originId } })
   }
 
   if (!home && question)

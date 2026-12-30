@@ -48,7 +48,7 @@ export function Today() {
   const router = useRouter()
   const { clear } = useInsets()
 
-  const { past, coming, status, refresh: refetch } = useToday()
+  const { past, coming, status, refresh: refetch } = useToday(true)
   const pull = usePull(refetch)
   const rows = useConversations({ enabled: useIsFocused() }).data ?? []
   const words = copy().work
@@ -68,15 +68,18 @@ export function Today() {
       refreshControl={<RefreshControl {...pull} />}
       contentContainerStyle={{ paddingTop: 16, paddingBottom: clear }}
     >
-      {coming.length > 0 && <Heading>{copy().mobile.next}</Heading>}
+      <Row
+        title={copy().mobile.routineAdd}
+        onPress={() => newTask.routine(copy().mobile.routinePrompt)}
+      />
+      {coming.some((r) => r.checkIn) && (
+        <T className="px-5 py-2 text-[14px] text-secondary">{copy().mobile.checkHelp}</T>
+      )}
+      {coming.length > 0 && <Heading>{copy().mobile.routines}</Heading>}
       {coming.map(stop)}
       {past.length > 0 && <Heading>{words.views.today}</Heading>}
       {past.map(stop)}
-      {!coming.length && (
-        <Empty action={words.askRoutine} onAction={() => newTask.write()}>
-          {past.length ? words.nothingMore : words.nothing}
-        </Empty>
-      )}
+      {!coming.length && <Empty>{past.length ? words.nothingMore : words.nothing}</Empty>}
     </ScrollView>
   )
 }
@@ -99,14 +102,17 @@ function Stop({ run, onOpen }: { run: PastRun | ComingRun; onOpen?: () => void }
   const past = isPast(run)
   const paused = !past && run.paused
   const wrong = past && (run.state === 'failed' || run.state === 'missed')
-  const note = past
+  const state = past
     ? run.state === 'failed'
       ? words.why[run.code ?? 'failed']
       : words.ran[run.state]
     : paused
       ? words.paused
       : run.bot?.name
-  const time = run.at === undefined ? '' : clock(run.at)
+  const note = [state, !past && run.checkIn && copy().mobile.checkIn, !past && run.schedule]
+    .filter(Boolean)
+    .join(' · ')
+  const time = run.at === undefined || (!past && run.schedule) ? '' : clock(run.at)
   const row = (
     <View className={paused ? 'opacity-50' : ''}>
       <Row
@@ -115,10 +121,11 @@ function Stop({ run, onOpen }: { run: PastRun | ComingRun; onOpen?: () => void }
             <Face of={run.bot?.face ?? { avatar: run.routineId }} size={38} />
           </>
         }
+        lines={3}
         title={run.title}
         note={note}
         noteClass={wrong ? 'text-status-danger' : 'text-tertiary'}
-        end={<Time className="text-secondary">{time}</Time>}
+        end={time ? <Time className="text-secondary">{time}</Time> : null}
         label={[time, run.title, run.bot?.name, note === run.bot?.name ? undefined : note]
           .filter(Boolean)
           .join(', ')}

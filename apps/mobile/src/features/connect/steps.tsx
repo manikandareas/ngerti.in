@@ -15,6 +15,59 @@ import type { ConnectState } from './use-connect'
 
 export type StepProps = { state: ConnectState; problem?: string; onClose?: () => void }
 
+export function Workspace({ state, problem, onClose }: StepProps) {
+  const [name, setName] = useState('')
+  const w = copy().mobile
+
+  return (
+    <Frame
+      title={w.workspace}
+      about={w.workspaceHint}
+      problem={problem}
+      onBack={state.busy ? undefined : state.refuse}
+      onClose={onClose}
+      actions={
+        <>
+          {!state.joined && (
+            <BigButton
+              disabled={state.busy || !name.trim()}
+              onPress={() => void state.workspace({ name })}
+            >
+              {w.createWorkspace}
+            </BigButton>
+          )}
+          <BigButton disabled={state.busy} tone="quiet" onPress={() => void state.workspace()}>
+            {copy().common.retry}
+          </BigButton>
+        </>
+      }
+    >
+      {!state.joined && (
+        <View className="gap-3">
+          {state.invites.map((i) => (
+            <BigButton
+              tone="quiet"
+              key={i.id}
+              disabled={state.busy}
+              onPress={() => void state.workspace({ invitation: i.id })}
+            >
+              {`${w.join} · ${i.team?.name}`}
+            </BigButton>
+          ))}
+          <Field
+            label={w.workspaceName}
+            placeholder={w.workspaceName}
+            value={name}
+            autoFocus={false}
+            maxLength={80}
+            onChangeText={setName}
+          />
+        </View>
+      )}
+    </Frame>
+  )
+}
+
 export function Scan({ state, problem, onClose }: StepProps) {
   const words = copy().connect
   const [permission, ask] = useCameraPermissions()

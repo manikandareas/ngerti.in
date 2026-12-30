@@ -1,6 +1,6 @@
 // Where a message is written. Nothing typed or picked here is lost before the outbox has it.
 import { ArrowUp, FileText, ListPlus, Mic, Plus, Square, X } from 'lucide-react-native'
-import { useImperativeHandle, useRef, useState } from 'react'
+import { useImperativeHandle, useLayoutEffect, useRef, useState } from 'react'
 import { ActivityIndicator, Image, ScrollView, TextInput, View } from 'react-native'
 import { useCSSVariable } from 'uniwind'
 
@@ -15,9 +15,11 @@ import { T } from '../../kit/text'
 
 import { textOf } from './blocks'
 import { useDictation } from './dictation'
+import { draftOf, saveDraft, EMPTY } from './drafts'
 import { isPicture } from './picture'
 import { plain } from './plain'
 
+import type { Draft } from './drafts'
 import type { Member, Outgoing, Post } from './types'
 import type { Ref } from 'react'
 import type { TextInputInstance } from 'react-native'
@@ -26,16 +28,6 @@ export type ComposerHandle = {
   attach: (files: Outgoing['files']) => void
   mention: () => void
   focus: () => void
-}
-
-type Draft = { text: string; files: Outgoing['files'] }
-
-const EMPTY: Draft = { text: '', files: [] }
-// What was being written stays with its chat while the app runs.
-const unsent = new Map<string, Draft>()
-
-export function forgetDrafts(server: string) {
-  for (const key of unsent.keys()) if (key.startsWith(`${server}/`)) unsent.delete(key)
 }
 
 /** The `@na` a person is typing at the end, or null. */
@@ -66,6 +58,7 @@ export function replyTo(post: Post) {
 export function Composer({
   ref,
   autoFocus,
+  work,
   chatId,
   hint,
   members,
@@ -79,6 +72,7 @@ export function Composer({
 }: {
   ref: Ref<ComposerHandle>
   autoFocus?: boolean
+  work?: NonNullable<Draft['work']>
   chatId: string
   /** What the empty field says: whom the message goes to. */
   hint: string
@@ -96,7 +90,7 @@ export function Composer({
 }) {
   const input = useRef<TextInputInstance>(null)
   const [sending, setSending] = useState(false)
-  const [draft, keep] = useState(() => unsent.get(chatId) ?? EMPTY)
+  const [draft, keep] = useState(() => draftOf(chatId) ?? EMPTY)
   const quiet = useCSSVariable('--color-tertiary') as string
   const words = copy().chat
   const { text, files } = draft
@@ -105,12 +99,11 @@ export function Composer({
     typed === null
       ? []
       : members.filter(({ name }) => name.toLowerCase().startsWith(typed.toLowerCase()))
-  const ready = text.trim() !== '' || files.length > 0
-  const setDraft = (next: Draft) => {
-    keep(next)
-    if (next.text || next.files.length) unsent.set(chatId, next)
-    else unsent.delete(chatId)
-  }
+  const ready = text.trim() !== '' || (!work && files.length > 0)
+  const setDraft = (next: Draft) => keep({ ...next, work })
+
+  if (draft !== EMPTY && draft.work?.id !== work?.id) setDraft(draft)
+  useLayoutEffect(() => saveDraft(chatId, draft), [chatId, draft])
 
   const { dictating, dictate } = useDictation(members, (speech) =>
     setDraft({ text: [text, speech].filter(Boolean).join(' '), files }),
@@ -132,7 +125,10 @@ export function Composer({
     setSending(true)
     try {
       await onSend({ text: said, files, mentions: namedIn(said, members) })
-      if (unsent.get(chatId) === draft) setDraft(EMPTY)
+      if (draftOf(chatId) === draft) {
+        saveDraft(chatId, EMPTY)
+        keep(EMPTY)
+      }
     } catch {
       snack.show({ text: files.length ? words.pickFailed : words.notSent })
     } finally {

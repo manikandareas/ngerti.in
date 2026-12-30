@@ -1,4 +1,4 @@
-import { botOf, botOfChat, botStates, byId, chatWith, faceOf, facesOf, isBot } from './bots'
+import { botOf, botOfChat, botStates, byId, faceOf, facesOf, isBot } from './bots'
 import { plain } from './plain'
 
 import type { BotState } from './bots'
@@ -40,13 +40,21 @@ export type Thread = {
 }
 
 /** The usual home chat needs neither activity summaries nor every message preview. */
-export function homeChat(rows: readonly AgentConversation[]): string | undefined {
-  const chief = rows.find((row) => row.isChiefOfStaff && isBot(row) && !row.archivedAt)
+export function homeChat(
+  rows: readonly AgentConversation[],
+  remembered?: string | null,
+): string | undefined {
+  const chats = rows.filter((row) => !row.archivedAt && !row.readOnly && botOfChat(row))
+  const chosen = chats.find((row) => row.sessionId === remembered) ?? chats[0]
 
-  if (chief) return chatWith(chief.sessionId, rows)
-  const list = threads(rows, new Set())
+  if (chosen) return chosen.sessionId
+  // Older servers can list a private Bot before its DM has been made.
+  const linked = new Set(rows.map(botOfChat))
+  const solo = rows.filter(
+    (row) => isBot(row) && !row.archivedAt && !row.readOnly && !linked.has(row.sessionId),
+  )
 
-  return (list.find((thread) => thread.bot) ?? list[0])?.id
+  return (solo.find((row) => row.isChiefOfStaff) ?? solo[0])?.sessionId
 }
 
 /** The chats a person has: one per Bot, and the groups. Tasks have their own tab. */

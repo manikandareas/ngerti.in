@@ -239,7 +239,7 @@ export function ChatNotice({
   now,
   last,
 }: {
-  item: Exclude<Item, { type: 'post' }>
+  item: Exclude<Item, { type: 'post' | 'work' }>
   home: boolean
   now: number
   last?: string

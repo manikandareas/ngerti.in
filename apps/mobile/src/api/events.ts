@@ -15,10 +15,22 @@ const RETRY_MIN_MS = 500
 const RETRY_MAX_MS = 30_000
 const MERGE_MS = 200
 
+type Preview = { botId: string; id: string; text: string; posted: boolean }
+type PreviewHandler = (server: string, team: string, id: string, reply: Preview) => void
+export const previewHandlers = new Set<PreviewHandler>()
+
 export type TeamEvent =
   /** The stream opened. What changed before that is unknown. */
   | { connected: true }
-  | { sessionId: string; listingChanged?: true; workspaceChanged?: true }
+  | { sessionId: string; replyPreview: Preview }
+  | {
+      sessionId: string
+      listingChanged?: true
+      workspaceChanged?: true
+      workOnly?: true
+      listingOnly?: true
+      revision?: string
+    }
   /** Without a card, the board itself changed. */
   | { boardChanged: true; boardId: string; cardId?: string }
   | { projectRegistry: true }
@@ -34,8 +46,26 @@ function teamEvent(value: unknown): TeamEvent | null {
     return { boardChanged: true, boardId, ...(typeof cardId === 'string' ? { cardId } : {}) }
   if (typeof sessionId !== 'string') return null
 
+  if ('replyPreview' in event) {
+    if (!event.replyPreview || typeof event.replyPreview !== 'object') return null
+    const { botId, id, text, posted } = event.replyPreview as Record<string, unknown>
+
+    if (
+      typeof botId !== 'string' ||
+      typeof id !== 'string' ||
+      typeof text !== 'string' ||
+      text.length > 2000
+    )
+      return null
+
+    return { sessionId, replyPreview: { botId, id, text, posted: posted === true } }
+  }
+
   return {
     sessionId,
+    ...(event.workOnly === true ? { workOnly: true } : {}),
+    ...(event.listingOnly === true ? { listingOnly: true } : {}),
+    ...(typeof event.revision === 'string' && event.revision ? { revision: event.revision } : {}),
     ...(event.listingChanged === true ? { listingChanged: true } : {}),
     ...(event.workspaceChanged === true ? { workspaceChanged: true } : {}),
   }
@@ -102,6 +132,10 @@ export function queriesFor(
   if ('projectRegistry' in event) return [keys.projects(id, teamId)]
   if ('boardChanged' in event)
     return [keys.board(id, event.boardId), ...(event.cardId ? [] : [keys.boards(id, teamId)])]
+
+  if ('replyPreview' in event) return []
+  if (event.workOnly) return [keys.work(id, teamId, event.sessionId)]
+  if (event.listingOnly) return [keys.conversations(id, teamId)]
 
   return [
     keys.conversations(id, teamId),

@@ -5,7 +5,7 @@ import { copy } from '../../copy'
 
 import { Confirm, Ready } from './arrival'
 import { Code, Second } from './code-steps'
-import { Address, Email, Password, Scan } from './steps'
+import { Address, Email, Password, Scan, Workspace } from './steps'
 import { useConnect } from './use-connect'
 
 const STEPS = {
@@ -16,6 +16,7 @@ const STEPS = {
   code: Code,
   second: Second,
   confirm: Confirm,
+  workspace: Workspace,
 }
 
 export function Connect({

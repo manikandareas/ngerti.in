@@ -3,13 +3,22 @@ import { useEffect, useRef, useState } from 'react'
 import { normalizeOrigin } from '../../api/servers'
 import { haptics } from '../../kit/haptics'
 
-import { ConnectError, connector, discard, enter, problemOf, secondStep } from './connector'
+import {
+  ConnectError,
+  connector,
+  discard,
+  enter,
+  invitations,
+  joinWorkspace,
+  problemOf,
+  secondStep,
+} from './connector'
 import { parsePairLink } from './pair-link'
 
-import type { Granted, Problem, Provider, Welcome } from './connector'
+import type { Granted, Invitation, Problem, Provider, Welcome } from './connector'
 
 export type Step =
-  'scan' | 'address' | 'email' | 'password' | 'code' | 'second' | 'confirm' | 'ready'
+  'scan' | 'address' | 'email' | 'password' | 'code' | 'second' | 'confirm' | 'workspace' | 'ready'
 export type Trouble = Problem | 'foreign' | 'address' | 'noCode'
 
 const BEFORE: Partial<Record<Step, Step>> = {
@@ -27,6 +36,8 @@ export function useConnect({ link, origin: again }: { link?: string; origin?: st
   const [email, setEmail] = useState('')
   const [providers, setProviders] = useState<Provider[]>([])
   const [granted, setGranted] = useState<Granted | null>(null)
+  const [invites, setInvites] = useState<Invitation[]>([])
+  const [joined, setJoined] = useState(false)
   const [welcome, setWelcome] = useState<Welcome | null>(null)
   const [trouble, setTrouble] = useState<Trouble | null>(null)
   const [busy, setBusy] = useState(false)
@@ -69,7 +80,14 @@ export function useConnect({ link, origin: again }: { link?: string; origin?: st
     try {
       setWelcome(await enter(at, who))
     } catch (error) {
-      // Signed in, but with nowhere to go: do not leave a session behind.
+      if (error instanceof ConnectError && error.problem === 'noTeam') {
+        offered.current = { at, who }
+        setGranted(who)
+        go('workspace')
+        setInvites(await invitations(at, who))
+
+        return
+      }
       if (error instanceof ConnectError) {
         await discard(at, who)
         go(offered.current ? 'scan' : 'email')
@@ -176,8 +194,22 @@ export function useConnect({ link, origin: again }: { link?: string; origin?: st
 
         if (who) await finish(origin, who)
       }),
+    invites,
+    joined,
+    workspace: (pick?: { name: string } | { invitation: string }) =>
+      run(async () => {
+        if (!granted) return
+        if (pick && !joined) {
+          await joinWorkspace(origin, granted, pick)
+          setJoined(true)
+        }
+        await finish(origin, granted)
+      }),
     accept: () => run(async () => finish(origin, granted!)),
     refuse: () => {
+      if (running.current) return
+      setJoined(false)
+      setInvites([])
       void discard(origin, granted!)
       offered.current = null
       go('scan')

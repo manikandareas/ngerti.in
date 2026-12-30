@@ -230,6 +230,9 @@ export function useChat(id: string, focused: boolean, details: boolean) {
           ? ('failed' as const)
           : ('loading' as const),
     chat,
+    channel,
+    owner: row?.isOwner,
+    pending: !!detail.data?.pendingPosts?.length || drafts.some((d) => d.state !== 'failed'),
     posts: kept,
     livePlace: focused && place && turn && !turn.ended ? place : undefined,
     firstUnread: fresh?.id === id ? fresh.first : undefined,

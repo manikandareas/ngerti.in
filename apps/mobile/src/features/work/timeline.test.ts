@@ -40,6 +40,26 @@ test('today runs from local midnight to local midnight', () => {
   expect(titles(coming)).toEqual(['late'])
 })
 
+test('the full routine list includes future dates in the selected time zone', () => {
+  const rows = timeline(
+    [
+      routine('next week', {
+        nextRunAt: '2027-01-02T02:00:00Z',
+        timeZone: 'Asia/Makassar',
+        scheduleDescription: 'Weekdays at 10:00 Asia/Makassar',
+      }),
+    ],
+    [],
+    noon,
+    undefined,
+    true,
+  )
+
+  expect(rows.coming[0].schedule).toContain('WITA')
+  expect(rows.coming[0].schedule).not.toContain('Asia/Makassar')
+  expect(rows.coming[0].at).toBe(Date.parse('2027-01-02T02:00:00Z'))
+})
+
 test('a clock change keeps the short day whole', () => {
   // 8 March 2026 has 23 hours in New York.
   expect(new Date('2026-03-08T12:00:00Z').getTimezoneOffset()).toBe(240)

@@ -2,6 +2,10 @@
 import { useRouter } from 'expo-router'
 import {
   Brain,
+  Folder,
+  ChartColumn,
+  Plus,
+  Settings2,
   CalendarClock,
   Ellipsis,
   MessageCircle,
@@ -24,6 +28,7 @@ import { Empty } from '../../kit/state'
 import { Switch } from '../../kit/switch'
 import { T } from '../../kit/text'
 import { chatWith } from '../chat/bots'
+import { newTask } from '../talk/new-task'
 import { pause } from '../work/routines'
 
 import { More, told, WordsSheet } from './bot-sheets'
@@ -108,6 +113,8 @@ function About({
   const { id, name, face, state, computer, screen, goals, routines } = bot
   const words = copy().bot
   const office = copy().office
+  const [advanced, toggle] = useState(false)
+  const runtimeId = rows.find((r) => r.sessionId === id)?.runtimeId
 
   return (
     <>
@@ -169,7 +176,14 @@ function About({
       {!goals.length && !routines.length && (
         <T className="px-5 py-2 text-secondary">{words.noDuties(name)}</T>
       )}
-      <Heading>{words.how}</Heading>
+      {bot.canEdit && (
+        <Row
+          lead={quiet(Plus)}
+          title={copy().mobile.routineAdd}
+          onPress={() => newTask.routine(copy().mobile.routinePrompt, id)}
+        />
+      )}
+      <Heading>{copy().mobile.computer}</Heading>
       {computer && (
         <Row
           lead={quiet(Monitor)}
@@ -178,34 +192,58 @@ function About({
           onPress={() => router.push('/account/computers')}
         />
       )}
+      {bot.canEdit && runtimeId && (
+        <Row
+          lead={quiet(Folder)}
+          title={copy().mobile.botFiles}
+          onPress={() => router.push(`/project/${id}`)}
+        />
+      )}
+      <Heading>{words.how}</Heading>
       {bot.runtime && (
         <Row
           lead={<ProviderIcon of={bot.runtime.provider} size={22} />}
           title={bot.runtime.name}
-          note={bot.model ?? words.usualModel}
+          note={[bot.runtime.account, bot.model ?? words.usualModel].filter(Boolean).join(' · ')}
           onPress={onRuntime}
         />
       )}
-      {(bot.canEdit || bot.instructions) && (
-        <Row
-          lead={quiet(NotebookPen)}
-          title={words.instructions}
-          note={bot.instructions || words.noInstructions}
-          onPress={bot.canEdit ? onInstructions : undefined}
-        />
-      )}
       <Row
-        lead={quiet(Brain)}
-        title={words.memory}
-        note={words.memoryAbout}
-        onPress={() => router.push('/account/memory')}
+        lead={quiet(ChartColumn)}
+        title={copy().mobile.usage}
+        note={copy().mobile.workspace}
+        onPress={() => router.push('/account/usage')}
       />
+      <Row
+        lead={quiet(Settings2)}
+        title={copy().mobile.advanced}
+        end={<T className="text-secondary">{advanced ? '−' : '+'}</T>}
+        onPress={() => toggle(!advanced)}
+      />
+      {advanced && (
+        <>
+          {(bot.canEdit || bot.instructions) && (
+            <Row
+              lead={quiet(NotebookPen)}
+              title={words.instructions}
+              note={bot.instructions || words.noInstructions}
+              onPress={bot.canEdit ? onInstructions : undefined}
+            />
+          )}
+          <Row
+            lead={quiet(Brain)}
+            title={words.memory}
+            note={words.memoryAbout}
+            onPress={() => router.push('/account/memory')}
+          />
+        </>
+      )}
     </>
   )
 }
 
 /** A Routine with its switch. The switch waits for the server before it stays. */
-function Duty({ id, title, on, canManage }: Bot['routines'][number]) {
+function Duty({ id, title, on, canManage, schedule }: Bot['routines'][number]) {
   const [next, setNext] = useState<boolean | null>(null)
   const words = copy().work
 
@@ -213,7 +251,8 @@ function Duty({ id, title, on, canManage }: Bot['routines'][number]) {
     <Row
       lead={quiet(CalendarClock)}
       title={title}
-      note={on ? undefined : words.paused}
+      lines={3}
+      note={[!on && words.paused, schedule].filter(Boolean).join(' · ')}
       end={
         canManage ? (
           <Switch

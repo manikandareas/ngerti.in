@@ -1,9 +1,8 @@
-// Cari: the loaded Bots, chats and Tasks whose name matches.
-// The server searches titles and first messages only, not messages, so nothing is asked of it.
-import { useMemo } from 'react'
+// Show cached titles immediately, then merge server matches including first messages.
+import { useMemo, useEffect, useState } from 'react'
 
-import { useConversations } from '../../api/hooks'
-import { isBot } from '../chat/bots'
+import { useConversations, useTeamQuery } from '../../api/hooks'
+import { isBot, isFlowTask } from '../chat/bots'
 
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
 
@@ -32,7 +31,9 @@ const groupOf = (row: AgentConversation): keyof Found => {
   if (isBot(row)) return 'bots'
 
   // Someone else's Task opens as a chat: the Code tab holds one's own.
-  return row.workspace?.projectId && row.kind !== 'channel' && row.isOwner !== false
+  return (row.workspace?.projectId || isFlowTask(row)) &&
+    row.kind !== 'channel' &&
+    row.isOwner !== false
     ? 'tasks'
     : 'chats'
 }
@@ -58,7 +59,56 @@ export function find(rows: readonly AgentConversation[], text: string): Found {
 
 export function useFind(text: string) {
   const conversations = useConversations()
-  const found = useMemo(() => find(conversations.data ?? [], text), [conversations.data, text])
+  const [search, setSearch] = useState('')
+
+  useEffect(() => {
+    const timeout = setTimeout(() => setSearch(text.trim().slice(0, 200)), 300)
+
+    return () => clearTimeout(timeout)
+  }, [text])
+  const remote = useTeamQuery({
+    key: (id, team) => [id, 'search', team, search],
+    secret: true,
+    enabled: !!search && search === text.trim(),
+    read: async (api, teamId) =>
+      (
+        await Promise.all(
+          ['mine', 'shared'].flatMap((scope) =>
+            [undefined, 'channel'].map(
+              async (kind) =>
+                (
+                  await api.get<{ conversations: AgentConversation[] }>('/agent/conversations', {
+                    teamId,
+                    kind,
+                    scope,
+                    search,
+                    archived: 'exclude',
+                    limit: 50,
+                  })
+                ).conversations,
+            ),
+          ),
+        )
+      ).flat(),
+  })
+  const found = useMemo(() => {
+    const local = find(conversations.data ?? [], text)
+
+    if (!search || search !== text.trim() || remote.error) return local
+    const ids = new Set(
+      Object.values(local)
+        .flat()
+        .map((row) => row.sessionId),
+    )
+
+    for (const row of remote.data ?? []) {
+      if (ids.has(row.sessionId) || row.archivedAt) continue
+      ids.add(row.sessionId)
+      local[groupOf(row)].push(row)
+    }
+
+    return local
+  }, [conversations.data, text, search, remote.data, remote.error])
 
   return {
     status: conversations.data ? 'ready' : conversations.error ? 'failed' : 'loading',

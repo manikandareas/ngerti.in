@@ -39,6 +39,7 @@ async function post({ api, server, id }: Place, draft: Draft, groupId?: string):
     upload: groupId,
     mentions: draft.mentions,
     replyTo: draft.reply?.id,
+    workId: draft.workId,
   })
 }
 
@@ -116,6 +117,8 @@ export async function deliver(
     (draft.files.length ? await upload(api, server.teamId, draft.files) : undefined)
 
   if (groupId && !draft.groupId) uploaded(groupId)
+  if (draft.workId && chat.kind !== 'channel')
+    throw new ApiError(409, 'work_unavailable', 'Check the selected Task.')
   if (chat.kind === 'channel') {
     await post(place, draft, groupId)
     // Before the draft goes, so that its row never disappears in between.

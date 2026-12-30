@@ -5,7 +5,7 @@ import { AppState } from 'react-native'
 
 import { useOnline } from '../kit/use-now'
 
-import { mergeRefetches, queriesFor, watchTeam } from './events'
+import { mergeRefetches, previewHandlers, queriesFor, watchTeam } from './events'
 import { keys, queryClient } from './queries'
 import { servers } from './servers'
 import { useServer } from './use-server'
@@ -40,6 +40,7 @@ export type Goal = {
 
 /** A Board as `GET /agent/boards` lists it. */
 export type Board = {
+  default_project_id?: string | null
   id: string
   owner_id: string
   visibility: 'team' | 'private'
@@ -216,7 +217,26 @@ export function useTeamEvents() {
       server.teamId,
       (event) => {
         if ('connected' in event && restoring.current) boot.connected(server.id)
-        else refetches.add(queriesFor(event, server))
+        else if ('replyPreview' in event) {
+          for (const show of previewHandlers)
+            show(server.id, server.teamId, event.sessionId, event.replyPreview)
+        } else {
+          const queries = queriesFor(event, server)
+
+          if ('sessionId' in event && !event.listingOnly && !event.workOnly) {
+            const work = keys.work(server.id, server.teamId, event.sessionId)
+
+            if (queryClient.getQueryState(work)) queries.push(work)
+            if (event.revision && !event.workspaceChanged && !event.listingChanged) {
+              const key = keys.conversation(server.id, event.sessionId)
+              const detail = queryClient.getQueryData<{ transcriptUpdatedAt?: string }>(key)
+
+              if (detail?.transcriptUpdatedAt === event.revision)
+                return refetches.add(queries.filter((q) => q[1] !== 'conversation'))
+            }
+          }
+          refetches.add(queries)
+        }
       },
       stop.signal,
     )

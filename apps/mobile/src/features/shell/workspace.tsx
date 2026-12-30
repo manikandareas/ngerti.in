@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router'
 import { Menu } from 'lucide-react-native'
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { BackHandler, Keyboard, useWindowDimensions, View } from 'react-native'
 import {
   GestureDetector,
@@ -23,12 +23,10 @@ import { useInsets } from '../../kit/insets'
 import { EASE_OUT } from '../../kit/motion'
 import { initials } from '../../kit/person'
 import { Press } from '../../kit/press'
-import { BottomSheet } from '../../kit/sheet'
 import { T } from '../../kit/text'
-import { useDecisions } from '../deck/use-decisions'
 
 import { ServerSheet } from './server-sheet'
-import { GroupForm } from './start-sheet'
+import { StartSheet } from './start-sheet'
 import { WorkspaceRows } from './workspace-rows'
 
 export function Profile({ embedded = false }: { embedded?: boolean }) {
@@ -56,20 +54,8 @@ export function WorkspaceMenu({
   className?: string
 }) {
   const open = useContext(OpenWorkspace)
-  const { waiting } = useDecisions()
-  const words = copy()
 
-  return (
-    <View>
-      <IconButton icon={Menu} label={words.mobile.menu} onPress={open} className={className} />
-      {!!waiting.length && (
-        <View
-          pointerEvents="none"
-          className="absolute right-0.5 top-0.5 size-2.5 rounded-full border-2 border-surface-raised bg-accent-primary"
-        />
-      )}
-    </View>
-  )
+  return <IconButton icon={Menu} label={copy().mobile.menu} onPress={open} className={className} />
 }
 
 export function WorkspaceFrame({ children }: { children: React.ReactNode }) {
@@ -98,15 +84,9 @@ export function WorkspaceFrame({ children }: { children: React.ReactNode }) {
     opacity: progress.get(),
     borderRadius: 34 * progress.get(),
   }))
-  const router = useRouter()
   const [open, setOpen] = useState(false)
-  const [sheet, setSheet] = useState<'servers' | 'group'>()
-  const pending = useRef<() => void>(undefined)
+  const [sheet, setSheet] = useState<'servers' | 'start'>()
   const words = copy()
-  const dismiss = () => {
-    pending.current?.()
-    pending.current = undefined
-  }
 
   const show = () => {
     Keyboard.dismiss()
@@ -200,21 +180,7 @@ export function WorkspaceFrame({ children }: { children: React.ReactNode }) {
         </Animated.View>
       </View>
       <ServerSheet open={sheet === 'servers'} onClose={() => setSheet(undefined)} />
-      <BottomSheet
-        open={sheet === 'group'}
-        title={words.mobile.newGroup}
-        onClose={() => setSheet(undefined)}
-        onGone={dismiss}
-      >
-        {sheet === 'group' && (
-          <GroupForm
-            onCreated={(id) => {
-              pending.current = () => router.push(`/chat/${id}`)
-              setSheet(undefined)
-            }}
-          />
-        )}
-      </BottomSheet>
+      <StartSheet open={sheet === 'start'} onClose={() => setSheet(undefined)} />
     </OpenWorkspace.Provider>
   )
 }

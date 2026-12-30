@@ -63,13 +63,14 @@ const subscribe = (listener: () => void) => {
   }
 }
 
-const refetch = ({ id, teamId }: Server, { sessionId }: Decision) =>
+const refetch = ({ id, teamId }: Server, { sessionId, originId }: Decision) =>
   Promise.all(
     [
       keys.conversations(id, teamId),
       keys.decisions(id, teamId),
       keys.signIns(id, teamId),
       keys.permissions(id, sessionId),
+      ...(originId ? [keys.work(id, teamId, originId)] : []),
     ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
   )
 

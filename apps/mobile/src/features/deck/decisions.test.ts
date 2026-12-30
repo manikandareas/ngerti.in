@@ -218,6 +218,18 @@ describe('answerCall', () => {
       { path: `${at}/permissions/w?teamId=t`, body: { decision: 'rejected' } },
     ],
     [
+      'a linked question answered only from its parent chat',
+      () => ({ ...asked({}), originId: 'dm' }),
+      { kind: 'reply', choices: ['Blue'] },
+      {
+        path: `${at}/decisions/q/answer?teamId=t`,
+        body: {
+          choices: ['Blue'],
+          expected: { category: 'preference', version: iso(0), originId: 'dm' },
+        },
+      },
+    ],
+    [
       'a question answered',
       () => asked({}),
       { kind: 'reply', choices: ['Blue'] },

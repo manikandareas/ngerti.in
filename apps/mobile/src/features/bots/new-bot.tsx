@@ -27,7 +27,7 @@ import { BottomSheet } from '../../kit/sheet'
 import { snack } from '../../kit/snack'
 import { T } from '../../kit/text'
 import { useOnline } from '../../kit/use-now'
-import { canStartBot, useComputers } from '../account/computers'
+import { useComputers } from '../account/computers'
 
 import { useCreateBot } from './create'
 import { shuffle } from './recipe'
@@ -40,13 +40,13 @@ export function NewBot() {
   const reduced = useReducedMotion()
   const { bottom } = useInsets()
   const hint = useCSSVariable('--color-tertiary') as string
-  const { rows: computers, status, refetch } = useComputers()
+  const { rows: computers, accounts, status, refetch } = useComputers()
   const awake = computers.filter((row) => row.awake)
   const create = useCreateBot()
   const [avatar, setAvatar] = useState(shuffle)
   const [name, setName] = useState('')
   const [picking, setPicking] = useState(false)
-  const [runtimeId, setRuntime] = useState<string>()
+  const [choice, setRuntime] = useState<string>()
   const [chosen, setChosen] = useState<string>()
   const [busy, setBusy] = useState(false)
   const turn = useSharedValue(0)
@@ -54,14 +54,27 @@ export function NewBot() {
   const hop = useAnimatedStyle(() => ({
     transform: [{ rotate: `${turn.get()}deg` }, { scale: size.get() }],
   }))
-  const ready = awake.filter(({ runtimes }) => runtimes.some(({ signIn }) => canStartBot(signIn)))
+  const ready = awake.filter(({ id }) => accounts(id).length)
+  const accountKey = (r: ReturnType<typeof accounts>[number]) =>
+    JSON.stringify([r.id, r.providerConnectionId])
+  const label = (r: ReturnType<typeof accounts>[number]) =>
+    [
+      r.name,
+      r.account,
+      r.scope === 'org'
+        ? copy().mobile.orgKey
+        : r.scope === 'personal'
+          ? copy().mobile.personalKey
+          : copy().mobile.deviceLogin,
+    ]
+      .filter(Boolean)
+      .join(' · ')
   // A computer disappearing must not silently move a person's choice to another one.
   const home = chosen ? ready.find(({ id }) => id === chosen)?.id : ready[0]?.id
-  const runtimes =
-    ready.find((c) => c.id === home)?.runtimes.filter((r) => canStartBot(r.signIn)) ?? []
-  const runtime = runtimeId
-    ? runtimes.find((r) => r.id === runtimeId)
-    : runtimes.length === 1
+  const runtimes = home ? accounts(home) : []
+  const runtime = choice
+    ? runtimes.find((r) => accountKey(r) === choice)
+    : runtimes.length === 1 && !runtimes[0].providerConnectionId
       ? runtimes[0]
       : undefined
   const words = copy().newBot
@@ -85,6 +98,7 @@ export function NewBot() {
         avatar,
         deviceId: home,
         runtimeId: runtime.id,
+        providerConnectionId: runtime.providerConnectionId,
       })
 
       haptics.success()
@@ -152,14 +166,24 @@ export function NewBot() {
           </View>
           {home && (
             <Row
-              title={copy().mobile.runtime}
-              note={runtime?.name ?? copy().mobile.chooseRuntime}
+              title={copy().mobile.aiAccount}
+              note={
+                runtime
+                  ? label(runtime)
+                  : choice
+                    ? copy().mobile.missingAccount
+                    : copy().mobile.chooseRuntime
+              }
               lead={runtime && <ProviderIcon of={runtime.provider} />}
               onPress={() => setPicking(true)}
             />
           )}
           {!ready.length && (
-            <T className="px-5 text-secondary">{awake.length ? words.noAgent : words.noComputer}</T>
+            <Row
+              title={copy().account.pages.computers[0]}
+              note={awake.length ? words.noAgent : words.noComputer}
+              onPress={() => router.push('/account/computers')}
+            />
           )}
         </Ready>
       </Page>
@@ -170,12 +194,13 @@ export function NewBot() {
       >
         {runtimes.map((r) => (
           <Row
-            key={r.id}
-            title={r.name}
+            key={accountKey(r)}
+            title={r.account ?? r.name}
+            note={label(r)}
             lead={<ProviderIcon of={r.provider} />}
-            end={r.id === runtime?.id ? <Icon of={Check} className="text-link" /> : null}
+            end={r === runtime ? <Icon of={Check} className="text-link" /> : null}
             onPress={() => {
-              setRuntime(r.id)
+              setRuntime(accountKey(r))
               setPicking(false)
             }}
           />

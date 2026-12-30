@@ -14,7 +14,7 @@ import { BottomSheet } from '../../kit/sheet'
 import { snack } from '../../kit/snack'
 import { Empty } from '../../kit/state'
 import { T } from '../../kit/text'
-import { botOf, byId, faceOf, needsSetup } from '../chat/bots'
+import { botOf, byId, chatWith, faceOf, needsSetup } from '../chat/bots'
 import { SetupBot } from '../chat/setup-bot'
 
 import { give, newTask } from './new-task'
@@ -130,7 +130,16 @@ export function Compose({
         className="max-h-[220px] min-h-[104px] font-sans text-[21px] leading-[28px] text-primary"
       />
       {recipient && needsSetup(recipient) ? (
-        <SetupBot />
+        <SetupBot
+          id={share ? undefined : chatWith(recipient.sessionId, rows)}
+          bot={recipient.sessionId}
+          message={text}
+          onSent={() => {
+            newTask.keep('', recipient.sessionId)
+            newTask.close()
+            router.push(`/chat/${chatWith(recipient.sessionId, rows)}`)
+          }}
+        />
       ) : (
         <BigButton
           disabled={sending || !recipient || (!text.trim() && !share?.files.length)}

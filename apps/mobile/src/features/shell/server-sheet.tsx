@@ -4,13 +4,18 @@ import { Check, LogOut, Plus, Server as ServerIcon } from 'lucide-react-native'
 import { useSyncExternalStore } from 'react'
 import { Alert } from 'react-native'
 
+import { useTeamQuery } from '../../api/hooks'
 import { servers } from '../../api/servers'
 import { copy } from '../../copy'
 import { Icon } from '../../kit/icon'
-import { Row } from '../../kit/rows'
+import { Heading, Row } from '../../kit/rows'
 import { BottomSheet } from '../../kit/sheet'
 import { T } from '../../kit/text'
 import { useOnline } from '../../kit/use-now'
+import { keyOf } from '../account/query'
+import { hasDrafts } from '../chat/drafts'
+import { outbox } from '../chat/outbox'
+import { newTask } from '../talk/new-task'
 
 import type { Server } from '../../api/servers'
 
@@ -36,6 +41,12 @@ export function ServerSheet({ open, onClose }: { open: boolean; onClose: () => v
   const active = useSyncExternalStore(servers.subscribe, servers.active)
   const reach = useReach(list, open && online)
   const words = copy().servers
+  const teams = useTeamQuery({
+    key: keyOf('workspaces'),
+    enabled: open && online,
+    secret: true,
+    read: async (api) => (await api.get<{ teams: { id: string; name: string }[] }>('/teams')).teams,
+  })
 
   const noteOf = ({ id, origin, user }: Server, i: number) => {
     const host = origin.replace(/^https?:\/\//, '')
@@ -57,6 +68,28 @@ export function ServerSheet({ open, onClose }: { open: boolean; onClose: () => v
 
   return (
     <BottomSheet open={open} title={words.change} onClose={onClose}>
+      {active && online && !teams.error && !!teams.data?.length && teams.data.length > 1 && (
+        <>
+          <Heading>{copy().mobile.switchTeam}</Heading>
+          {teams.data.map((team) => (
+            <Row
+              key={team.id}
+              title={team.name}
+              end={team.id === active.teamId ? <Icon of={Check} /> : null}
+              onPress={() => {
+                if (team.id === active.teamId) return
+                if (outbox.hasDrafts(active.id) || hasDrafts(active.id) || newTask.hasDraft())
+                  return Alert.alert(copy().mobile.pendingDrafts)
+                onClose()
+                servers.switchTeam(active, team)
+                if (router.canDismiss()) router.dismissAll()
+                router.replace('/')
+              }}
+            />
+          ))}
+          <Heading>{words.change}</Heading>
+        </>
+      )}
       {list.map((server, i) => (
         <Row
           key={server.id}

@@ -39,12 +39,17 @@ export const newTask = {
     if (next) drafts.delete(next)
     set({ key: current.key + 1, open: false })
   },
+  hasDraft: () => !!unsent.text,
   forget: (id: string) => {
     drafts.delete(id)
     if (scope !== id) return
     unsent = {}
     set({ key: current.key + 1, open: false })
   },
+  routine: (text: string, to?: string) =>
+    unsent.text
+      ? newTask.write({ note: text })
+      : set({ key: current.key + 1, open: true, text, to }),
   write: (start: Start = {}): void => {
     if (start.text) unsent = { text: start.text, to: start.to }
     set({ ...unsent, ...start, key: current.key + 1, open: true })

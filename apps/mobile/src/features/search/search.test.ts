@@ -42,6 +42,20 @@ test('the start of a word comes before the middle, accents and case aside', () =
   expect(find([row('a')], ' ')).toEqual({ bots: [], chats: [], tasks: [] })
 })
 
+test('Flow is a task but a Bot or group with the same mode is still a conversation', () => {
+  const result = find(
+    [
+      row('Test', { taskMode: 'flow' }),
+      row('Test Bot', { taskMode: 'flow', avatar: 'x' }),
+      row('Test Group', { taskMode: 'flow', kind: 'channel' }),
+    ],
+    'test',
+  )
+
+  expect(result.tasks.map((t) => t.title)).toEqual(['Test'])
+  expect(result.chats.map((t) => t.title)).toEqual(['Test Group'])
+})
+
 test('eight searches per server, dropped with the server', () => {
   for (const word of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'B', ' ']) remember('s', word)
   remember('t', 'other')

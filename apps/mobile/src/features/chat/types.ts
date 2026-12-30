@@ -61,5 +61,6 @@ export type Outgoing = {
   files: { uri: string; fileName: string; size: number; mediaType?: string }[]
   /** Ids of the people and Bots that were picked with `@`. */
   mentions?: string[]
+  workId?: string
   reply?: { id: string; author: string; text: string }
 }

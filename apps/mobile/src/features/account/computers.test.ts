@@ -48,6 +48,27 @@ test('the screen shows only for a reported desktop that access allows', () => {
   ])
 })
 
+test('only the owner can open a bridge screen and a bridge offers no local Bot', () => {
+  const bridge = { mode: 'bridge', desktopRuntimeId: 'local_u_bridge', online: true }
+  const [owner, manager] = computerRows(
+    [device('bridge', bridge), device('other', { ...bridge, access: 'manage' })],
+    [],
+    [
+      {
+        id: 'local_u_bridge',
+        label: 'Codex',
+        provider: 'codex',
+        status: 'active',
+        local: { deviceId: 'bridge', signedIn: true },
+      },
+    ],
+  )
+
+  expect(owner.screen).toEqual({ runtimeId: 'local_u_bridge' })
+  expect(owner.runtimes).toEqual([])
+  expect(manager.screen).toBeUndefined()
+})
+
 test('usage, runtimes and running Tasks', () => {
   const [row] = computerRows(
     [

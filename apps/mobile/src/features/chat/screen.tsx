@@ -1,12 +1,10 @@
 // A chat: with one Bot, with several, or inside a Task.
-import { FlashList } from '@shopify/flash-list'
 import { useIsFocused, useRouter } from 'expo-router'
 import { ArrowDown } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { KeyboardChatScrollView, KeyboardStickyView } from 'react-native-keyboard-controller'
+import { KeyboardStickyView } from 'react-native-keyboard-controller'
 import { useReducedMotion } from 'react-native-reanimated'
-import { useCSSVariable } from 'uniwind'
 
 import { copy } from '../../copy'
 import { IconButton } from '../../kit/buttons'
@@ -15,31 +13,28 @@ import { useInsets } from '../../kit/insets'
 import { snack } from '../../kit/snack'
 import { Empty, Failed, LoadingRows } from '../../kit/state'
 import { T } from '../../kit/text'
-import { useNow } from '../../kit/use-now'
 import { RuntimeButton } from '../bots/runtime-sheet'
 import { useDecisions } from '../deck/use-decisions'
 import { ChatDock } from '../shell/tab-bar'
 
 import { AddSheet } from './add-sheet'
-import { ChatBar, ChatIntro } from './chat-bar'
+import { ChatBar } from './chat-bar'
+import { ChatList } from './chat-list'
 import { Composer, replyTo } from './composer'
+import { draftWork } from './drafts'
 import { HoldSheet } from './hold-sheet'
-import { itemsOf } from './items'
-import { Message, useArrival } from './message'
-import { ChatNotice, TaskPreview } from './notice'
-import { Queue } from './queue'
-import { RunPreview } from './run-preview'
+import { TaskMenu } from './linked'
 import { ChatDetails } from './run-sheet'
 import { SetupBot } from './setup-bot'
+import { useDM } from './typing'
 import { useChat } from './use-chat'
+import { useLinked } from './use-linked'
 
 import type { ComposerHandle } from './composer'
 import type { Item } from './items'
 import type { Post } from './types'
+import type { Work } from './use-linked'
 import type { FlashListRef } from '@shopify/flash-list'
-import type { KeyboardChatScrollViewProps } from 'react-native-keyboard-controller'
-
-const NONE: Post[] = []
 
 type ChatScreenProps = {
   id: string
@@ -47,38 +42,61 @@ type ChatScreenProps = {
   server?: string
   compose?: boolean
   showRun?: boolean
+  origin?: string
 }
 
-export function ChatScreen({ id, server, compose, showRun, home = false }: ChatScreenProps) {
+export function ChatScreen({
+  id,
+  server,
+  origin,
+  compose,
+  showRun,
+  home = false,
+}: ChatScreenProps) {
   const focused = useIsFocused()
   const reduced = useReducedMotion()
   const router = useRouter()
   const insets = useInsets()
-  const now = useNow(60_000, focused)
   const { waiting } = useDecisions()
   const [looking, setLooking] = useState<{ run?: string; post?: Post }>()
   const data = useChat(id, focused, !!looking && !looking.post)
-  const { status, chat, posts, firstUnread, older, runs, queue, markRead } = data
+  const { status, chat, posts, runs, queue, markRead } = data
   const list = useRef<FlashListRef<Item>>(null)
   const composer = useRef<ComposerHandle>(null)
   const tall = useRef(0)
   const [reply, setReply] = useState<ReturnType<typeof replyTo>>()
+  const draftKey = `${server ?? ''}/${id}`
+  const [workReply, setWorkReply] = useState<Pick<Work, 'id' | 'title'> | undefined>(() =>
+    draftWork(draftKey),
+  )
+  const source = data.channel ? id : chat?.kind === 'task' ? origin : undefined
+  const linked = useLinked(source, focused && status === 'ready')
+  const dm = focused && status === 'ready' && data.channel && chat?.kind === 'bot' && chat.canWrite
+  const { sendingUntil, signalSending } = useDM(id, dm, data.owner, chat?.needsSetup)
   const [held, setHeld] = useState<Post>()
   const [adding, setAdding] = useState(false)
   const [atEnd, setAtEnd] = useState(true)
-  const spinner = useCSSVariable('--color-tertiary') as string
   const words = copy().chat
+  const { work } = linked
+  const { channel } = data
+  const member = chat?.kind === 'bot' ? chat.botId : undefined
   const asked = useMemo(() => {
-    const agents = [id, chat?.botId, ...runs.map(({ sessionId }) => sessionId)]
+    const agents = channel ? [id, member] : [id]
 
-    return waiting.filter(({ sessionId }) => agents.includes(sessionId))
-  }, [waiting, id, chat?.botId, runs])
-  const items = useMemo(
-    () => itemsOf(status === 'ready' ? posts : NONE, firstUnread, asked),
-    [status, posts, firstUnread, asked],
-  )
+    return waiting.flatMap((d) => {
+      if (agents.includes(d.sessionId)) return [d]
+
+      return channel &&
+        d.request &&
+        work.some(
+          (w) =>
+            w.canAnswer && w.sessionId === d.sessionId && w.questionIds?.includes(d.request!.id),
+        )
+        ? [{ ...d, originId: id }]
+        : []
+    })
+  }, [waiting, id, member, channel, work])
   const last = posts.at(-1)?.id
-  const arrival = useArrival(posts.at(-1), status === 'ready', focused && atEnd)
   const [run] = runs
   const task = chat?.kind === 'task'
   const recipient = chat?.code && chat.members[0]?.name
@@ -100,23 +118,11 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
   }, [focused, last, atEnd, markRead])
 
   const onReply = useCallback((post: Post) => {
+    setWorkReply(undefined)
     setReply(replyTo(post))
     composer.current?.focus()
   }, [])
   const onSteps = useCallback((post: Post) => setLooking({ post }), [])
-  const Scroll = useCallback(
-    (props: KeyboardChatScrollViewProps) => (
-      <KeyboardChatScrollView
-        {...props}
-        offset={bottom}
-        keyboardDismissMode="interactive"
-        // A button in the chat answers at once, also while the keyboard is up.
-        keyboardShouldPersistTaps="handled"
-        onEndVisible={setAtEnd}
-      />
-    ),
-    [bottom],
-  )
 
   async function steer(text: string, sessionId?: string) {
     try {
@@ -130,7 +136,6 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
   const writable = chat?.canWrite && !chat.needsSetup
   const answers = writable && !task ? onReply : undefined
   const steered = task && run?.canSteer ? (text: string) => steer(text, run.sessionId) : undefined
-  const first = items.findIndex(({ type }) => type === 'fresh')
 
   return (
     <View className="flex-1 bg-surface-canvas" style={{ paddingTop: insets.top }}>
@@ -148,6 +153,7 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
         }}
         onStop={() => data.stop(run?.sessionId)}
       />
+      {source && <TaskMenu feed={linked} origin={source} current={data.channel ? undefined : id} />}
       {status === 'loading' ? (
         <View className="flex-1 justify-end pb-6">
           <LoadingRows rows={4} />
@@ -162,64 +168,33 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
         </View>
       ) : (
         <>
-          <View className="flex-1">
-            <FlashList
-              ref={list}
-              data={items}
-              extraData={now}
-              keyExtractor={({ key }) => key}
-              getItemType={(item) =>
-                item.type === 'post' ? `post:${item.post.mine ? 'mine' : 'theirs'}` : item.type
-              }
-              renderScrollComponent={Scroll}
-              contentContainerStyle={{ paddingBottom: 14 }}
-              initialScrollIndex={first > 0 ? first : undefined}
-              maintainVisibleContentPosition={{
-                autoscrollToBottomThreshold: 0.2,
-                startRenderingFromBottom: first <= 0,
-              }}
-              onStartReached={() => {
-                if (older.more && !older.loading) older.load()
-              }}
-              onStartReachedThreshold={0.6}
-              ListHeaderComponent={
-                <ChatIntro chat={chat} loading={older.loading} spinner={spinner} />
-              }
-              ListFooterComponent={
-                <>
-                  {run?.steps.length ? (
-                    <RunPreview run={run} onOpen={() => setLooking({ run: run.sessionId })} />
-                  ) : chat.code && !run ? (
-                    <TaskPreview id={id} compact />
-                  ) : null}
-                  <Queue messages={queue} onCancel={data.unqueue} />
-                </>
-              }
-              ListEmptyComponent={
-                <Empty art={chat.members[0] && <Sprite {...chat.members[0].face} size={112} />}>
-                  {words.empty(chat.title)}
-                </Empty>
-              }
-              ItemSeparatorComponent={Gap}
-              renderItem={({ item, target }) =>
-                item.type === 'post' ? (
-                  <Message
-                    fresh={target === 'Cell' && arrival === item.key}
-                    place={data.livePlace}
-                    post={item.post}
-                    quote={item.quote}
-                    sessionId={id}
-                    group={chat.kind === 'group' || chat.code}
-                    onReply={answers}
-                    onHold={setHeld}
-                    onSteps={onSteps}
-                  />
-                ) : (
-                  <ChatNotice item={item} home={home} now={now} last={last} />
-                )
-              }
-            />
-          </View>
+          <ChatList
+            list={list}
+            data={data}
+            chat={chat}
+            asked={asked}
+            linked={linked}
+            home={home}
+            focused={focused}
+            atEnd={atEnd}
+            bottom={bottom}
+            setAtEnd={setAtEnd}
+            dm={dm}
+            sending={!!sendingUntil}
+            onReply={answers}
+            onHold={setHeld}
+            onSteps={onSteps}
+            onRun={(run) => setLooking({ run })}
+            onRevise={
+              writable
+                ? (w) => {
+                    setReply(undefined)
+                    setWorkReply({ id: w.id, title: w.title })
+                    composer.current?.focus()
+                  }
+                : undefined
+            }
+          />
           <KeyboardStickyView offset={{ opened: bottom }}>
             <View
               // The newest message stays in view when a picture or a second line makes this taller.
@@ -241,21 +216,29 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
                   />
                 </View>
               )}
-              {chat.canWrite && chat.needsSetup && <SetupBot />}
+              {chat.canWrite && chat.needsSetup && <SetupBot id={id} bot={chat.botId} />}
               {writable && (
                 <Composer
                   ref={composer}
                   runtime={chat.code && !run && <RuntimeButton id={id} />}
                   autoFocus={compose}
-                  chatId={`${server ?? ''}/${id}`}
+                  chatId={draftKey}
                   hint={recipient ? words.askBot(recipient) : words.messageHint}
                   members={chat.kind === 'group' ? chat.members : []}
-                  reply={reply}
+                  reply={
+                    workReply ? { author: copy().mobile.linked, text: workReply.title } : reply
+                  }
+                  work={workReply}
                   busy={task && runs.length > 0}
                   onAdd={() => setAdding(true)}
-                  onClearReply={() => setReply(undefined)}
+                  onClearReply={() => {
+                    setReply(undefined)
+                    setWorkReply(undefined)
+                  }}
                   onSend={async (message) => {
-                    await data.send({ ...message, reply })
+                    await data.send({ ...message, reply, workId: workReply?.id })
+                    if (dm && !workReply) signalSending(Date.now() + 7000)
+                    setWorkReply(undefined)
                     setReply(undefined)
                     list.current?.scrollToEnd({ animated: !reduced })
                   }}
@@ -296,5 +279,3 @@ export function ChatScreen({ id, server, compose, showRun, home = false }: ChatS
     </View>
   )
 }
-
-const Gap = () => <View className="h-4" />

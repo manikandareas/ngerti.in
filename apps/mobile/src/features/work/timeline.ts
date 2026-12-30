@@ -21,6 +21,8 @@ export function botRef(
 
 type Row = {
   scope?: Server
+  schedule?: string
+  checkIn?: boolean
   routineId: string
   title: string
   bot?: BotRef
@@ -144,12 +146,58 @@ function nextTime(routine: AgentTrigger) {
   return Date.parse(routine.projectDelivery?.resetAt ?? routine.nextRunAt ?? '')
 }
 
+export function scheduleOf(routine: AgentTrigger) {
+  const at = nextTime(routine)
+  const zone = routine.timeZone
+  const short =
+    zone &&
+    (
+      {
+        'Asia/Jakarta': 'WIB',
+        'Asia/Pontianak': 'WIB',
+        'Asia/Makassar': 'WITA',
+        'Asia/Jayapura': 'WIT',
+      } as Record<string, string>
+    )[zone]
+  let next = ''
+
+  if (routine.enabled && Number.isFinite(at)) {
+    try {
+      next = new Intl.DateTimeFormat(undefined, {
+        timeZone: zone,
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(at)
+    } catch {
+      next = new Date(at).toISOString()
+
+      return next
+    }
+  }
+  const seconds = routine.heartbeatIntervalSeconds ?? routine.loopSchedule?.intervalSeconds
+
+  const description = routine.scheduleDescription
+
+  return [
+    (zone ? description?.replace(zone, '').trim() : description) ||
+      routine.cronExpression ||
+      (seconds ? `${seconds / 60} min` : undefined),
+    next,
+    short ?? zone,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+}
+
 /** Today in the phone's zone, each part by time. The now-line goes between the two. */
 export function timeline(
   routines: readonly AgentTrigger[],
   conversations: readonly AgentConversation[],
   now: number,
   scope?: Server,
+  all = false,
 ): { past: PastRun[]; coming: ComingRun[] } {
   const rows = byId(conversations)
   const today = (at: number) => midnight(at) === midnight(now)
@@ -158,11 +206,16 @@ export function timeline(
 
   for (const routine of routines) {
     // A webhook waits for someone else; it has no time of day.
-    if (routine.triggerType === 'webhook') continue
+    if (!all && routine.triggerType === 'webhook') continue
     const bot = routineBot(rows, routine)
     const row = {
       scope,
       routineId: routine.id,
+      ...(all && {
+        schedule:
+          scheduleOf(routine) || (routine.triggerType === 'webhook' ? 'Webhook' : undefined),
+        checkIn: !!routine.proactive,
+      }),
       title: routine.name,
       bot,
       chat: routine.targetSessionId,
@@ -181,7 +234,8 @@ export function timeline(
     const next = nextTime(routine)
 
     if (ranToday) past.push({ ...row, ...ranToday })
-    if (next > now && today(next)) coming.push({ ...row, at: next, paused: false })
+    if (all || (next > now && today(next)))
+      coming.push({ ...row, at: Number.isFinite(next) ? next : undefined, paused: false })
   }
   past.sort((a, b) => a.at - b.at)
   coming.sort((a, b) => (a.at ?? Infinity) - (b.at ?? Infinity))

@@ -6,23 +6,33 @@ import { ApiError } from '../../api/client'
 import { keys, queryClient } from '../../api/queries'
 import { servers } from '../../api/servers'
 import { apiFor } from '../../api/use-server'
-import { canStartBot, runtimeStatus } from '../account/computers'
+import { botAccounts } from '../account/computers'
 import { teamPath } from '../account/query'
 
 import type { Api } from '../../api/client'
 import type { Server } from '../../api/servers'
 import type { Runtime } from '../account/computers'
 
-export type NewBotInput = { name: string; avatar: string; deviceId: string; runtimeId?: string }
+export type NewBotInput = {
+  name: string
+  avatar: string
+  deviceId: string
+  runtimeId?: string
+  providerConnectionId?: string
+}
 
 /** The agent the Bot starts on: the named one, else a signed-in one, if the server lets it chat. */
-async function runtimeFor(api: Api, teamId: string, { deviceId, runtimeId }: NewBotInput) {
+async function runtimeFor(
+  api: Api,
+  teamId: string,
+  { deviceId, runtimeId, providerConnectionId }: NewBotInput,
+) {
   const { runtimes } = await api.get<{ runtimes: Runtime[] }>(`${teamPath(teamId)}/agent-runtimes`)
   const here = runtimes.filter(
     (runtime) =>
       runtime.status === 'active' &&
       runtime.local?.deviceId === deviceId &&
-      canStartBot(runtimeStatus(runtime)),
+      botAccounts(runtime).some((account) => account.providerConnectionId === providerConnectionId),
   )
   const found = runtimeId
     ? here.find(({ id }) => id === runtimeId)
@@ -50,6 +60,7 @@ async function prepare(input: NewBotInput, server: Server) {
     title: input.name,
     avatar: input.avatar,
     runtimeId: runtime.id,
+    ...(input.providerConnectionId ? { providerConnectionId: input.providerConnectionId } : {}),
     agentRuntime: runtime.provider,
     runtimeLabel: runtime.label,
     timeZone: new Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -114,7 +125,7 @@ export function botMaker(): (input: NewBotInput) => Promise<string> {
   async function create(input: NewBotInput) {
     checkScope(server)
     const { name, avatar, deviceId, runtimeId } = input
-    const form = JSON.stringify([name, avatar, deviceId, runtimeId])
+    const form = JSON.stringify([name, avatar, deviceId, runtimeId, input.providerConnectionId])
 
     if (form !== prepared?.form) prepared = { form, send: await prepare(input, server) }
     const chat = await prepared.send()

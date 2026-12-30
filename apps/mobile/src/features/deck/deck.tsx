@@ -30,10 +30,12 @@ const SHOWN = 3
 
 export function Deck({
   first,
+  origin,
   unlock,
   onClose,
 }: {
   first?: string
+  origin?: string
   unlock?: boolean
   onClose: () => void
 }) {
@@ -88,7 +90,7 @@ export function Deck({
     const done = () => {
       setLeaving(false)
       setAnsweredFirst(true)
-      answer(item, choice)
+      answer(origin && item.key === first ? { ...item, originId: origin } : item, choice)
       snack.show({
         text: verdict,
         undo: () => {

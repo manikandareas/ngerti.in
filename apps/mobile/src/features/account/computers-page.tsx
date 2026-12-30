@@ -28,6 +28,19 @@ export function Computers() {
         {!!rows.length && <Heading>{words.available}</Heading>}
         {rows.map((row) => {
           const screen = row.screen
+          const platform =
+            (
+              {
+                darwin: 'macOS',
+                macos: 'macOS',
+                win32: 'Windows',
+                windows: 'Windows',
+                linux: 'Linux',
+                ubuntu: 'Ubuntu',
+              } as Record<string, string>
+            )[row.platform?.toLowerCase()] || row.platform
+          const kind =
+            row.kind === 'mac' ? platform || copy().mobile.computer : words.kind[row.kind]
           const busy = waking.has(row.id)
           const state = busy
             ? copy().office.waking
@@ -55,15 +68,16 @@ export function Computers() {
               title={row.name}
               note={[
                 state,
-                row.tasks
-                  ? words.busy(words.kind[row.kind], row.tasks)
-                  : row.kind === 'cloud'
-                    ? undefined
-                    : words.kind[row.kind],
+                row.tasks ? words.busy(kind, row.tasks) : row.kind === 'cloud' ? undefined : kind,
+                row.mode === 'bridge'
+                  ? 'Bridge'
+                  : row.mode === 'full_runtime'
+                    ? 'Full Runtime'
+                    : undefined,
               ]
                 .filter(Boolean)
                 .join(' · ')}
-              label={[row.name, state, row.awake && screen && words.screen]
+              label={[row.name, kind, row.mode, state, row.awake && screen && words.screen]
                 .filter(Boolean)
                 .join(', ')}
               end={
@@ -121,7 +135,7 @@ function Computer({ row }: { row: ComputerRow }) {
           noteClass={runtime.signIn === 'signedOut' ? 'text-status-attention' : 'text-tertiary'}
         />
       ))}
-      {needsMac && <T className="px-5 py-3 text-[15px] text-secondary">{words.openMac}</T>}
+      {needsMac && <T className="px-5 py-3 text-[15px] text-secondary">{copy().mobile.localOn}</T>}
     </View>
   )
 }

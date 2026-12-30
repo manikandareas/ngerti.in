@@ -105,6 +105,28 @@ test('a Bot never starts on an agent the server would refuse to chat with', asyn
   }
   const input = { name: 'Biji', avatar: 'face', deviceId: 'd' }
 
+  const keyed = agent('keyed', {
+    privateComputer: true,
+    blocked: 'key_required',
+    keys: [
+      { connectionId: 'personal', label: 'My key', scope: 'personal' },
+      { connectionId: 'managed', managed: true },
+      { connectionId: 'blocked', blocked: 'denied' },
+    ],
+  })
+
+  answer([keyed])
+  for (const providerConnectionId of ['missing', 'blocked', 'managed', undefined])
+    await expect(
+      botMaker()({ ...input, runtimeId: 'keyed', providerConnectionId }),
+    ).rejects.toMatchObject({ code: 'no_runtime' })
+  await botMaker()({ ...input, runtimeId: 'keyed', providerConnectionId: 'personal' })
+  expect(
+    JSON.parse(
+      mockFetch.mock.calls.find(([url]) => url.includes('/agent/bots'))![1].body as string,
+    ),
+  ).toMatchObject({ providerConnectionId: 'personal', runtimeId: 'keyed' })
+
   answer([blocked, agent('free', {})])
   await botMaker()(input)
   const made = mockFetch.mock.calls.find(([url]) => url.includes('/agent/bots'))

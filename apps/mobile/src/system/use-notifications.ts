@@ -38,6 +38,7 @@ function refresh(data: PushData) {
   for (const queryKey of [
     keys.decisions(id, teamId),
     keys.conversations(id, teamId),
+    keys.work(id, teamId, data.sessionId),
     [id, 'permissions'],
   ])
     void queryClient.invalidateQueries({ queryKey })

@@ -22,6 +22,7 @@ import { T } from '../../kit/text'
 import { Field } from '../connect/fields'
 import { titleOf } from '../deck/title'
 
+import { GroupMembers } from './group-members'
 import { Queue } from './queue'
 import { doing, stopRun } from './run-bar'
 import { StepLine } from './run-preview'
@@ -192,7 +193,10 @@ export function ChatDetails({
               note={copy().tabs.waiting(asked.length)}
               onPress={() => {
                 setLooking(undefined)
-                router.push({ pathname: '/deck', params: { key: asked[0].key } })
+                router.push({
+                  pathname: '/deck',
+                  params: { key: asked[0].key, origin: asked[0].originId },
+                })
               }}
             />
           )}
@@ -239,14 +243,18 @@ export function ChatDetails({
           {chat.kind === 'group' && !chat.members.length && (
             <T className="px-6 pb-4 text-secondary">{copy().mobile.emptyGroup}</T>
           )}
-          {chat.members.map((member) => (
-            <Row
-              key={member.id}
-              lead={<Face of={member.face} size={36} />}
-              title={member.name}
-              onPress={() => go(`/bot/${member.id}`)}
-            />
-          ))}
+          {chat.kind === 'group' ? (
+            <GroupMembers chat={chat} owner={data.owner} go={go} />
+          ) : (
+            chat.members.map((member) => (
+              <Row
+                key={member.id}
+                lead={<Face of={member.face} size={36} />}
+                title={member.name}
+                onPress={() => go(`/bot/${member.id}`)}
+              />
+            ))
+          )}
         </>
       )}
     </RunSheet>

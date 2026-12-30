@@ -2,6 +2,7 @@ import { daysTo } from '../../copy/time'
 
 import type { Part } from './transcript'
 import type { Post } from './types'
+import type { Work } from './use-linked'
 import type { Decision } from '../deck/decisions'
 
 /** A row of the list. */
@@ -10,6 +11,7 @@ export type Item =
   | { type: 'day'; key: string; at: number }
   | { type: 'fresh'; key: 'fresh' }
   | { type: 'notice'; key: string; part: Extract<Part, { type: 'notice' }> }
+  | { type: 'work'; key: string; work: Work }
   | { type: 'decision'; key: string; decision: Decision }
 
 // The list keeps a row that is the same object, so a reply under way redraws only itself.
@@ -40,8 +42,18 @@ export function itemsOf(
   posts: readonly Post[],
   firstUnread: string | undefined,
   decisions: readonly Decision[],
+  work: readonly Work[] = [],
 ): Item[] {
   const items: Item[] = []
+  const anchored = new Map<string, Work[]>()
+
+  for (const row of work)
+    if (row.originMessageId) {
+      const list = anchored.get(row.originMessageId) ?? []
+
+      list.push(row)
+      anchored.set(row.originMessageId, list)
+    }
   let before = 0
 
   for (const [i, post] of posts.entries()) {
@@ -52,6 +64,8 @@ export function itemsOf(
     if (at > 0) before = at
     if (id === firstUnread) items.push({ type: 'fresh', key: 'fresh' })
     items.push(rowOf(post, posts[i - 1]))
+    for (const row of anchored.get(id) ?? [])
+      items.push({ type: 'work', key: `work:${row.sourceId}/${row.sessionId}`, work: row })
   }
 
   return [

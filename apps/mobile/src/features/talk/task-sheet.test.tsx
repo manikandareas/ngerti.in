@@ -23,7 +23,11 @@ const mockRows = [
   },
 ] as unknown as AgentConversation[]
 
-jest.mock('../../api/hooks', () => ({ useConversations: () => ({ data: mockRows }) }))
+jest.mock('../../api/hooks', () => ({
+  useSession: () => null,
+  useTeamQuery: () => ({}),
+  useConversations: () => ({ data: mockRows }),
+}))
 jest.mock('../../api/config', () => ({
   useServerConfig: () => ({ data: { webUrl: 'https://example.test' } }),
 }))
@@ -53,6 +57,19 @@ test('a Task goes to the chat of the Bot that was picked, and opens it', async (
     expect.objectContaining({ sessionId: 'dm', text: 'Cek build' }),
   )
   expect(mockPush).toHaveBeenCalledWith('/chat/dm')
+})
+
+test('an untouched routine prompt is not a draft and never replaces what was typed', () => {
+  newTask.keep('', 'dm')
+  newTask.routine('Schedule', 'dm')
+  expect(newTask.now()).toMatchObject({ text: 'Schedule', to: 'dm' })
+  newTask.close()
+  expect(newTask.hasDraft()).toBe(false)
+  newTask.keep('Draft', 'other')
+  newTask.routine('Schedule', 'dm')
+  expect(newTask.now()).toMatchObject({ text: 'Draft', to: 'other', note: 'Schedule' })
+  newTask.keep('', 'other')
+  newTask.close()
 })
 
 test('a message becomes a Task for the Bot it came from', async () => {

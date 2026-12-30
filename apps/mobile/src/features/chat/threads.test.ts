@@ -66,7 +66,7 @@ test('drawer counts each decision under its Bot and keeps group requests separat
   )
 })
 
-test('home prefers the chief’s direct chat, then a Bot, then a group', () => {
+test('home restores a writable DM and never falls back to a group', () => {
   const chief = { ...mochi, isChiefOfStaff: true }
   const group = row('group', { kind: 'channel', group: true })
   const other = row('other', { avatar: 'pixel' })
@@ -74,6 +74,11 @@ test('home prefers the chief’s direct chat, then a Bot, then a group', () => {
   expect(homeChat([group, other, chief, chat])).toBe('chat')
   expect(homeChat([group, other, chief])).toBe('mochi')
   expect(homeChat([group, other])).toBe('other')
-  expect(homeChat([group])).toBe('group')
+  expect(homeChat([group])).toBeUndefined()
+  expect(homeChat([{ ...chat, readOnly: true }, chief])).toBeUndefined()
+  const second = { ...chat, sessionId: 'second' }
+
+  expect(homeChat([chat, second], 'second')).toBe('second')
+  expect(homeChat([chat, { ...second, archivedAt: at }], 'second')).toBe('chat')
   expect(homeChat([])).toBeUndefined()
 })

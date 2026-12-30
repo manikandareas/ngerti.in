@@ -1,13 +1,14 @@
 // A Bot's page and the changes its owner may make.
 import { useConversations, useDevices, useRoutines, useTeamQuery } from '../../api/hooks'
 import { keys } from '../../api/queries'
+import { copy } from '../../copy'
 import { keyOf, teamPath } from '../account/query'
 import { botStates, byId, faceOf, isBot } from '../chat/bots'
 import { useDecisions } from '../deck/use-decisions'
 import { deviceOf, rooms } from '../office/rooms'
 import { useGoalRows } from '../work/goals'
 import { statusOf, write } from '../work/routines'
-import { routineBot } from '../work/timeline'
+import { scheduleOf, routineBot } from '../work/timeline'
 
 import type { AgentTrigger } from '../../../../web/src/api/agent-trigger-types'
 import type { AgentConversation } from '../../../../web/src/api/agent-types'
@@ -25,11 +26,11 @@ export type BotPage = {
   face: FaceOf
   state: BotState
   computer?: { name: string; kind: RoomKind; awake: boolean }
-  runtime?: { provider?: string; name: string }
+  runtime?: { provider?: string; name: string; account?: string }
   model?: string
   instructions?: string
   goals: GoalRow[]
-  routines: { id: string; title: string; on: boolean; canManage: boolean }[]
+  routines: { schedule?: string; id: string; title: string; on: boolean; canManage: boolean }[]
   canEdit: boolean
   canArchive: boolean
   /** The desktop to open with `/remote?session=`. */
@@ -49,7 +50,20 @@ type Sources = {
 function runtimeOf(row: AgentConversation, runtimes: readonly Runtime[]): BotPage['runtime'] {
   const found = runtimes.find(({ id }) => id === row.runtimeId)
 
-  if (found) return { provider: found.provider, name: found.local?.agentLabel ?? found.label }
+  if (found) {
+    const key = found.chat?.keys?.find((k) => k.connectionId === row.providerConnectionId)
+    const account = row.providerConnectionId
+      ? key && !key.blocked
+        ? key.label
+        : copy().mobile.missingAccount
+      : found.local?.accountLabel
+
+    return {
+      provider: found.provider,
+      name: found.local?.agentLabel ?? found.label,
+      ...(account && { account }),
+    }
+  }
 
   return row.runtimeLabel ? { provider: row.agentRuntime, name: row.runtimeLabel } : undefined
 }
@@ -57,6 +71,7 @@ function runtimeOf(row: AgentConversation, runtimes: readonly Runtime[]): BotPag
 /** The server opens a Bot's desktop for its owner, on a computer whose host can show one. */
 const shows = (row: AgentConversation, device: AgentDevice): boolean =>
   row.isOwner !== false &&
+  device.mode !== 'bridge' &&
   (Boolean(device.desktopRuntimeId) ||
     row.runtimeState?.canOpenDesktop === true ||
     Boolean(device.desktops?.some(({ sessionId }) => sessionId === row.sessionId)))
@@ -83,12 +98,17 @@ export function botPage(botId: string, from: Sources): BotPage | undefined {
     goals: from.goals.filter(({ bot }) => bot?.id === botId),
     routines: from.routines
       .filter((routine) => routineBot(rows, routine)?.id === botId)
-      .map(({ id, name, enabled, canManage }) => ({
-        id,
-        title: name,
-        on: enabled,
-        canManage: canManage ?? false,
-      })),
+      .map((routine) => {
+        const schedule = scheduleOf(routine)
+
+        return {
+          id: routine.id,
+          title: routine.name,
+          on: routine.enabled,
+          ...(schedule && { schedule }),
+          canManage: routine.canManage ?? false,
+        }
+      }),
     canEdit,
     canArchive: !row.isChiefOfStaff && (canEdit || row.canArchive === true),
     screen: device && shows(row, device) ? { sessionId: botId } : undefined,

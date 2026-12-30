@@ -93,7 +93,7 @@ export const runNow = (id: string, scope?: Server): Promise<string | undefined> 
     scope,
   )
 
-export function useToday() {
+export function useToday(all = false) {
   const scope = useSession()?.server
   const read = useRoutines()
   const focused = useIsFocused()
@@ -101,8 +101,8 @@ export function useToday() {
   const now = useNow(60_000, focused)
   const { refetch } = read
   const day = useMemo(
-    () => timeline(read.data ?? [], conversations ?? [], now, scope),
-    [read.data, conversations, now, scope],
+    () => timeline(read.data ?? [], conversations ?? [], now, scope, all),
+    [read.data, conversations, now, scope, all],
   )
   const refresh = useCallback((): Promise<unknown> => refetch(), [refetch])
 

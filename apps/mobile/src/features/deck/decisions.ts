@@ -51,6 +51,7 @@ export type SignIn = {
 export type Decision = {
   /** `permission:<waitId>`, `question:<id>` or `signin:<id>`. */
   key: string
+  originId?: string
   source: 'question' | 'plan' | 'command' | 'signin' | 'secret' | 'other'
   sessionId: string
   teamId: string
@@ -251,22 +252,18 @@ export function answerCall(decision: Decision, choice: Choice, now: number): Cal
   if (choice.kind === 'snooze')
     return { path: at('snooze'), body: { until: new Date(now + SNOOZE_MS).toISOString() } }
 
-  return requestCall(source, request, choice, at)
-}
-
-function requestCall(
-  source: Decision['source'],
-  request: AgentInputRequest,
-  choice: Exclude<Choice, { kind: 'snooze' }>,
-  at: (action: string) => string,
-): Call | null {
+  const { originId } = decision
   const { kind } = choice
   const answer = (body: Record<string, unknown>) => ({
     path: at('answer'),
     body: {
       ...body,
       // The server refuses an answer to a version this person did not see.
-      expected: { category: request.category, version: request.updatedAt ?? request.askedAt },
+      expected: {
+        category: request.category,
+        version: request.updatedAt ?? request.askedAt,
+        ...(originId && { originId }),
+      },
     },
   })
 

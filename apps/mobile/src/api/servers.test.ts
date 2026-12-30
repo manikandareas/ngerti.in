@@ -191,3 +191,17 @@ test('a slow logout cannot remove the next login', async () => {
   await servers.remove('a')
   await expect(servers.token('a')).resolves.toBe('nus_b')
 })
+
+test('changing workspace invalidates the old client while keeping the signed-in account', async () => {
+  await servers.add(server('a'), 'nus_a')
+  const previous = servers.active()!
+  const removed = jest.fn()
+  const stop = servers.onRemove(removed)
+
+  servers.switchTeam(previous, { id: 'next', name: 'B' })
+  stop()
+  expect(servers.active()?.teamId).toBe('next')
+  expect(removed).toHaveBeenCalledWith('a')
+  await expect(servers.token('a', previous)).resolves.toBeNull()
+  await expect(servers.token('a')).resolves.toBe('nus_a')
+})

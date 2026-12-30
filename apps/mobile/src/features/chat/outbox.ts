@@ -13,6 +13,7 @@ export type Draft = {
   files: { uri: string; fileName: string; size: number; mediaType?: string }[]
   /** Ids of whom it names with `@`. */
   mentions?: string[]
+  workId?: string
   /** The message it answers. */
   reply?: { id: string; author: string; text: string }
   /** The uploaded `files`. A message that is sent again must name the same ones. */
@@ -149,6 +150,8 @@ export const outbox = {
       if (preparing.get(key) === pending) preparing.delete(key)
     }
   },
+
+  hasDrafts: (server: string) => read(server).length > 0,
 
   list(sessionId: string): Draft[] {
     const server = servers.active()?.id

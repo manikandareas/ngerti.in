@@ -23,6 +23,20 @@ beforeEach(() => {
 })
 
 describe('queriesFor', () => {
+  test('previews stay ephemeral and work updates leave the transcript alone', () => {
+    expect(
+      queriesFor(
+        { sessionId: 'c', replyPreview: { id: 'm', botId: 'b', text: 'typing', posted: false } },
+        server,
+      ),
+    ).toEqual([])
+    expect(queriesFor({ sessionId: 'c', workOnly: true }, server)).toEqual([
+      keys.work('s', 't', 'c'),
+    ])
+    expect(queriesFor({ sessionId: 'c', listingOnly: true }, server)).toEqual([
+      keys.conversations('s', 't'),
+    ])
+  })
   test('a session event touches its conversation and the list', () => {
     expect(queriesFor({ sessionId: 'c' }, server)).toEqual([
       keys.conversations('s', 't'),
@@ -176,7 +190,7 @@ describe('watchTeam', () => {
     expect(team.raw.mock.calls[0][0]).toBe('/teams/t/agent-changes')
     expect(team.events).toEqual([
       { connected: true },
-      { sessionId: 'c', listingChanged: true },
+      { sessionId: 'c', revision: 'r', listingChanged: true },
       { boardChanged: true, boardId: 'b', cardId: 'x' },
       { projectRegistry: true },
     ])

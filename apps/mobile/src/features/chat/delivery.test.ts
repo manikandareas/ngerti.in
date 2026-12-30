@@ -61,6 +61,23 @@ test('a chat gets the message under its own id, with what it answers', async () 
   expect(start).not.toHaveBeenCalled()
 })
 
+test('a revision keeps its exact work link and cannot become a standalone prompt', async () => {
+  const revision = { ...draft, reply: undefined, workId: 'work-1' }
+
+  mockChat = { kind: 'channel' }
+  await deliver(session, revision, jest.fn())
+  expect(send).toHaveBeenCalledWith(
+    'POST',
+    '/agent/conversations/c1/channel-messages?teamId=t',
+    expect.objectContaining({ id: 'm1', workId: 'work-1' }),
+  )
+  mockChat = {}
+  await expect(deliver(session, revision, jest.fn())).rejects.toMatchObject({
+    code: 'work_unavailable',
+  })
+  expect(start).not.toHaveBeenCalled()
+})
+
 test('only the first confirmed post offers a watch, and a failure never prompts', async () => {
   const listener = jest.fn()
   const stop = onDelivery(listener)

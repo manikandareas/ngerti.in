@@ -53,6 +53,7 @@ export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
 export const keys = {
   conversations: (server: string, team: string) => [server, 'conversations', team] as const,
   conversation: (server: string, id: string) => [server, 'conversation', id] as const,
+  work: (server: string, team: string, id: string) => [server, 'linked-work', team, id] as const,
   messages: (server: string, conversation: string) => [server, 'messages', conversation] as const,
   permissions: (server: string, conversation: string) =>
     [server, 'permissions', conversation] as const,

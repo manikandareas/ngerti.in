@@ -1,6 +1,6 @@
 import { ModelSelector } from '../../../components/agent/panel/ModelSelector'
 import { RequestAccess } from '../../../components/cloud/CloudNotice'
-import { credits, duration, meter } from '../../../components/cloud/format'
+import { meter, remaining } from '../../../components/cloud/format'
 import { Button } from '../../../components/ui/button'
 import { t } from '../../../i18n'
 
@@ -98,6 +98,9 @@ export function FirstBotPicker({
   } = picker
   const { onAddAgent } = add.control
 
+  const ai = cloud.data && meter(cloud.data, 'ai_nano_usd')
+  const time = cloud.data && meter(cloud.data, 'computer_seconds')
+
   return (
     <div className="space-y-2">
       {add.dialog}
@@ -118,8 +121,8 @@ export function FirstBotPicker({
           {picker.managed && cloud.data?.trial === 'granted' && (
             <p className="text-xs text-secondary">
               {t('Free trial · {credits} credits · {time} Computer', {
-                credits: credits(meter(cloud.data, 'ai_nano_usd')?.available ?? 0),
-                time: duration(meter(cloud.data, 'computer_seconds')?.available ?? 0),
+                credits: ai ? remaining(ai) : '0',
+                time: time ? remaining(time) : '0',
               })}
             </p>
           )}

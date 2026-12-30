@@ -1,23 +1,53 @@
-import { Empty, Panel, Pill, Table, date, duration, human, stamp, teamName } from './ui'
+import { useState } from 'react'
+import {
+  Analytics01Icon,
+  ArrowRight01Icon,
+  MailSend01Icon,
+  Tick02Icon,
+} from '@hugeicons/core-free-icons'
+import { Avatar, ListResults, ListTools, Stages } from './Lists'
+import {
+  Empty,
+  Icon,
+  Modal,
+  Panel,
+  Pill,
+  Table,
+  date,
+  duration,
+  human,
+  stamp,
+  teamName,
+} from './ui'
+import type { ReactNode } from 'react'
 import type { WaitlistFunnel, WaitlistRow } from './api'
 import type { Desk } from './ui'
 
-function Actions({ desk, row }: { desk: Desk; row: WaitlistRow }) {
+function Actions({ desk, row, expanded }: { desk: Desk; row: WaitlistRow; expanded?: boolean }) {
   const { email, status, invitationId, workspace } = row
   const { trial, inviteUntil } = desk.data.waitlist ?? {}
+  const openUser = row.userId ? (
+    <button onClick={() => desk.person(workspace ? row.userId! : row.email, workspace?.teamId)}>
+      View user
+    </button>
+  ) : null
   if (workspace) {
     const { teamId } = workspace
-    if (status !== 'ready' || !trial || !invitationId)
-      return <button onClick={() => desk.navigate('AI & Credits', teamId)}>View usage</button>
+    if (status !== 'ready' || !trial || !invitationId) return openUser
 
     const { gates } = desk.data
-    const blocked = !gates.enrollment || !gates.all || !inviteUntil
+    const blocked =
+      !gates.enrollment ||
+      !gates.all ||
+      !inviteUntil ||
+      !!desk.data.global.stops.enrollment ||
+      !!desk.data.global.stops.all
 
     return (
       <div>
         <button
           className="primary"
-          disabled={blocked}
+          disabled={blocked || desk.loading}
           onClick={() =>
             desk.review({
               title: 'Activate Personal trial',
@@ -42,11 +72,11 @@ function Actions({ desk, row }: { desk: Desk; row: WaitlistRow }) {
       </div>
     )
   }
-  if (row.verified || status === 'existing_account' || !trial) return null
+  if (row.verified || status === 'existing_account' || !trial) return openUser
   const resend = invitationId && status !== 'revoked'
   return (
     <div className="flex gap-2">
-      {invitationId && status === 'invited' && (
+      {expanded && invitationId && status === 'invited' && (
         <button
           onClick={() =>
             desk.review({
@@ -65,7 +95,7 @@ function Actions({ desk, row }: { desk: Desk; row: WaitlistRow }) {
       )}
       <button
         className={resend ? '' : 'primary'}
-        disabled={!desk.data.waitlist?.canInvite && !row.resendUntil}
+        disabled={desk.loading || (!desk.data.waitlist?.canInvite && !row.resendUntil)}
         onClick={() =>
           desk.review({
             title: resend ? 'Resend invitation' : 'Approve and invite',
@@ -83,7 +113,8 @@ function Actions({ desk, row }: { desk: Desk; row: WaitlistRow }) {
           })
         }
       >
-        {resend ? 'Resend' : 'Approve & invite'}
+        <Icon i={resend ? MailSend01Icon : Tick02Icon} size={16} />
+        {resend ? 'Resend' : expanded ? 'Approve & invite' : 'Approve'}
       </button>
     </div>
   )
@@ -105,7 +136,7 @@ function Funnel({ data }: { data: WaitlistFunnel }) {
 
   return (
     <Panel
-      title="Founder funnel"
+      title="Sign-up funnel"
       className="funnel"
       aside={
         joined > 0 && (
@@ -137,7 +168,7 @@ function Funnel({ data }: { data: WaitlistFunnel }) {
         </small>
       </div>
       {joined > 0 ? (
-        <Table labels={['Stage', 'Founders', 'From previous', 'Drop-off']}>
+        <Table labels={['Stage', 'Applicants', 'From previous', 'Drop-off']}>
           {stages.map(([label, value], i) => {
             const previous = stages[i - 1]?.[1] ?? 0
             return (
@@ -166,75 +197,247 @@ function Funnel({ data }: { data: WaitlistFunnel }) {
   )
 }
 
-export function Waitlist({ desk }: { desk: Desk }) {
-  const list = desk.data.waitlist
-  if (!list) return <Empty>Refresh to load the waitlist.</Empty>
-  const { rows, next, canInvite } = list
-  const show = (after?: string) => desk.filter({ days: desk.query.days, waitlist: { after } })
+export function ConversionReport({ desk, children }: { desk: Desk; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
   return (
     <>
-      <Funnel data={list.funnel} />
-      <Panel
-        title="All founder applications"
-        aside={
-          <div className="flex gap-2">
-            {desk.query.waitlist?.after && <button onClick={() => show()}>First page</button>}
-            {next && <button onClick={() => show(next)}>Next page</button>}
+      <button onClick={() => setOpen(true)}>
+        <Icon i={Analytics01Icon} size={16} /> Conversion report
+      </button>
+      {open && desk.data.waitlist && (
+        <Modal className="report" title="Conversion report" close={() => setOpen(false)}>
+          <div className="padded space-y-3">
+            {children}
+            <Funnel data={desk.data.waitlist.funnel} />
           </div>
+        </Modal>
+      )}
+    </>
+  )
+}
+
+const labels = {
+  waiting: 'Pending',
+  invited: 'Invited',
+  verified: 'Verified',
+  ready: 'Ready for trial',
+  active: 'Active',
+  review: 'Needs review',
+  suspended: 'Suspended',
+  existing_account: 'Existing account',
+  revoked: 'Revoked',
+  expired: 'Invite expired',
+}
+const deliveries: Record<string, string> = {
+  simulated: 'Simulated delivery',
+  invalid_address: 'Invalid address',
+  provider_accepted: 'Accepted by email provider',
+  unknown: 'Delivery unconfirmed',
+  queued: 'Email queued',
+  sending: 'Sending email',
+}
+function Status({ row }: { row: WaitlistRow }) {
+  const { status, period, delivery } = row
+  const issue = delivery === 'invalid_address' || delivery === 'unknown'
+  const label = status === 'expired' && period ? 'Trial ended' : labels[status]
+  return (
+    <div>
+      <Pill
+        value={status}
+        label={label}
+        tone={
+          status === 'waiting' || status === 'review'
+            ? 'warn'
+            : status === 'invited' && issue
+              ? 'bad'
+              : status === 'invited'
+                ? 'muted'
+                : undefined
+        }
+      />
+      {status === 'invited' && (
+        <small>{issue ? deliveries[delivery] : 'Expires ' + date(row.expires)}</small>
+      )}
+      {status === 'verified' && <small>Awaiting workspace</small>}
+      {period && (
+        <small>
+          {status === 'expired' ? 'Ended ' : 'Ends '}
+          {date(period.end)}
+        </small>
+      )}
+    </div>
+  )
+}
+
+function Application({ row, desk, close }: { row: WaitlistRow; desk: Desk; close: () => void }) {
+  const { trial } = desk.data.waitlist!
+  const { period, workspace, delivery } = row
+  const events = [
+    ['Joined waitlist', stamp(row.joined), true],
+    [
+      'Invitation approved',
+      row.invited ? stamp(row.invited) : '',
+      row.invited || row.invitationId || row.revoked,
+    ],
+    ...(row.revoked
+      ? [['Invitation revoked', stamp(row.revoked), true]]
+      : row.status === 'expired' && !period
+        ? [['Invitation expired', stamp(row.expires), true]]
+        : [
+            ['Email verified', row.verified ? stamp(row.verified) : '', row.verified],
+            ['Workspace created', workspace ? teamName(workspace.teamId) : '', workspace],
+            [
+              'Trial activated',
+              period ? stamp(period.start) + ' – ' + stamp(period.end) : '',
+              period,
+            ],
+          ]),
+  ] as const
+  return (
+    <Modal title="Application details" close={close} className="drawer">
+      <div className="drawer-content">
+        <div className="flex items-center gap-3">
+          <Avatar name={row.email} />
+          <div className="min-w-0">
+            <h2 className="break-anywhere mb-1">{row.email}</h2>
+            <Status row={row} />
+          </div>
+        </div>
+        <section>
+          <h3>Intended use</h3>
+          <p className="break-anywhere whitespace-pre-wrap">
+            {row.useCase || 'No use case provided.'}
+          </p>
+        </section>
+        {row.status === 'existing_account' ? (
+          <p className="callout">
+            An account already exists for this address. No invitation is needed.
+          </p>
+        ) : (
+          <section>
+            <h3>Progress</h3>
+            <ol className="milestones">
+              {events.map(([label, text, done], index) => (
+                <li key={String(label)} className={done ? 'done' : ''}>
+                  <span>{done ? <Icon i={Tick02Icon} size={14} /> : index + 1}</span>
+                  <div>
+                    {String(label)}
+                    {text && <small>{String(text)}</small>}
+                    {index === 1 && delivery && <small>{deliveries[delivery]}</small>}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+        {row.status === 'review' && (
+          <p className="callout">Verify the account and team before changing access.</p>
+        )}
+        {!row.verified && row.status !== 'existing_account' && (
+          <section>
+            <h3>Personal trial</h3>
+            <p>
+              {trial.days} days · {trial.credits} AI credits · {trial.seconds / 3600} Computer hours
+            </p>
+            <small>Starts when the verified user creates their first private workspace.</small>
+          </section>
+        )}
+      </div>
+      <footer>
+        <Actions row={row} desk={desk} expanded />
+      </footer>
+    </Modal>
+  )
+}
+
+export function Waitlist({ desk }: { desk: Desk }) {
+  const [application, setApplication] = useState<string>()
+  const list = desk.data.waitlist
+  if (!list) return <Empty>Refresh to load the waitlist.</Empty>
+  const { rows, counts, canInvite } = list
+  const selected = rows.find((row) => row.email === application)
+  const { query, filter } = desk
+  return (
+    <>
+      <div className="list-controls">
+        <Stages
+          value={query.waitlist?.stage}
+          change={(stage) => filter({ ...query, waitlist: { ...query.waitlist, stage, page: 1 } })}
+          stages={[
+            { value: 'all', label: 'All applicants', count: counts.all },
+            { value: 'pending', label: 'Pending', count: counts.pending },
+            { value: 'invited', label: 'Invited', count: counts.invited },
+            { value: 'joined', label: 'Joined', count: counts.joined },
+            { value: 'closed', label: 'Expired or revoked', count: counts.closed },
+          ]}
+        />
+        <ListTools desk={desk} />
+      </div>
+      {!canInvite && (
+        <div className="callout flex flex-wrap items-center justify-between gap-2">
+          {list.inviteUntil
+            ? 'Invitations are paused. Check enrollment, email, AI and Computer access.'
+            : 'Invitations are paused. Check the budget and dates for a full trial.'}
+          <button onClick={() => desk.navigate(list.inviteUntil ? 'Settings' : 'Billing')}>
+            {list.inviteUntil ? 'Check settings' : 'Review budget'}
+          </button>
+        </div>
+      )}
+      <ListResults
+        desk={desk}
+        empty={
+          query.waitlist?.stage === 'pending'
+            ? 'All applications reviewed'
+            : 'No applications here yet'
         }
       >
-        {!canInvite && (
-          <p className="callout">
-            {list.inviteUntil
-              ? 'Invitations are paused. Check enrollment, email, Ngertiin AI and Computer settings.'
-              : 'New invitations are paused. Check that the pilot budget covers a full 30-day trial.'}
-          </p>
-        )}
-        {rows.length ? (
-          <Table labels={['Applicant', 'Use case', 'Access', 'Actions']}>
+        <table className="people-table wait-table">
+          <thead>
+            <tr>
+              <th>Applicant</th>
+              <th>Intended use</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
             {rows.map((row) => (
-              <tr key={row.email}>
-                <td className="max-w-xs whitespace-normal [overflow-wrap:anywhere]">
-                  <strong>{row.email}</strong>
-                  <small>Joined {date(row.joined)}</small>
-                </td>
-                <td className="min-w-48 max-w-sm whitespace-pre-wrap [overflow-wrap:anywhere]">
-                  {row.useCase || '—'}
-                </td>
+              <tr key={row.email} onClick={() => setApplication(row.email)}>
                 <td>
-                  <Pill
-                    value={row.status}
-                    label={
-                      row.status === 'expired'
-                        ? row.period
-                          ? 'Trial ended'
-                          : 'Invite expired'
-                        : undefined
-                    }
-                    tone={row.status === 'invited' || row.status === 'review' ? 'warn' : undefined}
-                  />
-                  {row.workspace && <small>{teamName(row.workspace.teamId)}</small>}
-                  {row.verified && !row.period && <small>Verified {stamp(row.verified)}</small>}
-                  {row.status === 'verified' && <small>Awaiting workspace creation</small>}
-                  {row.period && (
-                    <>
-                      <small>Start · {new Date(row.period.start).toLocaleString('en-GB')}</small>
-                      <small>End · {new Date(row.period.end).toLocaleString('en-GB')}</small>
-                    </>
-                  )}
-                  {row.status === 'invited' && <small>Expires {stamp(row.expires)}</small>}
-                  {row.delivery && row.status === 'invited' && <small>{human(row.delivery)}</small>}
+                  <button className="person-link" onClick={() => setApplication(row.email)}>
+                    <Avatar name={row.email} />
+                    <span>
+                      <strong>{row.email}</strong>
+                      <small>Applied {date(row.joined)}</small>
+                    </span>
+                  </button>
                 </td>
-                <td>
-                  <Actions desk={desk} row={row} />
+                <td className="use-case">
+                  <div className="line-clamp-2 break-anywhere">{row.useCase || '—'}</div>
+                </td>
+                <td className="status-cell">
+                  <Status row={row} />
+                </td>
+                <td className="action-cell">
+                  <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                    <Actions desk={desk} row={row} />
+                    <button
+                      className="icon"
+                      aria-label={'Details for ' + row.email}
+                      onClick={() => setApplication(row.email)}
+                    >
+                      <Icon i={ArrowRight01Icon} size={17} />
+                    </button>
+                  </div>
                 </td>
               </tr>
             ))}
-          </Table>
-        ) : (
-          <Empty>No applications on this page.</Empty>
-        )}
-      </Panel>
+          </tbody>
+        </table>
+      </ListResults>
+      {selected && (
+        <Application row={selected} desk={desk} close={() => setApplication(undefined)} />
+      )}
     </>
   )
 }

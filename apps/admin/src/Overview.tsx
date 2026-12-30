@@ -199,11 +199,11 @@ export function Overview({ desk }: { desk: Desk }) {
   return (
     <>
       <section className="metrics">
-        <button onClick={() => navigate('Customers')}>
+        <button onClick={() => navigate('Users')}>
           <span>Signups</span>
           <b>{count(o.signups)}</b>
         </button>
-        <button onClick={() => navigate('Customers')}>
+        <button onClick={() => navigate('Users')}>
           <span>Active teams</span>
           <b>{count(o.activeTeams)}</b>
         </button>

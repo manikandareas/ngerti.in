@@ -19,7 +19,7 @@ import { reserveCall, dispatchCall } from '@/lib/metering/calls'
 import { closeHold, reserve, settleCall } from '@/lib/metering/holds'
 import { CREDIT } from '@/lib/metering/journal'
 import { claimCommand } from '@/lib/metering/outbox'
-import { recoverCloud } from '@/lib/metering/recovery'
+import { recoverCloud, verifyBalance } from '@/lib/metering/recovery'
 import { finishRun } from '@/lib/metering/runs'
 import { recordVisit } from '@/lib/waitlist'
 import { visitors, waitlist } from '@/lib/waitlist-store'
@@ -1445,5 +1445,240 @@ integration(
         trials: 0,
       })
     }
+  },
+)
+
+integration('Owner allowance • top-ups are additive, scoped, budgeted and retry-safe', async () => {
+  const member = await fund(await customer(), 150)
+  const { teamId, userId } = member
+  const original = (await cloudSummary({ teamId, userId })).period!
+  const cmd = {
+    action: 'adjust_allowance' as const,
+    teamId,
+    userId,
+    periodId: original.id,
+    accountRevision: 2,
+    credits: 25,
+    seconds: 7200,
+    unlimitedAI: false,
+    unlimitedComputer: false,
+  }
+  const budget = installBudget()
+
+  try {
+    const before = await project()
+
+    budget.setLimit(Math.ceil(before / CREDIT) + 1)
+    expect((await api('change', action(cmd))).status).toBe(403)
+    budget.setLimit(90000)
+    expect((await api('change', action({ ...cmd, periodId: randomUUID() }))).status).toBe(409)
+    expect((await api('change', action({ ...cmd, userId: member.contactId }))).status).toBe(409)
+    expect((await api('change', action({ ...cmd, unlimitedAI: true }))).status).toBe(400)
+    expect((await api('change', action({ ...cmd, userId: owner }))).status).toBe(403)
+    expect((await api('change', action({ ...cmd, credits: 151 }))).status).toBe(403)
+    const request = action(cmd)
+    const key = randomUUID()
+
+    const response = await api('change', request, cookie, key)
+
+    expect(response.status).toBe(200)
+    expect(await (await api('change', request, cookie, key)).json()).toEqual(await response.json())
+    expect((await api('change', request)).status).toBe(409)
+    const next = await cloudSummary({ teamId, userId })
+
+    expect(next.period).toEqual(original)
+    expect(next.meters.find((m) => m.unit === 'ai_nano_usd')?.available).toBe(175 * CREDIT)
+    expect(next.meters.find((m) => m.unit === 'computer_seconds')?.available).toBe(10800)
+    expect(await project()).toBe(before + 25 * CREDIT)
+    expect(
+      (await read({ teamId })).audit.some((r) => r.action === cmd.action && r.subject === userId),
+    ).toBe(true)
+    const limits = { action: 'limits' as const, teamId, credits: 20, seconds: 900 }
+
+    expect((await api('change', action(limits, 1))).status).toBe(200)
+    expect((await api('change', action(cmd, 2))).status).toBe(409)
+    expect((await read({ teamId })).detail?.controls.limits.custom).toBe(true)
+    expect((await api('change', action({ action: 'reset_limits', teamId }, 2))).status).toBe(200)
+    expect((await read({ teamId })).detail?.controls.limits.custom).toBe(false)
+    expect((await api('change', action(cmd, 3))).status).toBe(200)
+    const history = (await read({ teamId, lookup: userId })).detail!.allowanceHistory
+
+    expect(history.map((r) => r.action)).toEqual(['adjust_allowance', 'adjust_allowance'])
+    expect((await read({ teamId, lookup: member.contactId })).detail!.allowanceHistory).toEqual([])
+    expect(
+      (await read({ teamId })).detail?.balances.find((b) => b.unit === 'ai_nano_usd')?.available,
+    ).toBe(200 * CREDIT)
+  } finally {
+    budget.restore()
+  }
+  async function project() {
+    return (await read({ teamId })).budget.ai.committed
+  }
+})
+
+integration(
+  'Owner allowance • unlimited meters fund actual holds and return to finite balances',
+  async () => {
+    const member = await customer()
+    const { teamId, userId } = member
+    const issue = {
+      ...grant(member),
+      credits: 0,
+      seconds: 0,
+      unlimitedAI: true,
+      unlimitedComputer: true,
+      days: 2,
+    }
+
+    expect((await api('change', action(issue))).status).toBe(200)
+    const summary = await cloudSummary({ teamId, userId })
+
+    expect(summary.meters.every((m) => m.unlimited && m.available === 0)).toBe(true)
+    expect(summary.capabilities).toMatchObject({ aiFunded: true, computerFunded: true })
+
+    const { start, machine, finishPause } = await computer(member)
+    const lease = await start()
+    const budget = installBudget()
+    const params = { inputLimit: 4000, outputLimit: 5000 }
+
+    try {
+      budget.setLimit(1)
+      await expect(reserveCall(lease, 'one', 'a', params)).rejects.toThrow('budget')
+      budget.setLimit(90000)
+      const initial = (await read({ teamId })).budget.ai.committed
+      const hold = await reserveCall(lease, 'one', 'a', params)
+
+      expect((await read({ teamId })).budget.ai.committed).toBe(initial + hold.amount)
+      const claim = { ...lease, holdId: hold._id }
+
+      expect(await dispatchCall(claim)).toBe(true)
+      const adjust = {
+        action: 'adjust_allowance' as const,
+        teamId,
+        userId,
+        accountRevision: 2,
+        periodId: summary.period!.id,
+        credits: 0,
+        seconds: 0,
+        unlimitedAI: false,
+        unlimitedComputer: true,
+      }
+
+      expect((await api('change', action(adjust, 1))).status).toBe(200)
+      await settleCall(claim, { reference: randomUUID(), actual: 9000, tokens: 30, at: new Date() })
+      expect((await read({ teamId })).budget.ai.committed).toBe(initial + 9000)
+      await expect(reserveCall(lease, 'two', 'b', params)).rejects.toThrow('No remaining AI')
+      await finishRun(lease)
+      await requestPause({ teamId, userId }, machine._id, machine.generation)
+      await finishPause()
+      const changed = await cloudSummary({ teamId, userId })
+
+      expect(changed.capabilities).toMatchObject({ aiFunded: false, computerFunded: true })
+      expect(changed.meters.find((m) => m.unit === 'ai_nano_usd')).toMatchObject({
+        spent: 9000,
+        unlimitedSpent: 9000,
+        threshold: null,
+        held: 0,
+        available: 0,
+      })
+      expect(
+        (
+          await api(
+            'change',
+            action({ ...adjust, credits: 5, seconds: 1200, unlimitedComputer: false }, 2),
+          )
+        ).status,
+      ).toBe(200)
+      const { balances, postings } = (await read({ teamId })).detail!
+      const ai = balances.find((m) => m.unit === 'ai_nano_usd')!
+
+      expect(ai).toMatchObject({
+        included: 5 * CREDIT,
+        available: 5 * CREDIT,
+        unlimitedSpent: 9000,
+      })
+      expect(balances.find((m) => m.unit === 'computer_seconds')?.available).toBe(1200)
+      const debit = postings.find((j) => j.kind === 'debit' && j.bucketId === ai.id)!
+      const reverse = {
+        action: 'reverse' as const,
+        teamId,
+        debitId: debit.id,
+        bucketRevision: ai.revision,
+        amount: 9000,
+      }
+
+      expect(debit.sponsored).toBe(true)
+      expect((await api('change', action(reverse, 3))).status).toBe(200)
+      expect((await read({ teamId })).detail!.balances.find((b) => b.id === ai.id)).toMatchObject({
+        available: 5 * CREDIT,
+        unlimitedSpent: 0,
+        used: 0,
+      })
+      expect((await read({ teamId })).budget.ai.committed).toBe(initial + 9000 + 5 * CREDIT)
+      for (const balance of balances) expect((await verifyBalance(balance.id)).matches).toBe(true)
+    } finally {
+      budget.restore()
+    }
+  },
+)
+
+integration(
+  'Owner lists • search and stage counts cover every page without mixing memberships',
+  async () => {
+    const sample = await fund(await customer(), 12)
+    const other = await customer(sample.userId)
+    const search = `${sample.userId}@example.invalid`
+    const { directory } = await read({ directory: { search } })
+
+    expect(directory?.counts).toEqual({ all: 2, funded: 1, unfunded: 1, no_team: 0 })
+    const funded = directory?.rows.find((r) => r.teamId === sample.teamId)
+
+    expect(funded?.balances.find((b) => b.unit === 'ai_nano_usd')?.available).toBe(12 * CREDIT)
+    expect(directory?.rows.find((r) => r.teamId === other.teamId)?.balances).toEqual([])
+    expect(
+      (await read({ directory: { search: sample.userId, stage: 'unfunded' } })).directory?.rows,
+    ).toHaveLength(1)
+    expect((await api('dashboard', { directory: {}, teamId: sample.teamId })).status).toBe(400)
+    expect((await api('dashboard', { directory: { search: 'example' } })).status).toBe(400)
+    await waitlist().insertMany([
+      { _id: search, createdAt: new Date() },
+      ...Array.from({ length: 25 }, (_, i) => ({
+        _id: `queue+${String(i)}@example.invalid`,
+        createdAt: new Date(Date.now() - i * 1000),
+      })),
+    ])
+    const list = async (query: NonNullable<Query['waitlist']>) => {
+      const response = await api('dashboard', { waitlist: { order: 'oldest', ...query } })
+
+      expect(response.status).toBe(200)
+
+      return ((await response.json()) as Dashboard).waitlist!
+    }
+    const q = { search: 'QUEUE+', stage: 'pending' as const }
+    const first = await list(q)
+
+    expect(first.counts).toEqual({ all: 25, pending: 25, joined: 0, invited: 0, closed: 0 })
+    expect(first.rows[0]?.email).toBe('queue+24@example.invalid')
+    const second = await list({ ...q, page: 2 })
+
+    expect(second.rows).toHaveLength(5)
+    expect(second.rows.at(-1)?.email).toBe('queue+0@example.invalid')
+    expect((await list({ search })).counts.joined).toBe(1)
+    expect((await list({ search: 'queue+0', page: 2 })).page).toBe(1)
+    expect((await list({ search: '$' })).counts.all).toBe(0)
+    const { global } = await read()
+
+    expect(
+      (
+        await api(
+          'change',
+          action({ action: 'invite', email: 'queue+0@example.invalid' }, global.revision),
+        )
+      ).status,
+    ).toBe(200)
+    const invited = await list({ ...q, stage: 'invited' })
+
+    expect(invited.counts.pending).toBe(24)
+    expect(invited.rows[0]?.invited).toBeDefined()
   },
 )

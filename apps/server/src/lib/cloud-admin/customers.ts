@@ -4,9 +4,11 @@ import { digest } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { unavailable } from '@/lib/entitlements/scope'
 import { teams, users } from '@/lib/identity/shared'
+import { finiteIncluded } from '@/lib/metering/journal'
 
 import { controls } from './access'
-import { isOwn, teamFor } from './funding'
+import { fundingRestrictions, teamFor } from './funding'
+import { allowanceHistory, mask, memberUsage } from './member-usage'
 import { allowance, GLOBAL, policy } from './policy'
 import { adminStore } from './store'
 
@@ -141,13 +143,6 @@ export async function select(tx: Transaction, q: Query) {
 }
 
 export const opRef = (operationId: string) => digest(operationId).slice(0, 12).toUpperCase()
-function mask(email?: string) {
-  if (!email) return 'Unavailable'
-  const [prefix, domain] = email.split('@')
-
-  return `${prefix?.slice(0, 1) ?? ''}•••@${domain?.slice(0, 1) ?? ''}•••`
-}
-
 export async function customer(
   tx: Transaction,
   owner: string,
@@ -236,12 +231,14 @@ export async function customer(
     accountRevision: account?.revision ?? 0,
     contactId: account?.contactId,
     seat: account?.seat?.userId,
-    own: isOwn(org, owner) || account?.seat?.userId === owner,
-    legacy:
-      account?.authority === 'legacy' ||
-      org.boxVcpuLimit !== undefined ||
-      Boolean(org.billing && Object.keys(org.billing).length),
+    ...fundingRestrictions(org, account, owner),
     suspended: Boolean(account?.suspended),
+    usage: await memberUsage(tx, funding),
+    allowanceHistory: await allowanceHistory(
+      tx,
+      teamId,
+      members.find((m) => m.id === (match ?? account?.seat?.userId)),
+    ),
     periods: funding.map((f) => ({
       periodId: f._id,
       userId: f.userId,
@@ -254,7 +251,9 @@ export async function customer(
       periodId: b.periodId,
       unit: b.unit,
       revision: b.revision,
-      included: b.included,
+      included: finiteIncluded(b),
+      unlimitedSpent: b.unlimitedSpent,
+      unlimited: b.unlimited,
       used: b.debited - b.reversed,
       held: b.held,
       expired: b.expired,
@@ -273,6 +272,7 @@ export async function customer(
       bucketId: j.bucketId,
       operation: opRef(j.operationId),
       corrected: reversed.includes(j._id),
+      sponsored: j.sponsored,
       ...(j.kind === 'reverse' ? { source: j.sourceId } : {}),
     })),
     holds: reservations.map((h) => ({

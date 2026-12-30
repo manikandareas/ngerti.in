@@ -8,7 +8,7 @@ import { AppError } from '@/lib/errors'
 import { isManagedConnection } from '@/lib/managed-ai/catalog'
 import { flashTariff } from '@/lib/metering/journal'
 
-import { allowance, blocked, disabled, GLOBAL, policy } from './policy'
+import { blocked, disabled, GLOBAL, policy, spendable } from './policy'
 import { recordBlockedRoutine, reasons } from './routine-block'
 
 import type { Incident, Policy } from './store'
@@ -79,8 +79,8 @@ async function allowanceRefusal(
     const b = await buckets.findOne({ ...member, periodId, unit }, opts)
     const minimum = unit === 'ai_nano_usd' ? flashTariff(0, 1, 1) : 1
 
-    if (b && allowance(b, team) >= minimum) continue
-    if (b && allowance({ ...b, held: 0 }, team) >= minimum) return 'usage_pending'
+    if (b && spendable(b, team) >= minimum) continue
+    if (b && spendable({ ...b, held: 0 }, team) >= minimum) return 'usage_pending'
 
     return unit === 'ai_nano_usd' ? 'managed_ai_exhausted' : 'computer_quota_reached'
   }

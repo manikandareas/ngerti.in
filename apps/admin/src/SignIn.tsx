@@ -82,11 +82,12 @@ function Landscape() {
     </div>
   )
 }
-export function CodeField() {
+export function CodeField({ focus = false }: { focus?: boolean }) {
   return (
     <label>
       Authenticator code
       <input
+        data-focus={focus || undefined}
         name="code"
         autoComplete="one-time-code"
         pattern="[0-9]{6}"

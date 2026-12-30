@@ -6,6 +6,12 @@ import type { FormEvent } from 'react'
 import type { Access, ActionResult, Controls, Service } from './api'
 import type { Change } from './ui'
 
+function newReference() {
+  const numbers = crypto.getRandomValues(new Uint32Array(2))
+  const digits = Array.from(numbers, (n) => String(n % 1_000_000).padStart(6, '0'))
+  return 'OPS-' + digits.join('')
+}
+
 const reasons = {
   customer_request: 'Customer request',
   trial: 'Trial allowance',
@@ -29,10 +35,16 @@ export function Review({ item, environment, revision, close, done, signOut }: Pr
   const [error, setError] = useState('')
   const [stale, setStale] = useState(false)
   const [key] = useState(() => crypto.randomUUID())
+  const [reviewedRevision] = useState(revision)
   const [uncertain, setUncertain] = useState(false)
   const { command: c } = item
+  const [reference] = useState(newReference)
   const [reason, setReason] = useState(
-    ['invite', 'resend_invite', 'activate_trial'].includes(c.action) ? 'trial' : '',
+    ['invite', 'resend_invite', 'activate_trial', 'revoke_invite'].includes(c.action)
+      ? 'trial'
+      : ['grant', 'adjust_allowance', 'reset_limits', 'limits'].includes(c.action)
+        ? 'capacity'
+        : '',
   )
   const mfa = !['stop', 'flag', 'incident'].includes(c.action)
   const verify = 'reconciled' in c || (c.action === 'incident' && c.state === 'resolved')
@@ -51,7 +63,7 @@ export function Review({ item, environment, revision, close, done, signOut }: Pr
         'change',
         {
           command: c,
-          revision,
+          revision: reviewedRevision,
           caseRef: form.get('caseRef'),
           reason,
           ...(mfa ? { code: form.get('code') } : {}),
@@ -92,8 +104,7 @@ export function Review({ item, environment, revision, close, done, signOut }: Pr
               <label>
                 Case reference
                 <input
-                  data-focus
-                  defaultValue={item.caseRef}
+                  defaultValue={item.caseRef ?? reference}
                   readOnly={!!item.caseRef || uncertain}
                   name="caseRef"
                   required
@@ -106,6 +117,7 @@ export function Review({ item, environment, revision, close, done, signOut }: Pr
               <label>
                 Reason
                 <select
+                  data-focus={!reason || !mfa ? true : undefined}
                   required
                   name="reason"
                   value={reason}
@@ -131,7 +143,7 @@ export function Review({ item, environment, revision, close, done, signOut }: Pr
             )}
             {mfa && (
               <div>
-                <CodeField />
+                <CodeField focus={!!reason} />
                 <small>Use a new code that you have not used to sign in or confirm a change.</small>
               </div>
             )}
@@ -143,14 +155,25 @@ export function Review({ item, environment, revision, close, done, signOut }: Pr
           <button type="button" onClick={close} disabled={busy}>
             Cancel
           </button>
-          <button className={c.action === 'stop' ? 'danger' : 'primary'} disabled={busy}>
+          <button
+            className={c.action === 'stop' || c.action === 'revoke_invite' ? 'danger' : 'primary'}
+            disabled={busy}
+          >
             {busy
               ? 'Checking…'
               : stale
                 ? 'Refresh record'
                 : uncertain
                   ? 'Retry request'
-                  : 'Confirm change'}
+                  : c.action === 'invite'
+                    ? 'Approve & invite'
+                    : c.action === 'resend_invite'
+                      ? 'Resend invitation'
+                      : c.action === 'revoke_invite'
+                        ? 'Revoke invitation'
+                        : c.action === 'adjust_allowance' || c.action === 'grant'
+                          ? 'Save allowance'
+                          : 'Confirm change'}
           </button>
         </footer>
       </form>

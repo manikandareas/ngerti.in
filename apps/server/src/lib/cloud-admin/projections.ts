@@ -25,7 +25,7 @@ export type Controls = {
   revision: number
   stops: Partial<Record<Service, string>>
   until?: string
-  limits: { credits: number; seconds: number }
+  limits: { credits: number; seconds: number; custom: boolean }
 }
 export type Access = {
   environment: 'Fixture' | 'Production' | 'Development'
@@ -60,6 +60,8 @@ export type BalanceRow = {
   unit: Unit
   revision: number
   included: number
+  unlimitedSpent?: number
+  unlimited?: boolean
   used: number
   held: number
   available: number
@@ -79,6 +81,7 @@ export type Posting = {
   operation: string
   userId: string
   corrected: boolean
+  sponsored?: boolean
 }
 export type Reservation = {
   id: string
@@ -145,6 +148,8 @@ export type Detail = {
   own: boolean
   legacy: boolean
   suspended: boolean
+  usage?: { periodId: string; runs: number; lastRun?: string; tokens: number | null }
+  allowanceHistory: Pick<History, 'id' | 'at' | 'action' | 'before' | 'after' | 'caseRef'>[]
   periods: Funding[]
   balances: BalanceRow[]
   postings: Posting[]
@@ -207,6 +212,9 @@ export type WaitlistFunnel = {
 export type WaitlistRow = {
   email: string
   joined: string
+  invited?: string
+  revoked?: string
+  userId?: string
   useCase?: string
   status:
     | 'waiting'
@@ -227,10 +235,29 @@ export type WaitlistRow = {
   verified?: string
   delivery?: string
 }
+export type DirectoryRow = {
+  id: string
+  email: string
+  created: string
+  teamId?: string
+  seat?: string
+  suspended: boolean
+  restricted: boolean
+  periodEnd?: string
+  lastUsed?: string
+  balances: Pick<BalanceRow, 'unit' | 'unlimited' | 'available' | 'held'>[]
+}
+export type ListPage<T, K extends string> = {
+  rows: T[]
+  counts: Record<K | 'all', number>
+  page: number
+  pageSize: number
+}
 export type Dashboard = Access & {
-  waitlist?: {
+  pendingApplications: number
+  directory?: ListPage<DirectoryRow, 'funded' | 'unfunded' | 'no_team'>
+  waitlist?: ListPage<WaitlistRow, 'pending' | 'invited' | 'joined' | 'closed'> & {
     funnel: WaitlistFunnel
-    rows: WaitlistRow[]
     next?: string
     canInvite: boolean
     inviteUntil?: string
@@ -250,5 +277,10 @@ export type Dashboard = Access & {
   moreAudit: boolean
   sessions: { ref: string; issued: string; seen: string; expires: string; current: boolean }[]
   codes: number
-  caps: { credits: number; seconds: number; reverse: Record<Unit, number> }
+  caps: {
+    credits: number
+    seconds: number
+    reverse: Record<Unit, number>
+    tariff: Record<'input' | 'output' | 'cached', number>
+  }
 }

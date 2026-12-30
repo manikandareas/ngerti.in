@@ -6,7 +6,7 @@ import { computerStatus } from '@/lib/cloud-compute/operations'
 import { managedStatus } from '@/lib/managed-ai/activity'
 import { managedCatalog, managedRuntime } from '@/lib/managed-ai/catalog'
 import { cloudRoutines } from '@/lib/managed-ai/routines'
-import { flashTariff, posted } from '@/lib/metering/journal'
+import { currentThreshold, flashTariff, posted } from '@/lib/metering/journal'
 import { trialStatus } from '@/lib/waitlist-store'
 
 import { activePeriod, assignable, currentMember, sameSeat } from './scope'
@@ -18,9 +18,11 @@ function meter(bucket: Bucket, usable: boolean, limits: Awaited<ReturnType<typeo
   return {
     unit: bucket.unit,
     included: bucket.included,
+    unlimitedSpent: bucket.unlimitedSpent,
+    ...(usable && bucket.unlimited && { unlimited: true }),
     posted: posted(bucket),
     spent: bucket.debited - bucket.reversed,
-    threshold: bucket.thresholds?.at(-1)?.percent ?? null,
+    threshold: currentThreshold(bucket),
     held: bucket.held,
     available: usable ? allowance(bucket, limits) : 0,
   }
@@ -107,17 +109,15 @@ async function readBalances(tx: Transaction, member: Member, entitlement: Entitl
       limits,
     ),
   )
-  const low = meters.some((m) => m.spent * 100 >= 80 * m.included || !m.available)
-  const funded = (unit: Bucket['unit']) =>
-    meters.some(
-      (b) => b.unit === unit && b.available >= (unit === 'ai_nano_usd' ? flashTariff(0, 1, 1) : 1),
-    )
+  const low = meters.some((m) => !m.unlimited && (m.threshold !== null || !m.available))
+  const funded = (unit: Bucket['unit'], minimum: number) =>
+    meters.some((b) => b.unit === unit && (b.unlimited === true || b.available >= minimum))
 
   return {
     meters,
     low,
-    computerFunded: funded('computer_seconds'),
-    aiFunded: funded('ai_nano_usd'),
+    computerFunded: funded('computer_seconds', 1),
+    aiFunded: funded('ai_nano_usd', flashTariff(0, 1, 1)),
   }
 }
 

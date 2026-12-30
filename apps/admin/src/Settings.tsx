@@ -14,11 +14,14 @@ const actions = [
   'lookup',
   'dashboard',
   'waitlist',
+  'directory',
   'invite',
   'activate_trial',
   'resend_invite',
   'revoke_invite',
   'grant',
+  'adjust_allowance',
+  'reset_limits',
   'reverse',
   'limits',
   'flag',
@@ -204,8 +207,9 @@ export function Settings({ desk, recover }: { desk: Desk; recover: () => void })
             rows={[
               ['Plan', 'Personal v1'],
               ['Tariff', 'Flash v1'],
-              ['AI allowance', data.caps.credits + ' credits'],
-              ['Computer time', data.caps.seconds / 3600 + ' hours'],
+              ['AI per top-up', data.caps.credits + ' credits'],
+              ['Computer per top-up', data.caps.seconds / 3600 + ' hours'],
+              ['Unlimited', 'Per resource, until the period ends'],
               ['Checkout', 'Disabled'],
             ]}
           />

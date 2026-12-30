@@ -1,17 +1,19 @@
 import { useState } from 'react'
-import { Search01Icon } from '@hugeicons/core-free-icons'
+import { Allowance } from './Allowance'
+import { userLabel } from './AllowanceEditor'
+import { Directory } from './Directory'
+import { Avatar } from './Lists'
 import {
   Empty,
   Facts,
-  Icon,
   Link,
   Panel,
   Pill,
   Table,
   active,
-  credits,
+  amount,
+  count,
   date,
-  duration,
   human,
   stamp,
   suffix,
@@ -71,104 +73,191 @@ function Suspend({ desk, d, userId }: { desk: Desk; d: Detail; userId?: string }
   )
 }
 
+function Activity({ desk, d, userId }: { desk: Desk; d: Detail; userId?: string }) {
+  const [tab, setTab] = useState('Usage')
+  const joined = d.members.find((m) => m.id === userId)?.joined
+  const relevant = (r: { userId?: string; at: string }) =>
+    (!joined || r.at >= joined) && (!userId || !r.userId || r.userId === userId)
+  const holds = d.holds.filter(relevant)
+  const timeline = d.timeline.filter(relevant)
+  return (
+    <Panel
+      title="Recent activity"
+      aside={<Link onClick={() => desk.navigate('Audit Logs')}>Team audit</Link>}
+    >
+      <div className="activity-tabs" role="group" aria-label="Activity type">
+        {['Usage', 'Allowance', 'Events'].map((label) => (
+          <button key={label} aria-pressed={tab === label} onClick={() => setTab(label)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      {tab === 'Allowance' ? (
+        d.allowanceHistory.length ? (
+          <div className="rows">
+            {d.allowanceHistory.map((e) => (
+              <div key={e.id}>
+                <div className="grow">
+                  <strong>
+                    {e.action === 'grant'
+                      ? 'Allowance started'
+                      : e.action === 'activate_trial'
+                        ? 'Trial activated'
+                        : 'Allowance updated'}
+                  </strong>
+                  <small>{stamp(e.at)}</small>
+                </div>
+                {e.caseRef && (
+                  <Link onClick={() => desk.navigate('Audit Logs', d.team.id, e.caseRef)}>
+                    {e.caseRef}
+                  </Link>
+                )}
+                <p className="basis-full">
+                  {e.before && e.before !== 'unfunded' && (
+                    <span className="subtle">{e.before} → </span>
+                  )}
+                  {e.after}
+                </p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty>No allowance changes for this membership.</Empty>
+        )
+      ) : tab === 'Usage' ? (
+        holds.length ? (
+          <div className="rows">
+            {holds.slice(0, 10).map((h) => (
+              <div key={h.id}>
+                <div className="grow">
+                  <strong>{h.unit === 'ai_nano_usd' ? 'Ngertiin AI' : 'Computer'}</strong>
+                  <small>
+                    {stamp(h.at)}
+                    {h.tokens != null ? ' · ' + count(h.tokens) + ' tokens' : ''}
+                  </small>
+                </div>
+                <strong>{amount(h.charged ?? h.amount, h.unit)}</strong>
+                <Pill value={h.state} />
+              </div>
+            ))}
+          </div>
+        ) : (
+          <Empty>No recent usage.</Empty>
+        )
+      ) : timeline.length ? (
+        <div className="rows">
+          {timeline.slice(0, 15).map((e, i) => (
+            <div key={i}>
+              <strong>{human(e.kind)}</strong>
+              <span className="grow">{e.userId ? 'Member ' + suffix(e.userId) : 'Team'}</span>
+              <small>{stamp(e.at)}</small>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <Empty>No status changes recorded.</Empty>
+      )}
+    </Panel>
+  )
+}
+
 export function Customers({ desk }: { desk: Desk }) {
-  const { data, search, navigate } = desk
+  const { data, navigate } = desk
   const d = data.detail
+  if (data.directory) return <Directory desk={desk} />
   if (!d)
     return (
-      <Panel
-        title={desk.query.lookup ? 'Matching memberships' : 'Recent teams'}
-        aside={
-          <button onClick={search}>
-            <Icon i={Search01Icon} size={16} />
-            Find customer
-          </button>
-        }
-      >
-        {data.teams.length ? (
-          <Table labels={['Organization', 'Members', 'Created', '']}>
-            {data.teams.map((t) => (
-              <tr key={t.id}>
-                <td>
-                  <strong>{t.label}</strong>
-                </td>
-                <td>{t.members}</td>
-                <td>{date(t.created)}</td>
-                <td>
-                  <Link onClick={() => navigate('Customers', t.id)}>Review</Link>
-                </td>
-              </tr>
-            ))}
-          </Table>
-        ) : (
-          <Empty>There are no matching teams.</Empty>
-        )}
+      <Panel title="Choose a workspace">
+        <div className="rows">
+          {data.teams.map((t) => (
+            <div key={t.id}>
+              <strong>{t.label}</strong>
+              <span className="grow">
+                {t.members} members · Created {date(t.created)}
+              </span>
+              <Link onClick={() => navigate('Users', t.id)}>Open</Link>
+            </div>
+          ))}
+        </div>
       </Panel>
     )
-  const period = d.periods.find((f) => Date.parse(f.start) <= Date.now() && active(f.end))
-  const state = d.legacy
-    ? 'legacy'
-    : d.suspended || active(d.controls.until)
-      ? 'suspended'
-      : period
-        ? 'active'
-        : 'unfunded'
-  const b = d.balances.filter((b) => b.periodId === period?.periodId)
+  const member =
+    d.members.find((m) => m.match) ??
+    d.members.find((m) => m.id === d.seat) ??
+    (d.members.length === 1 ? d.members[0] : undefined)
+  const paused = active(member?.until) || active(d.controls.until) || d.suspended
   return (
     <>
-      <div className="split">
-        <Panel title={d.team.label} aside={<Pill value={state} />}>
-          <Facts
-            rows={[
-              ['Created', date(d.team.created)],
-              ['Plan', period ? 'Personal v1 · Manual' : 'No current allowance'],
-              ['Period ends', stamp(period?.end)],
-              ['Billing contact', d.contactId ? 'Member ' + suffix(d.contactId) : 'Unassigned'],
-              ['Assigned seat', d.seat ? 'Member ' + suffix(d.seat) : 'Unassigned'],
-            ]}
-          />
-          <div className="action-bar">
-            <span>
-              {active(d.controls.until) ? 'Until ' + stamp(d.controls.until) : 'Team access'}
-            </span>
-            <Suspend desk={desk} d={d} />
+      <header className="profile-header">
+        <div className="flex items-center gap-3">
+          <Avatar name={member?.email ?? d.team.label} seed={member?.id ?? d.team.id} />
+          <div>
+            <h1>{member ? userLabel(member) : d.team.label}</h1>
+            <p>
+              {member
+                ? d.team.label +
+                  ' · ' +
+                  human(member.role.toLowerCase()) +
+                  ' · Joined ' +
+                  date(member.joined)
+                : d.team.members + ' members'}
+            </p>
           </div>
-        </Panel>
+        </div>
+        <Pill
+          value={
+            paused ? 'suspended' : d.legacy ? 'legacy' : member?.verified ? 'verified' : 'workspace'
+          }
+        />
+      </header>
+      <Allowance desk={desk} d={d} />
+      <div className="split">
+        <Activity desk={desk} d={d} userId={member?.id} />
         <Panel
-          title="Allowance"
-          aside={<Link onClick={() => navigate('AI & Credits')}>Credits</Link>}
+          title="Workspace"
+          aside={<Pill value={active(d.controls.until) || d.suspended ? 'suspended' : 'active'} />}
         >
           <Facts
             rows={[
+              ['Team', d.team.label],
+              ['Created', date(d.team.created)],
+              ['Billing contact', d.contactId ? 'Member ' + suffix(d.contactId) : 'Unassigned'],
               [
-                'AI available',
-                credits(b.find((v) => v.unit === 'ai_nano_usd')?.available ?? 0) + ' cr',
+                'Open incidents',
+                <Link onClick={() => navigate('Incidents')}>
+                  {String(data.overview.openCases)}
+                </Link>,
               ],
-              [
-                'Computer time',
-                duration(b.find((v) => v.unit === 'computer_seconds')?.available ?? 0),
-              ],
-              ['AI limit', d.controls.limits.credits + ' cr'],
-              ['Time limit', duration(d.controls.limits.seconds)],
-              ['Open incidents', data.overview.openCases],
             ]}
           />
-          <div className="action-bar">
-            <Link onClick={() => navigate('Cloud Computers')}>Inspect Computers</Link>
+          <div className="rows">
+            <div>
+              <Link onClick={() => navigate('Usage & credits')}>Usage journal</Link>
+            </div>
+            <div>
+              <Link onClick={() => navigate('Cloud Computers')}>Cloud Computers</Link>
+            </div>
+            <div>
+              <Link onClick={() => navigate('Billing')}>Billing history</Link>
+            </div>
           </div>
         </Panel>
       </div>
-      <Panel title="Memberships" aside={<small>{d.members.length} current</small>}>
+      <Panel title="Members & access" aside={<small>{d.members.length} current</small>}>
         <Table labels={['Account', 'Role', 'Joined', 'Access', 'Actions']}>
           {d.members.map((m) => (
-            <tr key={m.id} className={m.match ? 'match' : ''}>
+            <tr key={m.id} className={m.id === member?.id ? 'match' : ''}>
               <td>
-                <strong>
-                  {m.email} · {suffix(m.id)}
-                </strong>
+                <button
+                  className="row-link"
+                  onClick={() => desk.person(m.id, d.team.id)}
+                  disabled={!m.verified}
+                >
+                  {userLabel(m)}
+                </button>
                 <small>
                   {m.verified ? 'Verified account' : 'Unavailable'}
-                  {m.match ? ' · Match' : ''}
+                  {m.id === d.seat ? ' · Personal seat' : ''}
                 </small>
               </td>
               <td>{human(m.role.toLowerCase())}</td>
@@ -187,24 +276,12 @@ export function Customers({ desk }: { desk: Desk }) {
             </tr>
           ))}
         </Table>
-      </Panel>
-      <Panel
-        title="Recent activity"
-        aside={<Link onClick={() => navigate('Audit Logs')}>View audit</Link>}
-      >
-        {d.timeline.length ? (
-          <div className="rows">
-            {d.timeline.map((e, i) => (
-              <div key={i}>
-                <strong>{human(e.kind)}</strong>
-                {e.userId && <span className="grow">Member {suffix(e.userId)}</span>}
-                <small>{stamp(e.at)}</small>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <Empty>No status changes recorded.</Empty>
-        )}
+        <div className="action-bar">
+          <span>
+            Entire team{active(d.controls.until) ? ' · Until ' + stamp(d.controls.until) : ''}
+          </span>
+          <Suspend desk={desk} d={d} />
+        </div>
       </Panel>
     </>
   )

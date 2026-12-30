@@ -2,7 +2,7 @@ import { skipToken, useQuery } from '@tanstack/react-query'
 import { useId } from 'react'
 
 import { useProactiveSettings } from '../../api/proactive'
-import { locale } from '../../i18n'
+import { locale, t } from '../../i18n'
 import { useOpenedConversation } from '../../lib/openedConversation'
 import { queryKeys } from '../../lib/query/keys'
 import { utcOffsetLabel, viewerTimeZone, zoneLabel } from '../../views/triggers/cronTime'
@@ -64,7 +64,8 @@ function Total({ impact }: { impact: RoutineImpactModel }) {
     return (
       <p>
         {say('webhook', { time })}{' '}
-        {available !== undefined &&
+        {!impact.unlimited &&
+          available !== undefined &&
           say('capacity', { n: number(Math.max(0, Math.floor(available / plan.seconds))) })}
       </p>
     )
@@ -115,7 +116,9 @@ export function RoutineImpact({ impact }: { impact: RoutineImpactModel | undefin
       {available === undefined ? (
         <p>{say('unknown')}</p>
       ) : (
-        <p className="font-medium text-main">{say('available', { time: duration(available) })}</p>
+        <p className="font-medium text-main">
+          {say('available', { time: impact.unlimited ? t('Unlimited') : duration(available) })}
+        </p>
       )}
       {available !== undefined && !end && <p>{say('inactive')}</p>}
       <p role="status" className="text-status-warning empty:hidden">

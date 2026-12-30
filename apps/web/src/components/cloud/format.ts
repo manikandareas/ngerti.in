@@ -1,6 +1,6 @@
 import { locale, t } from '../../i18n'
 
-import type { CloudEntry, CloudSummary, CloudUnit } from '../../api/cloud'
+import type { CloudEntry, CloudMeter, CloudSummary, CloudUnit } from '../../api/cloud'
 
 const digits = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 })
 const precise = new Intl.NumberFormat(locale, { maximumFractionDigits: 7 })
@@ -30,6 +30,18 @@ export function duration(seconds: number) {
 }
 export const units = (unit: CloudUnit, amount: number, exact = false) =>
   unit === 'computer_seconds' ? duration(amount) : t('{n} credits', { n: credits(amount, exact) })
+export function remaining(meter: CloudMeter) {
+  if (meter.unlimited) return t('Unlimited')
+
+  return meter.unit === 'computer_seconds' ? duration(meter.available) : credits(meter.available)
+}
+export function finiteUsage(meter: CloudMeter) {
+  const covered = meter.unlimitedSpent ?? 0
+  const included = meter.included - covered
+  const percent = included ? Math.floor((100 * (meter.spent - covered)) / included) : 0
+
+  return { included, percent }
+}
 export const dateTime = (at: string) =>
   new Date(at).toLocaleString(locale, {
     year: 'numeric',
@@ -82,6 +94,7 @@ function computerTimeIssue(summary: CloudSummary) {
   const computer = meter(summary, 'computer_seconds')
 
   if (
+    computer?.unlimited ||
     computer?.available ||
     ['ready', 'running', 'provisioning'].includes(summary.computer?.state ?? '')
   )

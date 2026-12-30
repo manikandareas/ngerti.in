@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 
 import { config } from '@/config'
 import { AppError } from '@/lib/errors'
+import { finiteSpent } from '@/lib/metering/journal'
 
 import { audit } from './audit'
 import { adminStore } from './store'
@@ -72,7 +73,13 @@ export function allowance(b: Bucket, controls: Policy) {
   const funded = b.included - used - b.expired - b.refunded
   const cap = controls.limits?.[b.unit]
 
-  return Math.max(0, Math.min(funded, cap === undefined ? funded : cap - used) - b.held)
+  return Math.max(0, Math.min(funded, cap === undefined ? funded : cap - finiteSpent(b)) - b.held)
+}
+
+// Only for admission calculations. Projections always return the numeric
+// balance and the unlimited flag separately.
+export function spendable(b: Bucket, controls: Policy) {
+  return b.unlimited ? Infinity : allowance(b, controls)
 }
 
 export async function signupEnabled() {

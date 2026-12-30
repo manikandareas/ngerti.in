@@ -6,6 +6,8 @@ import { Customers } from './Customers'
 import { Emergency } from './Emergency'
 import { Billing, Credits } from './Funding'
 import { Layout } from './Layout'
+import { createNavigation, isPeople, section } from './navigation'
+import type { Route } from './navigation'
 import { Computers, Incidents } from './Operations'
 import { Overview } from './Overview'
 import { Review } from './Review'
@@ -23,14 +25,27 @@ document.documentElement.classList.toggle(
   'ink',
   theme === 'ink' || (!theme && matchMedia('(prefers-color-scheme: dark)').matches),
 )
-type Snapshot = {
+type Snapshot = Route & {
   data: Dashboard
   choices: Desk['choices']
-  page: Page
-  query: Query
-  caseRef?: string
+  back?: Desk['back']
+  edit?: boolean
 }
-const initial: Query = { days: 14 }
+
+type Notice = { message: string; invitation?: string }
+
+function successMessage(item: Change): Notice {
+  const command = item.command
+  if (command.action === 'invite' || command.action === 'resend_invite') {
+    const label = command.action === 'invite' ? 'Invitation approved for ' : 'Resend requested for '
+    return { message: label + item.target + '.', invitation: command.email }
+  }
+  if (command.action === 'adjust_allowance' || command.action === 'grant')
+    return { message: 'Allowance updated for ' + item.target + '.' }
+  if (command.action === 'revoke_invite')
+    return { message: 'Invitation revoked for ' + item.target + '.' }
+  return { message: item.title + ' · Recorded.' }
+}
 
 function App() {
   const [view, setView] = useState<Snapshot>()
@@ -42,24 +57,36 @@ function App() {
   const [find, setFind] = useState(false)
   const [item, setItem] = useState<Change>()
   const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState<Notice>()
   const version = useRef(0)
+  const [history] = useState(createNavigation)
 
   function reset(recover = false) {
     ++version.current
+    if (view || emergency) history.clear()
     setView(undefined)
     setEmergency(undefined)
     setFind(false)
     setItem(undefined)
     setError('')
-    setNotice('')
+    setNotice(undefined)
     setBusy(false)
     setStatus(recover ? 'recovery' : 'anonymous')
   }
-  async function load(page: Page, query: Query, ref?: string) {
+  async function load(
+    page: Page,
+    query: Query,
+    ref?: string,
+    mode: 'push' | 'replace' | 'back' = 'push',
+    edit = false,
+  ) {
     const id = ++version.current
     setBusy(true)
     setError('')
+    if (mode !== 'replace') {
+      setNotice(undefined)
+      setItem(undefined)
+    }
     try {
       const data = await request<Dashboard>(
         'dashboard',
@@ -68,18 +95,34 @@ function App() {
       if (id !== version.current) return
       const teamId = data.detail?.team.id
       const caseRef = data.matchedRef ?? ref
-      const saved = { ...query, teamId, ...(teamId || caseRef ? { lookup: undefined } : {}) }
+      const match = data.detail?.members.find((m) => m.match)
+      const saved: Query = {
+        ...query,
+        teamId,
+        ...(teamId || caseRef ? { lookup: caseRef ? undefined : match?.id } : {}),
+        ...(data.waitlist && { waitlist: { ...query.waitlist, page: data.waitlist.page } }),
+        ...(data.directory && { directory: { ...query.directory, page: data.directory.page } }),
+      }
       // Only the navigation labels survive a team switch. The API returns
       // fresh details, cases and history for the selected organization only.
       const choices = data.teams.map(({ id, label }) => ({ id, label }))
       if (teamId && view) {
         for (const t of view.choices) if (t.id !== teamId && choices.length < 51) choices.push(t)
       }
-      setView({ data, choices, query: saved, caseRef, page })
+      const route = { query: saved, caseRef, page }
+      const { back, scroll } = history.save(route, mode === 'push')
+      document.title = page + ' · Ngertiin Admin'
+      setView({ data, choices, ...route, back, edit })
       setEmergency(undefined)
       setFind(false)
       setStatus('ready')
-      if (page !== view?.page || teamId !== view.data.detail?.team.id) window.scrollTo(0, 0)
+      if (
+        mode !== 'replace' ||
+        saved.directory?.page !== view?.query.directory?.page ||
+        saved.waitlist?.page !== view?.query.waitlist?.page
+      ) {
+        requestAnimationFrame(() => window.scrollTo(0, mode === 'back' ? scroll : 0))
+      }
     } catch (err) {
       if (id !== version.current) return
       if (err instanceof RequestError && err.code === 'owner_session_required') {
@@ -123,7 +166,8 @@ function App() {
         setStatus('ready')
         return
       }
-      await load('Overview', initial)
+      const route = history.current()
+      await load(route.page, route.query, route.caseRef, 'replace')
     } catch (err) {
       if (expired(err)) reset()
       else {
@@ -153,6 +197,15 @@ function App() {
     )
     return () => clearTimeout(timer)
   }, [status, view, emergency])
+  useEffect(() => {
+    if (!view) return
+    function pop() {
+      const route = history.current()
+      void load(route.page, route.query, route.caseRef, 'back')
+    }
+    window.addEventListener('popstate', pop)
+    return () => window.removeEventListener('popstate', pop)
+  }, [history, view])
   useEffect(() => {
     function key(e: KeyboardEvent) {
       if (
@@ -202,19 +255,22 @@ function App() {
   if (!view) return null
   const { data, page, query, caseRef } = view
   const current = data.detail?.team.id
-  const refresh = () => void load(page, query, caseRef)
+  const refresh = () => void load(page, query, caseRef, 'replace')
+  function openSection(next: Page) {
+    void load(next, section(next, query.days).query)
+  }
   function navigate(next: Page, selected?: string, ref?: string) {
-    setNotice('')
-    setItem(undefined)
-    if (next === 'Waitlist') {
-      void load(next, { days: query.days, waitlist: {} })
-      return
-    }
+    if (next === 'Waitlist' || (next === 'Users' && !current && !selected)) return openSection(next)
     const teamId = ref ? selected : (selected ?? current)
     const selectedRef = ref ?? (teamId === current ? caseRef : undefined)
     void load(
       next,
-      { teamId, days: query.days, ...(next === 'Audit Logs' ? { auditCase: selectedRef } : {}) },
+      {
+        teamId,
+        days: query.days,
+        ...(teamId && teamId === current && !selectedRef && { lookup: query.lookup }),
+        ...(next === 'Audit Logs' ? { auditCase: selectedRef } : {}),
+      },
       selectedRef,
     )
   }
@@ -224,20 +280,30 @@ function App() {
     query,
     caseRef,
     navigate,
+    edit: view.edit,
+    loading: busy,
+    person: (userId, teamId, edit = false) => {
+      const target: Query = teamId ? { teamId, lookup: userId } : { directory: { search: userId } }
+      void load('Users', { days: query.days, ...target }, undefined, 'push', edit)
+    },
+    back: current ? (view.back ?? { label: 'Users', open: () => openSection('Users') }) : undefined,
     search: () => {
       setError('')
       setFind(true)
     },
-    filter: (q) => void load(page, q, caseRef),
+    filter: (q) => {
+      setNotice(undefined)
+      void load(page, q, caseRef, 'replace')
+    },
     review: (change) => {
       if (!busy) setItem({ ...change, caseRef: change.caseRef ?? caseRef })
     },
   }
   const pages = {
     Overview: <Overview desk={desk} />,
-    Customers: <Customers desk={desk} />,
+    Users: <Customers desk={desk} />,
     Waitlist: <Waitlist desk={desk} />,
-    'AI & Credits': <Credits desk={desk} />,
+    'Usage & credits': <Credits desk={desk} />,
     'Cloud Computers': <Computers desk={desk} />,
     Billing: <Billing desk={desk} />,
     Incidents: <Incidents desk={desk} />,
@@ -254,17 +320,33 @@ function App() {
     <Layout
       desk={desk}
       page={page}
-      loading={busy}
+      selectPage={(next) => (isPeople(next) ? openSection(next) : navigate(next))}
       logout={() => void logout()}
       refresh={refresh}
-      allTeams={() => void load(page, { days: query.days })}
+      allTeams={() => openSection(page)}
       clearCase={() => void load(page, { days: query.days, teamId: current })}
     >
       {error && !find && <p role="alert">{error}</p>}
       {notice && (
-        <div role="status" className="callout flex justify-between items-center gap-3">
-          {notice}
-          <button className="icon" aria-label="Dismiss" onClick={() => setNotice('')}>
+        <div role="status" className="callout flex items-center gap-3">
+          <div className="grow flex flex-wrap gap-x-4 gap-y-1 items-center min-w-0">
+            <span className="break-anywhere">{notice.message}</span>
+            {notice.invitation && (
+              <button
+                className="row-link"
+                disabled={busy}
+                onClick={() =>
+                  void load('Waitlist', {
+                    days: query.days,
+                    waitlist: { search: notice.invitation, order: 'newest' },
+                  })
+                }
+              >
+                Track invitation
+              </button>
+            )}
+          </div>
+          <button className="icon" aria-label="Dismiss" onClick={() => setNotice(undefined)}>
             <Icon i={Cancel01Icon} size={16} />
           </button>
         </div>
@@ -273,6 +355,7 @@ function App() {
         key={
           page +
           current +
+          (query.lookup ?? '') +
           (caseRef ?? '') +
           data.global.revision +
           '-' +
@@ -284,7 +367,7 @@ function App() {
       </div>
       {find && (
         <Modal
-          title="Find a customer or case"
+          title="Find a user or case"
           close={() => {
             setFind(false)
             setError('')
@@ -296,10 +379,17 @@ function App() {
               e.preventDefault()
               const raw = String(new FormData(e.currentTarget).get('lookup')).trim()
               const isCase = /^(NG-[a-f0-9]{16}|OPS-\d+)$/i.test(raw)
-              setNotice('')
+              setNotice(undefined)
               const lookup = isCase ? raw.toUpperCase() : raw.toLowerCase()
               const ops = isCase && lookup.startsWith('OPS-')
-              void load(ops ? 'Audit Logs' : isCase ? 'Incidents' : 'Customers', {
+              if (!isCase && (lookup.includes('@') || /^[a-f0-9]{24}$/.test(lookup))) {
+                void load('Users', {
+                  days: query.days,
+                  directory: { search: lookup, order: 'newest' },
+                })
+                return
+              }
+              void load(ops ? 'Audit Logs' : isCase ? 'Incidents' : 'Users', {
                 days: query.days,
                 lookup,
                 ...(ops ? { auditCase: lookup } : {}),
@@ -338,9 +428,10 @@ function App() {
             setItem(undefined)
             setNotice(
               receipt
-                ? item.title + ' · Recorded.'
-                : 'Record refreshed. Review the current values before continuing.',
+                ? successMessage(item)
+                : { message: 'Record refreshed. Review the current values before continuing.' },
             )
+            if (page === 'Waitlist') window.scrollTo(0, 0)
             refresh()
           }}
         />

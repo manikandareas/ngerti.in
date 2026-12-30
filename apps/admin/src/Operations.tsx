@@ -79,8 +79,8 @@ function Incident({ row, desk }: { row: CaseRow; desk: Desk }) {
           )}
           {row.teamId && (
             <div className="flex flex-wrap gap-x-4 gap-y-2">
-              <Link onClick={() => navigate('Customers')}>Customer</Link>
-              <Link onClick={() => navigate('AI & Credits')}>Credits</Link>
+              <Link onClick={() => navigate('Users')}>User</Link>
+              <Link onClick={() => navigate('Usage & credits')}>Credits</Link>
               <Link onClick={() => navigate('Cloud Computers')}>Computers</Link>
               <Link onClick={() => navigate('Billing')}>Billing</Link>
               <Link onClick={() => navigate('Settings')}>Contain</Link>

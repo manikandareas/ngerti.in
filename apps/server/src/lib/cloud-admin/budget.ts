@@ -164,7 +164,7 @@ export async function recordBudget(tx: Transaction, snapshot?: Budget) {
   })
 }
 
-type Grant = { credits: number; seconds: number; start: Date; end: Date }
+type Grant = { ai: number; seconds: number; start: Date; end: Date }
 const over = () =>
   new AppError(403, 'budget_exhausted', 'Review the pilot window and available budget')
 
@@ -180,7 +180,7 @@ export async function requireBudget(tx: Transaction, grant?: Grant) {
   if (current.status === 'stopped' || current.status === 'outside_window') throw over()
   if (!grant) return
   if (grant.start < new Date(current.start) || grant.end > new Date(current.end)) throw over()
-  const next = await projectBudget(tx, { ai: grant.credits * CREDIT, seconds: grant.seconds })
+  const next = await projectBudget(tx, grant)
 
   const lines = [next.ai, next.computer]
 

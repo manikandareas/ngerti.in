@@ -304,6 +304,7 @@
   "Administration": "管理",
   "Administrators only": "僅限管理員",
   "Administrators rent computers from Ngertiin.": "由管理員向 Ngertiin 租用電腦。",
+  "Advanced": "進階",
   "After": "變更後",
   "Age": "存在時間",
   "Agency Type: {agencyType}, Identity Provider Type: {idpType}, then pick the provider you created in step 1": "Agency Type 選擇 {agencyType}，Identity Provider Type 選擇 {idpType}，然後選擇你在步驟 1 建立的提供者",

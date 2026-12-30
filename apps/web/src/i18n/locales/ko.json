@@ -304,6 +304,7 @@
   "Administration": "관리",
   "Administrators only": "관리자 전용",
   "Administrators rent computers from Ngertiin.": "Ngertiin 컴퓨터 대여는 관리자가 합니다.",
+  "Advanced": "고급",
   "After": "변경 후",
   "Age": "경과 시간",
   "Agency Type: {agencyType}, Identity Provider Type: {idpType}, then pick the provider you created in step 1": "Agency Type은 {agencyType}, Identity Provider Type은 {idpType}을(를) 선택한 다음, 1단계에서 만든 공급자를 선택합니다",

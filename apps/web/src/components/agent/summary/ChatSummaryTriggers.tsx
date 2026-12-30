@@ -45,15 +45,8 @@ export function ChatSummaryTriggers(
   return (
     <BotSection
       title={t('Routines')}
-      disclosure={
-        props.bot
-          ? {
-              icon: 'Routines',
-              count: triggers.length,
-              expanded: Boolean(error || triggers.length),
-            }
-          : undefined
-      }
+      action={props.bot ? props.routineAction : undefined}
+      defaultExpanded={props.bot || undefined}
     >
       {error && (
         <p role="alert" className="px-2.5 py-2 text-[12px] text-status-danger">
@@ -290,7 +283,7 @@ export function ChatSummaryTriggers(
         )
       })}
       {!props.bot && <RoutineForm routines={routines} />}
-      {props.routineAction}
+      {!props.bot && props.routineAction}
     </BotSection>
   )
 }

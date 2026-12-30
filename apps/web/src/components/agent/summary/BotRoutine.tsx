@@ -1,7 +1,6 @@
 import { ArrowUpRight, ChevronRight } from 'lucide-react'
 
 import { t } from '../../../i18n'
-import { PixelIcon } from '../../secondary-sidebar/PixelIcon'
 
 import { nextRunLabel, routineLabel, routineTime, routineName } from './triggerLabels'
 
@@ -44,22 +43,17 @@ export function BotRoutine({
 
   return (
     <div className="bot-routine" data-expanded={open}>
-      <div className="flex items-center gap-1 pl-2 pr-4">
+      <div className="flex items-center gap-3 px-3">
         <button
           type="button"
           aria-expanded={open}
           onClick={onExpand}
-          className="group flex min-w-0 flex-1 items-center gap-3 py-2.5 text-left"
+          className="group flex min-w-0 flex-1 items-center py-2.5 text-left"
         >
-          <span
-            className={`bot-routine-icon px-corners flex size-10 shrink-0 items-center justify-center ${trigger.enabled ? 'text-main' : 'text-tertiary'}`}
-          >
-            <PixelIcon name={proactive ? 'Bell' : 'Routines'} />
-          </span>
           <span className="min-w-0 flex-1">
             <span className="flex items-center gap-2">
               <span
-                className="truncate text-[13px] font-semibold text-main"
+                className="truncate text-[14px] font-medium text-main"
                 title={routineName(trigger)}
               >
                 {routineName(trigger)}
@@ -68,7 +62,7 @@ export function BotRoutine({
                 className={`size-3.5 shrink-0 text-tertiary group-hover:text-main ${open ? 'rotate-90' : ''}`}
               />
             </span>
-            <span className="mt-1 block text-xs leading-4 text-secondary">
+            <span className="mt-0.5 block text-[13px] leading-[18px] text-secondary">
               {routineLabel(trigger)}
               {open && showNext && next && (
                 <span className="text-tertiary">
@@ -82,10 +76,10 @@ export function BotRoutine({
             </span>
           </span>
         </button>
-        {open && toggle}
+        {toggle}
       </div>
       {open && (
-        <div className="mx-4 grid min-w-0 gap-3 pb-3 pt-1 text-xs leading-5 text-main [overflow-wrap:anywhere]">
+        <div className="mx-3 grid min-w-0 gap-3 pb-3 pt-1 text-xs leading-5 text-main [overflow-wrap:anywhere]">
           {proactive && (
             <p className="text-secondary">
               {t(

@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react'
 
+import type { category } from './sidebarTool'
 import type { ChannelAgent } from '../../api'
 
 export type SidebarDetails = {
@@ -16,10 +17,11 @@ export type ConversationSidebar = {
   owner: string | null
   target: HTMLDivElement | null
   visible: boolean
-  detailsVisible: boolean
   register: (details: SidebarDetails) => () => void
   toggle: () => void
   selectDetails: () => void
+  tool?: ReturnType<typeof category>
+  openBotComputer?: () => void
 }
 
 export type ConversationSidebarMeta = {

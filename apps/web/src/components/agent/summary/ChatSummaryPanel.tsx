@@ -27,6 +27,7 @@ export type Props = {
   /** Drawn first, above everything the chat did: a Bot chat's card of the Bot. With it, no Changes. */
   lead?: ReactNode
   botIdentity?: ReactNode
+  botRuntime?: ReactNode
   routineAction?: ReactNode
   /** Drawn after a Bot's instructions: what the Bot may use. */
   access?: ReactNode
@@ -86,7 +87,8 @@ export function ChatSummaryPanel({
   const keepWarm = open || (unified && Boolean(sidebar?.visible))
   const [mounted, setMounted] = useState(open)
 
-  if (open && !mounted) setMounted(true)
+  // The Bot profile and navigation also head a tool opened directly from chat.
+  if (!mounted && (open || (active && props.botIdentity && sidebar?.tool))) setMounted(true)
 
   useEffect(() => {
     if (keepWarm || !mounted) return
@@ -107,7 +109,7 @@ export function ChatSummaryPanel({
             onClose={close}
             onDismiss={onDismiss ?? close}
             closing={false}
-            active={sidebar.detailsVisible}
+            active={open && !sidebar.tool}
             inline
           />,
           sidebar.target,

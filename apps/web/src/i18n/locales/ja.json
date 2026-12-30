@@ -304,6 +304,7 @@
   "Administration": "管理",
   "Administrators only": "管理者のみ",
   "Administrators rent computers from Ngertiin.": "Ngertiin からのコンピューターのレンタルは管理者が行います。",
+  "Advanced": "詳細設定",
   "After": "変更後",
   "Age": "経過時間",
   "Agency Type: {agencyType}, Identity Provider Type: {idpType}, then pick the provider you created in step 1": "Agency Type に {agencyType}、Identity Provider Type に {idpType} を選択し、ステップ 1 で作成したプロバイダーを選びます",

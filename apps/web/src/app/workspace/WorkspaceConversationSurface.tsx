@@ -14,6 +14,7 @@ import {
 
 import { useAgentSessions } from '../../components/sidebar/agentSessions'
 import { toast } from '../../components/ui/toast'
+import { useStableCallback } from '../../hooks/useStableCallback'
 import { t } from '../../i18n'
 import { useRegisterPaneSession } from '../../lib/chatSummaryPanel'
 
@@ -25,6 +26,7 @@ import {
 } from './ConversationSidebarContext'
 import { ModeSlide } from './ModeSlide'
 import { OpeningBotChat } from './OpeningBotChat'
+import { category, openSidebarTool } from './sidebarTool'
 import { WorkspaceDockPanels } from './WorkspaceDockPanels'
 import { WorkspaceMainPage } from './WorkspaceMainPage'
 import { usePaneId } from './WorkspacePaneContext'
@@ -171,47 +173,40 @@ function FlowWorkspace({
     return () => setRegistered((current) => (current === details ? null : current))
   }, [])
   const details = owner && registered?.owner === owner ? registered : null
-  const detailsVisible = Boolean(details?.open && !ws.dockOpen)
-  const visible = ws.dockOpen || detailsVisible
+  const visible = ws.dockOpen || Boolean(details?.open)
   const lastSidebar = useRef<{ owner: string | null; tool: boolean } | undefined>(undefined)
-  const sidebarStateRef = useRef({
-    owner,
-    dockOpen: ws.dockOpen,
-    details,
-    setDockOpen: ws.workspaceActions.setDockOpen,
+  const selectDetails = useStableCallback(() => {
+    lastSidebar.current = { owner, tool: false }
+    ws.workspaceActions.setDockOpen(false)
+    details?.openDetails()
   })
-
-  useLayoutEffect(() => {
-    sidebarStateRef.current = {
-      owner,
-      dockOpen: ws.dockOpen,
-      details,
-      setDockOpen: ws.workspaceActions.setDockOpen,
-    }
+  const toggle = useStableCallback(() => {
+    if (ws.dockOpen) {
+      lastSidebar.current = { owner, tool: true }
+      ws.workspaceActions.setDockOpen(false)
+    } else if (details?.open) {
+      lastSidebar.current = { owner, tool: false }
+      details.closeDetails()
+    } else if (lastSidebar.current?.owner === owner && lastSidebar.current.tool) {
+      ws.workspaceActions.setDockOpen(true)
+    } else details?.openDetails()
   })
-  const selectDetails = useCallback(() => {
-    const current = sidebarStateRef.current
-
-    lastSidebar.current = { owner: current.owner, tool: false }
-    current.setDockOpen(false)
-    current.details?.openDetails()
-  }, [])
-  const toggle = useCallback(() => {
-    const current = sidebarStateRef.current
-
-    if (current.dockOpen) {
-      lastSidebar.current = { owner: current.owner, tool: true }
-      current.setDockOpen(false)
-    } else if (current.details?.open) {
-      lastSidebar.current = { owner: current.owner, tool: false }
-      current.details.closeDetails()
-    } else if (lastSidebar.current?.owner === current.owner && lastSidebar.current.tool) {
-      current.setDockOpen(true)
-    } else current.details?.openDetails()
-  }, [])
+  const openBotComputer = useStableCallback(() => {
+    if (details?.kind === 'Agent') openSidebarTool(ws, details, 'Computer', details.sessionId)
+  })
+  const tool = ws.dockOpen ? category(ws.activeTab?.active) : undefined
   const sidebarValue = useMemo(
-    () => ({ owner, target, visible, detailsVisible, register, toggle, selectDetails }),
-    [owner, target, visible, detailsVisible, register, toggle, selectDetails],
+    () => ({
+      owner,
+      target,
+      visible,
+      register,
+      toggle,
+      selectDetails,
+      tool,
+      openBotComputer,
+    }),
+    [owner, target, visible, register, toggle, selectDetails, tool, openBotComputer],
   )
   const sidebarMeta = useMemo(() => ({ owner }), [owner])
   // A link or native tool request can open the dock outside these tabs. Keep one

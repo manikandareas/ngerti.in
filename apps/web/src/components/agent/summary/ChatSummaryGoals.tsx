@@ -103,18 +103,10 @@ export function ChatSummaryGoals({
     }
   }
 
-  const disclosure = bot
-    ? {
-        icon: 'Goals' as const,
-        count: data?.goals.length,
-        expanded: isError || Boolean(data?.goals.length),
-      }
-    : undefined
-
   if (!isError && !data?.goals.length) return null
   if (isError || !data)
     return (
-      <BotSection title={t('Goals')} disclosure={disclosure}>
+      <BotSection title={t('Goals')} defaultExpanded={bot || undefined}>
         <Empty compact icon={<CircleAlert />} title={t('Could not load Goals')}>
           <Button size="sm" variant="ghost" onClick={() => void refetch()}>
             {t('Retry')}
@@ -124,7 +116,7 @@ export function ChatSummaryGoals({
     )
 
   return (
-    <BotSection title={t('Goals')} disclosure={disclosure}>
+    <BotSection title={t('Goals')} defaultExpanded={bot || undefined}>
       <ul>
         {data.goals.map((goal) => {
           const open = expanded === goal.id

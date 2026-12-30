@@ -304,6 +304,7 @@
   "Administration": "การดูแลระบบ",
   "Administrators only": "เฉพาะผู้ดูแล",
   "Administrators rent computers from Ngertiin.": "ผู้ดูแลระบบเป็นผู้เช่าคอมพิวเตอร์จาก Ngertiin",
+  "Advanced": "ขั้นสูง",
   "After": "หลัง",
   "Age": "อายุ",
   "Agency Type: {agencyType}, Identity Provider Type: {idpType}, then pick the provider you created in step 1": "เลือก Agency Type เป็น {agencyType} และ Identity Provider Type เป็น {idpType} จากนั้นเลือกผู้ให้บริการที่สร้างไว้ในขั้นตอนที่ 1",

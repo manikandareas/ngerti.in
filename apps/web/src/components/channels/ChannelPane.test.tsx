@@ -176,10 +176,11 @@ test('a listed Bot chat opens with its name, runtime and credentials before it l
     'Bot details have no Changes',
   )
   // #3790: what the Bot may use is set here, each row opening its picker or menu.
-  const settings = [...panel.querySelectorAll('button')].find((button) => button.textContent === 'Bot Settings')
+  const settings = [...panel.querySelectorAll('button')].find((button) => button.textContent === 'Advanced')
 
   assert.ok(settings)
   await act(() => settings.click())
+  assert.match(panel.querySelector('section[aria-label="Bot"]')?.textContent ?? '', /ProfileAda/)
   const tools = panel.querySelector('section[aria-label="Tools"]')
 
   assert.ok(tools)
@@ -284,10 +285,11 @@ test("a teammate's Bot chat shows its model locked and its access read-only", as
   assert.equal(buttonNamed(panel, 'Edit Bot'), undefined)
   // #3790: anyone else reads what the Bot may use and its mode, with nothing to open.
   assert.deepEqual(bypassQueries, ['bot'], "reads the Bot's permission mode, not its chat's")
-  const settings = [...panel.querySelectorAll('button')].find((button) => button.textContent === 'Bot Settings')
+  const settings = [...panel.querySelectorAll('button')].find((button) => button.textContent === 'Advanced')
 
   assert.ok(settings)
   await act(() => settings.click())
+  assert.equal(panel.querySelector('section[aria-label="Bot"] button'), null)
   assert.deepEqual(accessRows(panel), [
     { text: 'Connectors0', opens: false },
     { text: 'Computers0', opens: false },

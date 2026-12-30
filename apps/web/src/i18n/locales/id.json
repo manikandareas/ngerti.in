@@ -347,6 +347,7 @@
   "Administrators control who can use each key. Sign in to subscriptions on each computer.": "Admin mengatur akses tiap kunci. Untuk berlangganan, masuk di masing-masing komputer.",
   "Administrators only": "Khusus administrator",
   "Administrators rent computers from Ngertiin.": "Administrator menyewa komputer dari Ngertiin.",
+  "Advanced": "Lanjutan",
   "After": "Sesudah",
   "Age": "Usia",
   "Agency Type: {agencyType}, Identity Provider Type: {idpType}, then pick the provider you created in step 1": "Agency Type: {agencyType}, Identity Provider Type: {idpType}, lalu pilih penyedia yang Anda buat di langkah 1",

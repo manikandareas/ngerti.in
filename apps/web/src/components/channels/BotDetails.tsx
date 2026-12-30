@@ -14,7 +14,7 @@ import { useAgentSessions } from '../sidebar/agentSessions'
 
 import { BotAccessSection } from './BotAccessSection'
 import { botOfChannel } from './botChats'
-import { BotIdentity } from './BotIdentity'
+import { BotEditButton, BotIdentity } from './BotIdentity'
 import { ChatHeaderIcon } from './channelParts'
 
 import type { ChannelAgent, ChannelFace } from '../../api'
@@ -95,6 +95,7 @@ export function BotDetailsPanel({
   teamId,
   bot,
   sidebarOwner,
+  botRuntime,
   routineAction,
   title,
   agents,
@@ -110,6 +111,7 @@ export function BotDetailsPanel({
   teamId: string
   bot: string
   sidebarOwner?: string
+  botRuntime?: React.ReactNode
   routineAction?: React.ReactNode
   title: string
   agents: ChannelAgent[]
@@ -138,6 +140,7 @@ export function BotDetailsPanel({
   return (
     <ChatSummaryPanel
       sidebarOwner={sidebarOwner}
+      botRuntime={botRuntime}
       routineAction={routineAction}
       onOpen={() => setBotDetailsOpen(true)}
       open={useBotDetailsOpen(bot)}
@@ -154,6 +157,9 @@ export function BotDetailsPanel({
       requests={inputQueue.requests}
       requestsLoaded={inputQueue.loaded}
       requestsFailed={inputQueue.failed}
+      lead={
+        owned && <BotEditButton asRow teamId={teamId} bot={bot} title={title} onEdited={onEdited} />
+      }
       botIdentity={
         <BotIdentity
           teamId={teamId}

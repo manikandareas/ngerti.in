@@ -64,7 +64,7 @@ async function render(props: Partial<Props>) {
 test('the Bot identity keeps owner controls without a second task switcher', async () => {
   const card = await render({ canOpenDesktop: true })
 
-  assert.ok(card.container.querySelector('[data-avatar-size="96"]'))
+  assert.ok(card.container.querySelector('[data-avatar-size="72"]'))
   assert.match(card.container.textContent, /Scout/)
   assert.match(card.container.textContent, /MacBook · Claude Code/)
   assert.equal(card.container.querySelector('[aria-label^="Linked tasks"]'), null)

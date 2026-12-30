@@ -1,9 +1,8 @@
-import { LayoutList, Settings2 } from 'lucide-react'
 import { useState } from 'react'
 
+import { useConversationSidebar } from '../../../app/workspace/ConversationSidebarContext'
 import { t } from '../../../i18n'
 import { useBotAccessAsks } from '../../../lib/botDetailsPanel'
-import { PixelOffice } from '../../secondary-sidebar/PixelOffice'
 
 import type { ReactNode } from 'react'
 
@@ -16,10 +15,10 @@ export function BotOverview({
   settings: ReactNode
   children: ReactNode
 }) {
+  const sidebar = useConversationSidebar()
   const asks = useBotAccessAsks()
   const [configuring, setConfiguring] = useState(Boolean(asks))
   const [settingsMounted, setSettingsMounted] = useState(Boolean(asks))
-
   const [lastAsk, setLastAsk] = useState(asks)
 
   if (lastAsk !== asks) {
@@ -28,43 +27,51 @@ export function BotOverview({
   }
   if (configuring && !settingsMounted) setSettingsMounted(true)
 
-  const tabs = [
-    { settings: false, label: t('Overview'), icon: <LayoutList className="size-4" /> },
-    { settings: true, label: t('Bot Settings'), icon: <Settings2 className="size-4" /> },
-  ]
+  const view = sidebar?.tool ?? (configuring ? 'Advanced' : 'Details')
+  const showDetails = (advanced: boolean) => {
+    setConfiguring(advanced)
+    if (sidebar?.tool) sidebar.selectDetails()
+  }
 
   return (
-    <div className="bot-overview flex flex-col gap-3">
-      <div className="bot-hero relative flex flex-col items-center px-2 pb-2">
-        <div className="bot-hero-banner px-corners w-full">
-          <PixelOffice layout="profile" />
-        </div>
-        {identity}
-      </div>
-      <div role="tablist" aria-label={t('Bot details')} className="bot-tabs px-corners mx-2 flex">
-        {tabs.map((tab) => (
+    <div className="bot-overview flex shrink-0 flex-col gap-5">
+      <div className="relative flex flex-col items-center gap-1 px-2">{identity}</div>
+      <nav
+        aria-label={t('Bot details')}
+        className="flex flex-wrap items-center justify-center gap-1"
+      >
+        <button
+          type="button"
+          className="bot-tab"
+          aria-pressed={view === 'Details'}
+          onClick={() => showDetails(false)}
+        >
+          {t('Details')}
+        </button>
+        {sidebar?.openBotComputer && (
           <button
-            key={tab.label}
             type="button"
-            role="tab"
-            aria-selected={configuring === tab.settings}
-            onClick={() => setConfiguring(tab.settings)}
-            className="bot-tab-pill px-corners flex h-9 min-w-0 flex-1 items-center justify-center gap-2 text-[13px] font-medium text-tertiary outline-none hover:text-main focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus aria-selected:text-main"
+            className="bot-tab"
+            aria-pressed={view === 'Computer'}
+            onClick={sidebar.openBotComputer}
           >
-            {tab.icon}
-            <span className="truncate">{tab.label}</span>
+            {t('Computer')}
           </button>
-        ))}
-      </div>
-      <div role="tabpanel" hidden={configuring} className="bot-sections">
+        )}
+        <button
+          type="button"
+          className="bot-tab"
+          aria-pressed={view === 'Advanced'}
+          onClick={() => showDetails(true)}
+        >
+          {t('Advanced')}
+        </button>
+      </nav>
+      <div hidden={view !== 'Details'} className="bot-sections">
         {children}
       </div>
       {settingsMounted && (
-        <div
-          role="tabpanel"
-          hidden={!configuring}
-          className={`bot-settings min-w-0 flex-col gap-6 px-1 pt-2 ${configuring ? 'flex' : 'hidden'}`}
-        >
+        <div hidden={view !== 'Advanced'} className="bot-settings">
           {settings}
         </div>
       )}

@@ -73,16 +73,17 @@
 
   /* Keep the canvas opaque so the native window color cannot tint the workspace. */
   .login-surface,
-  .content-canvas,
-  .workspace-desk {
+  .content-canvas {
     background-color: rgb(var(--color-surface-canvas));
   }
 
-  .sidebar-surface {
+  .sidebar-surface,
+  .workspace-desk {
     --sidebar-background: var(--color-surface-sunken);
     background-color: rgb(var(--sidebar-background));
   }
-  html.light .sidebar-surface {
+  html.light .sidebar-surface,
+  html.light .workspace-desk {
     --sidebar-background: var(--color-surface-canvas);
   }
 

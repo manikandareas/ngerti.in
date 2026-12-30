@@ -66,7 +66,7 @@ export function useChannelPane({
   consumeBotPrompt?: () => void
   draftSurfaceId?: string
   onOpenSession: (sessionId: string) => void
-  onOpenTask?: (sessionId: string) => void
+  onOpenTask?: (sessionId: string, placement?: 'side') => void
   onOpenNgertiinLink?: (href: string, beside?: boolean) => boolean
   /** What the workspace lends to repair an agent that could not reply. */
   fixes?: ChannelFixes
@@ -136,6 +136,7 @@ export function useChannelPane({
     detail !== null && visible,
     onOpenTask ?? onOpenSession,
     writable ? replyToWork : undefined,
+    agents,
   )
   const questions = useBotChatQuestions(
     teamId,

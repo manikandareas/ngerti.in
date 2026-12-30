@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { useCodeHost } from '../../../app/workspace/code/CodeContext'
 import { runtimeIsExecuting, runtimeAllows } from '../../../lib/runtimeExecution'
 import { WorkspaceRetention } from '../summary/WorkspaceRetention'
 
@@ -62,12 +63,16 @@ export function ConversationReply({ conversation }: { conversation: PanelConvers
   } = conversation
 
   const { pendingPromptReady, onPromptConsumed, takeBack } = useReturnedDraft(conversation)
+  const code = useCodeHost()
 
   if (!activeTab) return null
 
   return (
     <div data-chat-composer ref={setComposer} className="col-start-1 row-start-2 z-10">
-      <ChatColumn sidebar={isSidebarMode}>
+      <ChatColumn
+        sidebar={isSidebarMode}
+        className={code ? undefined : '@[560px]/chat-pane:px-[3.125rem]'}
+      >
         {activeTab.workspace?.projectId && !workspaceRetained && (
           <FailedUploads tab={activeTab} teamId={teamId} sendInActive={sendInActive} />
         )}
@@ -95,6 +100,7 @@ export function ConversationReply({ conversation }: { conversation: PanelConvers
         ) : activeTab.messages.length === 0 ? (
           <DelayedPanelReveal>
             <Composer
+              variant="bot"
               onSend={(text, filePaths, mentions, { mode } = {}) =>
                 sendInActive(text, filePaths, undefined, undefined, mentions, mode)
               }
@@ -123,6 +129,7 @@ export function ConversationReply({ conversation }: { conversation: PanelConvers
         ) : (
           <>
             <Composer
+              variant="bot"
               onSend={(text, filePaths, mentions, { mode } = {}) =>
                 sendInActive(text, filePaths, undefined, undefined, mentions, mode)
               }

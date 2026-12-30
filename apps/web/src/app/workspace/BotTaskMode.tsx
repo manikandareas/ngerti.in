@@ -1,5 +1,5 @@
 import { clsx } from 'clsx'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, Maximize2, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 
 import { AgentAvatar } from '../../components/agent/AgentAvatar'
@@ -10,9 +10,11 @@ import { AgentProviderIcon } from '../../components/agent/panel/icons'
 import { ChatSummaryPanel } from '../../components/agent/summary/ChatSummaryPanel'
 import { ChatSummaryToggle } from '../../components/agent/summary/ChatSummaryToggle'
 import { useSessionInputRequests } from '../../components/agent/summary/useSessionInputRequests'
+import { ChatWorkMenu } from '../../components/channels/ChatWorkMenu'
 import { workStatusNames } from '../../components/channels/linkedWorkModel'
 import { SkeletonReveal } from '../../components/SkeletonReveal'
 import { HeaderEdge } from '../../components/ui/header-edge'
+import { IconButton } from '../../components/ui/icon-button'
 import { useDetailSidebarTransition } from '../../hooks/useDetailSidebarTransition'
 import { t } from '../../i18n'
 
@@ -62,6 +64,7 @@ function BotTaskBody({
   teamId,
   sessionId,
   onSessionChange,
+  onMaximize,
   onBack,
 }: {
   ws: WorkspaceController
@@ -69,6 +72,7 @@ function BotTaskBody({
   teamId: string
   sessionId: string
   onSessionChange: (sessionId: string) => void
+  onMaximize?: () => void
   onBack: () => void
 }) {
   const pane = useWorkspacePane()
@@ -76,44 +80,68 @@ function BotTaskBody({
   const { open: summaryOpen } = useOwnPaneSummary(sessionId)
   const inputQueue = useSessionInputRequests(sessionId, teamId)
 
-  const [title, setTitle] = useState('')
-  const [provider, setProvider] = useState<AgentProvider | undefined>()
-  const corner = useWorkspacePane()?.cornerPane ?? false
-  const { work } = useLinkedWork(teamId, ws.selectedSessionId ?? null, true, onSessionChange)
-  const linked = work.find((row) => row.sessionId === sessionId)
+  const [reported, setReported] = useState<{
+    id: string
+    title: string
+    provider?: AgentProvider
+  }>()
+  const current = reported?.id === sessionId ? reported : undefined
+  const side = Boolean(onMaximize)
+  const corner = pane?.cornerPane && !side
+  const feed = useLinkedWork(teamId, ws.selectedSessionId ?? null, true, onSessionChange)
+  const linked = feed.work.find((row) => row.sessionId === sessionId)
+  const taskTitle = current?.title || linked?.title || t('Task')
   const parent = useAgentSessions(teamId).data?.find((row) => row.sessionId === linked?.sourceId)
-  const { open, panelRef, requestClose } = useDetailSidebarTransition(onBack, undefined, {
-    closeOnEscape: false,
-  })
-  // Start fetching as the panel opens, in parallel with the slide.
+  const { open, contentOpen, panelRef, requestClose } = useDetailSidebarTransition(
+    onBack,
+    undefined,
+    {
+      closeOnEscape: false,
+    },
+  )
+  // Keep the transcript off the resize path on entry, then keep it mounted through exit.
   const [settled, setSettled] = useState(false)
 
-  if (open && !settled) setSettled(true)
+  if ((side ? contentOpen : open) && !settled) setSettled(true)
 
   return (
     <section
       ref={panelRef}
       data-workspace-focus-surface="session"
       data-open={open ? 'true' : 'false'}
-      className={`t-bot-task-mode workspace-content-surface chat-titlebar-overlay-host absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col overflow-hidden ${(sidebar?.visible ?? ws.dockOpen) ? 'workspace-content-surface--leading' : ''}`}
+      aria-label={taskTitle}
+      className={clsx(
+        't-bot-task-mode workspace-content-surface chat-titlebar-overlay-host absolute inset-0 z-20 flex min-h-0 min-w-0 flex-col overflow-hidden',
+        side && 'workspace-panel-divider shrink-0 @[700px]/flow:relative',
+        !side && (sidebar?.visible ?? ws.dockOpen) && 'workspace-content-surface--leading',
+      )}
     >
       <header
         className={clsx(
-          'sheet-titlebar-row chat-titlebar-overlay titlebar-drag @container/task-title flex items-center gap-1.5 px-3',
+          'sheet-titlebar-row chat-titlebar-overlay titlebar-drag @container/task-title flex items-center gap-1.5 bg-surface-sheet px-3',
           corner && CORNER_TITLEBAR_CLASS,
         )}
       >
-        <CornerSidebarToggle />
-        <button
-          type="button"
-          onClick={requestClose}
-          aria-label={t('Back to conversation')}
-          title={t('Back to conversation')}
-          className="titlebar-no-drag flex h-7 flex-shrink-0 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-secondary hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-line-focus"
-        >
-          <ArrowLeft className="size-4" strokeWidth={1.7} />
-          <span className="hidden @[640px]/task-title:inline">{t('Back to conversation')}</span>
-        </button>
+        {side && pane?.cornerPane && (
+          <div className="workspace-corner-titlebar shrink-0 @[700px]/flow:hidden">
+            <CornerSidebarToggle compact />
+          </div>
+        )}
+        {!side && (
+          <>
+            <CornerSidebarToggle />
+            <button
+              type="button"
+              onClick={requestClose}
+              aria-label={t('Back to conversation')}
+              title={t('Back to conversation')}
+              className="titlebar-no-drag flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-[13px] font-medium text-secondary hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-line-focus"
+            >
+              <ArrowLeft className="size-4" strokeWidth={1.7} />
+              <span className="hidden @[640px]/task-title:inline">{t('Back to conversation')}</span>
+            </button>
+          </>
+        )}
         <div className="flex min-w-0 flex-1 items-center gap-2 text-[13px] font-medium text-main">
           {parent ? (
             <span className="flex shrink-0 items-center gap-2" title={parent.title}>
@@ -128,12 +156,21 @@ function BotTaskBody({
               </span>
             </span>
           ) : (
-            <AgentProviderIcon provider={provider} className="size-4 shrink-0" />
+            <AgentProviderIcon provider={current?.provider} className="size-4 shrink-0" />
           )}
           <span className="flex min-w-0 flex-1 flex-col leading-4 @[520px]/task-title:flex-row @[520px]/task-title:items-center @[520px]/task-title:gap-2">
-            <span className="truncate" title={title || linked?.title}>
-              {title || linked?.title || t('Task')}
-            </span>
+            {linked ? (
+              <ChatWorkMenu
+                linked={feed}
+                current={linked}
+                title={taskTitle}
+                onOpen={onSessionChange}
+              />
+            ) : (
+              <span className="truncate" title={taskTitle}>
+                {taskTitle}
+              </span>
+            )}
             {linked && (
               <span
                 className="truncate text-xs text-secondary @[520px]/task-title:max-w-[45%] @[520px]/task-title:shrink-0"
@@ -144,11 +181,18 @@ function BotTaskBody({
             )}
           </span>
         </div>
-        <ChatSummaryToggle
-          active={pane?.active !== false}
-          sessionId={sessionId}
-          pendingCount={inputQueue.requests.length}
-        />
+        {onMaximize ? (
+          <div className="titlebar-no-drag flex items-center gap-0.5">
+            <IconButton label={t('Maximize')} icon={<Maximize2 />} onClick={onMaximize} />
+            <IconButton label={t('Close')} icon={<X />} onClick={requestClose} />
+          </div>
+        ) : (
+          <ChatSummaryToggle
+            active={pane?.active !== false}
+            sessionId={sessionId}
+            pendingCount={inputQueue.requests.length}
+          />
+        )}
       </header>
       <HeaderEdge className="header-edge--overlay relative flex min-h-0 flex-1">
         <SkeletonReveal
@@ -157,6 +201,7 @@ function BotTaskBody({
           className="flex min-h-0 flex-1 flex-col [&>*]:flex [&>*]:min-h-0 [&>*]:flex-1 [&>*]:flex-col"
         >
           <AgentPanel
+            key={sessionId}
             variant="page"
             open
             userName={user.name}
@@ -169,10 +214,8 @@ function BotTaskBody({
             onSessionChange={(nextId) => (nextId ? onSessionChange(nextId) : requestClose())}
             onOpenNgertiinLink={ws.stableOpenNgertiinLinkFromChat}
             onOpenAgentSettings={() => ws.openSettingsSection('workspace.agent')}
-            onTitleChange={(nextTitle, reportedId, agentRuntime) => {
-              if (reportedId !== sessionId) return
-              setTitle(nextTitle)
-              setProvider(agentRuntime)
+            onTitleChange={(title, id, provider) => {
+              if (id === sessionId) setReported({ id, title, provider })
             }}
           />
         </SkeletonReveal>

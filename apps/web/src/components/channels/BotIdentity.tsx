@@ -25,7 +25,6 @@ export function BotIdentity({
   runtimeLabel,
   needsRuntime = false,
   owned,
-  workMenu,
   canOpenDesktop,
   onEdited,
 }: {
@@ -36,7 +35,6 @@ export function BotIdentity({
   runtimeLabel?: string
   needsRuntime?: boolean
   owned: boolean
-  workMenu?: React.ReactNode
   canOpenDesktop: boolean
   onEdited: () => void
 }) {
@@ -46,25 +44,20 @@ export function BotIdentity({
 
   return (
     <>
-      {(workMenu || desktop) && (
-        <div className="absolute right-4 top-2.5 flex gap-1.5">
-          {desktop && (
-            <button
-              type="button"
-              className={heroAction}
-              aria-label={t('Desktop')}
-              title={t('Desktop')}
-              onClick={() =>
-                void openSessionDesktop(teamId, bot, api.openSessionDesktop).catch(
-                  (error: unknown) => toast.apiError(t('Could not open the desktop'), error),
-                )
-              }
-            >
-              <Monitor className="size-4" />
-            </button>
-          )}
-          {workMenu}
-        </div>
+      {desktop && (
+        <button
+          type="button"
+          className={`${heroAction} absolute right-4 top-2.5`}
+          aria-label={t('Desktop')}
+          title={t('Desktop')}
+          onClick={() =>
+            void openSessionDesktop(teamId, bot, api.openSessionDesktop).catch((error: unknown) =>
+              toast.apiError(t('Could not open the desktop'), error),
+            )
+          }
+        >
+          <Monitor className="size-4" />
+        </button>
       )}
       <div className="bot-avatar relative -mt-14 shrink-0">
         <div className="bot-avatar-frame px-corners p-1">

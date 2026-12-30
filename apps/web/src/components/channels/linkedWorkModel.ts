@@ -44,6 +44,7 @@ export type Work = {
   id: string
   sessionId: string
   originMessageId?: string
+  handoff?: { at: string; text?: string }
   streamId?: string
   canReply?: boolean
   canStop?: boolean
@@ -81,7 +82,6 @@ export function rank(row: Work) {
 
 export function workNote(work: Work) {
   if (work.revisionPending) return t('Update queued')
-  if (work.delivery === 'failed') return t('Could not post the result')
   if (work.delivery === 'pending') return t('Returning to chat…')
   if (work.queuedFollowUps) return `${t('Queued messages')} · ${String(work.queuedFollowUps)}`
 

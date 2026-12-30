@@ -101,7 +101,6 @@ export function BotDetailsPanel({
   needsRuntime,
   owned,
   botState,
-  workMenu,
   onEdited,
   onOpenSession,
   onOpenLink,
@@ -117,7 +116,6 @@ export function BotDetailsPanel({
   needsRuntime: boolean
   owned: boolean
   botState: RuntimeExecution | undefined
-  workMenu?: React.ReactNode
   onEdited: () => void
   onOpenSession: (sessionId: string) => void
   onOpenLink?: (href: string) => void
@@ -165,7 +163,6 @@ export function BotDetailsPanel({
           runtimeLabel={listed?.runtimeLabel}
           needsRuntime={needsRuntime}
           owned={owned}
-          workMenu={workMenu}
           canOpenDesktop={
             !sidebarOwner &&
             sessionDesktopsOf(teamId, { runtimeState: botState, foreign: !owned }).canOpen === true

@@ -1,30 +1,50 @@
-import {
-  ArrowUpRight,
-  MoreHorizontal,
-  Code,
-  ListTree,
-  FileDiff,
-  Pause,
-  Play,
-  Square,
-  UserRoundCheck,
-} from '../code/icons'
-import { CornerUpLeft, LoaderCircle, CircleCheck, CircleHelp } from 'lucide-react'
-import { useLayoutEffect, useRef, useState } from 'react'
-import { t } from '../../i18n'
-import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
+import { LoaderCircle } from 'lucide-react'
+import { useState } from 'react'
 
-import { active, needsYou, reviews, statusTone, workNote, workStatusNames } from './linkedWorkModel'
+import { t } from '../../i18n'
+import { AgentAvatar } from '../agent/AgentAvatar'
+import { MoreHorizontal, FileDiff, Pause, Play, Square, UserRoundCheck } from '../code/icons'
+import { PX_REPLY, PX_STOP } from '../ui/chatGlyphs'
+import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
+import { PixelIcon } from '../ui/PixelIcon'
+
+import { active, reviews, statusTone, workNote, workStatusNames } from './linkedWorkModel'
 
 import type { Work } from './linkedWorkModel'
+import type { ChannelAgent } from '../../api'
+import type { CSSProperties } from 'react'
+
+const taskGlyph = [
+  '.#####....',
+  '#......###',
+  '#.......##',
+  '#......#.#',
+  '#.....#...',
+  '#....#..#.',
+  '#.......#.',
+  '.##..###..',
+  '..#.#.....',
+  '..##......',
+]
+const codeGlyph = [
+  '.....#....',
+  '..#..#.#..',
+  '.#..#...#.',
+  '#...#....#',
+  '.#..#...#.',
+  '..#.#..#..',
+  '...#......',
+]
 
 export function WorkCard({
   work,
+  agent,
   onOpen,
   onReply,
   control,
 }: {
   work: Work
+  agent?: ChannelAgent
   onOpen: (diff: boolean) => void
   onReply?: () => void
   control: (action: string) => Promise<void>
@@ -41,211 +61,172 @@ export function WorkCard({
     }
   }
 
-  if (work.mode === 'flow')
-    return (
-      <FlowCard
-        work={work}
-        onOpen={() => onOpen(false)}
-        onReply={onReply}
-        onStop={() => void change('stop')}
-        updating={updating}
-      />
-    )
   const title = work.title || t('Untitled task')
   const canReview = review && !['cancelled', 'taken_over', 'done'].includes(review.state)
   const canResume = review && ['paused', 'blocked'].includes(review.state)
-  const openTitle = `${t('Open in Code')} · ${title}`
+  const flow = work.mode === 'flow'
+  const handoff = work.handoff
+  const openTitle = `${flow || handoff ? t('Open task') : t('Open in Code')} · ${title}`
+  const status = flow && updating ? 'stopping' : work.status
+  const blocked = review?.state === 'blocked'
+  const statusLabel = blocked ? reviews.blocked : workStatusNames[status]
+  const note = flow ? workNote(work) : null
   const actionClass =
     'grid size-7 shrink-0 place-items-center rounded text-secondary transition-colors hover:bg-state-hover hover:text-main focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-line-focus'
 
   return (
-    <article className="min-w-0 text-[12px] text-secondary">
-      <div className="flex items-center gap-3">
-        <span className="h-px flex-1 bg-surface-sunken" />
-        <div className="cb-px-tile flex min-w-0 max-w-full items-center px-1 sm:max-w-[85%]">
-          <button
-            type="button"
-            onClick={() => onOpen(false)}
-            className="group/work flex min-w-0 items-center gap-1.5 rounded px-2 py-1.5 text-left transition-colors hover:bg-state-hover focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-line-focus"
-            title={openTitle}
-            aria-label={openTitle}
-          >
-            <Code size={15} className="shrink-0 text-link" />
-            <span className="truncate font-medium text-main">{title}</span>
-            <ArrowUpRight size={12} className="shrink-0 text-tertiary group-hover/work:text-main" />
-          </button>
-          <span role="status" className="flex shrink-0 items-center gap-1.5 px-1.5">
-            <span
-              aria-hidden
-              className={`size-1.5 rounded-full bg-current ${review?.state === 'blocked' ? 'text-warning' : statusTone[work.status]}`}
-            />
-            {review?.state === 'blocked' ? reviews.blocked : workStatusNames[work.status]}
-          </span>
-          {work.mode === 'code' && work.runId && (
+    <article aria-label={title} className="min-w-0 text-[13px] text-secondary">
+      {handoff && <HandoffReply agent={agent} work={work} handoff={handoff} />}
+      <div className={handoff ? 'ml-11 flex min-w-0 items-start pt-1' : 'flex items-center gap-3'}>
+        {handoff ? (
+          <span
+            aria-hidden
+            className="mr-1 h-4 w-3 shrink-0 rounded-bl-lg border-b-[1.5px] border-l-[1.5px] border-line-control"
+          />
+        ) : (
+          <span className="h-px flex-1 bg-surface-sunken" />
+        )}
+        <div className={handoff ? 'min-w-0 max-w-full' : 'min-w-0 max-w-full sm:max-w-[85%]'}>
+          <div className="flex items-center gap-x-1">
             <button
               type="button"
-              className={actionClass}
-              title={t('View changes')}
-              aria-label={t('View changes')}
-              onClick={() => onOpen(true)}
+              onClick={() => onOpen(false)}
+              className="inline-flex min-h-7 min-w-0 max-w-full items-center gap-1.5 rounded-md px-1 text-left text-main hover:bg-state-hover hover:text-link focus-visible:outline-2 focus-visible:outline-line-focus"
+              title={openTitle}
+              aria-label={`${openTitle} · ${statusLabel}`}
             >
-              <FileDiff size={14} />
-            </button>
-          )}
-          {canReview && (
-            <Menu>
-              <MenuTrigger
-                className={actionClass}
-                disabled={updating}
-                aria-label={reviews[review.state]}
-                title={reviews[review.state]}
+              <PixelIcon
+                rows={flow ? taskGlyph : codeGlyph}
+                size={1.4}
+                className="shrink-0 text-link"
+              />
+              <span className="truncate font-medium">{title}</span>
+              <span
+                role="status"
+                className={`inline-flex min-h-7 shrink-0 items-center gap-1.5 px-1 text-xs ${blocked ? 'text-warning' : statusTone[status]}`}
               >
-                <MoreHorizontal size={15} />
-              </MenuTrigger>
-              <MenuContent align="end">
-                <MenuItem
-                  icon={canResume ? <Play /> : <Pause />}
-                  onClick={() => void change(canResume ? 'resume' : 'pause')}
+                {!blocked && active.has(status) ? (
+                  <LoaderCircle
+                    aria-hidden
+                    size={13}
+                    className="shrink-0 motion-safe:animate-spin"
+                  />
+                ) : (
+                  <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-current" />
+                )}
+                {statusLabel}
+              </span>
+            </button>
+            <div className="flex shrink-0 items-center gap-x-1">
+              {onReply && (
+                <button
+                  type="button"
+                  onClick={onReply}
+                  className={actionClass}
+                  aria-label={t('Reply')}
+                  title={t('Reply')}
                 >
-                  {canResume ? t('Resume review') : t('Pause review')}
-                </MenuItem>
-                <MenuItem icon={<UserRoundCheck />} onClick={() => void change('take_over')}>
-                  {t('Take over review')}
-                </MenuItem>
-                <MenuItem destructive icon={<Square />} onClick={() => void change('cancel')}>
-                  {t('Cancel review')}
-                </MenuItem>
-              </MenuContent>
-            </Menu>
-          )}
+                  <PixelIcon rows={PX_REPLY} />
+                </button>
+              )}
+              {work.canStop && (
+                <button
+                  type="button"
+                  onClick={() => void change('stop')}
+                  disabled={updating}
+                  className={actionClass}
+                  aria-label={t('Stop this run')}
+                  title={t('Stop this run')}
+                >
+                  <PixelIcon rows={PX_STOP} />
+                </button>
+              )}
+              {work.mode === 'code' && work.runId && (
+                <button
+                  type="button"
+                  className={actionClass}
+                  title={t('View changes')}
+                  aria-label={t('View changes')}
+                  onClick={() => onOpen(true)}
+                >
+                  <FileDiff size={14} />
+                </button>
+              )}
+              {canReview && (
+                <Menu>
+                  <MenuTrigger
+                    className={actionClass}
+                    disabled={updating}
+                    aria-label={reviews[review.state]}
+                    title={reviews[review.state]}
+                  >
+                    <MoreHorizontal size={15} />
+                  </MenuTrigger>
+                  <MenuContent align="end">
+                    <MenuItem
+                      icon={canResume ? <Play /> : <Pause />}
+                      onClick={() => void change(canResume ? 'resume' : 'pause')}
+                    >
+                      {canResume ? t('Resume review') : t('Pause review')}
+                    </MenuItem>
+                    <MenuItem icon={<UserRoundCheck />} onClick={() => void change('take_over')}>
+                      {t('Take over review')}
+                    </MenuItem>
+                    <MenuItem destructive icon={<Square />} onClick={() => void change('cancel')}>
+                      {t('Cancel review')}
+                    </MenuItem>
+                  </MenuContent>
+                </Menu>
+              )}
+            </div>
+          </div>
+          {note && <p className="px-1 text-xs text-secondary">{note}</p>}
         </div>
-        <span className="h-px flex-1 bg-surface-sunken" />
+        {!handoff && <span className="h-px flex-1 bg-surface-sunken" />}
       </div>
     </article>
   )
 }
 
-function WorkIcon({ work }: { work: Work }) {
-  if (active.has(work.status))
-    return <LoaderCircle aria-hidden size={17} className="motion-safe:animate-spin" />
-  if (work.status === 'done') return <CircleCheck aria-hidden size={17} />
-
-  return needsYou(work) ? <CircleHelp aria-hidden size={17} /> : <ListTree aria-hidden size={17} />
-}
-
-// A concise Bot reply may omit details from a revision. Keep the verified
-// user-facing report accessible on the same card, even in a narrow chat.
-function FlowSummary({ summary }: { summary: string }) {
-  const content = useRef<HTMLParagraphElement>(null)
-  const [expanded, setExpanded] = useState(false)
-  const [clipped, setClipped] = useState(false)
-
-  useLayoutEffect(() => {
-    const node = content.current
-
-    if (!node || expanded) return
-    const measure = () => setClipped(node.scrollHeight > node.clientHeight)
-
-    measure()
-    const observer = new ResizeObserver(measure)
-
-    observer.observe(node)
-
-    return () => observer.disconnect()
-  }, [summary, expanded])
-
-  return (
-    <div className="mt-2 pl-[27px] leading-5 text-secondary">
-      <p
-        ref={content}
-        className={`whitespace-pre-wrap break-words ${expanded ? '' : 'line-clamp-3'}`}
-      >
-        {summary}
-      </p>
-      {(clipped || expanded) && (
-        <button
-          type="button"
-          className="rounded text-xs font-medium text-main hover:underline focus-visible:outline-2 focus-visible:outline-line-focus"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? t('Show less') : t('Show more')}
-        </button>
-      )}
-    </div>
-  )
-}
-
-function FlowCard({
+// The accepted work link is the durable chat entry, including after a reconnect.
+function HandoffReply({
+  agent,
   work,
-  onOpen,
-  onReply,
-  onStop,
-  updating,
+  handoff,
 }: {
+  agent?: ChannelAgent
   work: Work
-  onOpen: () => void
-  onReply?: () => void
-  onStop: () => void
-  updating: boolean
+  handoff: NonNullable<Work['handoff']>
 }) {
-  const title = work.title || t('Untitled task')
-  const button =
-    'inline-flex min-h-7 items-center gap-1 rounded-md px-2 text-xs font-medium text-secondary hover:bg-state-hover hover:text-main focus-visible:outline-2 focus-visible:outline-line-focus'
-  const note = workNote(work)
+  const tint = agent?.avatarBackground
+  const color =
+    tint && tint !== 'none'
+      ? ({ '--cb-tint': `var(--color-avatar-${tint})` } as CSSProperties)
+      : undefined
 
   return (
-    <article
-      className="mx-auto w-full max-w-md rounded-xl border border-line-control/70 bg-main px-3.5 py-3 text-[13px] text-main"
-      aria-label={title}
-    >
-      <button
-        type="button"
-        className="flex w-full items-start gap-2.5 rounded-md text-left focus-visible:outline-2 focus-visible:outline-line-focus"
-        onClick={onOpen}
-        aria-label={`${t('Open task')} · ${title}`}
-      >
-        <span className={`mt-0.5 shrink-0 ${statusTone[work.status]}`}>
-          <WorkIcon work={work} />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 font-medium break-words">{title}</span>
-          <span
-            className={`mt-0.5 flex flex-wrap gap-x-2 text-xs ${statusTone[work.status]}`}
-            role="status"
-          >
-            {updating ? workStatusNames.stopping : workStatusNames[work.status]}
-            {note && <span className="text-tertiary">{note}</span>}
-          </span>
-        </span>
-        <ArrowUpRight size={15} className="mt-0.5 shrink-0 text-tertiary" />
-      </button>
-      {work.summary && !work.revisionPending && (
-        <FlowSummary key={work.summary} summary={work.summary} />
-      )}
-      <div className="mt-2 flex flex-wrap items-center gap-0.5 pl-[19px]">
-        <button type="button" onClick={onOpen} className={button}>
-          {t('Open')}
-        </button>
-        {onReply && (
-          <button type="button" onClick={onReply} className={button}>
-            <CornerUpLeft size={13} />
-            {t('Reply')}
-          </button>
+    <div className="cb cb-in cb-bot chat-redesign-post flex items-end gap-2" style={color}>
+      <AgentAvatar
+        agentId={work.sourceId}
+        avatar={agent?.avatar}
+        avatarBackground={tint}
+        provider={agent?.provider}
+        size={28}
+      />
+      <div className="cb-bubble cb-has-tail max-w-[85%] break-words px-3 py-1.5">
+        {agent && (
+          <div className="cb-name truncate text-[12.5px] font-semibold leading-5">
+            {agent.title}
+          </div>
         )}
-        {work.canStop && (
-          <button
-            type="button"
-            className={`${button} ml-auto disabled:opacity-60`}
-            onClick={onStop}
-            disabled={updating}
-          >
-            <Square size={11} />
-            {t('Stop this run')}
-          </button>
-        )}
+        <div className="cb-text text-[14px] leading-5">
+          {handoff.text || t('I’ve created a separate task for this. You can keep chatting here.')}
+        </div>
+        <time className="cb-clock" dateTime={handoff.at}>
+          {new Date(handoff.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}
+        </time>
       </div>
-    </article>
+    </div>
   )
 }
 

@@ -10,6 +10,7 @@ import { request, withQuery } from '../../workspace-request'
 import { toast } from '../ui/toast'
 import { usePushed } from './agentChanges'
 import { WorkCard } from './LinkedWork'
+import type { ChannelAgent } from '../../api'
 import type { Work } from './linkedWorkModel'
 
 function earlierLabel(loading: boolean, failed: boolean) {
@@ -22,8 +23,9 @@ export function useLinkedWork(
   teamId: string,
   originId: string | null,
   visible: boolean,
-  onOpen: (id: string) => void,
+  onOpen: (id: string, placement?: 'side') => void,
   onReply?: (row: Work) => void,
+  agents?: ChannelAgent[],
 ) {
   const paneId = usePaneId()
   const pushed = usePushed(teamId)
@@ -110,13 +112,14 @@ export function useLinkedWork(
       key: `linked-${row.sourceId}/${row.sessionId}`,
       originMessageId: row.originMessageId,
       node: (
-        <div className="mx-auto max-w-3xl px-4 py-1">
+        <div className={agents ? 'min-w-0' : 'mx-auto max-w-3xl px-4 py-1'}>
           <WorkCard
             work={row}
+            agent={agents?.find((agent) => agent.sessionId === row.sourceId)}
             onReply={canReply && row.canReply ? () => reply(row) : undefined}
             onOpen={(diff) => {
               if (diff) requestCodeDiff(teamId, paneId, row.sessionId, row.runId)
-              open(row.sessionId)
+              open(row.sessionId, agents && !diff ? 'side' : undefined)
             }}
             control={async (action) => {
               try {
@@ -151,7 +154,7 @@ export function useLinkedWork(
     )
 
     return { rows, work, answerable }
-  }, [data, hidden, open, canReply, reply, teamId, paneId, path, refetch])
+  }, [data, hidden, open, canReply, reply, teamId, paneId, path, refetch, agents])
 
   return { ...linked, more, earlier }
 }

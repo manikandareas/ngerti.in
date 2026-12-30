@@ -1,53 +1,49 @@
-import { ChevronDown, Layers2 } from 'lucide-react'
+import { ChevronDown } from 'lucide-react'
 
 import { t } from '../../i18n'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
 
-import { active, needsYou, rank, statusTone, workStatusNames } from './linkedWorkModel'
+import { rank, statusTone, workStatusNames } from './linkedWorkModel'
 
+import type { Work } from './linkedWorkModel'
 import type { useLinkedWork } from './useLinkedWork'
 
 export function ChatWorkMenu({
   linked: { work: rows, earlier },
+  current,
+  title,
   onOpen,
 }: {
   linked: Pick<ReturnType<typeof useLinkedWork>, 'work' | 'earlier'>
+  current: Work
+  title: string
   onOpen: (id: string) => void
 }) {
-  const working = rows.filter((row) => active.has(row.status)).length
-  const needs = rows.filter(needsYou).length
-  const label =
-    [
-      working ? t('{count} working', { count: working }) : '',
-      needs ? `${t('Needs input')} · ${String(needs)}` : '',
-    ]
-      .filter(Boolean)
-      .join(' · ') || `${t('Tasks')} · ${String(rows.length)}${earlier ? '+' : ''}`
-
   return (
     <Menu>
       <MenuTrigger
-        className="titlebar-no-drag inline-flex h-7 min-w-0 max-w-60 items-center gap-1.5 rounded-full bg-state-hover px-2.5 text-xs text-secondary hover:bg-state-selected focus-visible:ring-2 focus-visible:ring-line-focus"
-        aria-label={`${t('Linked tasks')} · ${label}`}
-        title={label}
+        className="titlebar-no-drag -mx-1 inline-flex h-6 min-w-0 max-w-full items-center gap-1 self-start rounded-md px-1 hover:bg-state-hover aria-expanded:bg-state-selected focus-visible:ring-2 focus-visible:ring-line-focus @[520px]/task-title:self-center"
+        aria-label={`${t('Linked tasks')} · ${title}`}
+        title={title}
       >
-        <Layers2
-          size={14}
-          className={needs ? 'shrink-0 text-warning' : 'shrink-0 text-secondary'}
-        />
-        <span className="truncate">{label}</span>
-        <ChevronDown size={12} className="shrink-0" />
+        <span className="truncate">{title}</span>
+        <ChevronDown aria-hidden size={14} className="shrink-0 text-secondary" />
       </MenuTrigger>
       <MenuContent align="start" className="w-[min(21rem,90vw)]">
         {rows
+          .filter((row) => row.sourceId === current.sourceId)
           .toSorted((a, b) => rank(a) - rank(b))
           .map((row) => (
             <MenuItem
-              key={`${row.sourceId}/${row.sessionId}`}
-              onClick={() => onOpen(row.sessionId)}
+              key={row.sessionId}
+              selected={row.sessionId === current.sessionId}
+              onClick={
+                row.sessionId === current.sessionId ? undefined : () => onOpen(row.sessionId)
+              }
+              title={row.title}
             >
               <span className="flex w-full min-w-0 flex-col items-start">
-                <span className="max-w-full truncate text-main">
+                <span className="line-clamp-2 break-words text-main">
                   {row.title || t('Untitled task')}
                 </span>
                 <span className={`text-xs ${statusTone[row.status]}`}>

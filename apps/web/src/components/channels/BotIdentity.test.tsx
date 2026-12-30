@@ -26,7 +26,6 @@ for (const [key, value] of Object.entries(browser))
 
 const { createRoot } = await import('react-dom/client')
 const { BotIdentity } = await import('./BotIdentity')
-const { ChatWorkMenu } = await import('./ChatWorkMenu')
 
 type Props = Parameters<typeof BotIdentity>[0]
 
@@ -62,32 +61,13 @@ async function render(props: Partial<Props>) {
   }
 }
 
-test("the identity shows the Bot's details, linked work and owner controls", async () => {
-  const workMenu = (
-    <ChatWorkMenu
-      linked={{
-        work: [
-          {
-            id: 'work',
-            sourceId: 'bot',
-            sessionId: 'background',
-            mode: 'flow',
-            title: 'Review notes',
-            at: '2026-01-01T00:00:00Z',
-            status: 'working',
-          },
-        ],
-        earlier: undefined,
-      }}
-      onOpen={() => null}
-    />
-  )
-  const card = await render({ workMenu, canOpenDesktop: true })
+test('the Bot identity keeps owner controls without a second task switcher', async () => {
+  const card = await render({ canOpenDesktop: true })
 
   assert.ok(card.container.querySelector('[data-avatar-size="96"]'))
   assert.match(card.container.textContent, /Scout/)
   assert.match(card.container.textContent, /MacBook · Claude Code/)
-  assert.ok(card.button('Linked tasks · 1 working'))
+  assert.equal(card.container.querySelector('[aria-label^="Linked tasks"]'), null)
   assert.equal(card.button('Open Task'), undefined)
   assert.ok(card.button('Desktop'))
   const edit = card.button('Edit Bot')

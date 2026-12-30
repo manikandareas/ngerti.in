@@ -24,7 +24,7 @@ type SessionPaneProps = {
   ws: WorkspaceController
   user: UserInfo
   workspaceExpanded?: boolean
-  onOpenTask?: (sessionId: string) => void
+  onOpenTask?: (sessionId: string, placement?: 'side') => void
 }
 
 /** The open session: a channel's own view, or the agent's session as before. */

@@ -40,8 +40,7 @@ const CodeWorkspace = lazy(() =>
 )
 
 /**
- * The conversation column, or the management page in its place, with the dock
- * beside either. Temporary Bot work covers the column; the dock stays usable.
+ * The conversation or management page, with room for a Task or the workspace dock.
  */
 export function WorkspaceConversationSurface({
   ws,
@@ -147,23 +146,23 @@ function FlowWorkspace({
 }) {
   const sessions = useAgentSessions(teamId, false)
   const navigation = useRef(0)
+  const [task, setTask] = useState<{ id: string; side: boolean } | null>(null)
 
   useLayoutEffect(
     () => () => {
       navigation.current++
     },
-    [ws.selectedSessionId, ws.mainPageOpen, teamId],
+    [ws.selectedSessionId, ws.mainPageOpen, teamId, task?.id],
   )
-  const [taskSessionId, setTaskSessionId] = useState<string | null>(null)
   const surfaceKey = `${ws.scope?.teamId ?? ''}:${ws.selectedSessionId ?? ''}:${ws.mainPageOpen}`
   const [seededSurfaceKey, setSeededSurfaceKey] = useState(surfaceKey)
 
   if (seededSurfaceKey !== surfaceKey) {
     setSeededSurfaceKey(surfaceKey)
-    setTaskSessionId(null)
+    setTask(null)
   }
-  const taskOpen = Boolean(taskSessionId) && !ws.mainPageOpen
-  const owner = ws.mainPageOpen ? null : taskOpen ? taskSessionId : ws.selectedSessionId
+  const fullTask = task?.side === false
+  const owner = ws.mainPageOpen ? null : fullTask ? task.id : ws.selectedSessionId
   const [target, setTarget] = useState<HTMLDivElement | null>(null)
   const [registered, setRegistered] = useState<SidebarDetails | null>(null)
   const register = useCallback((details: SidebarDetails) => {
@@ -224,21 +223,30 @@ function FlowWorkspace({
 
     previous.current = { owner, open: Boolean(details?.open) }
 
+    if (task?.side && (opened || ws.dockOpen)) setTask(null)
     if (details?.open && ws.dockOpen) {
       if (opened) ws.workspaceActions.setDockOpen(false)
       else details.closeDetails()
     }
-  }, [details, owner, ws.dockOpen, ws.workspaceActions])
+  }, [details, owner, ws.dockOpen, ws.workspaceActions, task?.side])
 
-  const openTask = async (id: string) => {
+  const openTask = async (id: string, placement?: 'side') => {
     try {
       const attempt = ++navigation.current
-      const task =
+
+      if (placement === 'side') {
+        if (ws.dockOpen) ws.workspaceActions.setDockOpen(false)
+        if (details?.open) details.closeDetails()
+        setTask({ id, side: true })
+
+        return
+      }
+      const session =
         sessions.data?.find((row) => row.sessionId === id) ?? (await readTask(teamId, id))
 
       if (attempt !== navigation.current) return
-      if (taskMode(task) === 'code') ws.workspaceActions.selectSession(id, { teamId })
-      else setTaskSessionId(id)
+      if (taskMode(session) === 'code') ws.workspaceActions.selectSession(id, { teamId })
+      else setTask({ id, side: false })
     } catch (error) {
       toast.apiError(t('This task is unavailable'), error)
     }
@@ -251,29 +259,34 @@ function FlowWorkspace({
           data-flow-docked={Boolean(details)}
           className="workspace-conversation-surface relative flex flex-1 min-h-0 min-w-0 overflow-hidden"
         >
-          <div className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
+          <div className="@container/flow relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
             <div
-              className={clsx('min-h-0 min-w-0 flex-1', ws.mainPageTab ? 'hidden' : 'flex')}
-              inert={taskOpen}
+              className={clsx(
+                'min-h-0 min-w-0 flex-1',
+                ws.mainPageTab ? 'hidden' : 'flex',
+                task?.side && 't-task-underlay',
+              )}
+              inert={fullTask}
             >
               <WorkspaceSessionPane
                 ws={ws}
                 user={user}
                 workspaceExpanded={(ws.dockOpen && ws.workspaceDockExpanded) || ws.mainPageOpen}
-                onOpenTask={(id) => void openTask(id)}
+                onOpenTask={(id, placement) => void openTask(id, placement)}
               />
             </div>
             {ws.mainPageTab && (
               <WorkspaceMainPage key={ws.mainPageTab.id} ws={ws} user={user} tab={ws.mainPageTab} />
             )}
-            {taskOpen && taskSessionId && ws.scope?.teamId && (
+            {task && !ws.mainPageOpen && (
               <BotTaskMode
                 ws={ws}
                 user={user}
-                teamId={ws.scope.teamId}
-                sessionId={taskSessionId}
-                onSessionChange={setTaskSessionId}
-                onBack={() => setTaskSessionId(null)}
+                teamId={teamId}
+                sessionId={task.id}
+                onMaximize={task.side ? () => void openTask(task.id) : undefined}
+                onSessionChange={(id) => void openTask(id, task.side ? 'side' : undefined)}
+                onBack={() => setTask(null)}
               />
             )}
           </div>

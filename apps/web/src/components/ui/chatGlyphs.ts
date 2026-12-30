@@ -1,6 +1,7 @@
 // Pixel glyphs for the Task redesign, drawn with PixelIcon: each `#` is one square.
 
 export const PX_CHECK = ['......#', '.....##', '#...##.', '##.##..', '.###...', '..#....']
+export const PX_REPLY = ['..#....', '.##....', '######.', '.##...#', '..#...#', '......#']
 export const PX_STOP = ['#####', '#####', '#####', '#####', '#####']
 export const PX_KEY = ['.###....', '#...#...', '#...####', '#...#.##', '.###....']
 export const PX_ASK = ['.###.', '#...#', '....#', '..##.', '..#..', '.....', '..#..']

@@ -15,8 +15,43 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app"],
-    "icon": ["../dist/app.icns", "../dist/app-icon.png"],
+    "targets": "all",
+    "icon": [
+      "../dist/32x32.png",
+      "../dist/128x128.png",
+      "../dist/128x128@2x.png",
+      "../dist/app-icon.png",
+      "../dist/icon.ico"
+    ],
+    "windows": {
+      "nsis": { "installMode": "currentUser", "installerHooks": "installer-hooks.nsh" },
+      "webviewInstallMode": { "type": "downloadBootstrapper", "silent": true }
+    },
+    "linux": {
+      "deb": {
+        "depends": [
+          "libwebkit2gtk-4.1-0",
+          "libgtk-3-0t64",
+          "libayatana-appindicator3-1",
+          "libxdo3",
+          "polkitd",
+          "libatspi2.0-0t64",
+          "at-spi2-core",
+          "libglib2.0-bin",
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-pipewire",
+          "xdg-desktop-portal",
+          "gstreamer1.0-plugins-bad",
+          "gstreamer1.0-libav",
+          "gstreamer1.0-pulseaudio",
+          "xdg-utils"
+        ],
+        "files": {
+          "/usr/share/applications/in.ngertiin.desktop.tauri.desktop": "assets/in.ngertiin.desktop.tauri.desktop",
+          "/usr/share/polkit-1/actions/in.ngertiin.desktop.policy": "assets/in.ngertiin.desktop.policy"
+        }
+      }
+    },
     "resources": {
       "../../../.dev/tauri-stage/web/": "web/"
     },

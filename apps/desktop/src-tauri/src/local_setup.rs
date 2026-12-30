@@ -8,7 +8,7 @@ use std::{
 };
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
-    process::{Child, ChildStdin, ChildStdout, Command},
+    process::{Child, ChildStdin, ChildStdout},
 };
 
 struct Worker {
@@ -27,7 +27,12 @@ pub struct LocalSetup {
 impl LocalSetup {
     pub fn new(bundle: Option<&Path>, development: Option<&Path>) -> Self {
         let entry = bundle
-            .map(|path| (path.join("node"), path.join("local-setup-worker.mjs")))
+            .map(|path| {
+                (
+                    path.join(crate::child_env::NODE),
+                    path.join("local-setup-worker.mjs"),
+                )
+            })
             .filter(|(node, script)| node.is_file() && script.is_file())
             .or_else(|| {
                 let root = development?;
@@ -70,13 +75,7 @@ impl LocalSetup {
         }
         if self.worker.is_none() {
             let (node, script) = self.entry.as_ref().context("Local setup unavailable")?;
-            let mut command = Command::new(node);
-            command.env_clear();
-            for key in ["HOME", "USER", "LOGNAME", "LANG", "LC_ALL", "TMPDIR"] {
-                if let Some(value) = std::env::var_os(key) {
-                    command.env(key, value);
-                }
-            }
+            let mut command = crate::child_env::node(node)?;
             let mut child = command
                 .arg("--max-old-space-size=192")
                 .arg("--experimental-strip-types")

@@ -1,3 +1,4 @@
+#[cfg(target_os = "macos")]
 use security_framework::passwords::{self, PasswordOptions};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -7,7 +8,7 @@ use zeroize::{Zeroize, Zeroizing};
 #[cfg(not(test))]
 const SERVICE: &str = "app.ngertiin.tauri.website.v1";
 #[cfg(test)]
-const SERVICE: &str = "app.ngertiin.tauri.website.synthetic-test.v1";
+pub(super) const SERVICE: &str = "app.ngertiin.tauri.website.synthetic-test.v1";
 
 pub(super) fn digest(bytes: impl AsRef<[u8]>) -> String {
     format!("{:x}", Sha256::digest(bytes))
@@ -81,6 +82,15 @@ pub(super) struct Item {
     pub slot: String,
 }
 
+#[cfg(all(test, not(target_os = "macos")))]
+pub(super) use super::prompt::{read, remove, write};
+
+#[cfg(target_os = "macos")]
+fn write(key: &str, value: &[u8]) -> Result<(), ()> {
+    passwords::set_generic_password(SERVICE, key, value).map_err(|_| ())
+}
+
+#[cfg(target_os = "macos")]
 fn read(key: &str) -> Result<Option<Zeroizing<Vec<u8>>>, ()> {
     match passwords::generic_password(PasswordOptions::new_generic_password(SERVICE, key)) {
         Ok(bytes) => Ok(Some(Zeroizing::new(bytes))),
@@ -89,6 +99,7 @@ fn read(key: &str) -> Result<Option<Zeroizing<Vec<u8>>>, ()> {
     }
 }
 
+#[cfg(target_os = "macos")]
 pub(super) fn remove(key: &str) -> Result<(), ()> {
     match passwords::delete_generic_password(SERVICE, key) {
         Ok(()) => Ok(()),
@@ -107,7 +118,7 @@ impl Vault {
             let value = Zeroizing::new(uuid::Uuid::new_v4().to_string());
             #[cfg(test)]
             probe::remember(device.clone());
-            passwords::set_generic_password(SERVICE, &device, value.as_bytes()).map_err(|_| ())?;
+            write(&device, value.as_bytes())?;
             value
         };
         let namespace = digest(format!("{scope}:{}", digest(proof.as_bytes())));
@@ -140,7 +151,7 @@ impl Vault {
         let bytes = Zeroizing::new(serde_json::to_vec(login).map_err(|_| ())?);
         #[cfg(test)]
         probe::remember(self.key(item));
-        passwords::set_generic_password(SERVICE, &self.key(item), &bytes).map_err(|_| ())
+        write(&self.key(item), &bytes)
     }
 
     // Only the claimed, origin-checked native operation calls this. There is no read IPC.
@@ -180,8 +191,7 @@ impl Vault {
     ) -> Result<(), ()> {
         let key = self.receipt_key(operation);
         let bytes = Zeroizing::new(serde_json::to_vec(outcome).map_err(|_| ())?);
-        blocking(move || passwords::set_generic_password(SERVICE, &key, &bytes).map_err(|_| ()))
-            .await
+        blocking(move || write(&key, &bytes)).await
     }
 
     #[cfg(test)]
@@ -250,7 +260,7 @@ mod tests {
     }
 
     #[tokio::test]
-    #[ignore = "Uses disposable Keychain entries and the loopback website fixture."]
+    #[ignore = "Uses disposable native store entries and the loopback website fixture."]
     async fn protected_report_probe() {
         let _cleanup = probe::Cleanup;
         let profile = uuid::Uuid::new_v4().to_string();

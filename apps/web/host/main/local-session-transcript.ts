@@ -123,7 +123,14 @@ export async function readLocalSessionTranscript(
   if (stat.size > MAX_FILE_BYTES) {
     throw new Error('This session log is too large to import.')
   }
-  const text = await fs.readFile(filePath, 'utf8')
+  return parseLocalSessionTranscript(source, filePath, await fs.readFile(filePath, 'utf8'))
+}
+
+export function parseLocalSessionTranscript(
+  source: LocalSessionSource,
+  filePath: string,
+  text: string,
+): ImportedTranscript {
   const turns: Turn[] = []
   let aiTitle: string | null = null
 

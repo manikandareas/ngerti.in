@@ -1,4 +1,4 @@
-import fsSync from 'node:fs'
+import type { Dirent } from 'node:fs'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -32,12 +32,17 @@ async function listJsonlFiles(
   root: string,
   maxDepth: number,
 ): Promise<{ path: string; mtimeMs: number }[]> {
-  if (!fsSync.existsSync(root)) return []
+  // Only inspect real harness directories, including the hidden parent.
+  for (const folder of [path.dirname(root), root]) {
+    const stat = await fs.lstat(folder).catch(() => null)
+
+    if (!stat?.isDirectory()) return []
+  }
   const out: { path: string; mtimeMs: number }[] = []
 
   async function walk(dir: string, depth: number) {
     if (depth > maxDepth) return
-    let entries: fsSync.Dirent[]
+    let entries: Dirent[]
 
     try {
       entries = await fs.readdir(dir, { withFileTypes: true })
@@ -56,7 +61,9 @@ async function listJsonlFiles(
         }
         if (!entry.isFile() || !entry.name.endsWith('.jsonl')) return
         try {
-          const stat = await fs.stat(fullPath)
+          const stat = await fs.lstat(fullPath)
+
+          if (!stat.isFile() || stat.nlink !== 1) return
 
           out.push({ path: fullPath, mtimeMs: stat.mtimeMs })
         } catch {
@@ -132,100 +139,115 @@ async function readSessionPreview(
     handle = await fs.open(filePath, 'r')
     const buffer = Buffer.alloc(512 * 1024)
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
-    const text = buffer.subarray(0, bytesRead).toString('utf8')
-    let aiTitle: string | null = null
-    let firstUser: string | null = null
-    let cwd: string | null = null
-    let sidechain: boolean | null = null
-
-    for (const line of text.split('\n')) {
-      if (!line.trim()) continue
-      let record: unknown
-
-      try {
-        record = JSON.parse(line)
-      } catch {
-        continue
-      }
-      if (!record || typeof record !== 'object') continue
-      const item = record as Record<string, unknown>
-
-      // A Claude Code sub-agent's own transcript is a side chain from its first
-      // record; a main session may still carry its sub-agents' records.
-      if (typeof item.isSidechain === 'boolean') sidechain ??= item.isSidechain
-      if (sidechain) return null
-      if (typeof item.cwd === 'string') cwd ??= compactSessionPath(item.cwd)
-      if (item.type === 'session_meta') {
-        const payload =
-          item.payload && typeof item.payload === 'object'
-            ? (item.payload as Record<string, unknown>)
-            : null
-
-        // Codex records its own sub-agents (reviewers, spawned threads) as sessions.
-        if (payload?.source && typeof payload.source === 'object') return null
-        if (typeof payload?.cwd === 'string') cwd ??= compactSessionPath(payload.cwd)
-      }
-      if (item.type === 'ai-title' && typeof item.aiTitle === 'string') {
-        aiTitle = item.aiTitle
-        break
-      }
-      if (item.type === 'user' && item.isMeta !== true && !firstUser) {
-        const message =
-          item.message && typeof item.message === 'object'
-            ? (item.message as Record<string, unknown>)
-            : null
-        const candidate = textFromMessageContent(message?.content)
-
-        firstUser = conversationPrompt(candidate)
-      }
-      if (item.type === 'response_item' && !firstUser) {
-        const payload =
-          item.payload && typeof item.payload === 'object'
-            ? (item.payload as Record<string, unknown>)
-            : null
-
-        if (payload?.type === 'message' && payload.role === 'user') {
-          const candidate = textFromMessageContent(payload.content)
-
-          firstUser = conversationPrompt(candidate)
-        }
-      }
-      if (item.type === 'event_msg' && !firstUser) {
-        const payload =
-          item.payload && typeof item.payload === 'object'
-            ? (item.payload as Record<string, unknown>)
-            : null
-
-        if (payload?.type === 'user_message' && typeof payload.message === 'string') {
-          firstUser = conversationPrompt(payload.message)
-        }
-      }
-    }
-
-    const title = (aiTitle ?? firstUser)?.trim()
-
-    return title ? { title, subtitle: cwd } : null
+    return parseSessionPreview(buffer.subarray(0, bytesRead).toString('utf8'))
   } finally {
     await handle?.close()
   }
 }
 
+function parseSessionPreview(text: string) {
+  let aiTitle: string | null = null
+  let firstUser: string | null = null
+  let cwd: string | null = null
+  let sidechain: boolean | null = null
+
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue
+    let record: unknown
+
+    try {
+      record = JSON.parse(line)
+    } catch {
+      continue
+    }
+    if (!record || typeof record !== 'object') continue
+    const item = record as Record<string, unknown>
+
+    // A Claude Code sub-agent's own transcript is a side chain from its first
+    // record; a main session may still carry its sub-agents' records.
+    if (typeof item.isSidechain === 'boolean') sidechain ??= item.isSidechain
+    if (sidechain) return null
+    if (typeof item.cwd === 'string') cwd ??= compactSessionPath(item.cwd)
+    if (item.type === 'session_meta') {
+      const payload =
+        item.payload && typeof item.payload === 'object'
+          ? (item.payload as Record<string, unknown>)
+          : null
+
+      // Codex records its own sub-agents (reviewers, spawned threads) as sessions.
+      if (payload?.source && typeof payload.source === 'object') return null
+      if (typeof payload?.cwd === 'string') cwd ??= compactSessionPath(payload.cwd)
+    }
+    if (item.type === 'ai-title' && typeof item.aiTitle === 'string') {
+      aiTitle = item.aiTitle
+      break
+    }
+    if (item.type === 'user' && item.isMeta !== true && !firstUser) {
+      const message =
+        item.message && typeof item.message === 'object'
+          ? (item.message as Record<string, unknown>)
+          : null
+      const candidate = textFromMessageContent(message?.content)
+
+      firstUser = conversationPrompt(candidate)
+    }
+    if (item.type === 'response_item' && !firstUser) {
+      const payload =
+        item.payload && typeof item.payload === 'object'
+          ? (item.payload as Record<string, unknown>)
+          : null
+
+      if (payload?.type === 'message' && payload.role === 'user') {
+        const candidate = textFromMessageContent(payload.content)
+
+        firstUser = conversationPrompt(candidate)
+      }
+    }
+    if (item.type === 'event_msg' && !firstUser) {
+      const payload =
+        item.payload && typeof item.payload === 'object'
+          ? (item.payload as Record<string, unknown>)
+          : null
+
+      if (payload?.type === 'user_message' && typeof payload.message === 'string') {
+        firstUser = conversationPrompt(payload.message)
+      }
+    }
+  }
+
+  const title = (aiTitle ?? firstUser)?.trim()
+
+  return title ? { title, subtitle: cwd } : null
+}
+
+export async function recentSessionFiles(source: LocalSessionSource) {
+  return (
+    (
+      await Promise.all(
+        localSessionRoots(source).map((root) => listJsonlFiles(root, source === 'codex' ? 5 : 2)),
+      )
+    )
+      .flat()
+      .sort((a, b) => b.mtimeMs - a.mtimeMs)
+      // Headroom for the sessions the preview drops.
+      .slice(0, 24)
+  )
+}
+
+export type SessionPreview = { path: string; mtimeMs: number; head: string }
+
 export async function listLocalAgentSessions(
   source: LocalSessionSource,
+  pinned?: SessionPreview[],
 ): Promise<LocalAgentSessionInfo[]> {
-  const files = (
-    await Promise.all(
-      localSessionRoots(source).map((root) => listJsonlFiles(root, source === 'codex' ? 5 : 2)),
-    )
-  )
-    .flat()
-    .sort((a, b) => b.mtimeMs - a.mtimeMs)
-    // Headroom for the sessions the preview drops.
-    .slice(0, 24)
-
+  const files: { path: string; mtimeMs: number; head?: string }[] =
+    pinned ?? (await recentSessionFiles(source))
   const sessions = await Promise.allSettled(
     files.map(async (file) => {
-      const preview = await readSessionPreview(file.path)
+      const preview =
+        file.head === undefined
+          ? await readSessionPreview(file.path)
+          : parseSessionPreview(Buffer.from(file.head, 'base64').toString('utf8'))
 
       if (!preview) return null
 

@@ -1,4 +1,11 @@
-import { capabilityForPurpose, parseJson, tunnelHasCapability, tunnelModeOf } from './protocol'
+import {
+  supportsBrowserDownload,
+  supportsWindowsProjects,
+  capabilityForPurpose,
+  parseJson,
+  tunnelHasCapability,
+  tunnelModeOf,
+} from './protocol'
 import type { TunnelConnection, TunnelHolderDeps } from './holder-types'
 import type { HolderMessage, LocalRuntimeStatus } from './protocol'
 import type { streamRelay } from './stream-relay'
@@ -52,6 +59,49 @@ export function createHolderReceiver({
         reason: 'This Device Bridge is strictly private to its owner',
       })
 
+      return
+    }
+    if (
+      message.projectProtocol !== undefined &&
+      (message.purpose !== 'exec' ||
+        message.projectProtocol !== 'windows-v1' ||
+        !supportsWindowsProjects(status))
+    ) {
+      await toStream(message.s, {
+        t: 'close',
+        code: 4400,
+        reason: 'Update the desktop to use Windows projects.',
+      })
+
+      return
+    }
+    if (
+      (message.purpose === 'cua' &&
+        (message.cuaProtocol !== status?.cuaProtocol || status?.localCua !== true)) ||
+      (message.cuaProtocol !== undefined &&
+        (message.cuaProtocol !== 'native-v1' ||
+          message.actorId !== userId ||
+          message.purpose !== 'cua'))
+    ) {
+      await toStream(message.s, {
+        t: 'close',
+        code: 4400,
+        reason: 'This computer does not support the requested control protocol.',
+      })
+      return
+    }
+    // A transfer can be disabled while the open request waits on team
+    // membership. The shared files capability also covers other operations.
+    if (
+      (message.purpose === 'upload' && status?.localUpload !== true) ||
+      (message.purpose === 'download' && status?.localDownload !== true) ||
+      (message.browserDownload !== undefined &&
+        (message.browserDownload !== true ||
+          message.purpose !== 'browser' ||
+          message.actorId !== userId ||
+          !supportsBrowserDownload(status)))
+    ) {
+      await toStream(message.s, { t: 'close', code: 4400, reason: 'File transfer is disabled.' })
       return
     }
     const requiredCap = capabilityForPurpose(message.purpose)

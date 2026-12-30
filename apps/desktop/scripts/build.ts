@@ -19,7 +19,7 @@ export async function buildDesktop(bundle: boolean) {
       ...(bundle
         ? [
             "--bundles",
-            "app",
+            process.platform === "win32" ? "nsis" : process.platform === "linux" ? "deb" : "app",
             "--config",
             JSON.stringify({ bundle: { resources: { [localRuntimeResource]: "local-runtime/" } } }),
           ]

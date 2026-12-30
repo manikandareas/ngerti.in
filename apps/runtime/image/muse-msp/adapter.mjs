@@ -1,12 +1,13 @@
 // OpenAB owns the outer session. Only the official Muse SDK talks to the
 // native host, including resume, approval, model selection and interruption.
 import { MuseClient } from '@muse-code/sdk'
-import { realpathSync } from 'node:fs'
+import { mkdirSync, realpathSync } from 'node:fs'
+import { delimiter, isAbsolute, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { museEndpoint } from './proxy.mjs'
 
 const env = process.env
-const workspace = process.cwd()
+const workspace = realpathSync.native(process.cwd())
 const send = (message) =>
   process.stdout.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n')
 const approvals = new Map()
@@ -40,9 +41,15 @@ async function close() {
 // approvals are never substituted for a one-time choice.
 function approve(request) {
   const once = request.availableChoices.filter((choice) => choice.scope === 'once')
-  const deny = once.find((choice) => choice.decision === 'denied')
+  // A reviewed command may offer only approve-once and abort. In particular,
+  // abort is a concrete choiceId. An empty decision closes the MSP session.
+  const deny =
+    once.find((choice) => choice.decision === 'denied') ??
+    once.find((choice) => choice.decision === 'abort')
   const allow = once.find((choice) => choice.decision === 'approved')
-  if (!allow || !deny || !active || active.stopping) return { choiceId: deny?.choiceId }
+  check(deny, 'Muse Code did not offer a one-time refusal.')
+  if (!allow || !active || active.stopping || session?.sessionId !== request.sessionId)
+    return { choiceId: deny.choiceId }
   const id = 'muse-' + request.approvalId
   const subject = request.subject
   return new Promise((resolve) => {
@@ -128,10 +135,48 @@ async function verifyModel(expected) {
       current.providerId === 'meta' &&
       current.modelId === expected &&
       !current.activeTurnId &&
-      realpathSync(current.workspaceRoot) === workspace,
+      realpathSync.native(current.workspaceRoot) === workspace,
     'Muse Code could not verify the selected model, workspace and idle session.',
   )
   model = current.modelId
+}
+
+// The SDK passes env as a replacement. A Windows host must be able to
+// resolve the system shell without falling back to the signed-in user's
+// profile, AppData, credentials or temporary directory.
+function windowsSessionEnv(home) {
+  if (process.platform !== 'win32') return {}
+  const result = {
+    USERPROFILE: home,
+    APPDATA: join(home, 'AppData', 'Roaming'),
+    LOCALAPPDATA: join(home, 'AppData', 'Local'),
+    TMP: join(home, 'AppData', 'Local', 'Temp'),
+  }
+  for (const dir of [result.APPDATA, result.TMP]) mkdirSync(dir, { recursive: true })
+  result.TEMP = result.TMP
+  // Muse runs PowerShell on Windows. Its SDK replaces the environment.
+  // Give the native host the same system command search roots, including
+  // Windows PowerShell when the launcher has a minimal PATH. Leave the Git
+  // Bash override to providers whose Windows shell actually requires it.
+  const root = env.SystemRoot || env.WINDIR
+  if (root && isAbsolute(root)) {
+    const system = join(root, 'System32')
+    const powershell = join(system, 'WindowsPowerShell', 'v1.0')
+    result.SHELL = join(powershell, 'powershell.exe')
+    result.PATH = [system, powershell, env.PATH].filter(Boolean).join(delimiter)
+  }
+  for (const key of [
+    'SystemRoot',
+    'SystemDrive',
+    'WINDIR',
+    'ComSpec',
+    'PATHEXT',
+    'ProgramFiles',
+    'ProgramFiles(x86)',
+    'ProgramW6432',
+  ])
+    if (env[key]) result[key] = env[key]
+  return result
 }
 
 async function open(params) {
@@ -171,6 +216,7 @@ async function open(params) {
     env: {
       HOME: home,
       PATH: env.PATH,
+      ...windowsSessionEnv(home),
       USER: env.USER,
       LANG: env.LANG || 'en_US.UTF-8',
       META_API_KEY: endpoint.secret,
@@ -336,7 +382,10 @@ async function prompt(params) {
     job.turn = await session.sendUserTurn({
       input: params.prompt.map(({ text }) => ({ type: 'text', text })),
       ifBusy: 'queue',
-      workspaceRoots: [workspace],
+      // session/start already established the one verified workspace. A
+      // turn-level workspaceRoots is a request to replace that binding.
+      // Windows drive paths can differ from MSP's internal canonical form.
+      ...(process.platform !== 'win32' && { workspaceRoots: [workspace] }),
       ...(effort && { reasoningEffort: effort }),
     })
     check(!job.turnId || job.turnId === job.turn.turnId, 'The Muse Code turn changed unexpectedly.')
@@ -406,6 +455,11 @@ createInterface({ input: process.stdin }).on('line', (line) => {
           id,
           error: {
             code: -32603,
+            // Keep vendor error bodies and arguments private.
+            ...(['invalidParams', 'commandRejected', 'sessionNotLoaded', 'internal',
+              'sessionInUse', 'capabilityRequired', 'experimentalRequired'].includes(error?.kind)
+              ? { data: { kind: error.kind } }
+              : {}),
             message:
               error instanceof MuseError
                 ? error.message

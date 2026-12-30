@@ -37,6 +37,7 @@ function page(submit: () => Response | Promise<Response> = () => Response.json("
     localSessionsAvailable: false,
     localSetupAvailable: false,
     workspaceWebBaseUrl: "http://127.0.0.1:8331",
+    desktopPlatform: "linux",
     desktopAppVersion: "fixture",
     AbortSignal,
     crypto,
@@ -110,7 +111,9 @@ test("a late acceptance cannot revive a closed notice and failures use the fallb
         respond = resolve;
       }),
   );
-  delayed.show().close();
+  const notice = delayed.show();
+  await Bun.sleep(0);
+  notice.close();
   respond(Response.json("accepted"));
   await Bun.sleep(0);
   expect(delayed.sent.map((request) => request.action)).toEqual(["show", "close", "close"]);
@@ -125,4 +128,12 @@ test("a late acceptance cannot revive a closed notice and failures use the fallb
     expect(events).toEqual(["failed"]);
     expect(sent.some((entry) => entry.action === "request")).toBe(false);
   }
+});
+
+test("closing before the workspace is ready prevents sending the notice", async () => {
+  const { show, sent, events } = page(() => Response.json("accepted"));
+  show().close();
+  await Bun.sleep(0);
+  expect(sent.some((entry) => entry.action === "show")).toBe(false);
+  expect(events).toEqual([]);
 });

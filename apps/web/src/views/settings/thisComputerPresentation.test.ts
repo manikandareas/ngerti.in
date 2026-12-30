@@ -2,11 +2,38 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { BOX_BADGE } from './boxPresentation.ts'
-import { computerBadge } from './thisComputerPresentation.ts'
+import { computerBadge, MODES } from './thisComputerPresentation.ts'
 
 import type { MachineState } from './boxPresentation.ts'
 
 const connections = [undefined, 'online', 'reconnecting', 'superseded', 'revoked'] as const
+
+test('desktop choices keep their mode IDs and only refer to a Mac on macOS', async (t) => {
+  assert.deepEqual(
+    MODES.map(({ id, title }) => [id, title]),
+    [
+      ['client_only', 'Use a remote computer'],
+      ['device_bridge', 'Allow control of this computer'],
+      ['full_local_runtime', 'Run Bots on this computer'],
+    ],
+  )
+  for (const mode of MODES) assert.doesNotMatch(mode.description, /\bMac\b/)
+
+  t.mock.module('../../lib/platform.ts', { namedExports: { isMac: true } })
+  const mac: typeof import('./thisComputerPresentation.ts') = await import(
+    new URL('./thisComputerPresentation.ts?mac', import.meta.url).href
+  )
+
+  assert.deepEqual(
+    mac.MODES.map(({ id, title }) => [id, title]),
+    [
+      ['client_only', 'Use a remote computer'],
+      ['device_bridge', 'Allow control of this Mac'],
+      ['full_local_runtime', 'Run Bots on this Mac'],
+    ],
+  )
+  for (const mode of mac.MODES) assert.match(mode.description, /\bMac\b/)
+})
 
 test('a computer says Running exactly when its picture runs', () => {
   for (const state of Object.keys(BOX_BADGE) as MachineState[])

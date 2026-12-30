@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { test } from 'bun:test'
 import { Window } from 'happy-dom'
 import { act } from 'react'
 
 import type { RuntimeInstance } from '../../types/runtime'
-import type { DesktopRuntimeStatus } from '../../workspace-oauth'
+import type { DesktopMode, DesktopRuntimeCommand, DesktopRuntimeStatus } from '../../workspace-oauth'
 
 const dom = new Window({ url: 'http://127.0.0.1:8331' })
 const browser: Record<string, unknown> = {
@@ -66,7 +66,7 @@ function DeviceProbe() {
 function render(
   section: 'settings' | 'onboarding' | 'local-exec' | 'probe' | 'computer',
   desktop: boolean,
-  localRuntime?: (action: 'status' | 'start' | 'stop') => Promise<DesktopRuntimeStatus>,
+  localRuntime?: (action: DesktopRuntimeCommand) => Promise<DesktopRuntimeStatus>,
 ) {
   let checks = 0
   let continued = false
@@ -189,6 +189,12 @@ function render(
           </QueryClientProvider>,
         ),
       ),
+    selectMode: async (mode: DesktopMode) => {
+      const option = container.querySelector(`[role="radio"][data-desktop-mode="${mode}"]`)
+
+      assert.ok(option instanceof dom.HTMLElement, mode)
+      await act(() => option.click())
+    },
     click: async (text: string) => {
       const button = [...container.querySelectorAll('button')].find(
         (element) => element.textContent === text,
@@ -319,6 +325,46 @@ test('Full local discovers this Mac’s harnesses without host management contro
   }
 })
 
+test('an offline desktop reads its host, stops control and switches to Thin client without replay', async () => {
+  const actions: DesktopRuntimeCommand[] = []
+  let state: DesktopRuntimeStatus = {
+    phase: 'running',
+    mode: 'full_local_runtime',
+    deviceId: 'mac',
+    cuaLeaseActive: true,
+  }
+  const ui = render('computer', true, async (action) => {
+    if (action !== 'status') actions.push(action)
+    if (typeof action === 'object' && action.action === 'panic_stop')
+      state = { ...state, cuaLeaseActive: false }
+    if (typeof action === 'object' && action.mode === 'client_only')
+      state = { ...state, phase: 'stopped', mode: 'client_only' }
+
+    return state
+  })
+  const online = onlineManager.isOnline()
+
+  try {
+    onlineManager.setOnline(false)
+    await ui.show()
+    await until(() => assert.match(ui.text(), /Stop now/))
+    await ui.click('Stop now')
+    await until(() => assert.doesNotMatch(ui.text(), /Stop now/))
+    await ui.selectMode('client_only')
+    const expected = [{ action: 'panic_stop' }, { action: 'set_mode', mode: 'client_only' }]
+
+    await until(() => assert.deepEqual(actions, expected))
+    await act(async () => {
+      onlineManager.setOnline(true)
+      await Bun.sleep(20)
+    })
+    assert.deepEqual(actions, expected)
+  } finally {
+    await ui.close()
+    onlineManager.setOnline(online)
+  }
+})
+
 test('the Mac card waits for server presence for the current owner and replacement device', async () => {
   let state: DesktopRuntimeStatus = {
     phase: 'disconnected',
@@ -333,8 +379,8 @@ test('the Mac card waits for server presence for the current owner and replaceme
 
   try {
     await ui.show()
-    await until(() => assert.match(ui.text(), /Reconnect this Mac/))
-    await ui.click('Reconnect this Mac')
+    await until(() => assert.match(ui.text(), /Reconnect this computer/))
+    await ui.click('Reconnect this computer')
     await until(() => assert.match(ui.text(), /Connecting…/))
     await ui.setOnline(false)
     assert.doesNotMatch(ui.text(), /Connected/)
@@ -349,7 +395,7 @@ test('the Mac card waits for server presence for the current owner and replaceme
 
 test('a disconnected Mac only rejoins on request and follows the replacement device', async () => {
   let state: DesktopRuntimeStatus = { phase: 'disconnected', deviceId: 'old-mac' }
-  const actions: string[] = []
+  const actions: DesktopRuntimeCommand[] = []
   const ui = render('settings', true, async (action) => {
     if (action !== 'status') actions.push(action)
     if (action === 'start') state = { phase: 'running', deviceId: 'mac' }
@@ -360,15 +406,15 @@ test('a disconnected Mac only rejoins on request and follows the replacement dev
   try {
     ui.setCatalog([runtime('Local Codex')])
     await ui.show()
-    await until(() => assert.match(ui.text(), /Reconnect this Mac/))
+    await until(() => assert.match(ui.text(), /Reconnect this computer/))
     await ui.click('Check again')
     assert.deepEqual(actions, [])
     assert.deepEqual(ui.rows(), [])
-    await ui.click('Reconnect this Mac')
+    await ui.click('Reconnect this computer')
     await until(() => assert.deepEqual(ui.rows(), ['Local CodexCodexReady']))
     assert.equal(ui.device(), 'mac')
     assert.deepEqual(actions, ['start'])
-    assert.doesNotMatch(ui.text(), /Reconnect this Mac/)
+    assert.doesNotMatch(ui.text(), /Reconnect this computer/)
   } finally {
     await ui.close()
   }
@@ -376,7 +422,7 @@ test('a disconnected Mac only rejoins on request and follows the replacement dev
 
 test('Tauri can retry a memory-blocked start and stop the registered runtime', async () => {
   let state: DesktopRuntimeStatus = { phase: 'stopped', deviceId: null }
-  const actions: string[] = []
+  const actions: DesktopRuntimeCommand[] = []
   const ui = render('settings', true, async (action) => {
     if (action !== 'status') actions.push(action)
     if (action === 'start')
@@ -398,7 +444,7 @@ test('Tauri can retry a memory-blocked start and stop the registered runtime', a
     await ui.click('Start local runtime')
     await until(() => assert.match(ui.text(), /memory usage could not be measured/))
     await ui.click('Start local runtime')
-    await until(() => assert.match(ui.text(), /Mac is low on memory/))
+    await until(() => assert.match(ui.text(), /computer is low on memory/))
     await ui.click('Start local runtime')
     await until(() => assert.deepEqual(ui.rows(), ['Packaged CodexCodexSign in']))
     assert.equal(ui.device(), 'mac')

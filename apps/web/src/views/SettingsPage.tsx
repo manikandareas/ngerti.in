@@ -2,7 +2,6 @@ import { useEffect, useLayoutEffect, useState } from 'react'
 
 import { HeaderEdge } from '../components/ui/header-edge'
 import { t } from '../i18n'
-import { isMac } from '../lib/platform'
 import { workspaceDesktopBridge } from '../workspace-oauth'
 
 import { openMarketplace, featuredApps } from './cloud/marketplace'
@@ -74,7 +73,7 @@ export function SettingsPage({
     hasTeam: Boolean(team),
     isAdmin: team?.role === 'ADMINISTRATOR',
     canSync: Boolean(desktop?.localSetup),
-    canPickIcon: isMac && Boolean(desktop?.appIcon),
+    canPickIcon: Boolean(desktop?.appIcon),
   })
   const [selected, setSelected] = useState(initialSection ?? TEAM_SETTINGS_DEFAULT_SECTION)
   const current = canonicalSection(selected)

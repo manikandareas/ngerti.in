@@ -30,6 +30,8 @@ const PAGES: Record<string, string> = {
   '/list': `<title>List</title><table>${ROWS.join('')}</table><p>${'word '.repeat(2000)}</p><p>The alarm rings after 17 minutes.</p>`,
   '/slow': `<title>Slow</title><nav>${'<a href=/list>Menu</a> '.repeat(40)}</nav><a href=/list>Story</a>
     <button onclick="m.textContent='Loading...';setTimeout(()=>{m.textContent='Finished'},3000)">Start</button><p id=m></p>`,
+  '/links':
+    '<a download href="/report">Report</a><a href="/redirect">Moved</a><a href="https://example.test/">Other</a>',
   '/hang': `<title>Hang</title><button onclick="for(;;);">Freeze</button>`,
   '/login': `<title>Login</title><input type=password><button>Secret</button>`,
 }
@@ -40,6 +42,19 @@ describe('an agent on a real page', { skip: chromium ? false : 'no Chromium here
   const server = createServer((request, response) => {
     const path = request.url?.split('?')[0] ?? ''
 
+    if (path === '/report') {
+      assert.equal(request.headers.cookie, undefined)
+      const report = Buffer.from('report 雪'.repeat(50000))
+
+      response.writeHead(200, { 'content-type': 'text/plain', 'content-length': report.length })
+      response.end(report)
+      return
+    }
+    if (path === '/redirect') {
+      response.writeHead(302, { location: '/report' })
+      response.end()
+      return
+    }
     if (path === '/save') {
       let body = ''
 
@@ -65,12 +80,33 @@ describe('an agent on a real page', { skip: chromium ? false : 'no Chromium here
 
     return browser
   }
-  const run = createCliBrowser(launch, dir, new ProjectBrowserPool(launch))
+  const downloads: Buffer[] = []
+  const run = createCliBrowser(launch, dir, new ProjectBrowserPool(launch), {
+    async authorize(path, operation, overwrite, signal) {
+      assert.equal(operation, 'Save')
+      assert.equal(overwrite, false)
+      signal.throwIfAborted()
+      return {
+        path,
+        replace: false,
+        validate: async () => {},
+        read: async () => {
+          throw new Error('No read')
+        },
+        save: async (body) => {
+          downloads.push(Buffer.from(await new Response(body).arrayBuffer()))
+        },
+      }
+    },
+  })
   let origin = ''
   // Each open is its own conversation, as one may keep only ten tabs.
   let session = 0
   const call = async (rest: Partial<BrowserCall>) => {
-    const result = await run({ team: 't', session: String(session), ...rest } as BrowserCall)
+    const result = await run(
+      { team: 't', session: String(session), ...rest } as BrowserCall,
+      new AbortController().signal,
+    )
     const texts = (result.content as { text?: string }[]).flatMap(({ text }) => text ?? [])
 
     return { texts, last: texts.at(-1)!, failed: result.isError === true, content: result.content }
@@ -100,6 +136,20 @@ describe('an agent on a real page', { skip: chromium ? false : 'no Chromium here
     server.closeAllConnections()
     server.close()
     rmSync(dir, { recursive: true, force: true, maxRetries: 5 })
+  })
+
+  test('only a selected same-origin link can deliver a file through the transfer policy', async () => {
+    const { tab } = await open('/links')
+    const save = (selector: string) => call({ tab, action: 'download', selector })
+
+    await call({ tab, action: 'eval', script: 'document.cookie="disposable=1"' })
+    for (const selector of ['a', 'a[href="/redirect"]', 'a[href^="https"]'])
+      assert.equal((await save(selector)).failed, true)
+    assert.equal(downloads.length, 0)
+    const result = await save('a[download]')
+    assert.equal(result.failed, false)
+    assert.match(result.last, /browser-[0-9a-f-]{36}\.txt/)
+    assert.deepEqual(downloads, [Buffer.from('report 雪'.repeat(50000))])
   })
 
   test('one act fills and sends a form, replacing what was there, and says what changed', async () => {

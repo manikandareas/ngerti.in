@@ -1,6 +1,6 @@
 // A device as its clients see it: never its credential hash, and for a Box what instabox says of it.
 
-import { deviceOwner } from '@/lib/agent/devices/box-access'
+import { deviceOwner, isDeviceBridge } from '@/lib/agent/devices/box-access'
 import { boxUpdatingSince } from '@/lib/agent/devices/box-updating'
 import { teamUse } from '@/lib/agent/devices/device-grants'
 import { opaqueComputerId } from '@/lib/agent/devices/local-runtime/address'
@@ -46,7 +46,7 @@ export async function deviceView(
     platform: device.platform,
     ...(device.model ? { model: device.model } : {}),
     ...(device.mode ? { mode: device.mode } : {}),
-    allowLocalExec: device.allowLocalExec,
+    allowLocalExec: !isDeviceBridge(device) && device.allowLocalExec,
     online,
     access: level,
     ownerUserId,

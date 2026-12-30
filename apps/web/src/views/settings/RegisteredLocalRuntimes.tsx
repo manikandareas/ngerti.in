@@ -33,7 +33,8 @@ export function RegisteredLocalRuntimes({
   const localRuntime = bridge?.localRuntime
   const host = useDesktopRuntimeStatus(userId, 'running')
   const phase = host.data?.phase
-  const startLabel = phase === 'disconnected' ? t('Reconnect this Mac') : t('Start local runtime')
+  const startLabel =
+    phase === 'disconnected' ? t('Reconnect this computer') : t('Start local runtime')
   const runtimeDeviceId = host.data?.deviceId
   const changeHost = useDesktopRuntimeAction(userId, teamId)
   const device = useDesktopDevice(Boolean(teamId && userId))

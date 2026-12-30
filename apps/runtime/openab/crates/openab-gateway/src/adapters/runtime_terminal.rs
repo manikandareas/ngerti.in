@@ -1,15 +1,32 @@
 //! Operator-only interactive PTYs. Project sessions opt in to host ownership.
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 #[path = "runtime_terminal_sessions.rs"]
 mod sessions;
 use serde_json::{json, Value};
 use tokio::sync::mpsc::{self, UnboundedSender};
 
+#[cfg(unix)]
+use unix as native;
+#[cfg(windows)]
+#[path = "runtime_terminal_windows.rs"]
+mod native;
+
 pub const FRAME_METHOD: &str = "_openab/runtime/terminal/frame";
+pub fn backend() -> Option<&'static str> {
+    let cwd = std::env::var_os("OPENAB_RUNTIME_TERMINAL_CWD")?;
+    if !std::path::Path::new(&cwd).is_absolute() {
+        return None;
+    }
+    #[cfg(windows)]
+    return native::available().then_some("conpty-v1");
+    #[cfg(unix)]
+    return Some("unix-pty-v1");
+    #[cfg(not(any(unix, windows)))]
+    None
+}
+
 pub fn enabled() -> bool {
-    cfg!(unix)
-        && std::env::var("OPENAB_RUNTIME_TERMINAL_CWD")
-            .is_ok_and(|v| std::path::Path::new(&v).is_absolute())
+    backend().is_some()
 }
 
 enum PtyCommand {
@@ -47,19 +64,19 @@ fn size(value: &Value, fallback: u16) -> u16 {
         .unwrap_or(fallback)
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 enum PtyFrame {
     Data { sequence: u64, json: String },
     Exit(String),
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 enum Output {
     Socket(UnboundedSender<String>),
     Replay(UnboundedSender<PtyFrame>),
 }
 
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 impl Output {
     fn send(&self, frame: PtyFrame) -> bool {
         match self {
@@ -74,7 +91,7 @@ impl Output {
 }
 
 // Keep the original JSON map key order for both the socket and the replay buffer.
-#[cfg(unix)]
+#[cfg(any(unix, windows))]
 fn data_frame(id: &str, sequence: u64, data: &str) -> String {
     #[derive(serde::Serialize)]
     struct Data<'a> {
@@ -112,14 +129,14 @@ fn data_frame(id: &str, sequence: u64, data: &str) -> String {
 }
 
 pub struct Terminals {
-    #[cfg(unix)]
+    #[cfg(any(unix, windows))]
     sessions: sessions::Leases,
     running: std::collections::HashMap<String, mpsc::Sender<PtyCommand>>,
 }
 impl Terminals {
     pub fn new() -> Self {
         Self {
-            #[cfg(unix)]
+            #[cfg(any(unix, windows))]
             sessions: Default::default(),
             running: Default::default(),
         }
@@ -137,7 +154,7 @@ impl Terminals {
             .as_str()
             .filter(|s| super::runtime_login::valid_attempt_id(s))
             .ok_or("Invalid terminal id")?;
-        #[cfg(unix)]
+        #[cfg(any(unix, windows))]
         if self.sessions.owns(id)
             || method.ends_with("/attach")
             || (method.ends_with("/start") && params.get("binding").is_some())
@@ -149,14 +166,14 @@ impl Terminals {
             if self.running.contains_key(id) {
                 return Err("Terminal already exists".into());
             }
-            #[cfg(unix)]
+            #[cfg(any(unix, windows))]
             {
-                let tx = unix::start(id, params, Output::Socket(output))
+                let tx = native::start(id, params, Output::Socket(output))
                     .map_err(|_| "Could not start terminal")?;
                 self.running.insert(id.into(), tx);
                 return Ok(json!({"started":true}));
             }
-            #[cfg(not(unix))]
+            #[cfg(not(any(unix, windows)))]
             {
                 let _ = output;
                 return Err("Terminal unavailable on this platform".into());

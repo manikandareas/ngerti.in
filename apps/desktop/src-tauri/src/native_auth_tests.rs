@@ -83,9 +83,23 @@ async fn listener_ignores_invalid_requests_then_closes_after_one_callback() {
     );
     assert_eq!(client.get(valid).send().await.unwrap().status(), 200);
     assert!(task.await.unwrap().is_ok());
-    assert!(
-        TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port))
-            .await
-            .is_ok()
-    );
+    // A closed socket can still own its port during TIME_WAIT. Verify that the
+    // callback listener refuses another connection on every supported OS.
+    drop(client);
+    // A concurrently forked child can briefly hold the descriptor until exec.
+    // Require an actual refusal within a bounded interval.
+    tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        loop {
+            match tokio::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port)).await {
+                Err(e) => {
+                    assert_eq!(e.kind(), std::io::ErrorKind::ConnectionRefused);
+                    break;
+                }
+                Ok(probe) => drop(probe),
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(30)).await;
+        }
+    })
+    .await
+    .expect("The one-shot callback port stayed open");
 }

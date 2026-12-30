@@ -1,6 +1,6 @@
 //! Reconnectable Project terminals. Only the operator protocol can provide
 //! the private binding. Each socket still owns its own input lease.
-use super::{unix, Output, PtyCommand, PtyFrame, FRAME_METHOD};
+use super::{native, Output, PtyCommand, PtyFrame, FRAME_METHOD};
 use parking_lot::Mutex;
 use serde_json::{json, Value};
 use std::{
@@ -152,7 +152,7 @@ impl Leases {
                 registry.insert(id.into(), None);
                 drop(registry);
                 let (tx, mut rx) = mpsc::unbounded_channel();
-                let input = unix::start(id, params, Output::Replay(tx)).map_err(|_| {
+                let input = native::start(id, params, Output::Replay(tx)).map_err(|_| {
                     SESSIONS.lock().remove(id);
                     "Could not start terminal"
                 })?;
@@ -250,6 +250,19 @@ impl Leases {
             .and_then(|(weak, _)| weak.upgrade())
             .ok_or("Terminal is not attached")?;
         let mut state = shared.lock();
+        // A fast exit publishes the final frame and retires its reader before
+        // that socket can acknowledge the preceding data. Only that bound
+        // socket may harmlessly finish its own acknowledgements.
+        if method.ends_with("/ack")
+            && state.exit.is_some()
+            && state.reader.is_none()
+            && self
+                .active
+                .get(id)
+                .is_some_and(|(_, own)| own.same_channel(&socket))
+        {
+            return Ok(json!({}));
+        }
         if !state
             .reader
             .as_ref()

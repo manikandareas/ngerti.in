@@ -48,6 +48,7 @@ export function CredentialsSection({ teamId, userId }: { teamId: string; userId:
         value.toLowerCase().includes(needle),
       ),
     ) ?? []
+  const unavailable = scope?.device.state === 'unsupported'
   const ready = scope?.device.state === 'ready'
   const refresh = async () => {
     await scope?.sync()
@@ -75,25 +76,33 @@ export function CredentialsSection({ teamId, userId }: { teamId: string; userId:
     <>
       <SectionHeader
         title={t('Credentials')}
-        description={t(
-          'Website logins are private to this workspace and Mac. Every use needs your approval.',
-        )}
+        description={
+          unavailable
+            ? t(
+                'You can review and revoke website logins here. Saving a login requires a trusted device with protected entry.',
+              )
+            : t(
+                'Website logins are private to this workspace and Mac. Every use needs your approval.',
+              )
+        }
       />
       <SettingsGroup
         title={t('Website logins')}
         bare
         actions={
-          <Button
-            size="sm"
-            data-settings-row={t('Add credential')}
-            onClick={() => {
-              setEditing('new')
-              if (!ready) void scope?.sync()
-            }}
-          >
-            <Plus className="size-3.5" />
-            {t('Add credential')}
-          </Button>
+          !unavailable && (
+            <Button
+              size="sm"
+              data-settings-row={t('Add credential')}
+              onClick={() => {
+                setEditing('new')
+                if (!ready) void scope?.sync()
+              }}
+            >
+              <Plus className="size-3.5" />
+              {t('Add credential')}
+            </Button>
+          )
         }
       >
         <SettingsCard className="@container">
@@ -160,7 +169,7 @@ export function CredentialsSection({ teamId, userId }: { teamId: string; userId:
         <SettingsRow
           className="@[0px]:flex-col @[0px]:items-start @md:flex-row @md:items-center [&>div+div]:ml-10 @md:[&>div+div]:ml-0"
           icon={<Monitor className="size-4" />}
-          label={t('Mac Keychain')}
+          label={unavailable ? t('Protected entry unavailable') : t('Mac Keychain')}
           description={deviceHelp(scope?.device.state)}
         >
           {!ready && scope?.device.state !== 'unsupported' && (

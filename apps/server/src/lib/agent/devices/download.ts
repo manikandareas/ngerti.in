@@ -2,11 +2,10 @@ import { config } from '@/config'
 import { AppError } from '@/lib/errors'
 import { resolveDownloads } from '@/lib/file-transfer/service'
 
-import { deviceAccessDeps, isDeviceBridge } from './box-access'
+import { deviceAccessDeps, isDeviceBridge, requireDeviceAccess } from './box-access'
 import { tunnelBus } from './local-runtime/bus'
 import { runtimePresenceStore } from './local-runtime/presence'
 import { DeviceRuntimeSocket } from './local-runtime/socket'
-import { requireShellAccess } from './manage-access'
 
 import type { DeviceAccessDeps } from './box-access'
 import type { DeviceRuntimeSocketDeps } from './local-runtime/socket'
@@ -77,17 +76,17 @@ export async function dispatchLocalDownload(
 
   if (!(await access.role(actorId, scope.teamId.toHexString())))
     return { error: 'device_unavailable' }
-  // It writes a file onto the computer, as a shell would.
-  const device = await requireShellAccess(
+  // Writing requires management. A Bridge has no shell and is owner-only.
+  const device = await requireDeviceAccess(
     actorId,
     scope.teamId.toHexString(),
     deviceId,
-    'exec',
+    'manage',
     access,
   )
 
   // Owner-only Bridge streams advertise files independently of shell execution.
-  if (!device.allowLocalExec && !(isDeviceBridge(device) && actorId === device.userId))
+  if (isDeviceBridge(device) ? actorId !== device.userId : !device.allowLocalExec)
     return { error: 'device_unavailable' }
   const file = await pickFile(options.transfers?.resolve ?? resolveDownloads, scope, request)
 

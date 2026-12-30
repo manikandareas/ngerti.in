@@ -25,7 +25,7 @@ function ignoreAgentSectionMetrics() {
 
 function localRuntimeMenuLabel(phase: string) {
   if (phase === 'running') return t('Stop local runtime')
-  if (phase === 'disconnected') return t('Reconnect this Mac')
+  if (phase === 'disconnected') return t('Reconnect this computer')
 
   return t('Start local runtime')
 }

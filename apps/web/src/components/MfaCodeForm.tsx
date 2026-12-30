@@ -65,6 +65,7 @@ export function MfaCodeForm({
     try {
       await onPasskey()
     } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return
       toast.apiError(t('That passkey didn’t work'), e, {
         fallback: t('Check your internet connection and try again.'),
       })

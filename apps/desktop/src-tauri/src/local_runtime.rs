@@ -14,7 +14,7 @@ use std::{
     process::Stdio,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU64, Ordering},
+        atomic::{AtomicU8, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -24,6 +24,13 @@ use tokio::{
     task::JoinHandle,
 };
 use tokio_util::sync::CancellationToken;
+
+#[cfg(test)]
+mod bridge_probe;
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(windows)]
+pub(crate) mod windows;
 
 const RESUME_PREFERENCE: &str = "resume-on-open.json";
 const MODE_PREFERENCE: &str = "desktop-mode.json";
@@ -100,6 +107,8 @@ pub struct Status {
     pub device_id: Option<String>,
     pub cli_conflict: Option<CliConflict>,
     pub cua_lease_active: bool,
+    pub stop_shortcut: Option<String>,
+    pub stop_pending: bool,
 }
 
 #[derive(Deserialize)]
@@ -120,12 +129,31 @@ pub struct Session {
     pub user_id: String,
 }
 
+// A freshly random capability per child. The renderer never receives this
+// token. Stopping a mode invalidates pending native requests immediately.
+pub(crate) struct ChildChannel {
+    #[cfg(not(target_os = "macos"))]
+    pub owner: crate::native_control::Owner,
+    token: uuid::Uuid,
+    pub stop: CancellationToken,
+    #[cfg(not(target_os = "macos"))]
+    pub bridge: Option<crate::bridge_transfer::Bridge>,
+}
+
 #[derive(Default)]
 pub struct CuaControl {
+    child: std::sync::Mutex<Option<Arc<ChildChannel>>>,
+    pub indonesian: std::sync::atomic::AtomicBool,
+    #[cfg(not(target_os = "macos"))]
+    pub leases: crate::native_control::Interlock,
     input_epoch: AtomicU64,
-    active: AtomicBool,
+    input_state: AtomicU8,
+    shortcut: std::sync::Mutex<Option<String>>,
     // Only held while publishing or signalling the current child, never across await.
+    #[cfg(target_os = "macos")]
     target: std::sync::Mutex<Option<(i32, u64)>>,
+    #[cfg(not(target_os = "macos"))]
+    control: std::sync::Mutex<Option<tokio::sync::mpsc::Sender<()>>>,
 }
 
 #[cfg(target_os = "macos")]
@@ -149,26 +177,57 @@ fn process_identity(pid: i32) -> Option<u64> {
     Some(info.pbi_start_tvsec * 1_000_000 + info.pbi_start_tvusec)
 }
 
-#[cfg(not(target_os = "macos"))]
-fn process_identity(pid: i32) -> Option<u64> {
-    Some(pid as u64)
-}
+const INPUT_IDLE: u8 = 0;
+const INPUT_ACTIVE: u8 = 1;
+const INPUT_STOPPING: u8 = 2;
 
 impl CuaControl {
+    pub(crate) fn channel(&self, token: &HeaderValue) -> Option<Arc<ChildChannel>> {
+        let token = uuid::Uuid::parse_str(token.to_str().ok()?).ok()?;
+        self.child
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .filter(|bound| bound.token == token && !bound.stop.is_cancelled())
+            .cloned()
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn invalidate_input(&self) {
+        self.leases.cancel();
+        self.input_epoch.fetch_add(1, Ordering::AcqRel);
+    }
+
+    pub fn shortcut(&self) -> Option<String> {
+        self.shortcut.lock().ok()?.clone()
+    }
+    pub fn set_shortcut(&self, value: Option<String>) {
+        *self.shortcut.lock().unwrap_or_else(|e| e.into_inner()) = value;
+    }
+    fn input_active(&self) -> bool {
+        self.input_state.load(Ordering::Acquire) != INPUT_IDLE
+    }
+    pub fn pending(&self) -> bool {
+        self.input_state.load(Ordering::Acquire) == INPUT_STOPPING
+    }
+
     pub fn set_active(&self, active: bool) {
-        self.active.store(active, Ordering::Release);
         if active {
+            // Another active notification cannot confirm a pending stop.
+            self.input_state.fetch_max(INPUT_ACTIVE, Ordering::AcqRel);
             self.input_epoch.fetch_add(1, Ordering::AcqRel);
+        } else {
+            self.input_state.store(INPUT_IDLE, Ordering::Release);
         }
     }
 
     // Even a short Computer Use lease invalidates an open native input dialog.
-    #[cfg(target_os = "macos")]
     pub fn input_epoch(&self) -> Option<u64> {
         let epoch = self.input_epoch.load(Ordering::Acquire);
-        (!self.active.load(Ordering::Acquire)).then_some(epoch)
+        (!self.input_active()).then_some(epoch)
     }
 
+    #[cfg(target_os = "macos")]
     fn bind(&self, pid: Option<i32>) {
         let mut target = self.target.lock().unwrap_or_else(|e| e.into_inner());
         *target = pid.and_then(|pid| process_identity(pid).map(|start| (pid, start)));
@@ -176,7 +235,28 @@ impl CuaControl {
     }
 
     pub fn panic_stop(&self) -> bool {
-        self.set_active(false);
+        self.input_epoch.fetch_add(1, Ordering::AcqRel);
+        // Do not leave a stale pending flag if completion raced the hotkey.
+        let _ = self.input_state.compare_exchange(
+            INPUT_ACTIVE,
+            INPUT_STOPPING,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        );
+        #[cfg(not(target_os = "macos"))]
+        self.leases.cancel();
+        self.interrupt()
+    }
+    #[cfg(not(target_os = "macos"))]
+    fn interrupt(&self) -> bool {
+        self.control
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .is_some_and(|tx| tx.try_send(()).is_ok())
+    }
+    #[cfg(target_os = "macos")]
+    fn interrupt(&self) -> bool {
         let target = self.target.lock().unwrap_or_else(|e| e.into_inner());
         let Some((pid, start)) = *target else {
             return false;
@@ -250,9 +330,14 @@ pub struct LocalRuntime {
 impl LocalRuntime {
     pub fn new(bundle: Option<PathBuf>) -> Self {
         let bundle = bundle.filter(|dir| {
-            ["host.mjs", "node", "openab", "manifest.json"]
-                .into_iter()
-                .all(|name| dir.join(name).is_file())
+            [
+                "host.mjs",
+                crate::child_env::NODE,
+                crate::child_env::OPENAB,
+                "manifest.json",
+            ]
+            .into_iter()
+            .all(|name| dir.join(name).is_file())
         });
         Self {
             bundle,
@@ -283,13 +368,14 @@ impl LocalRuntime {
         Ok(home)
     }
 
+    pub fn owns_session(&self, cookie: &HeaderValue) -> bool {
+        self.owner
+            .as_ref()
+            .is_some_and(|(owner, _)| owner.cookie == cookie)
+    }
+
     pub fn needs_restore(&self, cookie: &HeaderValue) -> bool {
-        self.bundle.is_some()
-            && self.run.is_none()
-            && !self
-                .owner
-                .as_ref()
-                .is_some_and(|(owner, _)| owner.cookie == cookie)
+        self.bundle.is_some() && self.run.is_none() && !self.owns_session(cookie)
     }
 
     pub fn restore(&mut self, profile: &Path, session: Session) -> Result<bool> {
@@ -379,10 +465,7 @@ impl LocalRuntime {
         self.run
             .as_ref()
             .is_some_and(|run| !run.stop.is_cancelled())
-            && self
-                .owner
-                .as_ref()
-                .is_some_and(|(owner, _)| owner.cookie == cookie)
+            && self.owns_session(cookie)
     }
 
     #[cfg(target_os = "macos")]
@@ -390,7 +473,7 @@ impl LocalRuntime {
         self.run.is_none()
             && self.preference.mode == DesktopMode::ClientOnly
             && !self.preference.bridge_local_files.unwrap_or(false)
-            && !self.cua.active.load(Ordering::Acquire)
+            && !self.cua.input_active()
             && system_output("/bin/ps", &["-axo", "pid=,ppid=,args="])
                 .await
                 .is_some_and(|list| !website_observer_present(&list))
@@ -401,7 +484,6 @@ impl LocalRuntime {
             && let Some(run) = self.run.take()
         {
             self.phase = Some(run.task.await.unwrap_or(Phase::Failed));
-            self.cua.bind(None);
         }
         let owner = self
             .owner
@@ -416,6 +498,8 @@ impl LocalRuntime {
                 device_id: None,
                 cli_conflict: None,
                 cua_lease_active: false,
+                stop_shortcut: self.cua.shortcut(),
+                stop_pending: false,
             };
         }
         Status {
@@ -424,42 +508,58 @@ impl LocalRuntime {
             bridge_local_files: preference.files_enabled(),
             device_id: owner.and_then(|(session, home)| self.device_cache.get(home, session)),
             cli_conflict: owner.and_then(|_| self.cli_conflict.clone()),
-            cua_lease_active: owner.is_some() && self.cua.active.load(Ordering::Acquire),
+            cua_lease_active: owner.is_some() && self.cua.input_active(),
+            stop_shortcut: self.cua.shortcut(),
+            stop_pending: owner.is_some() && self.cua.pending(),
         }
     }
 
     // The caller can release the lifecycle lock while the child drains its own sessions.
     pub fn begin_stop(&self) -> Option<CancellationToken> {
         let run = self.run.as_ref()?;
-        self.cua.set_active(false);
         run.stop.cancel();
         Some(run.finished.clone())
     }
 
     pub async fn stop(&mut self) {
-        self.cua.set_active(false);
         if let Some(run) = self.run.take() {
             run.stop.cancel();
             self.phase = Some(run.task.await.unwrap_or(Phase::Failed));
         }
     }
 
-    pub async fn stop_by_request(&mut self, cookie: &HeaderValue) -> Result<()> {
-        let Some((_, home)) = self
-            .owner
-            .as_ref()
-            .filter(|(owner, _)| owner.cookie == cookie)
-            .map(|(session, home)| (session.clone(), home.clone()))
-        else {
+    pub async fn stop_by_request(
+        &mut self,
+        cookie: &HeaderValue,
+        disable_files: bool,
+    ) -> Result<()> {
+        if !self.owns_session(cookie) {
             return Ok(());
-        };
-        let removed = fs::remove_file(home.join(RESUME_PREFERENCE));
+        }
         self.preference.mode = DesktopMode::ClientOnly;
-        let _ = write_private(&home.join(MODE_PREFERENCE), &self.preference);
+        if disable_files {
+            self.preference.bridge_local_files = Some(false);
+        }
         self.cli_conflict = None;
         self.stop().await;
         self.phase = Some(Phase::Stopped);
-        match removed {
+        // A private input device must not overwrite the regular profile.
+        if private_credential_device() {
+            return Ok(());
+        }
+        let (_, home) = self.owner.as_ref().context("Missing local runtime owner")?;
+        if !home.try_exists()? && !disable_files {
+            return Ok(());
+        }
+        prepare_home(home.parent().context("Missing local runtime directory")?)?;
+        prepare_home(home)?;
+        if let Err(error) = write_private(&home.join(MODE_PREFERENCE), &self.preference) {
+            // Removing the legacy marker alone would allow a stored Full Local
+            // preference to resume. Record an explicit opt-out if possible.
+            let _ = write_private(&home.join(RESUME_PREFERENCE), &false);
+            return Err(error);
+        }
+        match fs::remove_file(home.join(RESUME_PREFERENCE)) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
             Err(error) => Err(error.into()),
@@ -491,7 +591,6 @@ impl LocalRuntime {
         token: Option<String>,
         certificate: Option<&Path>,
         control_url: Option<&str>,
-        control_token: Option<&str>,
         log: &Log,
     ) -> Result<()> {
         let Some(host_mode) = mode.host_mode() else {
@@ -537,37 +636,20 @@ impl LocalRuntime {
             self.phase = Some(Phase::MemoryPressure);
             return Ok(());
         }
-        let mut command = Command::new(bundle.join("node"));
+        let mut command = crate::child_env::node(&bundle.join(crate::child_env::NODE))?;
+        #[cfg(not(target_os = "macos"))]
+        command.env("NGERTIIN_DESKTOP_CONTROL_PIPE", "1");
+        #[cfg(unix)]
+        command.process_group(0);
         command
             .arg("--max-old-space-size=512")
             .arg(bundle.join("host.mjs"))
             .current_dir(&home)
-            .env_clear()
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
-            .process_group(0)
             .kill_on_drop(true);
-        for key in [
-            "HOME", "USER", "LOGNAME", "SHELL", "LANG", "LC_ALL", "TERM", "TMPDIR",
-        ] {
-            if let Some(value) = std::env::var_os(key) {
-                command.env(key, value);
-            }
-        }
-        let path = std::env::var("PATH").unwrap_or_default();
-        let user_bin = dirs::home_dir()
-            .context("The user home is unavailable.")?
-            .join(".local/bin");
         command
-            .env(
-                "PATH",
-                format!(
-                    "{}:{}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:{path}",
-                    bundle.display(),
-                    user_bin.display()
-                ),
-            )
             .env("NGERTIIN_AGENT_HOME", &home)
             .env("NGERTIIN_LOCAL_RUNTIME_DIR", &bundle)
             .env("NGERTIIN_API_URL", &session.origin)
@@ -580,6 +662,14 @@ impl LocalRuntime {
                     DesktopMode::ClientOnly => "client_only",
                 },
             );
+        let trace = std::env::var_os("NGERTIIN_DESKTOP_STARTUP_TRACE").as_deref()
+            == Some(std::ffi::OsStr::new("1"));
+        if trace {
+            log.event("desktop.host.start", serde_json::json!({}));
+            command
+                .env("NGERTIIN_DESKTOP_STARTUP_TRACE", "1")
+                .stderr(Stdio::piped());
+        }
         let bridge_local_files = self.preference.files_enabled();
         if bridge_local_files {
             command.env("NGERTIIN_BRIDGE_LOCAL_FILES", "1");
@@ -587,7 +677,8 @@ impl LocalRuntime {
         if let Some(path) = certificate {
             command.env("NODE_EXTRA_CA_CERTS", path);
         }
-        let bootstrap = serde_json::to_vec(&serde_json::json!({
+        let control_token = uuid::Uuid::new_v4();
+        let mut bootstrap = serde_json::to_vec(&serde_json::json!({
             "userId": session.user_id,
             "joinToken": token,
             "parentPid": std::process::id(),
@@ -599,17 +690,98 @@ impl LocalRuntime {
         write_private(&home.join(RESUME_PREFERENCE), &true)?;
         let mut child = command.spawn()?;
         let pid = child.id().context("No local runtime process id.")? as i32;
+        #[cfg(windows)]
+        let job = windows::bind(&child)?;
+        if let Some(stderr) = child.stderr.take() {
+            let trace_log = log.clone();
+            tokio::spawn(async move {
+                use tokio::io::AsyncReadExt;
+                let mut bytes = Vec::new();
+                // Never log child output. Only classify a startup failure for
+                // an explicitly requested diagnostic, then drain the pipe.
+                let mut limited = stderr.take(128 * 1024);
+                let _ = limited.read_to_end(&mut bytes).await;
+                if bytes.is_empty() {
+                    trace_log.event("desktop.host.no_stderr", serde_json::json!({}));
+                }
+                let message = String::from_utf8_lossy(&bytes);
+                for (key, event) in [
+                    ("desktop.stage.entry", "entry"),
+                    ("desktop.stage.record", "record"),
+                    ("desktop.stage.parent", "parent"),
+                    ("desktop.stage.control_closed", "control_closed"),
+                    ("desktop.stage.identity", "identity"),
+                    ("desktop.stage.joined", "joined"),
+                    ("ERR_INVALID_FILE_URL", "url"),
+                    ("ENOENT", "path"),
+                    ("EACCES", "permissions"),
+                    ("EPERM", "access"),
+                    ("EBADF", "descriptor"),
+                    ("EINVAL", "argument"),
+                    ("fetch failed", "network"),
+                    ("ERR_", "node"),
+                    ("TypeError", "type"),
+                    ("SyntaxError", "syntax"),
+                    ("MODULE_NOT_FOUND", "module"),
+                    ("Cannot find module", "module"),
+                    ("bad option", "bad_option"),
+                    ("Invalid or unexpected token", "invalid_token"),
+                    ("is not a valid Win32", "bad_program"),
+                    ("ReferenceError", "reference"),
+                    ("certificate", "certificate"),
+                    ("join Ngertiin", "join"),
+                    ("device credential", "registration"),
+                    ("process.stdin", "pipe"),
+                ] {
+                    if message.contains(key) {
+                        trace_log.event(&format!("desktop.host.{event}"), serde_json::json!({}));
+                    }
+                }
+                let _ = tokio::io::copy(&mut limited.into_inner(), &mut tokio::io::sink()).await;
+            });
+        }
         let mut stdin = child
             .stdin
             .take()
             .context("No local runtime bootstrap pipe.")?;
+        bootstrap.push(b'\n');
         if stdin.write_all(&bootstrap).await.is_err() {
             let _ = child.kill().await;
             return Ok(());
         }
+        #[cfg(target_os = "macos")]
         drop(stdin);
+        #[cfg(not(target_os = "macos"))]
+        let control_task = {
+            let (tx, mut rx) = tokio::sync::mpsc::channel::<()>(1);
+            *self.cua.control.lock().unwrap_or_else(|e| e.into_inner()) = Some(tx);
+            tokio::spawn(async move {
+                while rx.recv().await.is_some() {
+                    if stdin.write_all(b"stop-input\n").await.is_err() {
+                        break;
+                    }
+                }
+            })
+        };
         let stop = CancellationToken::new();
         let cua = self.cua.clone();
+        let channel = Arc::new(ChildChannel {
+            token: control_token,
+            #[cfg(not(target_os = "macos"))]
+            owner: crate::native_control::Owner::new(session.clone(), home.clone(), mode),
+            stop: stop.clone(),
+            #[cfg(not(target_os = "macos"))]
+            bridge: bridge_local_files.then(|| {
+                crate::bridge_transfer::Bridge::new(
+                    session.cookie.clone(),
+                    session.user_id.clone(),
+                    stop.clone(),
+                )
+            }),
+        });
+        *cua.child.lock().unwrap_or_else(|e| e.into_inner()) = Some(channel);
+        let stopped = stop.clone().drop_guard();
+        #[cfg(target_os = "macos")]
         cua.bind(Some(pid));
         let task = supervise(child, pid, session, stop.clone(), log.clone());
         let finished = CancellationToken::new();
@@ -619,8 +791,18 @@ impl LocalRuntime {
             finished,
             task: tokio::spawn(async move {
                 let _done = done;
+                let _stopped = stopped;
                 let phase = task.await;
+                cua.child.lock().unwrap_or_else(|e| e.into_inner()).take();
+                #[cfg(windows)]
+                drop(job);
+                #[cfg(target_os = "macos")]
                 cua.bind(None);
+                #[cfg(not(target_os = "macos"))]
+                {
+                    cua.control.lock().unwrap_or_else(|e| e.into_inner()).take();
+                    control_task.abort();
+                }
                 phase
             }),
             stop,
@@ -653,41 +835,44 @@ pub fn read_mode_preference(home: &Path) -> ModePreference {
     ModePreference::default()
 }
 
-/// Detects an active standalone Ngertiin CLI agent/tunnel or matching `deviceId` on this Mac
-/// so Desktop can surface a clear status choice instead of silently superseding it.
-pub async fn detect_cli_conflict(
-    desktop_home: &Path,
-    session: &Session,
-    cli_device_id: Option<&str>,
-) -> CliConflict {
-    let desktop_device_id = device_id(desktop_home, session);
-    let cli_home = std::env::var_os("NGERTIIN_CLI_HOME")
-        .map(PathBuf::from)
-        .or_else(|| dirs::home_dir().map(|home| home.join(".ngertiin")));
-    let cli_saved_device = cli_home.as_deref().and_then(|dir| {
-        device_id(dir, session).or_else(|| {
-            #[derive(Deserialize)]
-            #[serde(rename_all = "camelCase")]
-            struct Identity {
-                device_id: String,
-            }
-            private_json::<Identity>(&dir.join("device-identity.json"))
-                .ok()
-                .map(|id| id.device_id)
-        })
-    });
-    let effective_cli_id = cli_saved_device.or_else(|| cli_device_id.map(ToOwned::to_owned));
-    let same_device_id = desktop_device_id
-        .as_deref()
-        .zip(effective_cli_id.as_deref())
-        .is_some_and(|(desktop_id, cli_id)| desktop_id == cli_id);
-    let cli_running = is_cli_agent_running().await;
-    let detected = same_device_id || (cli_running && effective_cli_id.is_some());
-    CliConflict {
-        detected,
-        cli_device_id: effective_cli_id,
-        cli_running,
+/// A joined CLI receives an opaque server id. An account-based CLI uses its
+/// saved installation identity. Never copy a CLI credential to Desktop.
+pub(crate) fn cli_identity(session: &Session) -> Option<String> {
+    let home = dirs::home_dir();
+    [
+        std::env::var_os("NGERTIIN_AGENT_HOME").map(PathBuf::from),
+        std::env::var_os("NGERTIIN_CLI_HOME").map(PathBuf::from),
+        home.as_ref()
+            .map(|base| base.join(".local/share/ngertiin/agent")),
+        home.as_ref().map(|base| base.join(".ngertiin")),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|path| path.is_absolute())
+    .find_map(|dir| cli_identity_in(&dir, session))
+}
+
+fn cli_identity_in(dir: &Path, session: &Session) -> Option<String> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Identity {
+        device_id: String,
     }
+    if dir.join("device-credential.json").exists() {
+        return device_id(dir, session);
+    }
+    let id = private_json::<Identity>(&dir.join("device-identity.json"))
+        .ok()?
+        .device_id;
+    valid_device_id(&id).then_some(id)
+}
+
+fn valid_device_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 128
+        && id
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c))
 }
 
 // This is an extra refusal on a dedicated, operator-provisioned host.
@@ -762,43 +947,12 @@ fn website_observer_list_is_fail_closed() {
     }
 }
 
-async fn is_cli_agent_running() -> bool {
-    let Some(output) = system_output("/bin/ps", &["-axo", "pid=,ppid=,args="]).await else {
-        return false;
-    };
-    let my_pid = std::process::id() as i32;
-    cli_agent_in_process_list(&output, my_pid)
-}
-
-fn cli_agent_in_process_list(ps_output: &str, desktop_pid: i32) -> bool {
-    ps_output.lines().any(|line| {
-        let mut fields = line.split_whitespace();
-        let Some(pid) = fields.next().and_then(|s| s.parse::<i32>().ok()) else {
-            return false;
-        };
-        let Some(ppid) = fields.next().and_then(|s| s.parse::<i32>().ok()) else {
-            return false;
-        };
-        if pid == desktop_pid || ppid == desktop_pid {
-            return false;
-        }
-        let args = fields.collect::<Vec<_>>().join(" ");
-        (args.contains("ngertiin agent") || args.contains("cli-host.ts"))
-            && !args.contains("NGERTIIN_DESKTOP_RUNTIME")
-    })
-}
-
-fn device_id(home: &Path, session: &Session) -> Option<String> {
+pub(crate) fn device_id(home: &Path, session: &Session) -> Option<String> {
     let saved = private_json::<DeviceCredential>(&home.join("device-credential.json")).ok()?;
     (saved.api_url == session.origin
         && saved.user_id == session.user_id
         && !saved.box_device.unwrap_or(false)
-        && !saved.device_id.is_empty()
-        && saved.device_id.len() <= 128
-        && saved
-            .device_id
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"_-".contains(&c)))
+        && valid_device_id(&saved.device_id))
     .then_some(saved.device_id)
 }
 
@@ -808,6 +962,21 @@ struct Memory {
 }
 
 impl Memory {
+    #[cfg(not(target_os = "macos"))]
+    fn from_available(ram_kib: u64, available: u64, critical: bool) -> Option<Self> {
+        if ram_kib == 0 || available > ram_kib {
+            return None;
+        }
+        let pressure = if critical || available < (ram_kib / 20).clamp(256 * 1024, 1024 * 1024) {
+            4
+        } else if available < ram_kib / 10 {
+            2
+        } else {
+            1
+        };
+        Some(Self { ram_kib, pressure })
+    }
+
     fn stop_reason(&self, rss_kib: u64) -> Option<&'static str> {
         if rss_kib >= (self.ram_kib / 2).min(10 * 1024 * 1024) {
             Some("owned_resident_limit")
@@ -934,6 +1103,16 @@ fn native_memory() -> Option<Memory> {
     })
 }
 
+#[cfg(target_os = "linux")]
+async fn sample_memory() -> Option<Memory> {
+    tokio::task::spawn_blocking(linux::memory).await.ok()?
+}
+#[cfg(windows)]
+async fn sample_memory() -> Option<Memory> {
+    windows::memory()
+}
+
+#[cfg(target_os = "macos")]
 async fn sample_memory() -> Option<Memory> {
     #[cfg(target_os = "macos")]
     if let Some(sample) = native_memory() {
@@ -942,6 +1121,7 @@ async fn sample_memory() -> Option<Memory> {
     command_memory().await
 }
 
+#[cfg(target_os = "macos")]
 async fn command_memory() -> Option<Memory> {
     let output = system_output(
         "/usr/sbin/sysctl",
@@ -986,7 +1166,8 @@ fn process_tree(processes: &[Process], root: Option<i32>, known: &[Process]) -> 
             || prior.get(&p.pid).is_some_and(|&start| {
                 // ps provides second resolution when the native snapshot was unavailable.
                 start == p.started
-                    || ((start % 1_000_000 == 0 || p.started % 1_000_000 == 0)
+                    || (cfg!(target_os = "macos")
+                        && (start % 1_000_000 == 0 || p.started % 1_000_000 == 0)
                         && start / 1_000_000 == p.started / 1_000_000)
             })
         {
@@ -1051,6 +1232,19 @@ fn native_tree(root: Option<i32>, known: &[Process]) -> Option<Vec<Process>> {
     Some(owned)
 }
 
+#[cfg(not(target_os = "macos"))]
+async fn owned_processes(root: Option<i32>, known: &[Process]) -> Option<Vec<Process>> {
+    #[cfg(target_os = "linux")]
+    use linux::tree;
+    #[cfg(windows)]
+    use windows::tree;
+    let known = known.to_vec();
+    tokio::task::spawn_blocking(move || tree(root, &known))
+        .await
+        .ok()?
+}
+
+#[cfg(target_os = "macos")]
 async fn owned_processes(root: Option<i32>, known: &[Process]) -> Option<Vec<Process>> {
     #[cfg(target_os = "macos")]
     if let Some(tree) = native_tree(root, known) {
@@ -1060,6 +1254,7 @@ async fn owned_processes(root: Option<i32>, known: &[Process]) -> Option<Vec<Pro
     (!table.is_empty()).then(|| process_tree(&table, root, known))
 }
 
+#[cfg(target_os = "macos")]
 async fn processes() -> Vec<Process> {
     let Some(output) = system_output("/bin/ps", &["-axo", "pid=,ppid=,pgid=,rss=,lstart="]).await
     else {
@@ -1092,7 +1287,6 @@ async fn processes() -> Vec<Process> {
 /// Covers the installed desktop process and its owned descendants even when
 /// the local runtime is disabled. macOS WebKit XPC services are not descendants;
 /// sustained system pressure also stops the desktop without guessing XPC ownership.
-#[cfg(target_os = "macos")]
 pub fn supervise_desktop_memory(app: tauri::AppHandle, log: Log) {
     use tauri::Manager;
     tauri::async_runtime::spawn(async move {
@@ -1211,9 +1405,10 @@ async fn supervise(
         tokio::select! {
             biased;
             _ = stop.cancelled() => break Phase::Stopped,
-            exited = child.wait() => break match exited.ok().and_then(|status| status.code()) {
-                Some(78) => Phase::Disconnected,
-                _ => Phase::Failed,
+            exited = child.wait() => {
+                let code=exited.ok().and_then(|status| status.code());
+                log.event("desktop.host.exited",serde_json::json!({"code":code}));
+                break if code==Some(78){Phase::Disconnected}else{Phase::Failed};
             },
             _ = pressure.tick() => {
                 let last_rss = (!known.is_empty())
@@ -1240,6 +1435,7 @@ async fn supervise(
             }
         }
     };
+    #[cfg(unix)]
     let snapshot = if matches!(
         outcome,
         Phase::MemoryPressure | Phase::MemoryMeasurementUnavailable
@@ -1250,6 +1446,7 @@ async fn supervise(
             .await
             .unwrap_or_default()
     };
+    #[cfg(unix)]
     if child.id().is_some() {
         // Give upstream's controller a chance to drain OpenAB and its sessions.
         unsafe {
@@ -1257,13 +1454,23 @@ async fn supervise(
         }
         let _ = tokio::time::timeout(Duration::from_secs(3), child.wait()).await;
     }
+    #[cfg(unix)]
     for process in owned_processes(child.id().map(|_| pid), &snapshot)
         .await
         .unwrap_or_default()
     {
         // Entries come from this host group or a verified descendant snapshot.
-        unsafe {
-            libc::kill(process.pid, libc::SIGKILL);
+        #[cfg(target_os = "linux")]
+        linux::signal(&process, libc::SIGKILL);
+        #[cfg(target_os = "macos")]
+        if process_identity(process.pid).is_some_and(|start| {
+            start == process.started
+                || (process.started % 1_000_000 == 0
+                    && start / 1_000_000 == process.started / 1_000_000)
+        }) {
+            unsafe {
+                libc::kill(process.pid, libc::SIGKILL);
+            }
         }
     }
     let _ = child.kill().await;
@@ -1309,6 +1516,22 @@ mod tests {
         );
     }
 
+    #[test]
+    fn stop_request_stays_visible_until_the_lease_is_released() {
+        let control = CuaControl::default();
+        let epoch = control.input_epoch().unwrap();
+        control.set_active(true);
+        assert!(!control.panic_stop()); // No signal target to confirm the stop.
+        assert!(control.pending() && control.input_active());
+        control.set_active(true);
+        assert!(control.pending());
+        control.set_active(false);
+        assert!(!control.pending());
+        assert!(control.input_epoch().unwrap() > epoch);
+        assert!(!control.panic_stop());
+        assert!(!control.pending() && !control.input_active());
+    }
+
     #[cfg(target_os = "macos")]
     #[tokio::test]
     async fn panic_stop_signals_the_bound_child_while_lifecycle_is_locked() {
@@ -1325,7 +1548,8 @@ mod tests {
         control.set_active(true);
         let start = std::time::Instant::now();
         assert!(control.panic_stop());
-        assert!(!control.active.load(Ordering::Acquire));
+        assert!(control.input_active() && control.pending());
+        assert_eq!(control.input_epoch(), None);
         let exit = tokio::time::timeout(Duration::from_secs(1), child.wait())
             .await
             .unwrap()
@@ -1333,7 +1557,31 @@ mod tests {
         eprintln!("panic stop with lifecycle lock held: {:?}", start.elapsed());
         use std::os::unix::process::ExitStatusExt;
         assert_eq!(exit.signal(), Some(libc::SIGUSR1));
+        // Mirror the supervisor unbinding a confirmed child exit.
+        control.bind(None);
+        assert!(!control.input_active() && !control.pending());
         assert!(!control.panic_stop());
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[tokio::test]
+    async fn native_memory_and_process_identity_are_measurable() {
+        let pid = std::process::id() as i32;
+        let sample = memory().await.unwrap();
+        assert!(sample.ram_kib > 0);
+        let owned = owned_processes(Some(pid), &[]).await.unwrap();
+        assert!(
+            owned
+                .iter()
+                .any(|p| p.pid == pid && p.rss > 0 && p.started > 0)
+        );
+        assert!(Memory::from_available(0, 0, false).is_none());
+        assert_eq!(
+            Memory::from_available(1024 * 1024, 0, false)
+                .unwrap()
+                .pressure,
+            4
+        );
     }
 
     #[test]
@@ -1420,7 +1668,17 @@ mod tests {
         );
         let after_parent_exit = [
             process(10, 1, 10, 4_000_099),
-            process(12, 1, 12, 3_000_000), // Second-resolution ps fallback.
+            // Only macOS has a second-resolution ps fallback.
+            process(
+                12,
+                1,
+                12,
+                if cfg!(target_os = "macos") {
+                    3_000_000
+                } else {
+                    3_000_003
+                },
+            ),
             process(14, 1, 14, 4_000_099),
             process(21, 12, 21, 6_000_006),
         ];
@@ -1484,12 +1742,55 @@ mod tests {
         assert!(reopened.status(&other.cookie).await.device_id.is_none());
         assert!(reopened.needs_restore(&owner.cookie));
         assert!(reopened.restore(&profile, owner.clone()).unwrap());
-        reopened.stop_by_request(&other.cookie).await.unwrap();
+        reopened
+            .stop_by_request(&other.cookie, false)
+            .await
+            .unwrap();
         assert!(reopened.restore(&profile, owner.clone()).unwrap());
-        reopened.stop_by_request(&owner.cookie).await.unwrap();
+        reopened
+            .stop_by_request(&owner.cookie, false)
+            .await
+            .unwrap();
         assert!(!reopened.restore(&profile, owner.clone()).unwrap());
         assert!(!reopened.needs_join(&home, &owner, true).unwrap());
         std::fs::remove_dir_all(profile).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_bound_opt_out_only_revokes_the_current_owners_grants() {
+        let profile = std::env::temp_dir().join(format!("ngertiin-stop-{}", uuid::Uuid::new_v4()));
+        prepare_home(&profile).unwrap();
+        let owner = session("owner");
+        let home = LocalRuntime::home(&profile, &owner).unwrap();
+        let mut runtime = LocalRuntime::default();
+        runtime.restore(&profile, owner.clone()).unwrap();
+        let bridge = ModePreference {
+            mode: DesktopMode::DeviceBridge,
+            bridge_local_files: Some(true),
+        };
+        runtime.save_preference(&home, bridge.clone()).unwrap();
+        write_private(&home.join(RESUME_PREFERENCE), &true).unwrap();
+        let other = HeaderValue::from_static("ngertiin_session=other");
+        runtime.stop_by_request(&other, true).await.unwrap();
+        assert_eq!(read_mode_preference(&home), bridge);
+        assert_eq!(runtime.preference(), bridge);
+        runtime.stop_by_request(&owner.cookie, true).await.unwrap();
+        let saved = read_mode_preference(&home);
+        assert_eq!(saved.mode, DesktopMode::ClientOnly);
+        assert_eq!(saved.bridge_local_files, Some(false));
+        assert!(!home.join(RESUME_PREFERENCE).exists());
+        assert!(!runtime.restore(&profile, owner.clone()).unwrap());
+
+        // Even a failed preference write must stop the running mode, report
+        // the failure and leave the independent resume flag disabled.
+        runtime.save_preference(&home, bridge).unwrap();
+        write_private(&home.join(RESUME_PREFERENCE), &true).unwrap();
+        fs::remove_file(home.join(MODE_PREFERENCE)).unwrap();
+        fs::create_dir(home.join(MODE_PREFERENCE)).unwrap();
+        assert!(runtime.stop_by_request(&owner.cookie, false).await.is_err());
+        assert_eq!(runtime.status(&owner.cookie).await.phase, Phase::Stopped);
+        assert!(!private_json::<bool>(&home.join(RESUME_PREFERENCE)).unwrap());
+        fs::remove_dir_all(profile).unwrap();
     }
 
     #[tokio::test]
@@ -1529,7 +1830,7 @@ mod tests {
         assert!(!runtime.needs_join(&home, &other, true).unwrap());
         other.user_id = "other".into();
         assert!(runtime.needs_join(&home, &other, true).is_err());
-        runtime.stop_by_request(&owner.cookie).await.unwrap();
+        runtime.stop_by_request(&owner.cookie, false).await.unwrap();
         assert_eq!(runtime.status(&owner.cookie).await.phase, Phase::Stopped);
         assert!(!runtime.needs_join(&home, &owner, true).unwrap());
         std::fs::remove_dir_all(profile).unwrap();
@@ -1537,6 +1838,15 @@ mod tests {
 
     #[tokio::test]
     async fn stopping_the_owned_host_waits_for_the_process_to_exit() {
+        #[cfg(windows)]
+        let child = Command::new("ping.exe")
+            .args(["-n", "60", "127.0.0.1"])
+            .kill_on_drop(true)
+            .spawn()
+            .unwrap();
+        #[cfg(windows)]
+        let _job = windows::bind(&child).unwrap();
+        #[cfg(unix)]
         let child = Command::new("/bin/sleep")
             .arg("60")
             .process_group(0)
@@ -1550,12 +1860,15 @@ mod tests {
         prepare_home(&home).unwrap();
         let log = Log::new(&home, Vec::new());
         assert!(supervise(child, pid, session("owner"), stop, log).await == Phase::Stopped);
+        #[cfg(unix)]
         assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+        #[cfg(windows)]
+        assert!(windows::tree(Some(pid), &[]).is_none());
         std::fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
-    fn desktop_mode_defaults_to_client_only_and_detects_standalone_cli_processes() {
+    fn desktop_mode_defaults_to_client_only_and_preserves_scoped_cli_identity() {
         let profile = std::env::temp_dir().join(format!("ngertiin-mode-{}", uuid::Uuid::new_v4()));
         prepare_home(&profile).unwrap();
         let owner = session("owner");
@@ -1589,13 +1902,24 @@ mod tests {
         let pref = read_mode_preference(&home);
         assert_eq!(pref.mode, DesktopMode::DeviceBridge);
         assert!(pref.files_enabled());
-        // Standalone CLI agent process is detected; Desktop's own children are ignored.
-        let ps = "100 1 /usr/local/bin/ngertiin agent\n200 50 /app/node host.mjs\n";
-        assert!(cli_agent_in_process_list(ps, 50));
-        assert!(!cli_agent_in_process_list(
-            "200 50 /app/node host.mjs\n",
-            50
-        ));
+        let cli = profile.join("cli");
+        prepare_home(&cli).unwrap();
+        write_private(
+            &cli.join("device-identity.json"),
+            &serde_json::json!({"deviceId":"cli-local"}),
+        )
+        .unwrap();
+        assert_eq!(cli_identity_in(&cli, &owner).as_deref(), Some("cli-local"));
+        write_private(
+            &cli.join("device-credential.json"),
+            &serde_json::json!({
+                "apiUrl":owner.origin, "userId":owner.user_id, "deviceId":"cli-joined"
+            }),
+        )
+        .unwrap();
+        assert_eq!(cli_identity_in(&cli, &owner).as_deref(), Some("cli-joined"));
+        assert_eq!(cli_identity_in(&cli, &session("other")), None);
+        assert_eq!(cli_identity_in(&home, &owner), None);
         std::fs::remove_dir_all(profile).unwrap();
     }
 }

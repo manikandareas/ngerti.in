@@ -24,11 +24,18 @@ test('Pi reports built-in chat models even without a local login', async (t) => 
   assert.equal(await piProxyModels(file), undefined)
   mkdirSync(data, { recursive: true })
   for (const provider of ['anthropic', 'openai']) {
-    const entries = { 'chat:available': { id: 'available', provider }, 'classifier:other': { id: 'other', provider } }
+    const entries = {
+      'chat:available': { id: 'available', provider },
+      'classifier:other': { id: 'other', provider },
+    }
 
     writeFileSync(path.join(data, provider + '.json'), JSON.stringify({ group: entries }))
   }
   assert.deepEqual(await piProxyModels(file), ['openai/available', 'anthropic/available'])
+  assert.deepEqual(await piProxyModels(path.join(dir, 'pi.cmd')), [
+    'openai/available',
+    'anthropic/available',
+  ])
 })
 
 // Real child processes make sure the status command sees the runtime environment,
@@ -227,7 +234,10 @@ test(
     const data = path.join(home, '.local', 'share', 'opencode')
 
     mkdirSync(data, { recursive: true })
-    writeFileSync(path.join(data, 'auth.json'), JSON.stringify({ test: { type: 'api', key: 'fake' } }))
+    writeFileSync(
+      path.join(data, 'auth.json'),
+      JSON.stringify({ test: { type: 'api', key: 'fake' } }),
+    )
     const status = await probeAgentCli('opencode', { PATH: dir, HOME: dir }, home)
 
     assert.ok(status.installed && status.loggedIn)

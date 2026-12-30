@@ -1,6 +1,7 @@
 import type { AgentPersistedMessage } from './api/agent-types'
 import type { LocalAgentSessionInfo, LocalSessionSource } from './api/app-types'
 import type { SshJoinResult } from './api/device-types'
+import type { SocialProvider } from './types/team'
 
 export type OAuthFlow = { provider: string; state: string }
 export type OAuthCallback = OAuthFlow & { code?: string | null; error?: string | null }
@@ -25,6 +26,8 @@ export type DesktopRuntimeStatus = {
   deviceId: string | null
   cliConflict?: DesktopCliConflict | null
   cuaLeaseActive?: boolean
+  stopShortcut?: string | null
+  stopPending?: boolean
 }
 export type DesktopRuntimeCommand =
   | 'status'
@@ -54,6 +57,11 @@ export type WebsiteDevice = {
 }
 
 type WorkspaceDesktopBridge = {
+  platform?: 'darwin' | 'win32' | 'linux'
+  browserSignIn?: (
+    method: 'GET' | 'POST' | 'DELETE',
+    selection?: { provider: SocialProvider } | { mfaToken: string },
+  ) => Promise<Response>
   websiteHeartbeat?: boolean
   websiteCredentials?(
     options: {
@@ -66,9 +74,12 @@ type WorkspaceDesktopBridge = {
     signal: AbortSignal,
   ): Promise<WebsiteDevice>
   appVersion?: string
+  getZoomFactor?: () => number
+  onWindowFullScreenChanged?: (callback: (fullscreen: boolean) => void) => () => void
   saveCloudExport?(teamId: string, exportId: string, signal: AbortSignal): Promise<Response>
   appIcon?(this: void, icon?: string): Promise<string>
   trayScope?(teamId: string | null): Promise<void>
+  requestMicrophone?(indonesian: boolean): Promise<boolean>
   notificationPermission?(this: void, ask: boolean): Promise<NotificationPermission | 'unsupported'>
   showNotification?(
     title: string,
@@ -104,6 +115,14 @@ type WorkspaceDesktopBridge = {
     action: 'status' | 'screen' | 'accessibility' | 'settings-screen' | 'settings-accessibility',
   ): Promise<{ screen: boolean; accessibility: boolean }>
   localRuntime?(this: void, action: DesktopRuntimeCommand): Promise<DesktopRuntimeStatus>
+  controlStatus?(
+    this: void,
+    bindShortcut?: boolean,
+  ): Promise<{
+    shortcut: string | null
+    session: 'windows' | 'wayland' | 'x11'
+    ownerVerification: boolean
+  }>
   panicStopCua?(this: void): Promise<void>
   localSetup?(this: void, action: Record<string, unknown>): Promise<unknown>
   sshJoin?(this: void, id: string, host: string): Promise<SshJoinResult>

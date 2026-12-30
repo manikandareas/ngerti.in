@@ -104,7 +104,7 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
     )
       return 'Invalid scroll distance.'
     if (
-      (args.selector !== undefined || ['select', 'wait'].includes(args.action)) &&
+      (args.selector !== undefined || ['select', 'wait', 'download'].includes(args.action)) &&
       (typeof args.selector !== 'string' || !args.selector || args.selector.length > 512)
     )
       return 'Provide a short CSS selector.'
@@ -117,6 +117,8 @@ const browserTool = (channels: typeof turnChannels, fill?: string): DeviceTool =
       return 'Provide a value.'
     if (args.action === 'press' && !KEYS.test(args.value ?? ''))
       return 'Use a navigation or editing key.'
+    if (args.action === 'download' && (args.url !== undefined || args.script !== undefined))
+      return 'Use the selector of an existing link on this tab.'
     if (args.action === 'act' && stepsProblem(args.steps)) return stepsProblem(args.steps)
     if (
       args.query !== undefined &&

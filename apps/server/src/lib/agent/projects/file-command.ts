@@ -1,3 +1,5 @@
+import { windowsRoot } from './project-path'
+import { nativeCommand } from './native-command'
 import { z } from 'zod'
 import { AppError } from '@/lib/errors'
 import { quoteProjectArgument as quote } from './host'
@@ -8,6 +10,7 @@ export function projectFileCommand(root: string, input: Record<string, unknown>)
 
   if (encoded.length > 94_000)
     throw new AppError(413, 'project_file_too_large', 'This text is too large for an inline edit.')
+  if (windowsRoot(root)) return nativeCommand('file', { path: root, input })
   const args = quote(PROJECT_FILE_PROGRAM) + ' -- ' + quote(encoded)
 
   return (

@@ -24,7 +24,7 @@ export function sanitizeShellEnv(env) {
 
   for (const [key, value] of Object.entries(env ?? {})) {
     if (typeof value !== 'string') continue
-    if (SHELL_REDACTED_ENV_KEYS.has(key)) continue
+    if (SHELL_REDACTED_ENV_KEYS.has(process.platform === 'win32' ? key.toUpperCase() : key)) continue
     cleaned[key] = value
   }
 

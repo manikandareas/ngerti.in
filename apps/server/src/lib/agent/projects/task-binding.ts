@@ -1,4 +1,5 @@
-import { hasAsciiControl } from './path-characters'
+import { hostCommand } from './native-command'
+import { validProjectRoot } from './project-path'
 import { AppError } from '@/lib/errors'
 import { createHash } from 'node:crypto'
 import { posix } from 'node:path'
@@ -205,7 +206,7 @@ export async function prepareProjectTask(
         const home = await runProjectCommand(scope, computer, 'cd -- "$HOME" && pwd -P')
         const root = home.stdout.trimEnd()
 
-        if (home.exitCode || !root.startsWith('/') || hasAsciiControl(root))
+        if (home.exitCode || !validProjectRoot(root))
           throw new AppError(
             409,
             'project_computer_unavailable',
@@ -226,14 +227,18 @@ export async function prepareProjectTask(
         scratchId,
         'scratch',
         workspace.path,
-        'mkdir -p -- ' +
-          quote(posix.dirname(workspace.path)) +
-          ' && [ ! -e ' +
-          quote(workspace.path) +
-          ' ] && [ ! -L ' +
-          quote(workspace.path) +
-          ' ] && mkdir -- ' +
-          quote(workspace.path),
+        hostCommand(
+          workspace.path,
+          'mkdir -p -- ' +
+            quote(posix.dirname(workspace.path)) +
+            ' && [ ! -e ' +
+            quote(workspace.path) +
+            ' ] && [ ! -L ' +
+            quote(workspace.path) +
+            ' ] && mkdir -- ' +
+            quote(workspace.path),
+          'scratch',
+        ),
       )
       const root = await inspectProjectRoot(
         scope,

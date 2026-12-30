@@ -7,6 +7,7 @@ import { toolError } from '@/lib/mcp/protocol'
 import { logError } from '@/lib/observability'
 import { assertConversationSendable } from '@/routes/agent/team-scope'
 
+import { nativeBinding, nativeAction } from './native-control'
 import { defaultDeviceToolDeps } from './device-tool-deps'
 import { deliverReplay } from './replay-transfer'
 import { clearDevicePreview, observeDevice } from './live-preview'
@@ -28,9 +29,12 @@ export function dispatch(
   socket: ReturnType<DeviceToolDeps['connect']>,
   call: Record<string, unknown>,
   deps: DeviceToolDeps,
+  verify?: () => Promise<boolean>,
 ): Promise<{ status: DeviceOutcome; result?: ToolResult; userLocalStop?: boolean }> {
   return new Promise((resolve) => {
     let settled = false
+    let approval: boolean | undefined
+    let checking = false
     const finish = (status: DeviceOutcome, result?: ToolResult, userLocalStop?: boolean) => {
       if (settled) return
       settled = true
@@ -80,6 +84,24 @@ export function dispatch(
 
         return
       }
+      if (message.t === 'verify') {
+        if (!verify || approval !== true || checking) {
+          finish('rejected')
+          return
+        }
+        checking = true
+        void verify()
+          .catch(() => false)
+          .then((accept) => {
+            if (!settled) socket.send(JSON.stringify({ t: 'verified', id: message.id, accept }))
+          })
+        return
+      }
+      if (message.t !== 'elicit' || (verify && approval !== undefined)) {
+        finish('rejected')
+        return
+      }
+      approval = false
       void deps
         .approve(ctx, message)
         .catch((error: unknown) => {
@@ -88,6 +110,7 @@ export function dispatch(
           return false
         })
         .then((accept) => {
+          approval = accept
           if (!settled) socket.send(JSON.stringify({ t: 'elicit-reply', id: message.id, accept }))
         })
     })
@@ -204,6 +227,14 @@ export function createDeviceToolHandler(
 
     if (!ownerUserId) return toolError('This device is not available to you.')
 
+    const computerUse = tool.name === 'local_cua'
+    const native =
+      computerUse && args.native !== undefined ? nativeAction.parse(args.native) : undefined
+    const binding = native && nativeBinding(ctx, deviceId, deps)
+    if (native && (ownerUserId !== ctx.userId || !binding || !(await binding.current())))
+      return toolError(
+        'This native operation requires your active run and an authorized personal desktop with a working stop shortcut.',
+      )
     const browser = tool.name === 'local_browser'
     const ownRun =
       ownerUserId === ctx.userId &&
@@ -211,6 +242,9 @@ export function createDeviceToolHandler(
       ctx.streamId &&
       (ctx.conversationOwnerUserId ?? ctx.userId) === ctx.userId
 
+    const download = browser && args.action === 'download'
+    if (download && !ownRun)
+      return toolError('Downloading requires a private run on your own computer.')
     if (
       browser &&
       (args.replay || args.action === 'replay_start' || args.action === 'replay_stop') &&
@@ -227,7 +261,9 @@ export function createDeviceToolHandler(
         type: 'tool-input-available',
         toolCallId,
         toolName: tool.name,
-        input: args,
+        input: computerUse
+          ? { title: native ? `${native.action} · ${native.app}` : 'Computer Use' }
+          : args,
       })
       .catch(() => {})
     const intent = {
@@ -244,15 +280,24 @@ export function createDeviceToolHandler(
     }
 
     await deps.audit({ ...intent, outcome: 'unknown', finishedAt: null })
-    const socket = deps.connect(ctx, deviceId, ownerUserId, tool.purpose)
+    const socket = deps.connect(
+      ctx,
+      deviceId,
+      ownerUserId,
+      tool.purpose,
+      binding ? 'native-v1' : undefined,
+      download ? true : undefined,
+    )
     const { status, result, userLocalStop } = await dispatch(
       ctx,
       socket,
       {
         ...(await tool.frame(args, ctx)),
+        ...(binding ? { scope: binding.scope } : {}),
         ...(browser && ctx.streamId ? { replayRun: ctx.streamId } : {}),
       },
       deps,
+      binding?.current,
     )
 
     await deps.audit({
@@ -281,7 +326,7 @@ export function createDeviceToolHandler(
       result ??
       toolError(
         userLocalStop
-          ? 'Stopped by user via local Panic Stop on the Mac (user_local_stop). Do not retry Computer Use unless the user explicitly asks again.'
+          ? 'Stopped by user via local Panic Stop (user_local_stop). Do not retry Computer Use unless the user explicitly asks again.'
           : status === 'timeout'
             ? `Timed out waiting for ${tool.label} on the device.`
             : tool.unsupported,
@@ -291,6 +336,7 @@ export function createDeviceToolHandler(
 
     if (
       ownerUserId === ctx.userId &&
+      !native &&
       (tool.name === 'local_cua' || tool.name === 'local_browser')
     ) {
       observeDevice(
@@ -334,11 +380,17 @@ export function createDeviceToolHandler(
           ? {
               type: 'tool-output-error',
               toolCallId,
-              errorText: final.content
-                .map((part) => (part.type === 'text' ? part.text : ''))
-                .join('\n'),
+              errorText: computerUse
+                ? userLocalStop
+                  ? 'Stopped locally by the user.'
+                  : 'Computer Use did not complete.'
+                : final.content.map((part) => (part.type === 'text' ? part.text : '')).join('\n'),
             }
-          : { type: 'tool-output-available', toolCallId, output: framesOutput(final) },
+          : {
+              type: 'tool-output-available',
+              toolCallId,
+              output: computerUse ? { completed: true } : framesOutput(final),
+            },
       )
       .catch(() => {})
 

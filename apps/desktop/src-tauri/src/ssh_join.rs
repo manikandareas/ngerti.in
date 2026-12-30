@@ -162,7 +162,20 @@ async fn output(reader: impl AsyncRead + Unpin) -> io::Result<String> {
 }
 
 pub async fn run(args: Vec<String>, script: String, cancelled: &CancellationToken) -> JoinResult {
+    #[cfg(unix)]
     let mut ssh = Command::new("/usr/bin/ssh");
+    #[cfg(windows)]
+    let mut ssh = {
+        let path = std::env::var_os("SystemRoot")
+            .map(std::path::PathBuf::from)
+            .map(|dir| dir.join("System32/OpenSSH/ssh.exe"));
+        let Some(path) = path.filter(|p| p.is_file()) else {
+            return JoinResult::failed("no-ssh");
+        };
+        let mut ssh = Command::new(path);
+        ssh.creation_flags(0x08000000);
+        ssh
+    };
     ssh.args(args);
     let work = tokio::time::timeout(TIMEOUT, execute(ssh, script));
     tokio::select! {
@@ -234,6 +247,85 @@ async fn execute(mut ssh: Command, script: String) -> JoinResult {
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    #[ignore = "Use tests/native/test-ssh.sh or test-ssh-windows.ts with the disposable target."]
+    async fn openssh_to_disposable_unix() -> anyhow::Result<()> {
+        use std::{env, fs, path::PathBuf};
+        let root = PathBuf::from(env::var("NGERTIIN_TEST_SSH")?);
+        let port = env::var("NGERTIIN_TEST_SSH_PORT")?.parse::<u16>()?;
+        let mut args = ssh_args(&format!("127.0.0.1:{port}")).unwrap();
+        args.splice(
+            0..0,
+            [
+                "-F".to_owned(),
+                root.join("client_config").to_string_lossy().into_owned(),
+            ],
+        );
+        let signal = CancellationToken::new();
+        let result = run(args.clone(), "exit 1\n".into(), &signal).await;
+        assert!(matches!(
+            result,
+            JoinResult::Failed {
+                problem: "host-key",
+                ..
+            }
+        ));
+        let key = fs::read_to_string(root.join("host.pub"))?;
+        fs::write(root.join("known"), format!("[127.0.0.1]:{port} {key}"))?;
+        // Exercise the real bootstrap over SSH, including the selected API
+        // origin. The installer only writes a disposable test agent.
+        let service = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let origin = format!("http://{}", service.local_addr()?);
+        let routes = axum::Router::new().route(
+            "/cli/install",
+            axum::routing::get(|| async {
+                r#"set -eu
+case "$HOME" in */.ngertiin-ssh-*/remote) ;; *) exit 1;; esac
+mkdir -p "$HOME/.local/bin"
+cat > "$HOME/.local/bin/ngertiin" <<'AGENT'
+#!/bin/sh
+set -eu
+test "$1" = agent
+test "${#NGERTIIN_JOIN_TOKEN}" = 47
+mkdir -p "$HOME/.local/share/ngertiin/agent"
+echo '{"deviceId":"test-remote"}' >"$HOME/.local/share/ngertiin/agent/device-credential.json"
+AGENT
+chmod 700 "$HOME/.local/bin/ngertiin"
+"#
+            }),
+        );
+        let server = tokio::spawn(async move { axum::serve(service, routes).await });
+        let script = join_script(token(None), &origin).unwrap();
+        let result = run(args.clone(), script, &signal).await;
+        server.abort();
+        match result {
+            JoinResult::Joined { device_id, .. } => assert_eq!(device_id, "test-remote"),
+            JoinResult::Failed { problem, .. } => {
+                anyhow::bail!("Loopback bootstrap failed: {problem}")
+            }
+        }
+        tokio::join!(
+            async {
+                tokio::time::sleep(Duration::from_millis(450)).await;
+                signal.cancel()
+            },
+            async {
+                let result = run(args, "sleep 2\necho 'Device: too-late'\n".into(), &signal).await;
+                assert!(
+                    signal.is_cancelled()
+                        && matches!(
+                            result,
+                            JoinResult::Failed {
+                                problem: "failed",
+                                ..
+                            }
+                        )
+                );
+            },
+        );
+        Ok(())
+    }
+
     fn token(api_url: Option<&str>) -> JoinToken {
         JoinToken {
             token: format!("nbj_{}", "A".repeat(43)),
@@ -298,7 +390,17 @@ mod tests {
 
     #[tokio::test]
     async fn reads_device_id_from_ssh_stdout_and_caps_output() {
+        #[cfg(windows)]
+        let mut fixture = Command::new("powershell.exe");
+        #[cfg(windows)]
+        fixture.args([
+            "-NoProfile",
+            "-Command",
+            "if ([Console]::ReadLine() -eq 'one-time') { 'Device: device-1' }",
+        ]);
+        #[cfg(unix)]
         let mut fixture = Command::new("/bin/sh");
+        #[cfg(unix)]
         fixture.args([
             "-c",
             "read -r input; [ \"$input\" = one-time ] && printf 'Device: device-1\\n'",

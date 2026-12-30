@@ -32,14 +32,26 @@ function workspaceTarget(request: Request) {
   const path = url.pathname.slice(prefix.length)
   const isFileBytes = method === 'GET' && path.startsWith(`${fileBytesPrefix}/`)
 
-  if ((!acceptClient && !isFileBytes) || (site && site !== 'same-origin'))
+  // The system-browser exchange has its own client. Browser requests stay
+  // outside the native redemption route even when they send a client header.
+  // The upstream always verifies the handle, PKCE verifier and one-use code.
+  const nativeReturn =
+    method === 'POST' &&
+    path === '/auth/native/session/redeem' &&
+    request.headers.get('x-ngertiin-client') === 'desktop-login' &&
+    request.headers.get(contentType) === 'application/json' &&
+    !site &&
+    !request.headers.has('origin') &&
+    !request.headers.has('referer')
+
+  if ((!acceptClient && !nativeReturn && !isFileBytes) || (site && site !== 'same-origin'))
     return { status: 403 as const }
   const target = isFileBytes ? path.slice(fileBytesPrefix.length) : path
 
   if (isFileBytes && !downloadGroup.test(target)) return { status: 404 as const }
   const exportTeam = method === 'POST' && teamZipExport.test(target)
 
-  return { url, method, target, isFileBytes, exportTeam }
+  return { url, method, target, isFileBytes, exportTeam, nativeReturn }
 }
 
 type WorkspaceTarget = Extract<ReturnType<typeof workspaceTarget>, { target: string }>
@@ -138,7 +150,7 @@ export function workspaceClient(dispatch: (request: Request) => Response | Promi
 
     if (route.status) return c.body(null, route.status)
     const { url, method, target, isFileBytes } = route
-    const startsSession = method === 'POST' && signInRoutes.has(target)
+    const startsSession = route.nativeReturn || (method === 'POST' && signInRoutes.has(target))
     // Only this renderer route reads the browser cookie. The rest of the
     // upstream API keeps its existing bearer-token authentication.
     const options = {

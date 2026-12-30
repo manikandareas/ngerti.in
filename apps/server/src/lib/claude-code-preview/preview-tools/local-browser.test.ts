@@ -679,3 +679,39 @@ describe('local_cua panic stop', () => {
     expect(audits[1]).toEqual({ outcome: 'rejected', reason: 'user_local_stop' })
   })
 })
+
+test('a download only dispatches a selected link on the active private run of the device owner', async () => {
+  const selected = { action: 'download', tab: 3, selector: 'a.report' }
+  const fake = device({ content: [{ type: 'text', text: 'saved' }] })
+  const calls: (true | undefined)[] = []
+  const request = (user: PreviewToolContext, owner: string) =>
+    createLocalBrowserHandler(
+      user,
+      deps({
+        owner: async () => owner,
+        connect(...args) {
+          calls.push(args[5])
+          return fake.connect(...args)
+        },
+      }),
+      async () => [],
+    )
+  const active = { ...ctx, streamId: 'run-1' }
+  for (const run of [
+    request(ctx, ctx.userId),
+    request(active, 'other'),
+    request({ ...active, sharedChannel: true }, ctx.userId),
+  ])
+    expect((await run(selected)).isError).toBe(true)
+  const run = request(active, ctx.userId)
+  expect((await run({ action: 'download', tab: 3 })).isError).toBe(true)
+  expect((await run({ ...selected, url: 'https://example.test' })).isError).toBe(true)
+  expect(calls).toHaveLength(0)
+  expect((await run(selected)).isError).toBeFalsy()
+  expect(calls).toEqual([true])
+  expect(fake.opened[0]?.sent[0]).toMatchObject({
+    ...selected,
+    team: ctx.teamId,
+    session: ctx.sessionId,
+  })
+})

@@ -103,6 +103,7 @@ test("installation copy verification covers both native bytes and executable per
       "Contents/MacOS/ngertiin-desktop",
     );
     await writeFile(installedBinary, "native-new");
+    if (process.platform === "win32") return;
     await chmod(installedBinary, 0o644);
     await expect(verifyPackagedAppCopy(source, destination)).rejects.toThrow(
       "Contents/MacOS/ngertiin-desktop",

@@ -3,8 +3,14 @@
  * node:test can exercise `comboParts` directly.
  */
 
-export const isMac = typeof navigator !== 'undefined' && navigator.userAgent.includes('Macintosh')
-export const isWindows = typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows')
+const nativePlatform = (globalThis as { ngertiinDesktop?: { platform?: string } }).ngertiinDesktop
+  ?.platform
+export const isMac = nativePlatform
+  ? nativePlatform === 'darwin'
+  : typeof navigator !== 'undefined' && navigator.userAgent.includes('Macintosh')
+export const isWindows = nativePlatform
+  ? nativePlatform === 'win32'
+  : typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows')
 
 const MAC_PARTS: Record<string, string> = {
   mod: '⌘',

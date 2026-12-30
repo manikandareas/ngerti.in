@@ -393,9 +393,9 @@ fn mode_submenu(
         }
     };
     let title = match mode {
-        DesktopMode::ClientOnly => "This Mac: Thin Client",
-        DesktopMode::DeviceBridge => "This Mac: Device Bridge",
-        DesktopMode::FullLocalRuntime => "This Mac: Full Local Runtime",
+        DesktopMode::ClientOnly => "This computer: Thin Client",
+        DesktopMode::DeviceBridge => "This computer: Device Bridge",
+        DesktopMode::FullLocalRuntime => "This computer: Full Local Runtime",
     };
     let client_only = MenuItemBuilder::with_id(
         "tray-mode:client_only",
@@ -457,9 +457,22 @@ fn menu(
         .build()?;
     let mut builder = MenuBuilder::new(app).item(&heading);
     if meta.cua_active {
-        let stop_label = match meta.cua_title.as_deref().filter(|s| !s.is_empty()) {
-            Some(title) => format!("⚠ Remote agent controlling this Mac ({title}) — Stop (⌘⇧.)"),
-            None => "⚠ Remote agent controlling this Mac — Stop (⌘⇧.)".into(),
+        let host = app.state::<crate::host::Host>();
+        let indonesian = host
+            .gateway
+            .cua
+            .indonesian
+            .load(std::sync::atomic::Ordering::Acquire);
+        let detail = crate::cua_guard::label(
+            meta.cua_title.as_deref(),
+            host.gateway.cua.shortcut().as_deref(),
+            host.gateway.cua.pending(),
+            indonesian,
+        );
+        let stop_label = if indonesian {
+            format!("Hentikan · {detail}")
+        } else {
+            format!("Stop now · {detail}")
         };
         let stop_item = MenuItemBuilder::with_id("tray-cua-panic-stop", stop_label).build(app)?;
         builder = builder.separator().item(&stop_item);
@@ -545,7 +558,7 @@ fn publish(
                 None
             });
             let _ = tray.set_tooltip(Some(if meta.cua_active {
-                "Remote agent controlling this Mac — Press ⌘⇧. to stop".into()
+                "Remote control · Stop from the Ngertiin menu".into()
             } else {
                 match activity.as_ref() {
                     Some(activity) => format!("Ngertiin · {}", summary(activity)),
@@ -582,7 +595,6 @@ fn publish(
     });
 }
 
-#[cfg(target_os = "macos")]
 pub(crate) fn observe_scope(app: &AppHandle) -> Option<watch::Receiver<Option<Scope>>> {
     app.try_state::<TrayScope>()
         .map(|value| value.0.subscribe())
@@ -598,6 +610,18 @@ pub(crate) fn set_scope(app: &AppHandle, scope: Option<Scope>) {
             true
         })
     {
+        #[cfg(not(target_os = "macos"))]
+        if let Some(host) = app.try_state::<Host>() {
+            host.gateway.cua.invalidate_input();
+        }
+        #[cfg(not(target_os = "macos"))]
+        if scope.is_none() {
+            set_mode(app, DesktopMode::ClientOnly);
+            crate::emergency_shortcut::clear(app);
+        }
+        crate::notifications::clear(app);
+        #[cfg(target_os = "linux")]
+        crate::linux_microphone::clear(app);
         publish(
             app,
             scope.clone(),
@@ -624,6 +648,8 @@ pub(crate) fn set_mode(app: &AppHandle, mode: DesktopMode) {
     {
         guard.mode = mode;
         drop(guard);
+        #[cfg(not(target_os = "macos"))]
+        crate::emergency_shortcut::mode(app, mode);
         refresh(app);
     }
 }
@@ -643,7 +669,7 @@ pub(crate) fn install(app: &tauri::App) -> Result<()> {
     let (scope, mut receiver) = watch::channel(None::<Scope>);
     app.manage(TrayScope(scope, AtomicU8::new(OFFLINE)));
     app.manage(TrayMeta(Mutex::new(TrayDesktopMeta::default())));
-    TrayIconBuilder::with_id("workspace")
+    let tray = TrayIconBuilder::with_id("workspace")
         .icon(Image::from_bytes(include_bytes!(
             "../../dist/tray-offline.png"
         ))?)
@@ -651,7 +677,24 @@ pub(crate) fn install(app: &tauri::App) -> Result<()> {
         .tooltip("Ngertiin · agents can work while the window is closed")
         .menu(&menu(app.handle(), "Open Ngertiin to connect", None, None)?)
         .show_menu_on_left_click(true)
-        .build(app)?;
+        .build(app);
+    #[cfg(target_os = "macos")]
+    tray?;
+    #[cfg(not(target_os = "macos"))]
+    {
+        let available = tray.is_ok();
+        app.manage(TrayAvailable(AtomicBool::new(available && cfg!(windows))));
+        if !available {
+            app.state::<Host>()
+                .session
+                .log
+                .event("desktop.tray.unavailable", json!({}));
+        }
+        #[cfg(target_os = "linux")]
+        if available {
+            watch_tray_host(app.handle().clone())
+        }
+    }
     let handle = app.handle().clone();
     let shutdown = app.state::<Host>().gateway.shutdown.clone();
     // Typing-dots animation while agents work; idle ticks only read an atomic.
@@ -863,6 +906,55 @@ pub(crate) fn action(app: &AppHandle, id: &str) {
             "window.dispatchEvent(new CustomEvent('ngertiin:tray-action', {{detail: {action}}}))"
         ));
     }
+}
+
+#[cfg(not(target_os = "macos"))]
+struct TrayAvailable(AtomicBool);
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn can_reopen(app: &AppHandle) -> bool {
+    app.try_state::<TrayAvailable>()
+        .is_some_and(|status| status.0.load(Ordering::Acquire))
+}
+
+#[cfg(target_os = "linux")]
+fn watch_tray_host(app: AppHandle) {
+    async fn registered() -> zbus::Result<bool> {
+        let connection = zbus::Connection::session().await?;
+        let watcher = zbus::Proxy::new(
+            &connection,
+            "org.kde.StatusNotifierWatcher",
+            "/StatusNotifierWatcher",
+            "org.kde.StatusNotifierWatcher",
+        )
+        .await?;
+        watcher.get_property("IsStatusNotifierHostRegistered").await
+    }
+    let shutdown = app.state::<Host>().gateway.shutdown.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            let active = matches!(
+                tokio::time::timeout(Duration::from_secs(2), registered()).await,
+                Ok(Ok(true))
+            );
+            let previous = app
+                .state::<TrayAvailable>()
+                .0
+                .swap(active, Ordering::AcqRel);
+            if previous
+                && !active
+                && let Some(window) = app.get_webview_window("main")
+                && window.is_visible().ok() == Some(false)
+            {
+                let _ = window.show();
+                let _ = window.minimize();
+            }
+            tokio::select! {
+                _=shutdown.cancelled()=>break,
+                _=tokio::time::sleep(Duration::from_secs(15))=>{}
+            }
+        }
+    });
 }
 
 #[cfg(test)]

@@ -1,3 +1,5 @@
+import { validProjectRoot, projectParent } from './project-path'
+import { hostCommand, nativeCommand } from './native-command'
 import { byCodeUnit } from '../sort-order'
 import { hasAsciiControl } from './path-characters'
 import { posix } from 'node:path'
@@ -24,11 +26,16 @@ export async function browseProjectFolders(
   const computer = await resolveProjectComputer(scope, input.deviceId)
   const target = input.path ? quoteProjectArgument(input.path) : '"$HOME"'
   const command = `cd -- ${target} || exit 1; pwd -P && printf '\\0' || exit 1; count=0; for item in ./*; do [ -d "$item" ] || continue; printf '%s\\0' "\${item#./}"; count=$((count+1)); [ "$count" -lt 200 ] || break; done`
-  const result = await runProjectCommand(scope, computer, command)
+  const result = await runProjectCommand(
+    scope,
+    computer,
+    command,
+    nativeCommand('browse', { path: input.path }),
+  )
   const [root, ...names] = result.stdout.split('\0')
   const path = root?.replace(/\n$/, '')
 
-  if (result.exitCode !== 0 || !path?.startsWith('/') || hasAsciiControl(path))
+  if (result.exitCode !== 0 || !validProjectRoot(path))
     throw new AppError(
       409,
       'project_folder_missing',
@@ -37,7 +44,7 @@ export async function browseProjectFolders(
 
   return {
     path,
-    parent: posix.dirname(path),
+    parent: projectParent(path),
     folders: names
       .filter((name) => name && !name.includes('/') && !hasAsciiControl(name))
       .sort(byCodeUnit)
@@ -51,21 +58,33 @@ export async function provisionProject(
 ) {
   const name = posix.basename(input.rootPath)
 
-  if (!name || name === '.' || name === '..' || input.rootPath === '/')
+  if (
+    !name ||
+    name === '.' ||
+    name === '..' ||
+    input.rootPath === '/' ||
+    /^[A-Za-z]:\/$/.test(input.rootPath)
+  )
     throw new AppError(
       400,
       'project_folder_invalid',
       'Choose a new folder inside an existing folder.',
     )
-  const parent = await inspectProjectRoot(scope, input.deviceId, posix.dirname(input.rootPath))
+  const parent = await inspectProjectRoot(scope, input.deviceId, projectParent(input.rootPath))
   const path = posix.join(parent.rootPath, name)
   const target = quoteProjectArgument(path)
   const absent = `[ ! -e ${target} ] && [ ! -L ${target} ] || exit 17`
   const initGit = input.mode === 'create' && input.initGit ? ` && git -C ${target} init -q` : ''
-  const command =
+  const posixCommand =
     input.mode === 'create'
       ? `${absent}; mkdir -- ${target}${initGit}`
       : `${absent}; GIT_TERMINAL_PROMPT=0 git -c protocol.ext.allow=never clone --progress --no-local -- ${quoteProjectArgument(input.source)} ${target}`
+  const command = hostCommand(
+    path,
+    posixCommand,
+    'provision',
+    input.mode === 'create' ? { initGit: input.initGit } : { source: input.source },
+  )
   const fingerprint = JSON.stringify([
     path,
     input.mode === 'create' ? Boolean(input.initGit) : input.source,

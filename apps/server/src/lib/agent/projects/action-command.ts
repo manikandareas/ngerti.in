@@ -1,3 +1,4 @@
+import { hostCommand } from './native-command'
 import { createHash } from 'node:crypto'
 import { AppError } from '@/lib/errors'
 import { quoteProjectArgument as quote } from './host'
@@ -12,7 +13,12 @@ export const actionOperationId = (identity: string, action: ProjectAction, attem
     .digest('hex')
 
 export const shellCommand = (path: string, command: string) =>
-  'cd -- ' + quote(path) + ' || exit 1; sh -c ' + quote(command) + ' 2>&1'
+  hostCommand(
+    path,
+    'cd -- ' + quote(path) + ' || exit 1; sh -c ' + quote(command) + ' 2>&1',
+    'action',
+    { command },
+  )
 
 export async function runSetupActions(
   scope: ProjectScope,

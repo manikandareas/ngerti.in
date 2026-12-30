@@ -256,6 +256,7 @@ export function LoginView({
                   mfaToken={mfaToken}
                   onLogin={onLogin}
                   onBack={() => {
+                    void api.authCancel()
                     setMfaToken(null)
                     setCode('')
                     setStep('start')

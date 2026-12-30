@@ -44,7 +44,9 @@ export async function runtimeTerminalTarget(
   const local = runtime.kind === 'local' ? parseLocalRuntimeId(runtime.id) : undefined
 
   // A terminal on a computer is a shell there, not just a way to use its agent.
-  if (local) await requireShellAccess(userId, teamId, local.deviceId, 'terminal')
+  const computer = local
+    ? await requireShellAccess(userId, teamId, local.deviceId, 'terminal')
+    : null
   const endpoint =
     runtime.kind === 'local'
       ? await resolveLocalRuntimeEndpoint(teamId, runtime.id, userId, 'control')
@@ -116,6 +118,7 @@ export async function runtimeTerminalTarget(
     attach: options.attach,
     after: options.after,
     shell: options.shell ?? 'sh',
+    platform: computer?.platform,
     actionId: options.actionId,
     endpoint,
     runtimeId: runtime.id,

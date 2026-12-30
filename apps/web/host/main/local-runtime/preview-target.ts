@@ -117,7 +117,7 @@ export abstract class PreviewTarget {
     this.dimensions = { width, height, mobile, dark }
     this.lastImage = undefined
   }
-  protected async inspect<T>(expression: string): Promise<T> {
+  protected async inspect<T>(expression: string, awaitPromise = false): Promise<T> {
     let context = this.context
 
     if (context === undefined) {
@@ -140,7 +140,13 @@ export abstract class PreviewTarget {
       const { result, exceptionDetails } = await this.send<{
         result: { value: T }
         exceptionDetails?: unknown
-      }>('Runtime.evaluate', { expression, contextId: context, returnByValue: true, timeout: 1200 })
+      }>('Runtime.evaluate', {
+        expression,
+        contextId: context,
+        returnByValue: true,
+        awaitPromise,
+        timeout: awaitPromise ? 25000 : 1200,
+      })
 
       if (exceptionDetails) throw new Error('Unable to inspect this page.')
 

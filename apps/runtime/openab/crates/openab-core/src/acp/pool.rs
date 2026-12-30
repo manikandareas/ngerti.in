@@ -857,6 +857,57 @@ impl SessionPool {
         Some(sid)
     }
 
+    /// Windows keeps the current directory of each process open. Before
+    /// removing an archived worktree, retire only the idle adapter which
+    /// owns that exact checkout. Keep its native session for session/load.
+    pub async fn release_checkout(&self, thread_id: &str, path: &str) -> Result<(), &'static str> {
+        let mut state = self.state.write().await;
+        let gate = get_or_insert_gate(&mut state.creating, thread_id);
+        let _guard = gate.try_lock().map_err(|_| "Session is opening")?;
+        let Some(handle) = state.active.get(thread_id) else {
+            return Ok(());
+        };
+        if !Path::new(path).is_absolute()
+            || state.session_workdirs.get(thread_id).map(Path::new) != Some(Path::new(path))
+        {
+            return Err("Checkout binding changed");
+        }
+        let activity = state.activity.get(thread_id).map(Arc::as_ref);
+        if Arc::strong_count(handle) != 1 {
+            return Err("Session is still referenced");
+        }
+        if candidate_in_flight(activity) {
+            return Err("Prompt is still active");
+        }
+        if candidate_relaying(
+            activity,
+            std::time::Duration::from_secs(AGENT_RELAY_GRACE_SECS),
+        ) {
+            return Err("Session has a recent agent relay");
+        }
+        if activity.is_some_and(|a| {
+            a.agent_permission_wait_age().is_some() || a.prompt_permission_wait_age().is_some()
+        }) {
+            return Err("Session awaits a decision");
+        }
+        let sid = {
+            let conn = handle.try_lock().map_err(|_| "Session is busy")?;
+            if !conn.supports_load_session {
+                return Err("Adapter cannot restore the session");
+            }
+            conn.acp_session_id.clone().ok_or("Missing session")?
+        };
+        let connection = state.active.remove(thread_id);
+        state.admission_permits.remove(thread_id);
+        suspend_entry(&mut state, thread_id, &sid);
+        self.save_mapping(&state.persisted);
+        drop(state);
+        // Adapter shutdown may wait on Windows. Keep the create gate, not
+        // the pool lock, through child teardown and release of the directory.
+        drop(connection);
+        Ok(())
+    }
+
     /// Drops a thread's connection but keeps its session id, so the next `get_or_create`
     /// restores the session with `session/load`, or starts a new one where that is gone too.
     /// For an agent that no longer holds the session its process still runs.

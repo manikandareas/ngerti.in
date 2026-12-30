@@ -7,6 +7,23 @@ import { basename, dirname, join, resolve } from 'node:path'
 import { LocalDownloadStream } from './download-stream.ts'
 import { LocalUploadStream } from './upload-stream.ts'
 
+export type FilePolicy = {
+  authorize(
+    path: string,
+    operation: 'Upload' | 'Save',
+    overwrite: boolean,
+    signal: AbortSignal,
+    size?: number,
+  ): Promise<{
+    path: string
+    replace: boolean
+    validate: () => Promise<void>
+    read: () => Promise<Buffer>
+    size?: number
+    save?: (body: ReadableStream<Uint8Array>) => Promise<void>
+  }>
+}
+
 type Action = 'Upload' | 'Save' | 'Replace'
 type Confirm = (
   action: Action,
@@ -128,8 +145,75 @@ export class BridgeFiles {
   }
 }
 
-export function bridgeFileConnectors(bundle: string) {
-  const files = new BridgeFiles(macConfirm(bundle))
+type Control = { controlUrl?: string; controlToken?: string }
+
+// Only the private stdin bootstrap knows this credential. Do not put the
+// transfer payload in the renderer or send it to the workspace gateway.
+export function nativeFiles(control: Control): FilePolicy {
+  const url = new URL('/_desktop/bridge-files', control.controlUrl)
+  const token = control.controlToken
+  if (!token || url.protocol !== 'http:' || url.hostname !== '127.0.0.1') denied()
+  return {
+    async authorize(path, operation, overwrite, signal, size) {
+      const headers = { 'x-ngertiin-child': token }
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: JSON.stringify({ path, operation, overwrite, size }),
+        redirect: 'error',
+        signal,
+      })
+      if (res.status === 409) throw Object.assign(new Error('File exists'), { code: 'EEXIST' })
+      if (!res.ok) denied()
+      const grant = (await res.json()) as { id: string; size: number; replace: boolean }
+      if (
+        !grant.id ||
+        !Number.isSafeInteger(grant.size) ||
+        grant.size < 1 ||
+        grant.size > 100 * 1024 * 1024 ||
+        (operation === 'Save' && grant.size !== size)
+      )
+        denied()
+      const access = { ...headers, 'x-ngertiin-transfer': grant.id }
+      return {
+        path,
+        size: grant.size,
+        replace: grant.replace,
+        validate: async () => {
+          signal.throwIfAborted()
+        },
+        read: async () => {
+          if (operation !== 'Upload') denied()
+          const response = await fetch(url, { headers: access, redirect: 'error', signal })
+          if (!response.ok) denied()
+          const bytes = Buffer.from(await response.arrayBuffer())
+          if (bytes.length !== grant.size) denied()
+          return bytes
+        },
+        save: async (body) => {
+          if (operation !== 'Save') denied()
+          const options: RequestInit & { duplex: 'half' } = {
+            method: 'PUT',
+            headers: access,
+            redirect: 'error',
+            body: body as RequestInit['body'],
+            duplex: 'half',
+            signal,
+          }
+          if (!(await fetch(url, options)).ok) denied()
+        },
+      }
+    },
+  }
+}
+
+export function bridgeFilePolicy(bundle: string, control?: Control | null): FilePolicy | undefined {
+  if (process.platform === 'darwin') return new BridgeFiles(macConfirm(bundle))
+  if (control?.controlToken && control.controlUrl) return nativeFiles(control)
+  return undefined
+}
+
+export function bridgeFileConnectors(files: FilePolicy) {
   return {
     connectUpload: () => new LocalUploadStream(undefined, files),
     connectDownload: () => new LocalDownloadStream(undefined, files),

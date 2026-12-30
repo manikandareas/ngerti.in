@@ -1,3 +1,4 @@
+import { lstatSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import {
@@ -56,6 +57,11 @@ function appClis(provider: LocalAgentProvider, home: string, env: NodeJS.Process
       apps.map((dir) => path.join(dir, inside)),
     )
   }
+  if (process.platform === 'win32' && provider === 'muse-code') {
+    const local = envValue(env, 'LOCALAPPDATA') ?? path.join(home, 'AppData', 'Local')
+
+    return [path.join(local, 'Programs', 'muse', 'muse.cmd')]
+  }
   if (provider !== 'opencode') return []
   if (process.platform === 'win32') {
     const localAppData = envValue(env, 'LOCALAPPDATA') ?? path.join(home, 'AppData', 'Local')
@@ -66,23 +72,54 @@ function appClis(provider: LocalAgentProvider, home: string, env: NodeJS.Process
   return ['/opt/OpenCode/resources/opencode-cli']
 }
 
-/**
- * npm installs Claude Code on Windows as a `claude.cmd` shim around its `bin\claude.exe`. The
- * Agent SDK spawns its CLI without a shell, and Node refuses to spawn a .cmd that way (EINVAL),
- * so the adapter gets the executable the shim runs.
- */
+// Node cannot spawn .cmd files directly. Follow only the known package
+// layouts, never commands or paths extracted from a script.
 export function npmShimTarget(file: string): string {
-  if (path.basename(file).toLowerCase() !== 'claude.cmd') return file
-  const target = path.join(
-    path.dirname(file),
-    'node_modules',
-    '@anthropic-ai',
-    'claude-code',
-    'bin',
-    'claude.exe',
-  )
+  const modules = path.join(path.dirname(file), 'node_modules')
+  const name = path.basename(file).toLowerCase()
 
-  return executable(target) ? target : file
+  if (name === 'codex.cmd') {
+    const root = path.join(modules, '@openai', 'codex')
+    const leaf = path.join('@openai', 'codex-win32-x64')
+    const packages = [path.join(root, 'node_modules', leaf), path.join(modules, leaf), root]
+
+    for (const dir of packages)
+      for (const bin of ['bin', 'codex']) {
+        const target = path.join(dir, 'vendor', 'x86_64-pc-windows-msvc', bin, 'codex.exe')
+
+        if (executable(target)) return target
+      }
+  }
+  if (name === 'claude.cmd' || name === 'opencode.cmd') {
+    const target =
+      name === 'claude.cmd'
+        ? path.join(modules, '@anthropic-ai', 'claude-code', 'bin', 'claude.exe')
+        : path.join(modules, 'opencode-ai', 'bin', 'opencode.exe')
+
+    if (executable(target)) return target
+  }
+
+  return file
+}
+
+/** Use the version selected by Muse's Windows installer. A partial install
+ * must not open a sign-in or trigger a download during discovery. */
+function installedMuse(launcher: string): string | null {
+  const dir = path.dirname(launcher)
+  const active = path.join(dir, '.muse-version')
+
+  try {
+    const info = lstatSync(active)
+    if (!info.isFile() || info.size > 128) return null
+    const version = readFileSync(active, 'utf8').trim()
+
+    if (!/^\d+\.\d+\.\d+-R\d+(?:\.\d+)?$/u.test(version)) return null
+    const target = path.join(dir, `muse-bin-${version}.exe`)
+
+    return lstatSync(target).isFile() && executable(target) ? target : null
+  } catch {
+    return null
+  }
 }
 
 /** The last CLI found inside a Microsoft Store app, which only an async lookup can find. */
@@ -108,8 +145,17 @@ export function findAgentCli(provider: LocalAgentProvider, env: NodeJS.ProcessEn
   for (const file of [
     ...dirs.flatMap((dir) => names.map((name) => path.join(dir, name))),
     ...appClis(provider, home, env),
-  ])
-    if (executable(file)) return npmShimTarget(file)
+  ]) {
+    if (!executable(file)) continue
+    if (provider === 'muse-code' && path.basename(file).toLowerCase() === 'muse.cmd') {
+      const target = installedMuse(file)
+
+      if (target) return target
+      continue
+    }
+
+    return npmShimTarget(file)
+  }
   if (provider === 'claude-code') {
     const [desktop] = claudeDesktopClis(env)
 

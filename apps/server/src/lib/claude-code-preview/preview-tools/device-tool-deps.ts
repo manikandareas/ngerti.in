@@ -7,6 +7,7 @@ import { DeviceRuntimeSocket } from '@/lib/agent/devices/local-runtime/socket'
 import { requireShellAccess } from '@/lib/agent/devices/manage-access'
 import { getAgentDevice, isActiveTeamMember } from '@/lib/agent/devices/store'
 import { publishPreviewFrame } from '../run-frame-bridge'
+import { verifyControl } from './native-control'
 import { approveAppForComputerUse } from './local-cua-approval'
 import { resolveAvailableDeviceToolTargets } from './local-exec'
 import type { PreviewToolContext } from '../preview-tool-context'
@@ -18,6 +19,7 @@ export const DEVICE_TOOL_TIMEOUT_MS = 4 * 60_000
 export type DeviceMessage =
   | { t: 'elicit'; id: string; message: string; meta: Record<string, unknown> }
   | { t: 'result'; result: ToolResult }
+  | { t: 'verify'; id: string }
 
 export type DeviceToolDeps = {
   devices: (
@@ -31,11 +33,15 @@ export type DeviceToolDeps = {
     deviceId: string,
     purpose?: DeviceTool['purpose'],
   ) => Promise<string | null>
+  // Re-read the live turn and current tunnel after both approvals.
+  verifyControl?: (ctx: PreviewToolContext, deviceId: string) => Promise<boolean>
   connect: (
     ctx: PreviewToolContext,
     deviceId: string,
     ownerUserId: string,
     purpose: DeviceTool['purpose'],
+    cuaProtocol?: 'native-v1',
+    browserDownload?: true,
   ) => Pick<DeviceRuntimeSocket, 'addEventListener' | 'send' | 'close' | 'connect'>
   approve: (
     ctx: PreviewToolContext,
@@ -103,9 +109,18 @@ export const defaultDeviceToolDeps: DeviceToolDeps = {
 
     return device.userId
   },
-  connect: (ctx, deviceId, ownerUserId, purpose) =>
+  verifyControl,
+  connect: (ctx, deviceId, ownerUserId, purpose, cuaProtocol, browserDownload) =>
     new DeviceRuntimeSocket(
-      { userId: ownerUserId, actorId: ctx.userId, deviceId, teamId: ctx.teamId, purpose },
+      {
+        userId: ownerUserId,
+        actorId: ctx.userId,
+        deviceId,
+        teamId: ctx.teamId,
+        purpose,
+        ...(cuaProtocol ? { cuaProtocol } : {}),
+        ...(browserDownload ? { browserDownload } : {}),
+      },
       { bus: tunnelBus(), presence: runtimePresenceStore() },
     ),
   approve: approveAppForComputerUse,

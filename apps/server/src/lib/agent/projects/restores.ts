@@ -1,3 +1,4 @@
+import { hostCommand } from './native-command'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { AppError } from '@/lib/errors'
@@ -123,7 +124,12 @@ export async function previewProjectRestore(
       const result = await runProjectCommand(
         scope,
         checkout.computer,
-        `cd -- ${quote(checkout.path)} && git show -s --format='%H%n%ct%n%B' ${quote(previous.backupRef)}`,
+        hostCommand(
+          checkout.path,
+          `cd -- ${quote(checkout.path)} && git show -s --format='%H%n%ct%n%B' ${quote(previous.backupRef)}`,
+          'git',
+          { args: ['show', '-s', '--format=%H%n%ct%n%B', previous.backupRef] },
+        ),
       )
 
       if (result.exitCode)
@@ -146,7 +152,24 @@ export async function previewProjectRestore(
     const result = await runProjectCommand(
       scope,
       checkout.computer,
-      `cd -- ${quote(checkout.path)} && git diff --no-ext-diff --no-textconv --name-status -z -M ${quote(before.commit)} ${quote(target.commit)} --`,
+      hostCommand(
+        checkout.path,
+        `cd -- ${quote(checkout.path)} && git diff --no-ext-diff --no-textconv --name-status -z -M ${quote(before.commit)} ${quote(target.commit)} --`,
+        'git',
+        {
+          args: [
+            'diff',
+            '--no-ext-diff',
+            '--no-textconv',
+            '--name-status',
+            '-z',
+            '-M',
+            before.commit,
+            target.commit,
+            '--',
+          ],
+        },
+      ),
     )
 
     if (result.exitCode)

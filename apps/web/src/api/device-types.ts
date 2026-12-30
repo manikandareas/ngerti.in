@@ -74,6 +74,7 @@ export type AgentDevice = {
   platform: string
   model?: string
   createdAt?: string
+  mode?: 'bridge' | 'full_runtime'
   allowLocalExec?: boolean
   online?: boolean
   /** What the viewer may do: 'use' runs its agents; 'manage' also changes it; 'owner' also removes it. */

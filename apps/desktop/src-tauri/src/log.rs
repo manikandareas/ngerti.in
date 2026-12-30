@@ -4,18 +4,32 @@ use std::{
     fs::{self, OpenOptions},
     io::Write,
     path::Path,
-    sync::{LazyLock, mpsc},
+    sync::LazyLock,
+    time::Duration,
 };
 
+use tokio::sync::{mpsc, oneshot};
+
+struct Entry {
+    event: String,
+    detail: Value,
+    written: Option<oneshot::Sender<()>>,
+}
+
 #[derive(Clone)]
-pub struct Log(mpsc::SyncSender<(String, Value)>);
+pub struct Log(mpsc::Sender<Entry>);
 
 impl Log {
     pub fn new(home: &Path, secrets: Vec<String>) -> Self {
         let path = home.join("tauri.log");
-        let (sender, receiver) = mpsc::sync_channel::<(String, Value)>(128);
+        let (sender, mut receiver) = mpsc::channel::<Entry>(128);
         std::thread::spawn(move || {
-            while let Ok((event, detail)) = receiver.recv() {
+            while let Some(Entry {
+                event,
+                detail,
+                written,
+            }) = receiver.blocking_recv()
+            {
                 if fs::metadata(&path).is_ok_and(|m| m.len() > 2_000_000) {
                     let _ = fs::rename(&path, path.with_extension("log.previous"));
                 }
@@ -29,8 +43,14 @@ impl Log {
                     use std::os::unix::fs::OpenOptionsExt;
                     options.mode(0o600);
                 }
-                if let Ok(mut file) = options.open(&path) {
-                    let _ = writeln!(file, "{line}");
+                // Encode before writing so readers see one complete JSON line.
+                if options
+                    .open(&path)
+                    .and_then(|mut file| file.write_all(format!("{line}\n").as_bytes()))
+                    .is_ok()
+                    && let Some(done) = written
+                {
+                    let _ = done.send(());
                 }
             }
         });
@@ -38,7 +58,29 @@ impl Log {
     }
 
     pub fn event(&self, event: &str, detail: impl Into<Value>) {
-        let _ = self.0.try_send((event.to_string(), detail.into()));
+        let _ = self.0.try_send(Entry {
+            event: event.to_string(),
+            detail: detail.into(),
+            written: None,
+        });
+    }
+
+    // app.exit can terminate the writer halfway through the final record.
+    // Drain the queue up to this event before allowing exit or restart, but
+    // never let a full queue or stalled disk keep the application running.
+    pub async fn stopped(&self) {
+        let (done, written) = oneshot::channel();
+        let _ = tokio::time::timeout(Duration::from_secs(1), async {
+            let entry = Entry {
+                event: "desktop.stopped".into(),
+                detail: json!({}),
+                written: Some(done),
+            };
+            if self.0.send(entry).await.is_ok() {
+                let _ = written.await;
+            }
+        })
+        .await;
     }
 }
 
@@ -78,6 +120,36 @@ fn redact(value: Value, secrets: &[String]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn orderly_exit_writes_a_complete_last_record_after_queued_events() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = Log::new(dir.path(), vec!["test-secret".into()]);
+        log.event("desktop.started", json!({"message":"test-secret"}));
+        for _ in 0..256 {
+            log.event("desktop.busy", json!({}));
+        }
+        log.stopped().await;
+        let text = fs::read_to_string(dir.path().join("tauri.log")).unwrap();
+        assert!(text.ends_with('\n'));
+        assert!(!text.contains("test-secret"));
+        let events: Vec<Value> = text
+            .lines()
+            .map(|s| serde_json::from_str(s).unwrap())
+            .collect();
+        assert_eq!(events.first().unwrap()["event"], "desktop.started");
+        assert_eq!(events.last().unwrap()["event"], "desktop.stopped");
+    }
+
+    #[tokio::test]
+    async fn a_stalled_writer_cannot_hold_exit_indefinitely() {
+        let (tx, _blocked) = mpsc::channel(1);
+        let log = Log(tx);
+        log.event("desktop.started", json!({}));
+        tokio::time::timeout(Duration::from_secs(3), log.stopped())
+            .await
+            .unwrap();
+    }
 
     #[test]
     fn redacts_backend_credentials_without_losing_status() {

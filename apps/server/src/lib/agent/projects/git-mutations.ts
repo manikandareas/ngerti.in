@@ -1,3 +1,5 @@
+import { windowsRoot } from './project-path'
+import { nativeCommand } from './native-command'
 import { guardGitState } from './git-state'
 import { z } from 'zod'
 import { AppError } from '@/lib/errors'
@@ -129,6 +131,7 @@ const clean =
   'status=$(git status --porcelain=v1 --untracked-files=all) || exit 1; [ -z "$status" ] || exit 17'
 
 export function mutationCommand(checkout: Pick<TaskCheckout, 'path'>, input: Mutation) {
+  if (windowsRoot(checkout.path)) return nativeCommand('mutate', { path: checkout.path, input })
   const prefix =
     'cd -- ' +
     quote(checkout.path) +
@@ -163,8 +166,7 @@ export function mutationCommand(checkout: Pick<TaskCheckout, 'path'>, input: Mut
           ' && '
         : ''
       const pathspec = input.paths ? ' -- ' + input.paths.map(quote).join(' ') : ''
-      const stage =
-        input.paths || input.all ? git + 'add -A' + (pathspec || ' -- .') + ' && ' : ''
+      const stage = input.paths || input.all ? git + 'add -A' + (pathspec || ' -- .') + ' && ' : ''
 
       return prefix + create + stage + git + 'commit -m ' + quote(input.message) + pathspec
     }

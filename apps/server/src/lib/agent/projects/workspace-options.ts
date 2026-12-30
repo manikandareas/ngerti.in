@@ -1,4 +1,5 @@
-import { hasAsciiControl } from './path-characters'
+import { validProjectRoot } from './project-path'
+import { hostCommand } from './native-command'
 import { AppError } from '@/lib/errors'
 import { inspectProjectRoot, quoteProjectArgument as quote, runProjectCommand } from './host'
 import { requireProject } from './store'
@@ -22,8 +23,7 @@ export function parseWorktrees(output: string) {
     if (line.startsWith('worktree ')) {
       const path = line.slice(9)
 
-      current =
-        path.startsWith('/') && !hasAsciiControl(path) ? { path, unavailable: false } : undefined
+      current = validProjectRoot(path) ? { path, unavailable: false } : undefined
       if (current) worktrees.push(current)
     } else if (current) {
       if (line.startsWith('branch ')) current.branch = line.slice(7)
@@ -56,7 +56,12 @@ export async function validateRoot(project: Project) {
 
 async function gitWorktrees(project: Project, repositoryRoot: string) {
   const git = 'git -C ' + quote(repositoryRoot)
-  const list = await command(project, git + ' worktree list --porcelain -z')
+  const list = await command(
+    project,
+    hostCommand(repositoryRoot, git + ' worktree list --porcelain -z', 'git', {
+      args: ['worktree', 'list', '--porcelain', '-z'],
+    }),
+  )
 
   if (list.exitCode)
     throw new AppError(409, 'project_git_unavailable', 'Git metadata is unavailable.')
@@ -68,7 +73,12 @@ async function gitRefs(project: Project, repositoryRoot: string) {
   const git = 'git -C ' + quote(repositoryRoot)
   const refs = await command(
     project,
-    git + ' for-each-ref --format="%(refname)" refs/heads refs/remotes refs/tags',
+    hostCommand(
+      repositoryRoot,
+      git + ' for-each-ref --format="%(refname)" refs/heads refs/remotes refs/tags',
+      'git',
+      { args: ['for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes', 'refs/tags'] },
+    ),
   )
 
   if (refs.exitCode)

@@ -6,7 +6,7 @@ import { dirname, isAbsolute, join } from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 
-import type { BridgeFiles } from './bridge-files.ts'
+import type { FilePolicy } from './bridge-files.ts'
 import type { SocketEvent, SocketLike } from './tunnel-client.ts'
 
 type Request = { url: string; size: number; path: string; overwrite: boolean }
@@ -57,6 +57,54 @@ const reason = (error: unknown) => {
       : 'download_failed'
 }
 
+/** Commit only a complete body. Browser and file transfers share the
+ * same exclusive create, byte bound and cleanup rules. */
+export async function writeDownload(
+  body: ReadableStream<Uint8Array>,
+  path: string,
+  size: number,
+  signal: AbortSignal,
+  overwrite = false,
+  validate?: () => Promise<void>,
+  linkFile = link,
+) {
+  const temporary = join(dirname(path), `.ngertiin-download-${randomUUID()}`)
+
+  try {
+    signal.throwIfAborted()
+    await validate?.()
+    await pipeline(
+      Readable.fromWeb(body as import('node:stream/web').ReadableStream),
+      capped(size),
+      createWriteStream(temporary, { flags: 'wx', mode: 0o600 }),
+      { signal },
+    )
+    if ((await stat(temporary)).size !== size) throw new Error('too_short')
+    await validate?.()
+    signal.throwIfAborted()
+    await (overwrite ? rename(temporary, path) : place(temporary, path, linkFile))
+  } finally {
+    await unlink(temporary).catch(() => undefined)
+  }
+}
+
+/** link refuses an existing file; without hard links, an exclusive copy does the same. */
+async function place(temporary: string, path: string, linkFile: typeof link): Promise<void> {
+  try {
+    await linkFile(temporary, path)
+  } catch (error) {
+    if (!NO_LINKS.has((error as NodeJS.ErrnoException)?.code ?? '')) throw error
+    try {
+      await copyFile(temporary, path, constants.COPYFILE_EXCL)
+    } catch (copyError) {
+      // Only a copy this call created is removed; an existing file fails with EEXIST first.
+      if ((copyError as NodeJS.ErrnoException)?.code !== 'EEXIST')
+        await unlink(path).catch(() => undefined)
+      throw copyError
+    }
+  }
+}
+
 /** Saves one transfer file where its owner asked. Only this host fetches the signed URL. */
 export class LocalDownloadStream implements SocketLike {
   readyState = 0
@@ -66,9 +114,9 @@ export class LocalDownloadStream implements SocketLike {
 
   private readonly link: typeof link
 
-  private readonly bridge?: BridgeFiles
+  private readonly bridge?: FilePolicy
 
-  constructor(linkFile = link, bridge?: BridgeFiles) {
+  constructor(linkFile = link, bridge?: FilePolicy) {
     this.bridge = bridge
     this.link = linkFile
     queueMicrotask(() => {
@@ -101,7 +149,13 @@ export class LocalDownloadStream implements SocketLike {
     let validate: (() => Promise<void>) | undefined
     if (this.bridge) {
       try {
-        const grant = await this.bridge.authorize(path, 'Save', overwrite, this.abort.signal)
+        const grant = await this.bridge.authorize(path, 'Save', overwrite, this.abort.signal, size)
+        if (grant.save) {
+          const response = await fetch(url, { signal: this.abort.signal })
+          if (!response.ok || !response.body) throw new Error('fetch_failed')
+          await grant.save(response.body)
+          return this.answer({ t: 'done', path: grant.path })
+        }
         path = grant.path
         overwrite = grant.replace
         validate = grant.validate
@@ -116,48 +170,22 @@ export class LocalDownloadStream implements SocketLike {
       return this.answer({ t: 'error', error: 'directory_not_found' })
     if (existing?.isDirectory()) return this.answer({ t: 'error', error: 'not_a_file' })
     if (existing && !overwrite) return this.answer({ t: 'error', error: 'file_exists' })
-    // Written beside the target, then put in place whole, so a failed fetch leaves nothing.
-    const temporary = join(folder, `.ngertiin-download-${randomUUID()}`)
-    let reply: unknown
-
     try {
       const response = await fetch(url, { signal: this.abort.signal })
 
       if (!response.ok || !response.body) throw new Error('fetch_failed')
-      await validate?.()
-      await pipeline(
-        Readable.fromWeb(response.body as import('node:stream/web').ReadableStream),
-        capped(size),
-        createWriteStream(temporary, { flags: 'wx' }),
-        { signal: this.abort.signal },
+      await writeDownload(
+        response.body,
+        path,
+        size,
+        this.abort.signal,
+        overwrite,
+        validate,
+        this.link,
       )
-      if ((await stat(temporary)).size !== size) throw new Error('too_short')
-      // rename replaces the file when asked to; otherwise one that appeared meanwhile is kept.
-      await validate?.()
-      await (overwrite ? rename(temporary, path) : this.place(temporary, path))
-      reply = { t: 'done', path }
+      this.answer({ t: 'done', path })
     } catch (error) {
-      reply = { t: 'error', error: reason(error) }
-    }
-    // Gone before the answer, so whoever reads the folder next never sees it.
-    await unlink(temporary).catch(() => undefined)
-    this.answer(reply)
-  }
-
-  /** link refuses an existing file; without hard links, an exclusive copy does the same. */
-  private async place(temporary: string, path: string): Promise<void> {
-    try {
-      await this.link(temporary, path)
-    } catch (error) {
-      if (!NO_LINKS.has((error as NodeJS.ErrnoException)?.code ?? '')) throw error
-      try {
-        await copyFile(temporary, path, constants.COPYFILE_EXCL)
-      } catch (copyError) {
-        // Only a copy this call created is removed; an existing file fails with EEXIST first.
-        if ((copyError as NodeJS.ErrnoException)?.code !== 'EEXIST')
-          await unlink(path).catch(() => undefined)
-        throw copyError
-      }
+      this.answer({ t: 'error', error: reason(error) })
     }
   }
 

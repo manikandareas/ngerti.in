@@ -102,10 +102,22 @@ pub fn valid_attempt_id(attempt: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
+#[cfg(windows)]
+pub(super) type ProcessGroup = std::sync::Arc<std::os::windows::io::OwnedHandle>;
+#[cfg(not(windows))]
+pub(super) type ProcessGroup = i32;
+
+pub(super) fn own_child(child: &tokio::process::Child) -> std::io::Result<Option<ProcessGroup>> {
+    #[cfg(windows)]
+    return crate::windows_job::supervise(child).map(Some);
+    #[cfg(not(windows))]
+    Ok(child.id().and_then(|pid| i32::try_from(pid).ok()))
+}
+
 struct Running {
     attempt: String,
     connection: String,
-    pgid: Option<i32>,
+    pgid: Option<ProcessGroup>,
     input: Sender<String>,
     stop: tokio::sync::oneshot::Sender<()>,
 }
@@ -119,7 +131,7 @@ static RUNNING: parking_lot::Mutex<Option<Running>> = parking_lot::Mutex::new(No
 pub static TEST_GUARD: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn stop(running: Running) {
-    kill_group(running.pgid);
+    kill_group(running.pgid.as_ref());
     let _ = running.stop.send(());
 }
 
@@ -146,6 +158,8 @@ pub fn start(
         .kill_on_drop(true);
     #[cfg(unix)]
     builder.process_group(0);
+    #[cfg(windows)]
+    crate::windows_job::suspend(&mut builder);
     // Held until the new command is installed, so the one it replaces is dead before it
     // starts and two starts cannot interleave.
     let mut slot = RUNNING.lock();
@@ -160,7 +174,12 @@ pub fn start(
             "Runtime login command could not start".to_string(),
         )
     })?;
-    let pgid = child.id().and_then(|pid| i32::try_from(pid).ok());
+    let pgid = own_child(&child).map_err(|_| {
+        (
+            LOGIN_FAILED,
+            "The sign-in process could not be supervised".to_string(),
+        )
+    })?;
     // The writer ends when the slot drops its sender, which every exit path does.
     let (input, mut input_rx) = tokio::sync::mpsc::channel::<String>(LOGIN_INPUT_QUEUE);
     let mut stdin = child.stdin.take().expect("stdin is piped");
@@ -175,7 +194,7 @@ pub fn start(
     *slot = Some(Running {
         attempt: attempt.to_string(),
         connection: connection.to_string(),
-        pgid,
+        pgid: pgid.clone(),
         input,
         stop: stop_tx,
     });
@@ -194,7 +213,7 @@ pub fn start(
 
 async fn supervise(
     mut child: tokio::process::Child,
-    pgid: Option<i32>,
+    pgid: Option<ProcessGroup>,
     attempt: String,
     out_tx: UnboundedSender<String>,
     stopped: tokio::sync::oneshot::Receiver<()>,
@@ -216,7 +235,7 @@ async fn supervise(
     // A descendant that inherited stdout can hold the pipe open long after the command
     // exits, so end the group before waiting for EOF. Bytes already written stay
     // readable once the writers are dead, so no frame is lost.
-    kill_group(pgid);
+    kill_group(pgid.as_ref());
     let exit_code = match status {
         Some(Ok(status)) => {
             let relayed =
@@ -320,16 +339,20 @@ pub fn cancel_for_connection(connection: &str) {
 
 /// The provider CLI launches its own children (a browser opener, a native helper) and
 /// they keep the pipes open, so only the whole group going away ends the sign-in.
-pub(super) fn kill_group(pgid: Option<i32>) {
+pub(super) fn kill_group(pgid: Option<&ProcessGroup>) {
     #[cfg(unix)]
     if let Some(pgid) = pgid {
         // SAFETY: `kill` on a process-group id we created ourselves; an already-exited
         // group returns ESRCH, which is the outcome we want anyway.
         unsafe {
-            libc::kill(-pgid, libc::SIGKILL);
+            libc::kill(-*pgid, libc::SIGKILL);
         }
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
+    if let Some(job) = pgid {
+        crate::windows_job::stop(job)
+    }
+    #[cfg(not(any(unix, windows)))]
     let _ = pgid;
 }
 

@@ -10,6 +10,8 @@ import { LocalBrowserStream } from './browser-stream.ts'
 import { launchChromium } from './cli-chromium.ts'
 import { failed } from './cua-host.ts'
 import { createBrowserTabs, LOAD_TIMEOUT_MS, text } from './cli-browser-tabs.ts'
+import type { TunnelClientDeps } from './tunnel-streams.ts'
+import type { FilePolicy } from './bridge-files.ts'
 import type { BrowserCall } from './browser-stream.ts'
 import type { Browser } from './cli-chromium.ts'
 import type { CuaToolResult } from './cua-host.ts'
@@ -51,7 +53,12 @@ function within<T>(work: Promise<T>, ms = CALL_TIMEOUT_MS): Promise<T> {
 }
 
 /** Runs `local_browser` calls on one browser, started on the first and again after it exits. */
-export function createCliBrowser(launch: () => Browser, harDir: string, pool?: ProjectBrowserPool) {
+export function createCliBrowser(
+  launch: () => Browser,
+  harDir: string,
+  pool?: ProjectBrowserPool,
+  downloads?: FilePolicy,
+) {
   const recordings = new Map<string, Awaited<ReturnType<typeof startReplay>>>()
   const starting = new Set<string>()
   const {
@@ -77,7 +84,10 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
     releaseIdle()
   }
 
-  return async function run(call: BrowserCall): Promise<CuaToolResult & { replayStarted?: true }> {
+  return async function run(
+    call: BrowserCall,
+    signal?: AbortSignal,
+  ): Promise<CuaToolResult & { replayStarted?: true }> {
     if (!call.session) return failed('session is required.')
     if ((call.replay || call.action === 'replay_start') && (!pool || !call.replayRun))
       return failed('Browser Replay requires a preview-enabled runtime and an active run.')
@@ -110,15 +120,13 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
 
       return text('Uploaded')
     }
-    const mine = [...tabs.values()].filter(
-      (t) => t.conversation === call.session && (!t.page || t.page.init.team === call.team),
-    )
+    const mine = [...tabs.values()].filter((t) => t.conversation === key)
 
     if (call.action === 'tabs')
       return text(await Promise.all(mine.map((t) => describe(connect(), t))))
     if (call.action === 'open') {
       if (!isHttp(call.url)) return failed('url must be an http(s) URL.')
-      if (held(call.session) >= MAX_TABS)
+      if (held(key) >= MAX_TABS)
         return failed(
           `This conversation already has ${String(MAX_TABS)} tabs open; close one with action "close" first.`,
         )
@@ -128,7 +136,7 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
       const cdp = connect()
 
       let started: Awaited<ReturnType<typeof startReplay>> | undefined
-      const tab = await open(cdp, call.session, call.url, async (tab) => {
+      const tab = await open(cdp, key, call.url, async (tab) => {
         if (!pool) return
         const page = new ProjectPage(
           {
@@ -207,6 +215,17 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
     if (call.action === 'eval' && call.privateFill) tab.page?.protectDocument()
     if (!['snapshot', 'read', 'wait', 'screenshot'].includes(call.action))
       tab.page?.signalActivity()
+    if (call.action === 'download') {
+      if (!downloads || !tab.page || !signal)
+        return failed('Browser downloads are unavailable. Check file transfer settings.')
+      try {
+        return text(await tab.page.download(call.selector ?? '', downloads, signal))
+      } catch {
+        return failed(
+          'Could not save this link. Use one visible, public file on this site with a known size up to 100 MiB.',
+        )
+      }
+    }
     if (!TAB_ACTIONS.has(call.action)) {
       if (tab.page && PAGE_ACTIONS.has(call.action)) {
         const result = await tab.page.drive(call)
@@ -278,7 +297,11 @@ export function createCliBrowser(launch: () => Browser, harDir: string, pool?: P
 }
 
 /** The CLI host's `local_browser`, offered only when the computer has a Chromium to run it on. */
-export function cliBrowser(dataDir: string, executable: string | undefined) {
+export function cliBrowser(
+  dataDir: string,
+  executable: string | undefined,
+  downloads?: FilePolicy,
+): Pick<TunnelClientDeps, 'browserDownload' | 'connectBrowser' | 'connectProjectBrowser'> {
   if (!executable) return {}
   const profile = join(dataDir, 'project-browser')
   const previews = new ProjectBrowserPool(() => launchChromium(executable, profile))
@@ -286,12 +309,14 @@ export function cliBrowser(dataDir: string, executable: string | undefined) {
     () => launchChromium(executable, join(dataDir, 'browser')),
     join(dataDir, 'har'),
     previews,
+    downloads,
   )
 
   return {
+    ...(downloads ? { browserDownload: true as const } : {}),
     connectBrowser: () =>
-      new LocalBrowserStream(async (input) => {
-        const result = await previews.call(input, run)
+      new LocalBrowserStream(async (input, signal) => {
+        const result = await previews.call(input, (call) => run(call, signal))
 
         return { ...result, browserViews: previews.agentViews(input.team, input.session) }
       }),

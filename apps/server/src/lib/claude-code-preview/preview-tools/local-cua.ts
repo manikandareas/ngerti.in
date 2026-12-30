@@ -1,9 +1,6 @@
-// `local_cua` drives Computer Use on the owner's Mac from any runtime. The
-// Codex App's own `cua_repl` runs there; Desktop relays one call per device
-// tunnel stream, the way `local_exec` relays a command. The App asks before it
-// touches each app; each prompt becomes an approval card that parks the turn
-// like any other decision, so a cloud runtime gets the same consent as a local
-// Codex turn.
+// Existing Codex hosts and bounded desktop actions have distinct contracts.
+// Only the Codex plug-in accepts a JavaScript program.
+import { nativeAction } from './native-control'
 import { createDeviceToolHandler } from './device-tool'
 
 import type { PreviewToolContext, PreviewToolModule } from '../preview-tool-context'
@@ -18,11 +15,21 @@ const cuaTool: DeviceTool = {
   label: 'Computer Use',
   purpose: 'cua',
   invalid: (raw) => {
+    if (raw.native !== undefined) {
+      if (
+        raw.code !== undefined ||
+        raw.timeout_ms !== undefined ||
+        !nativeAction.safeParse(raw.native).success
+      )
+        return 'Provide only an exact application executable and a supported native action. Never send a password.'
+      return
+    }
     const { code } = raw as Args
 
     return typeof code === 'string' && code.trim() ? undefined : 'code is required.'
   },
   frame: (raw) => {
+    if (raw.native !== undefined) return { native: nativeAction.parse(raw.native) }
     const args = raw as Args
 
     return {
@@ -31,30 +38,58 @@ const cuaTool: DeviceTool = {
       ...(args.timeout_ms ? { timeoutMs: args.timeout_ms } : {}),
     }
   },
-  audit: (args) => `[computer-use] ${String(args.code)}`,
+  audit: (args) =>
+    args.native
+      ? `[computer-use] ${nativeAction.parse(args.native).action}`
+      : '[computer-use] Codex',
   errorReason: 'computer_use_error',
   noDevice:
-    'No local device or Device Bridge is usable in this conversation. Either no Mac is connected in Device Bridge / Local Runtime mode, or it is offline: open Ngertiin Desktop on that Mac and enable Device Bridge (or Local Runtime). list_credentials shows which devices are available.',
+    'Connect your computer in Device Bridge or Full Local, and check the emergency shortcut in Settings.',
   unsupported:
-    'The device disconnected or does not support Computer Use (it needs Ngertiin Desktop on macOS).',
+    'Computer Use is unavailable for this action on the selected computer. Check the host platform, active desktop and stop shortcut.',
 }
 
 const definition = {
   name: 'local_cua',
   description:
-    "Control native apps and browsers on the user's Mac with Computer Use: read UI state, take screenshots, click, type. " +
-    "It runs JavaScript in the Codex App's `cua_repl` on that device; bindings persist between calls in this conversation until about a minute of idleness. " +
-    'Start with exactly one entry call, e.g. `await cua.getState()` or `let app = await cua.getApp("Finder")`; its result documents the full API. ' +
-    'The user approves each app the first time; a denied approval returns an error. ' +
-    'Use local_browser on the selected runtime for interactive website tests. After visible changes in an approved app, include its screenshot when safe so the owner can follow along. Prefer the runtime headless browser for automated suites, and prefer local_exec, a CLI, or an API when one can do the job. Use local_cua on the user’s Mac Device Bridge only when local GUI, native macOS apps, simulators, or local/VPN network access is required.',
+    'Control an application on the selected computer. On Windows and Ubuntu supply native with the exact executable name, for example notepad.exe or gnome-text-editor. ' +
+    'Use inspect for visible controls, read for focused plain text, type to replace the focused editable text, or click with the exact accessible button name. These actions require local consent and the approved window in front. Never send passwords or other credentials. ' +
+    'On a Mac use only code with the Codex App cua_repl. Start with one entry call such as await cua.getState() or let app = await cua.getApp("Finder"). Its bindings survive short pauses in this conversation. ' +
+    'Use local_browser for interactive websites. After a local stop, wait until the user asks to resume.',
   inputSchema: {
     type: 'object',
     properties: {
-      code: { type: 'string', description: 'JavaScript to run with the initialized `cua` API.' },
+      code: {
+        type: 'string',
+        description: 'Only for a Mac running the Codex Computer Use plug-in.',
+      },
+      native: {
+        type: 'object',
+        properties: {
+          app: {
+            type: 'string',
+            maxLength: 100,
+            description: 'Executable basename without a path.',
+          },
+          action: { type: 'string', enum: ['inspect', 'read', 'type', 'click'] },
+          text: {
+            type: 'string',
+            maxLength: 2048,
+            description: 'Only for type. Replaces focused text.',
+          },
+          button: {
+            type: 'string',
+            maxLength: 120,
+            description: 'Only for click. Exact visible button name.',
+          },
+        },
+        required: ['app', 'action'],
+        additionalProperties: false,
+      },
       title: {
         type: 'string',
         maxLength: 80,
-        description: 'Short description of what the code does.',
+        description: 'Short description of the operation.',
       },
       timeout_ms: {
         type: 'integer',
@@ -67,7 +102,7 @@ const definition = {
           'deviceId to run on. Omit it when only one device is available; otherwise the error lists the current device ids.',
       },
     },
-    required: ['code'],
+    oneOf: [{ required: ['code'] }, { required: ['native'] }],
     additionalProperties: false,
   },
 }

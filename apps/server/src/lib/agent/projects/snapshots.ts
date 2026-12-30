@@ -1,3 +1,5 @@
+import { windowsRoot } from './project-path'
+import { nativeCommand } from './native-command'
 import { AppError } from '@/lib/errors'
 import { quoteProjectArgument as quote, runProjectCommand } from './host'
 import type { ProjectComputer, ProjectScope } from './host'
@@ -15,6 +17,7 @@ export function snapshotCommand(repository: string, reference: string) {
   if (!/^refs\/ngertiin\/checkpoints\/[a-f0-9]{64}\/(start|end|restore)$/.test(reference))
     throw new Error('Invalid checkpoint reference')
 
+  if (windowsRoot(repository)) return nativeCommand('snapshot', { path: repository, reference })
   return `cd -- ${quote(repository)} || exit 1
 ref=${quote(reference)}
 # Recover an already-written snapshot without recapturing a changed checkout.

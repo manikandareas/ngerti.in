@@ -38,6 +38,7 @@ export type BrowserCall = {
     | 'close'
     | 'dock_open'
     | 'fetch'
+    | 'download'
     | 'navigate'
     | 'eval'
     | 'screenshot'
@@ -84,9 +85,10 @@ export class LocalBrowserStream implements SocketLike {
   readyState = 0
   private readonly listeners = new Map<string, Set<Listener>>()
   private started = false
-  private readonly run: (call: BrowserCall) => Promise<CuaToolResult>
+  private readonly abort = new AbortController()
+  private readonly run: (call: BrowserCall, signal: AbortSignal) => Promise<CuaToolResult>
 
-  constructor(run: (call: BrowserCall) => Promise<CuaToolResult>) {
+  constructor(run: (call: BrowserCall, signal: AbortSignal) => Promise<CuaToolResult>) {
     this.run = run
     queueMicrotask(() => {
       if (this.readyState !== 0) return
@@ -113,7 +115,7 @@ export class LocalBrowserStream implements SocketLike {
     }
     if (message.t !== 'call') return
     this.started = true
-    void this.run(message)
+    void this.run(message, this.abort.signal)
       .catch((error: unknown) => failed(error instanceof Error ? error.message : String(error)))
       .then((result) => {
         if (this.readyState !== 1) return
@@ -125,6 +127,7 @@ export class LocalBrowserStream implements SocketLike {
   close(): void {
     if (this.readyState === 3) return
     this.readyState = 3
+    this.abort.abort()
     this.emit('close', { code: 1000 })
     this.listeners.clear()
   }

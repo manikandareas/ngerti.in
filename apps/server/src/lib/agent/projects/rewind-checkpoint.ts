@@ -1,3 +1,4 @@
+import { hostCommand } from './native-command'
 import { randomUUID } from 'node:crypto'
 import { AppError } from '@/lib/errors'
 import { parseGitChanges } from './git-read'
@@ -79,7 +80,16 @@ ${reverse('commit')}
 printf '%s\\n' "$current"
 git update-ref ${quote(restoreRef(operationId, 'target'))} "$current" || exit 1
 git diff --no-ext-diff --no-textconv --name-status -z -M ${quote(before.commit)} "$current" --`
-  const result = await runProjectCommand(scope, checkout.computer, script)
+  const result = await runProjectCommand(
+    scope,
+    checkout.computer,
+    hostCommand(checkout.path, script, 'rewind', {
+      before,
+      checkpoints,
+      indexRef: restoreRef(operationId, 'target-index'),
+      targetRef: restoreRef(operationId, 'target'),
+    }),
+  )
   const [indexTree, commit] = result.stdout.split('\n', 2)
 
   if (

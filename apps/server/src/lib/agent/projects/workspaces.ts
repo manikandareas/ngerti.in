@@ -1,4 +1,5 @@
-import { hasAsciiControl } from './path-characters'
+import { validProjectRoot } from './project-path'
+import { hostCommand } from './native-command'
 import { posix } from 'node:path'
 import { AppError } from '@/lib/errors'
 import { quoteProjectArgument as quote } from './host'
@@ -41,16 +42,16 @@ async function prepareManagedWorktree(
     const branch = (project.settings.branchPrefix || 'ngertiin/') + workspace._id.slice(0, 24)
     const result = await command(
       project,
-      `${git} check-ref-format --branch ${quote(branch)} >/dev/null && ${git} rev-parse --verify --end-of-options ${quote(baseRef + '^{commit}')} && (cd -- "$HOME" && pwd -P)`,
+      hostCommand(
+        repositoryRoot,
+        `${git} check-ref-format --branch ${quote(branch)} >/dev/null && ${git} rev-parse --verify --end-of-options ${quote(baseRef + '^{commit}')} && (cd -- "$HOME" && pwd -P)`,
+        'base',
+        { branch, ref: baseRef, includeHome: true },
+      ),
     )
     const [commit, home] = result.stdout.trimEnd().split('\n')
 
-    if (
-      result.exitCode ||
-      !/^[a-f0-9]{40,64}$/.test(commit ?? '') ||
-      !home?.startsWith('/') ||
-      hasAsciiControl(home)
-    )
+    if (result.exitCode || !/^[a-f0-9]{40,64}$/.test(commit ?? '') || !validProjectRoot(home))
       throw new AppError(
         409,
         'project_base_invalid',
@@ -83,7 +84,7 @@ async function prepareManagedWorktree(
     workspace._id,
     'worktree',
     JSON.stringify([repositoryRoot, path, branch, baseCommit]),
-    shell,
+    hostCommand(repositoryRoot, shell, 'worktree', { destination: path, branch, baseCommit }),
   )
 
   return await inspectWorktree(project, repositoryRoot, path)

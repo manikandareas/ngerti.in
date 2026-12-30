@@ -10,7 +10,12 @@ import {
   startTotpSetup,
   verifySecondFactor,
 } from '@/lib/identity/mfa'
-import { mfaChallengePasskeyOptions, verifyMfaChallenge } from '@/lib/identity/mfa-challenge'
+import {
+  mfaChallengePasskeyOptions,
+  startDesktopPasskey,
+  takeDesktopPasskey,
+  verifyMfaChallenge,
+} from '@/lib/identity/mfa-challenge'
 import {
   addPasskey,
   passkeyRegistrationOptions,
@@ -20,6 +25,8 @@ import {
 import { issueSession } from '@/lib/identity/start-session'
 import { markVerified, requireRecentVerification } from '@/lib/identity/step-up'
 import { requireAuth } from '@/middleware/auth'
+
+import { passkeyOrigin } from './desktop-passkey'
 
 import type { AuthVariables } from '@/middleware/auth'
 import type { Context } from 'hono'
@@ -37,6 +44,9 @@ type Body = {
   code?: unknown
   passkey?: unknown
   mfaToken?: unknown
+  clientState?: unknown
+  redirectUri?: unknown
+  desktopCode?: unknown
   response?: unknown
   name?: unknown
 }
@@ -83,12 +93,25 @@ authMfa.post('/reauth', requireAuth, async (c) => {
 // the sign-in it completes: the challenge token is the credential.
 authMfa.post('/verify', async (c) => {
   const sent = await body(c)
-  const { userId, viaWebsite } = await verifyMfaChallenge(sent.mfaToken, answer(sent))
+  const response =
+    sent.desktopCode === undefined
+      ? answer(sent)
+      : await takeDesktopPasskey(sent.mfaToken, sent.desktopCode)
+  const { userId, viaWebsite } = await verifyMfaChallenge(sent.mfaToken, response)
   const user = await getNgertiinUserById(userId)
 
   if (!user) throw new AppError(401, 'unauthorized', 'Account is no longer available')
 
   return c.json(await issueSession(c, user, viaWebsite))
+})
+
+authMfa.post('/desktop', async (c) => {
+  const origin = passkeyOrigin()
+  const sent = await body(c)
+  const { handle } = await startDesktopPasskey(sent.mfaToken, sent.redirectUri, sent.clientState)
+  c.header('cache-control', 'no-store')
+
+  return c.json({ origin, handle }, 201)
 })
 
 // To finish a sign-in with a passkey: options bound to its challenge. Public, like /verify.

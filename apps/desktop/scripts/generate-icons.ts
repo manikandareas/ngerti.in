@@ -34,7 +34,7 @@ export async function generateIcons(desktop: string): Promise<void> {
     .toBuffer();
   const png = join(desktop, "dist/app-icon.png");
   await writeFile(png, icon);
-  if (process.platform === "darwin") {
+  {
     const output = await mkdtemp(join(tmpdir(), "ngertiin-icons-"));
     try {
       const tauri = Bun.resolveSync("@tauri-apps/cli/tauri.js", desktop);
@@ -42,9 +42,11 @@ export async function generateIcons(desktop: string): Promise<void> {
         stdout: "ignore",
         stderr: "inherit",
       });
-      if (await convert.exited)
-        throw new Error("The macOS application icon could not be generated.");
-      await copyFile(join(output, "icon.icns"), join(desktop, "dist/app.icns"));
+      if (await convert.exited) throw new Error("The application icon could not be generated.");
+      for (const name of ["icon.ico", "32x32.png", "128x128.png", "128x128@2x.png"])
+        await copyFile(join(output, name), join(desktop, "dist", name));
+      if (process.platform === "darwin")
+        await copyFile(join(output, "icon.icns"), join(desktop, "dist/app.icns"));
     } finally {
       await rm(output, { recursive: true, force: true });
     }

@@ -49,6 +49,8 @@ impl std::fmt::Display for SignInRequired {
 impl std::error::Error for SignInRequired {}
 
 pub struct Remote {
+    #[cfg(test)]
+    test_browser: Option<tokio::sync::mpsc::UnboundedSender<String>>,
     pub origin: String,
     pub client: reqwest::Client,
     store: Arc<dyn CredentialStore>,
@@ -83,6 +85,8 @@ impl Remote {
         store: Arc<dyn CredentialStore>,
     ) -> Arc<Self> {
         Arc::new(Self {
+            #[cfg(test)]
+            test_browser: None,
             origin,
             client,
             store,
@@ -200,6 +204,17 @@ impl Remote {
         };
         self.save(&mut state, tokens).await
     }
+    pub(crate) async fn launch_browser(&self, authorize: String) -> Result<()> {
+        #[cfg(test)]
+        if let Some(browser) = &self.test_browser {
+            return browser
+                .send(authorize)
+                .map_err(|_| anyhow::anyhow!("Test browser closed."));
+        }
+        tokio::task::spawn_blocking(move || open::that(authorize))
+            .await?
+            .map_err(|_| anyhow::anyhow!("The system browser could not be opened."))
+    }
     pub async fn sign_in(&self) -> Result<()> {
         let _login = self
             .login
@@ -214,8 +229,7 @@ impl Remote {
                 .map_err(|_| anyhow::anyhow!("The login callback port is occupied. Close the other sign-in attempt and try again."))?;
             let mut flow = Flow::new(metadata)?;
             let authorize = flow.authorize();
-            tokio::task::spawn_blocking(move || open::that(authorize)).await?
-                .map_err(|_| anyhow::anyhow!("The system browser could not be opened."))?;
+            self.launch_browser(authorize).await?;
             let form = flow.listen(listener, cancelled.clone()).await?;
             let mut state = self.state.lock().await;
             ensure!(!cancelled.is_cancelled(), "Sign in was cancelled.");

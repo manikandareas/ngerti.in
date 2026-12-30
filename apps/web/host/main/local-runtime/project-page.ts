@@ -1,3 +1,5 @@
+import { downloadLink } from './browser-download.ts'
+import type { FilePolicy } from './bridge-files.ts'
 import { PageActions } from './page-actions.ts'
 import type {
   BrowserFrame,
@@ -52,6 +54,31 @@ export class ProjectPage extends PageActions {
     } catch {
       return false
     }
+  }
+  async download(selector: string, files: FilePolicy, signal: AbortSignal) {
+    const revision = this.documentRevision
+    const generation = this.generation
+    const check = () => {
+      if (
+        !this.agentTab ||
+        this.expired ||
+        this.protectedDocument ||
+        this.userControlled ||
+        this.documentRevision !== revision ||
+        this.generation !== generation
+      )
+        throw new Error('The browser tab is unavailable.')
+    }
+
+    check()
+    if ((await this.check()).private) throw new Error('Private page.')
+    return downloadLink(
+      (expression, wait) => this.inspect(expression, wait),
+      check,
+      selector,
+      files,
+      signal,
+    )
   }
   get active() {
     return this.attached

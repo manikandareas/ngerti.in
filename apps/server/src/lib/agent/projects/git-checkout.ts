@@ -1,3 +1,4 @@
+import { hostCommand } from './native-command'
 import { hasAsciiControl } from './path-characters'
 import { gitStateCommand } from './git-state'
 import { z } from 'zod'
@@ -43,7 +44,13 @@ export const gitDiffInput = z
 export const git = (args: string[]) =>
   'git --no-pager --literal-pathspecs ' + args.map(quote).join(' ')
 export const runGit = (scope: ProjectScope, checkout: TaskCheckout, args: string[]) =>
-  runProjectCommand(scope, checkout.computer, 'cd -- ' + quote(checkout.path) + ' && ' + git(args))
+  runProjectCommand(
+    scope,
+    checkout.computer,
+    hostCommand(checkout.path, 'cd -- ' + quote(checkout.path) + ' && ' + git(args), 'git', {
+      args,
+    }),
+  )
 
 export async function requireGitCheckout(
   scope: ProjectScope,
@@ -114,7 +121,11 @@ async function readGitStatus(scope: ProjectScope, checkout: TaskCheckout) {
     runProjectCommand(
       scope,
       checkout.computer,
-      'cd -- ' + quote(checkout.path) + ' && ' + gitStateCommand,
+      hostCommand(
+        checkout.path,
+        'cd -- ' + quote(checkout.path) + ' && ' + gitStateCommand,
+        'state',
+      ),
     ),
     runGit(scope, checkout, [
       'log',

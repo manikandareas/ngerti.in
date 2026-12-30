@@ -73,3 +73,12 @@ test('only those who manage the computer sign its agents in or out, whatever the
   for (const actor of ['owner', 'manager'])
     expect((await requireAgentSignInAccess(actor, 't1', 'box', deps(device))).deviceId).toBe('box')
 })
+
+test('a personal Bridge does not give even the owner an execution channel', () => {
+  const personal: AgentDevice = { ...box(), box: undefined, mode: 'bridge' }
+
+  for (const purpose of ['exec', 'terminal'] as const) {
+    expect(shellAllowed(personal, 'host', 't1', purpose)).toBe(false)
+    expect(shellAllowed({ ...personal, mode: 'full_runtime' }, 'host', 't1', purpose)).toBe(true)
+  }
+})

@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Ngertiin
+Exec=ngertiin-desktop
+Icon=ngertiin-desktop
+StartupWMClass=ngertiin-desktop
+NoDisplay=true
+Terminal=false

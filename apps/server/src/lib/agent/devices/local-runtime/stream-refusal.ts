@@ -1,4 +1,10 @@
-import { capabilityForPurpose, tunnelHasCapability, tunnelModeOf } from './protocol'
+import {
+  supportsBrowserDownload,
+  supportsWindowsProjects,
+  capabilityForPurpose,
+  tunnelHasCapability,
+  tunnelModeOf,
+} from './protocol'
 import type { LocalAgentProvider, LocalRuntimeStatus, TunnelPurpose } from './protocol'
 
 export type DeviceStreamTarget = {
@@ -9,6 +15,9 @@ export type DeviceStreamTarget = {
   deviceId: string
   teamId: string
   purpose: TunnelPurpose
+  projectProtocol?: 'windows-v1'
+  browserDownload?: true
+  cuaProtocol?: 'native-v1'
   provider?: LocalAgentProvider
   instanceId?: string
 }
@@ -33,6 +42,22 @@ export function deviceStreamRefusal(
   if (status && tunnelModeOf(status) === 'bridge' && target.actorId !== target.userId) {
     return 'bridge_owner_only'
   }
+  if (
+    target.browserDownload &&
+    (target.actorId !== target.userId ||
+      target.purpose !== 'browser' ||
+      !supportsBrowserDownload(status))
+  )
+    return 'capability_missing'
+  if (target.projectProtocol && (target.purpose !== 'exec' || !supportsWindowsProjects(status)))
+    return 'capability_missing'
+  if (
+    target.purpose === 'cua' &&
+    (target.cuaProtocol !== status?.cuaProtocol ||
+      (target.cuaProtocol && target.actorId !== target.userId))
+  )
+    return 'capability_missing'
+  if (target.cuaProtocol && target.purpose !== 'cua') return 'capability_missing'
   const capability = CAPABILITY[target.purpose]
 
   // The per-purpose flag stays mandatory (e.g. `terminal` never rides on `localExec`);

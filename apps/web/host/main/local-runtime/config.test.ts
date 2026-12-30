@@ -54,10 +54,15 @@ test('a custom terminal credential store does not load personal settings', () =>
   )
 })
 
-test('Claude keeps the host home for Keychain access and filters the owner’s environment', () => {
+test('Claude keeps the Mac home for Keychain access and filters the owner’s environment', () => {
   const env = agentEnv(launch)
 
-  assert.equal(env.HOME, '/Users/me')
+  assert.equal(env.HOME, process.platform === 'win32' ? launch.agentHome : '/Users/me')
+  if (process.platform === 'win32') {
+    assert.equal(env.USERPROFILE, launch.agentHome)
+    assert.equal(env.APPDATA, path.join(launch.agentHome, 'AppData', 'Roaming'))
+    assert.equal(env.LOCALAPPDATA, path.join(launch.agentHome, 'AppData', 'Local'))
+  }
   assert.equal(env.CLAUDE_CODE_EXECUTABLE, launch.cliPath)
   assert.equal(env.ELECTRON_RUN_AS_NODE, '1')
   assert.equal(env.NGERTIIN_RUNTIME_WORKSPACE, launch.workspace)
@@ -68,6 +73,7 @@ test('openab listens on loopback only, with a control key it cannot confuse with
   const env = openabEnv(launch)
 
   assert.equal(env.GATEWAY_LISTEN, '127.0.0.1:43210')
+  assert.equal(env.OPENAB_DESKTOP_LIFETIME, 'stdin')
   assert.equal(env.OPENAB_ACP_AUTH_KEY, launch.authKey)
   assert.notEqual(env.OPENAB_ACP_CONTROL_KEY, launch.authKey)
   const transportKey = launch.authKey
@@ -88,7 +94,24 @@ test('the runtime offers only its bundled fixed programs as jobs', () => {
     writeFileSync(path.join(root, 'attachment-job.mjs'), '')
     const jobs = openabEnv(bundled).OPENAB_RUNTIME_JOBS
 
-    if (process.platform === 'win32') return assert.equal(jobs, undefined)
+    if (process.platform === 'win32') {
+      assert.deepEqual(JSON.parse(jobs), {
+        attachments: [
+          launch.nodeExecPath,
+          path.join(root, 'attachment-job.mjs'),
+          '--local-root',
+          path.join(launch.workspace, '.ngertiin-attachments'),
+        ],
+      })
+      writeFileSync(path.join(root, 'session-home-reclaim-job.mjs'), '')
+      const available = JSON.parse(openabEnv(bundled).OPENAB_RUNTIME_JOBS)
+      assert.deepEqual(available['session-homes'], [
+        launch.nodeExecPath,
+        path.join(root, 'session-home-reclaim-job.mjs'),
+      ])
+      assert.equal(available.panel, undefined)
+      return
+    }
     assert.equal(
       jobs,
       `attachments=/usr/bin/env ELECTRON_RUN_AS_NODE=1 ${launch.nodeExecPath} ${path.join(root, 'attachment-job.mjs')}`,
@@ -147,10 +170,15 @@ test('only a machine Ngertiin made also runs the panel scripts the backend sends
 })
 
 test('the config quotes paths as TOML strings', () => {
-  const toml = openabConfigToml({ ...launch, workspace: 'C:\\Users\\me "x"' })
+  const toml = openabConfigToml({
+    ...launch,
+    workspace: 'C:\\Users\\me "x"',
+    env: { ...launch.env, 'ProgramFiles(x86)': 'C:\\Program Files (x86)' },
+  })
 
   assert.match(toml, /working_dir = "C:\\\\Users\\\\me \\"x\\""/u)
   assert.match(toml, /^\[agent\.env\]$/mu)
+  assert.match(toml, /^"ProgramFiles\(x86\)" = "C:\\\\Program Files \(x86\)"$/mu)
 })
 
 test(
@@ -296,10 +324,7 @@ test(
       const bundled = { ...launch, bundle: { ...launch.bundle, root } }
 
       assert.equal(openabEnv(bundled).HOME, launch.openabHome)
-      assert.deepEqual(
-        agentLoginEnv({ ...bundled, env: { ...launch.env, HOME: '' } }),
-        {},
-      )
+      assert.deepEqual(agentLoginEnv({ ...bundled, env: { ...launch.env, HOME: '' } }), {})
     } finally {
       rmSync(root, { recursive: true, force: true })
     }

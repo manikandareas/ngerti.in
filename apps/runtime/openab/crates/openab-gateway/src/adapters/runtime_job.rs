@@ -5,7 +5,9 @@
 //! never supplies argv, so OpenAB stays provider-agnostic: what a job does is the image's
 //! business.
 
-use super::runtime_login::{kill_group, parse_login_command, valid_attempt_id, LoginCommand};
+use super::runtime_login::{
+    kill_group, own_child, parse_login_command, valid_attempt_id, LoginCommand, ProcessGroup,
+};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -123,6 +125,29 @@ pub fn parse_jobs(raw: &str) -> BTreeMap<String, LoginCommand> {
 /// The job's own baseline, plus variables that change what an allowlisted program
 /// executes before it reads its input.
 fn reserved_env(key: &str) -> bool {
+    #[cfg(windows)]
+    let normalized = key.to_ascii_uppercase();
+    #[cfg(windows)]
+    let key = normalized.as_str();
+    #[cfg(windows)]
+    if matches!(
+        key,
+        "TMP"
+            | "TEMP"
+            | "USERPROFILE"
+            | "APPDATA"
+            | "LOCALAPPDATA"
+            | "COMSPEC"
+            | "SYSTEMROOT"
+            | "WINDIR"
+            | "PATHEXT"
+            | "NODE_PATH"
+            | "NODE_EXTRA_CA_CERTS"
+            | "OPENAB_DESKTOP_LIFETIME"
+            | "OPENAB_IDLE_HOME_OWNER"
+    ) {
+        return true;
+    }
     matches!(
         key,
         "PATH" | "HOME" | "TMPDIR" | "NODE_OPTIONS" | "BASH_ENV" | "ENV" | "SHELLOPTS"
@@ -207,7 +232,7 @@ pub fn parse_request(params: Option<&Value>, jobs: &RuntimeJobs) -> Result<JobRe
 struct Running {
     token: u64,
     connection: String,
-    pgid: Option<i32>,
+    pgid: Option<ProcessGroup>,
     cancel: Option<tokio::sync::oneshot::Sender<()>>,
 }
 
@@ -271,7 +296,7 @@ pub fn cancel(job_id: &str) -> bool {
     let Some(entry) = entry else {
         return false;
     };
-    kill_group(entry.pgid);
+    kill_group(entry.pgid.as_ref());
     if let Some(tx) = entry.cancel {
         let _ = tx.send(());
     }
@@ -301,13 +326,13 @@ pub fn cancel_for_connection(connection: &str) {
 struct JobGuard {
     job_id: String,
     token: u64,
-    pgid: Option<i32>,
+    pgid: Option<ProcessGroup>,
     dir: Option<PathBuf>,
 }
 
 impl Drop for JobGuard {
     fn drop(&mut self) {
-        kill_group(self.pgid);
+        kill_group(self.pgid.as_ref());
         if let Some(dir) = self.dir.take() {
             let _ = std::fs::remove_dir_all(dir);
         }
@@ -319,10 +344,10 @@ impl Drop for JobGuard {
 
 fn create_job_dir() -> std::io::Result<PathBuf> {
     let dir = std::env::temp_dir().join(format!("openab-job-{}", uuid::Uuid::new_v4()));
-    let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
-    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-    builder.create(&dir)?;
+    std::os::unix::fs::DirBuilderExt::mode(&mut std::fs::DirBuilder::new(), 0o700).create(&dir)?;
+    #[cfg(not(unix))]
+    std::fs::create_dir(&dir)?;
     Ok(dir)
 }
 
@@ -337,7 +362,7 @@ struct Captured {
 async fn capture(
     mut stdout: tokio::process::ChildStdout,
     cap: usize,
-    pgid: Option<i32>,
+    pgid: Option<ProcessGroup>,
     captured: Arc<Captured>,
 ) {
     let mut chunk = [0_u8; 8192];
@@ -351,7 +376,7 @@ async fn capture(
         bytes.extend_from_slice(&chunk[..read.min(room)]);
         if read > room {
             captured.truncated.store(true, Ordering::Release);
-            kill_group(pgid);
+            kill_group(pgid.as_ref());
             return;
         }
     }
@@ -400,16 +425,48 @@ pub async fn run(
         .kill_on_drop(true);
     #[cfg(unix)]
     builder.process_group(0);
+    #[cfg(windows)]
+    {
+        crate::windows_job::suspend(&mut builder);
+        builder.env("TEMP", &dir).env("TMP", &dir).env(
+            "USERPROFILE",
+            std::env::var_os("HOME").unwrap_or_else(|| dir.clone().into_os_string()),
+        );
+        if request.job == "session-homes" {
+            if let Some(home) = std::env::var_os("OPENAB_RUNTIME_TERMINAL_HOME") {
+                builder.env("HOME", &home).env("USERPROFILE", home);
+                if crate::windows_job::idle() {
+                    builder.env("OPENAB_IDLE_HOME_OWNER", std::process::id().to_string());
+                }
+            }
+        }
+        for name in [
+            "SystemRoot",
+            "WINDIR",
+            "PATHEXT",
+            "ComSpec",
+            "NODE_EXTRA_CA_CERTS",
+        ] {
+            if let Some(value) = std::env::var_os(name) {
+                builder.env(name, value);
+            }
+        }
+    }
     let started = std::time::Instant::now();
     let mut child = builder.spawn().map_err(|error| {
         warn!(job = %request.job, error = %error, "runtime job could not start");
         (JOB_FAILED, "Runtime job could not start".to_string())
     })?;
-    let pgid = child.id().and_then(|pid| i32::try_from(pid).ok());
-    guard.pgid = pgid;
+    let pgid = own_child(&child).map_err(|_| {
+        (
+            JOB_FAILED,
+            "The runtime job could not be supervised".to_string(),
+        )
+    })?;
+    guard.pgid = pgid.clone();
     with_owned(&request.job_id, token, |running| {
         if let Some(entry) = running.get_mut(&request.job_id) {
-            entry.pgid = pgid;
+            entry.pgid = pgid.clone();
         }
     });
 
@@ -422,7 +479,7 @@ pub async fn run(
     let mut reader = tokio::spawn(capture(
         child.stdout.take().expect("stdout is piped"),
         request.max_stdout_bytes,
-        pgid,
+        pgid.clone(),
         captured.clone(),
     ));
 
@@ -443,7 +500,7 @@ pub async fn run(
     let timed_out = status.is_none();
     // A descendant can hold stdout open after the job itself exits; end the whole group
     // before draining so the drain is bounded.
-    kill_group(pgid);
+    kill_group(pgid.as_ref());
     let status = match status {
         Some(status) => status,
         None => {
@@ -500,6 +557,7 @@ mod tests {
         parse_request(Some(&params), &RuntimeJobs::default()).unwrap()
     }
 
+    #[cfg(unix)]
     fn pid_alive(pid: i32) -> bool {
         // SAFETY: signal 0 only checks whether the pid exists.
         unsafe { libc::kill(pid, 0) == 0 }
@@ -580,6 +638,7 @@ mod tests {
         assert_eq!(running_count(), 0);
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn the_child_sees_only_path_home_tmpdir_and_the_request_env() {
         let _serialized = TEST_GUARD.lock().await;
@@ -618,6 +677,34 @@ mod tests {
         assert_eq!(result["exitCode"], 0);
     }
 
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn windows_native_job_is_scoped_and_reclaims_its_directory() {
+        let _serialized = TEST_GUARD.lock().await;
+        let jobs = RuntimeJobs::default().with_job("echo", LoginCommand {
+            program: "node.exe".into(),
+            args: vec!["-e".into(), r#"const input=require('node:fs').readFileSync(0,'utf8');
+              process.stdout.write(JSON.stringify([process.cwd(),input,process.env.CARGO_MANIFEST_DIR ?? null]));
+              process.exitCode=3"#.into()],
+        });
+        let result = run(
+            &jobs,
+            request("echo", "native-job", json!({"stdin":"message 日本語"})),
+            "native-conn",
+        )
+        .await
+        .unwrap();
+        let body: Value = serde_json::from_str(result["stdout"].as_str().unwrap()).unwrap();
+        let dir = body[0].as_str().unwrap();
+        assert!(dir.contains("openab-job-"));
+        assert!(!std::path::Path::new(dir).exists());
+        assert_eq!(body[1], "message 日本語");
+        assert!(body[2].is_null());
+        assert_eq!(result["exitCode"], 3);
+        assert_eq!(running_count(), 0);
+    }
+
+    #[cfg(unix)]
     #[tokio::test]
     async fn stdin_reaches_the_job_and_its_directory_is_removed() {
         let _serialized = TEST_GUARD.lock().await;
@@ -640,11 +727,31 @@ mod tests {
         assert_eq!(running_count(), 0);
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn a_job_past_its_deadline_is_killed_with_its_descendants() {
         let _serialized = TEST_GUARD.lock().await;
         let jobs =
             RuntimeJobs::default().with_job("slow", sh("sleep 60 & echo $!; printf partial; wait"));
+        #[cfg(windows)]
+        {
+            crate::windows_job::suspend(&mut builder);
+            builder.env("TEMP", &dir).env("TMP", &dir).env(
+                "USERPROFILE",
+                std::env::var_os("HOME").unwrap_or_else(|| dir.clone().into_os_string()),
+            );
+            for name in [
+                "SystemRoot",
+                "WINDIR",
+                "PATHEXT",
+                "ComSpec",
+                "NODE_EXTRA_CA_CERTS",
+            ] {
+                if let Some(value) = std::env::var_os(name) {
+                    builder.env(name, value);
+                }
+            }
+        }
         let started = std::time::Instant::now();
         let result = run(
             &jobs,
@@ -664,10 +771,30 @@ mod tests {
         assert_eq!(running_count(), 0);
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn stdout_past_the_cap_is_truncated_and_the_job_stopped() {
         let _serialized = TEST_GUARD.lock().await;
         let jobs = RuntimeJobs::default().with_job("flood", sh("yes x"));
+        #[cfg(windows)]
+        {
+            crate::windows_job::suspend(&mut builder);
+            builder.env("TEMP", &dir).env("TMP", &dir).env(
+                "USERPROFILE",
+                std::env::var_os("HOME").unwrap_or_else(|| dir.clone().into_os_string()),
+            );
+            for name in [
+                "SystemRoot",
+                "WINDIR",
+                "PATHEXT",
+                "ComSpec",
+                "NODE_EXTRA_CA_CERTS",
+            ] {
+                if let Some(value) = std::env::var_os(name) {
+                    builder.env(name, value);
+                }
+            }
+        }
         let started = std::time::Instant::now();
         let result = run(
             &jobs,
@@ -686,6 +813,7 @@ mod tests {
         assert_eq!(result["stdout"].as_str().unwrap().len(), 1000);
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn many_jobs_run_at_once_and_each_job_id_runs_once() {
         let _serialized = TEST_GUARD.lock().await;
@@ -715,6 +843,7 @@ mod tests {
         assert_eq!(running_count(), 0);
     }
 
+    #[cfg(unix)]
     #[tokio::test]
     async fn an_aborted_job_task_kills_its_group_and_frees_its_slot() {
         let _serialized = TEST_GUARD.lock().await;

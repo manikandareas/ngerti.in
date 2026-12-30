@@ -1,3 +1,5 @@
+#[cfg(windows)]
+pub(crate) use crate::windows_files::{identity, open_beneath};
 use axum::{
     Json,
     body::Body,
@@ -10,16 +12,21 @@ use serde::Deserialize;
 use serde_json::json;
 use std::{
     collections::VecDeque,
-    ffi::CString,
-    fs::{File, OpenOptions},
+    fs::File,
     io,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+#[cfg(unix)]
+use std::{
+    ffi::CString,
+    fs::OpenOptions,
     os::unix::{
         ffi::OsStrExt,
         fs::{MetadataExt, OpenOptionsExt},
         io::{AsRawFd, FromRawFd},
     },
-    path::{Component, Path, PathBuf},
-    time::Duration,
+    path::Component,
 };
 use tokio::{
     io::{AsyncReadExt, AsyncSeekExt},
@@ -70,7 +77,8 @@ pub(crate) struct LocalFiles(Mutex<VecDeque<Grant>>);
 
 // The actual open walks from the trusted profile directory by descriptor, so a
 // symlink introduced after canonicalization can never redirect the read.
-fn open_beneath(base: &Path, relative: &Path) -> io::Result<File> {
+#[cfg(unix)]
+pub(crate) fn open_beneath(base: &Path, relative: &Path) -> io::Result<File> {
     let mut fd = OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
@@ -97,12 +105,27 @@ fn open_beneath(base: &Path, relative: &Path) -> io::Result<File> {
     Ok(fd)
 }
 
+#[cfg(unix)]
+pub(crate) fn identity(file: &File) -> io::Result<(u64, u64)> {
+    let info = file.metadata()?;
+    if !info.is_file() || info.nlink() != 1 {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    Ok((info.dev(), info.ino()))
+}
+
 fn locate(profile: &Path, workspace: &Path, input: &str) -> Option<(LocalFile, File, u64)> {
     if input.is_empty() || input.len() > 4096 || input.contains('\0') {
         return None;
     }
     let base = profile.canonicalize().ok()?;
     let root = base.join(workspace);
+    // Desktop and project links can carry drive paths with forward slashes.
+    // Normalize before comparing the requested spelling with the handle path.
+    #[cfg(windows)]
+    let native = input.replace('/', "\\");
+    #[cfg(windows)]
+    let input = native.as_str();
     let input = Path::new(input);
     let requested = match input.strip_prefix("/workspace") {
         Ok(relative) => root.join(relative),
@@ -112,7 +135,25 @@ fn locate(profile: &Path, workspace: &Path, input: &str) -> Option<(LocalFile, F
     if root.canonicalize().ok()? != root {
         return None;
     }
+    #[cfg(windows)]
+    if !crate::windows_files::local_path(&requested) {
+        return None;
+    }
     let canonical = requested.canonicalize().ok()?;
+    #[cfg(windows)]
+    if !canonical
+        .as_os_str()
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .eq_ignore_ascii_case(
+            requested
+                .as_os_str()
+                .to_string_lossy()
+                .trim_start_matches(r"\\?\"),
+        )
+    {
+        return None;
+    }
     if !canonical.starts_with(root) {
         return None;
     }
@@ -128,7 +169,7 @@ fn locate(profile: &Path, workspace: &Path, input: &str) -> Option<(LocalFile, F
             base,
             relative,
             name,
-            identity: (info.dev(), info.ino()),
+            identity: identity(&file).ok()?,
         },
         file,
         info.len(),
@@ -244,7 +285,7 @@ impl LocalFiles {
         let (file, size) = tokio::task::spawn_blocking(move || {
             let file = open_beneath(&selection.base, &selection.relative).ok()?;
             let stat = file.metadata().ok()?;
-            (stat.is_file() && (stat.dev(), stat.ino()) == selection.identity)
+            (stat.is_file() && identity(&file).ok()? == selection.identity)
                 .then_some((file, stat.len()))
         })
         .await
@@ -389,6 +430,7 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
     #[test]
     fn resolves_only_pinned_workspace_files() {
         let fixture = Fixture::new();
@@ -417,6 +459,35 @@ mod tests {
         }
         let base = fixture.0.canonicalize().unwrap();
         assert!(open_beneath(&base, &root.join("escape.txt")).is_err());
+    }
+
+    #[test]
+    fn resolves_nested_unicode_links_with_portable_separators() {
+        let fixture = Fixture::new();
+        let root = Path::new("account/workspace");
+        let file = fixture.0.join(root).join("Check 日本").join("file 雪.txt");
+        fs::create_dir(file.parent().unwrap()).unwrap();
+        fs::write(&file, "sample").unwrap();
+        #[cfg(windows)]
+        let path = dunce::canonicalize(&file).unwrap();
+        #[cfg(unix)]
+        let path = file.canonicalize().unwrap();
+        let absolute = path.to_string_lossy().replace('\\', "/");
+        for link in [absolute.as_str(), "/workspace/Check 日本/file 雪.txt"] {
+            let (chosen, _, size) = locate(&fixture.0, root, link).unwrap();
+            assert_eq!(chosen.name, "file 雪.txt");
+            assert_eq!(size, 6);
+        }
+    }
+
+    #[test]
+    fn rejects_hard_linked_files() {
+        let fixture = Fixture::new();
+        let root = Path::new("account/workspace");
+        let target = fixture.0.join("outside.txt");
+        fs::write(&target, "private").unwrap();
+        fs::hard_link(target, fixture.0.join(root).join("linked.txt")).unwrap();
+        assert!(locate(&fixture.0, root, "/workspace/linked.txt").is_none());
     }
 
     #[tokio::test]

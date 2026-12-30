@@ -67,6 +67,13 @@ const AGENT_ENV_PASSTHROUGH = [
   'APPDATA',
   'LOCALAPPDATA',
   'SystemRoot',
+  'SystemDrive',
+  'WINDIR',
+  'ProgramFiles',
+  'ProgramFiles(x86)',
+  'ProgramW6432',
+  'TEMP',
+  'TMP',
   'ComSpec',
   'PATHEXT',
   // A Linux Box with a desktop pool: the adapter adds a per-session ngertiin-desktop server.
@@ -118,6 +125,16 @@ export function agentCliEnv(launch: AgentCliLaunch): Record<string, string> {
 
   return {
     ...passthrough,
+    // On Windows homedir() prefers USERPROFILE. CLI probes and login must
+    // see the same files as the adapter, even before a session is created.
+    ...(process.platform === 'win32'
+      ? {
+          HOME: launch.agentHome,
+          USERPROFILE: launch.agentHome,
+          APPDATA: path.join(launch.agentHome, 'AppData', 'Roaming'),
+          LOCALAPPDATA: path.join(launch.agentHome, 'AppData', 'Local'),
+        }
+      : {}),
     ...providerEnv(launch),
     ELECTRON_RUN_AS_NODE: '1',
   }
@@ -129,7 +146,10 @@ export function agentEnv(launch: LocalRuntimeLaunch): Record<string, string> {
     MCP_TOOL_TIMEOUT: '1800000',
     MCP_TIMEOUT: '30000',
     NGERTIIN_MCP_BRIDGE: launch.adapter.bridge,
-    NGERTIIN_CUA_PERMISSION_CLIENT: path.join(launch.bundle.root, 'cua-permission'),
+    ...(process.platform === 'darwin'
+      ? { NGERTIIN_CUA_PERMISSION_CLIENT: path.join(launch.bundle.root, 'cua-permission') }
+      : {}),
+    ...(process.platform === 'win32' ? { NGERTIIN_SESSION_HOME_ROOT: launch.agentHome } : {}),
     NGERTIIN_RUNTIME_WORKSPACE: launch.workspace,
     ...shellGuardEnv(launch),
   }
@@ -144,7 +164,12 @@ export function openabConfigToml(launch: LocalRuntimeLaunch): string {
     `inherit_env = ${JSON.stringify(Object.keys(launch.secretEnv ?? {}))}`,
     '',
     '[agent.env]',
-    ...Object.entries(agentEnv(launch)).map(([key, value]) => `${key} = ${tomlString(value)}`),
+    ...Object.entries(agentEnv(launch)).map(([key, value]) => {
+      // Windows supplies ProgramFiles(x86), which is not a bare TOML key.
+      const name = /^[A-Za-z0-9_-]+$/u.test(key) ? key : tomlString(key)
+
+      return `${name} = ${tomlString(value)}`
+    }),
     '',
     '[pool]\nsession_ttl_hours = 1\n', // idle agents (~250 MB each) exit after 1 h, not 4
   ].join('\n')
@@ -190,7 +215,8 @@ export function agentLoginEnv(launch: LocalRuntimeLaunch): Record<string, string
 export function openabEnv(launch: LocalRuntimeLaunch): Record<string, string> {
   return {
     ...agentLoginEnv(launch),
-    PATH: launch.env.PATH ?? process.env.PATH ?? '',
+    PATH: envValue(launch.env, 'PATH') ?? process.env.PATH ?? '',
+    OPENAB_DESKTOP_LIFETIME: 'stdin',
     ...(launch.env.USER ? { USER: launch.env.USER } : {}),
     ...(launch.env.SystemRoot ? { SystemRoot: launch.env.SystemRoot } : {}),
     // openab keeps its thread map under $HOME/.openab. The adapter starts with
@@ -227,23 +253,34 @@ function runtimeJobs(launch: LocalRuntimeLaunch): Record<string, string> {
   const program = (file: string) => path.join(launch.bundle.root, file)
   const job = (name: string, ...args: string[]) => ({
     name,
-    argv: ['/usr/bin/env', 'ELECTRON_RUN_AS_NODE=1', launch.nodeExecPath, ...args],
-    program: args.at(-1) ?? '',
+    argv:
+      process.platform === 'win32'
+        ? [launch.nodeExecPath, ...args]
+        : ['/usr/bin/env', 'ELECTRON_RUN_AS_NODE=1', launch.nodeExecPath, ...args],
+    program: args.find((arg) => arg.endsWith('.mjs')) ?? '',
   })
   const jobs = [
-    job('attachments', program('attachment-job.mjs')),
+    job(
+      'attachments',
+      program('attachment-job.mjs'),
+      ...(process.platform === 'win32'
+        ? ['--local-root', path.join(launch.workspace, '.ngertiin-attachments')]
+        : []),
+    ),
     job('session-homes', program('session-home-reclaim-job.mjs')),
     ...(launch.ownsMachine
       ? [job('panel', '--max-old-space-size=512', program('panel-job.mjs'))]
       : []),
   ].filter(({ program }) => existsSync(program))
 
-  if (process.platform === 'win32' || jobs.length === 0) return {}
+  if (jobs.length === 0) return {}
 
   return {
-    OPENAB_RUNTIME_JOBS: jobs.some(({ argv }) => argv.some((arg) => /[\s;]/u.test(arg)))
-      ? JSON.stringify(Object.fromEntries(jobs.map(({ name, argv }) => [name, argv])))
-      : jobs.map(({ name, argv }) => `${name}=${argv.join(' ')}`).join(';'),
+    OPENAB_RUNTIME_JOBS:
+      process.platform === 'win32' ||
+      jobs.some(({ argv }) => argv.some((arg) => /[\s;]/u.test(arg)))
+        ? JSON.stringify(Object.fromEntries(jobs.map(({ name, argv }) => [name, argv])))
+        : jobs.map(({ name, argv }) => `${name}=${argv.join(' ')}`).join(';'),
     // The dashboard panel execution budget, as in the runtime image.
     ...(jobs.some(({ name }) => name === 'panel')
       ? { OPENAB_RUNTIME_JOB_MAX_TIMEOUT_MS: '300000' }

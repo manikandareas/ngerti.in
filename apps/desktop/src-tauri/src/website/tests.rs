@@ -90,7 +90,7 @@ fn login(site: &Url) -> Login {
 }
 
 #[tokio::test]
-#[ignore = "Requires the disposable TLS fixture and macOS Keychain."]
+#[ignore = "Requires a disposable TLS fixture and an unlocked native test store."]
 async fn adapter_cases() {
     let _cleanup = store::probe::Cleanup;
     let (api, site) = endpoints();
@@ -375,6 +375,16 @@ async fn desktop_to_application() {
         1
     );
     assert!(batch().await.grant.is_none());
+    // A successful login, even in the same conversation, grants nothing
+    // to a later operation. Deny the fresh request after the process restart.
+    let later = ask().await;
+    assert_ne!(next, later);
+    assert!(batch().await.grant.is_none());
+    answer(access_path(&later, "deny").unwrap(), json!({"revision":1})).await;
+    assert!(batch().await.grant.is_none());
+    let denied = mode(&api, "ok").await;
+    assert_eq!(denied["submissions"], after["submissions"]);
+    assert_eq!(denied["reports"], after["reports"]);
     let events = get("website-credentials/activity/export").await;
     let completed = events["events"]
         .as_array()

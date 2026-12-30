@@ -5,11 +5,11 @@ import { AppError } from '@/lib/errors'
 import { createTransfer, finalizeTransfer, releaseTransfer } from '@/lib/file-transfer/service'
 import { logEvent } from '@/lib/observability'
 
-import { deviceAccessDeps, isDeviceBridge } from './box-access'
+import { deviceAccessDeps, isDeviceBridge, requireDeviceAccess } from './box-access'
 import { tunnelBus } from './local-runtime/bus'
 import { runtimePresenceStore } from './local-runtime/presence'
 import { DeviceRuntimeSocket } from './local-runtime/socket'
-import { requireShellAccess } from './manage-access'
+import { shellAllowed } from './manage-access'
 
 import type { DeviceAccessDeps } from './box-access'
 import type { DeviceRuntimeSocketDeps } from './local-runtime/socket'
@@ -104,12 +104,17 @@ export async function dispatchLocalUpload(
   const teamId = scope.teamId.toHexString()
 
   if (!(await access.role(actorId, teamId))) return { error: 'device_unavailable' }
-  // It reads a file off the computer, as a shell would.
-  const device = await requireShellAccess(actorId, teamId, deviceId, 'exec', access)
+  const device = await requireDeviceAccess(actorId, teamId, deviceId, 'use', access)
 
-  // Owner-only Bridge streams advertise files independently of shell execution.
-  if (!device.allowLocalExec && !(isDeviceBridge(device) && actorId === device.userId))
-    return { error: 'device_unavailable' }
+  // A Bridge only permits the owner to ask for a native file grant. Never
+  // make that request depend on, or confer, shell access.
+  if (isDeviceBridge(device)) {
+    if (actorId !== device.userId) return { error: 'device_unavailable' }
+  } else {
+    if (!shellAllowed(device, actorId, teamId, 'exec'))
+      throw new AppError(403, 'device_manage_required', 'Only managers may upload a local file.')
+    if (!device.allowLocalExec) return { error: 'device_unavailable' }
+  }
   const socket = new DeviceRuntimeSocket(
     { userId: device.userId, actorId, deviceId, teamId, purpose: 'upload' },
     options.deps ?? { bus: tunnelBus(), presence: runtimePresenceStore() },

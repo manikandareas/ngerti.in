@@ -39,6 +39,7 @@ export function ExecutionModePicker({
         <RadioGroupItem
           key={option.id}
           value={option.id}
+          data-desktop-mode={option.id}
           onClick={
             value === 'full_local_runtime' && option.id === value ? onRefreshLocal : undefined
           }

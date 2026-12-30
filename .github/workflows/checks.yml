@@ -8,6 +8,9 @@ on:
 permissions:
   contents: read
 
+env:
+  NGERTIIN_PREVIOUS_SHA: 14a805539dae7e43a68c7409b9fe536b3b3515fb
+
 concurrency:
   group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
@@ -86,22 +89,31 @@ jobs:
         run: docker build -f deploy/compose/Web.Dockerfile -t ngertiin-web:check .
 
   desktop:
-    runs-on: macos-15
+    env:
+      NGERTIIN_FRESH_INSTALL: >-
+        ${{ github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' && contains(github.event.head_commit.message, 'Desktop-Fresh: upgrade') && '1' || '0' }}
+      NGERTIIN_BUILD_MAC_PREVIEW: '1'
+    name: Desktop (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
     steps:
+      - name: Preserve source and embedded script line endings
+        if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
         with:
-          node-version: 24.18.0
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version-file: .bun-version
-      - run: rustup toolchain install 1.99.0 --profile minimal --component clippy,rustfmt
-      - run: rustup default 1.99.0
+          persist-credentials: false
+      - uses: ./.github/actions/desktop-build-tools
       - run: bun install --frozen-lockfile
+      - run: bun install --frozen-lockfile
+        working-directory: apps/web
       - id: prepare
         run: bun apps/desktop/scripts/prepare-runtime.ts
       - name: Compile native screen host
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        if: ${{ runner.os == 'macOS' && !cancelled() && steps.prepare.outcome == 'success' }}
         run: xcrun swiftc -O -target arm64-apple-macosx14.0 apps/web/local-runtime/mac-screen-host.swift -o "$RUNNER_TEMP/ngertiin-mac-screen-host"
       - name: Lint desktop
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
@@ -112,6 +124,283 @@ jobs:
       - name: Test desktop
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         run: bun run test:desktop
+      - name: Rotate and revoke a test issuer session using the native credential store
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 4
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            DBUS_SESSION_BUS_ADDRESS=unix:path=/dev/null cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml --locked --lib no_secret_service_fails_closed -- --ignored
+            umask 077
+            export XDG_RUNTIME_DIR="$(mktemp -d)" XDG_DATA_HOME="$(mktemp -d)" XDG_CONFIG_HOME="$(mktemp -d)"
+            dbus-run-session -- bash -euc 'openssl rand -hex 32 | gnome-keyring-daemon --unlock --components=secrets >/dev/null; timeout 140 bun --no-env-file apps/desktop/scripts/native-renewal.ts'
+          else
+            if [[ "$RUNNER_OS" == macOS ]]; then
+              export NGERTIIN_TEST_OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+            fi
+            bun --no-env-file apps/desktop/scripts/native-renewal.ts
+          fi
+      - name: Install the isolated sign-in service dependencies
+        working-directory: apps/server
+        run: bun install --frozen-lockfile
+      - name: Verify workspace OIDC and browser returns against the isolated API
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 4
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export NGERTIIN_TEST_OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+          fi
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo apt-get install -y libnss3-tools
+            export NGERTIIN_TEST_PASSKEY=1
+          fi
+          bun --no-env-file apps/desktop/tests/native/workspace-login.mjs
+      - name: Verify protected login policy and the synthetic native store fixture
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 8
+        run: |
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            export PATH="$(brew --prefix openssl@3)/bin:$PATH"
+          fi
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            umask 077
+            export XDG_RUNTIME_DIR="$(mktemp -d)" XDG_DATA_HOME="$(mktemp -d)" XDG_CONFIG_HOME="$(mktemp -d)"
+            dbus-run-session -- bash -euc 'openssl rand -hex 32 | gnome-keyring-daemon --unlock --components=secrets >/dev/null; timeout 380 bun --no-env-file apps/desktop/tests/native/protected-login.mjs'
+          else
+            bun --no-env-file apps/desktop/tests/native/protected-login.mjs
+          fi
+      - name: Test the SSH bootstrap with a disposable OpenSSH host
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os != 'Windows' }}
+        timeout-minutes: 4
+        run: NGERTIIN_TEST_SESSION=1 bash apps/desktop/tests/native/test-ssh.sh
+      - name: Check competing desktop shortcuts on Windows
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Windows' }}
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked --lib windows_hotkey -- --ignored
+        env:
+          NGERTIIN_TEST_SESSION: '1'
+      - name: Exercise the emergency key on a disposable display
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Linux' }}
+        working-directory: apps/desktop/src-tauri
+        run: NGERTIIN_TEST_X11=1 xvfb-run -a cargo test --locked --lib x11_hotkey -- --ignored
+      - name: Exercise scoped AT-SPI input in a disposable GTK editor
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Linux' }}
+        run: NGERTIIN_TEST_SESSION=1 NGERTIIN_TEST_DISPLAY=1 xvfb-run -a dbus-run-session -- bash apps/desktop/tests/native/test-atspi.sh
+      - name: Exercise scoped UI Automation in a disposable Windows editor
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Windows' }}
+        working-directory: apps/desktop/src-tauri
+        shell: pwsh
+        env:
+          NGERTIIN_TEST_SESSION: '1'
+          NGERTIIN_TEST_DISPLAY: '1'
+        run: |
+          $file = Join-Path $env:RUNNER_TEMP "ngertiin-test-editor.exe"
+          & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe /reference:System.Windows.Forms.dll /reference:System.Drawing.dll "/out:$file" ..\tests\native\editor.cs
+          if ($LASTEXITCODE) { throw "The fixture editor did not compile" }
+          $editor = Start-Process $file -PassThru
+          try {
+            if (!$editor.WaitForInputIdle(15000)) { throw "No editor input session" }
+            Start-Sleep -Seconds 1
+            cargo test --locked --lib native_editor_input_and_scope -- --ignored
+            if ($LASTEXITCODE) { throw "UI Automation could not verify the editor" }
+          } finally {
+            if (!$editor.HasExited) { $editor.Kill(); $editor.WaitForExit() }
+            Remove-Item -LiteralPath $file
+          }
+      - name: Build installer and verify packaged resources
+        id: package
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' }}
+        run: bun run package:desktop
+      - name: Transfer only the requested encrypted candidate
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && (runner.os != 'Linux' || env.NGERTIIN_FRESH_INSTALL == '1') && contains(github.event.head_commit.message, 'Desktop-Recipient') }}
+        uses: ./.github/actions/seal-desktop
+        with:
+          os: ${{ matrix.os }}
+          revision: current
+      - name: Verify Bridge boot, local stop and parent exit with the staged runtime
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        working-directory: apps/desktop/src-tauri
+        run: cargo test --locked --lib -- --ignored staged_bridge_observes_stop staged_session_reader_uses_verified_home
+      - name: Exercise the staged Mac workspace in native WKWebView
+        if: ${{ !cancelled() && runner.os == 'macOS' && steps.package.outcome == 'success' }}
+        shell: bash
+        timeout-minutes: 7
+        run: |
+          cargo build --locked --manifest-path apps/desktop/src-tauri/Cargo.toml --example webkit
+          export NGERTIIN_TEST_OPENSSL="$(brew --prefix openssl@3)/bin/openssl"
+          NGERTIIN_TEST_SESSION=1 bun --no-env-file apps/desktop/tests/native/webkit-app.mjs
+      - name: Test the installer on its native builder
+        if: ${{ !cancelled() && steps.package.outcome == 'success' && env.NGERTIIN_FRESH_INSTALL != '1' }}
+        uses: ./.github/actions/test-installed-desktop
+      - name: Exercise the packaged project worker on disposable repositories
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        run: node --test apps/web/local-runtime/projects/packaged.test.mjs
+      - name: Exercise browser actions on a disposable page
+        if: ${{ !cancelled() && steps.package.outcome == 'success' }}
+        working-directory: apps/web
+        run: node --experimental-strip-types --test host/main/local-runtime/page-actions.test.ts
+      - name: Join a disposable Ubuntu host from Windows OpenSSH
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Windows' && github.event_name == 'push' && github.repository == 'manikandareas/ngerti.in' }}
+        timeout-minutes: 8
+        run: bun --no-env-file apps/desktop/tests/native/test-ssh-windows.ts
+      - name: Check native Windows jobs and shell credential refresh
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && runner.os == 'Windows' }}
+        working-directory: apps/web
+        run: |
+          node --experimental-strip-types --test --test-name-pattern="Git for Windows|bundled fixed programs" host/main/local-runtime/config.test.ts host/main/local-runtime/shell-guard.test.ts
+          cargo test --manifest-path ../runtime/openab/Cargo.toml --locked -p openab-gateway --lib --no-default-features runtime_job::tests::windows_
+      - name: Exercise checkout release and the native interactive terminal transport
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        working-directory: apps/runtime/openab
+        run: |
+          cargo test --locked -p openab-gateway -p openab-core --lib --no-default-features checkout_release
+          cargo test --locked -p openab-core --no-default-features --test acp_idle_sweep
+          cargo test --locked -p openab-gateway --lib --no-default-features runtime_terminal
+
+  # Trusted candidate pushes only. The previous revision is pinned in this
+  # workflow. No tag, release, deployment or signing key is involved.
+  desktop-reference:
+    name: Reference desktop (${{ matrix.os }})
+    if: >-
+      ${{ github.repository == 'manikandareas/ngerti.in' && github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' && contains(github.event.head_commit.message, 'Desktop-Fresh: upgrade') && contains(github.event.head_commit.message, 'Desktop-Recipient: age1') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    env:
+      NGERTIIN_FRESH_INSTALL: '1'
+      NGERTIIN_BUILD_MAC_PREVIEW: '1'
+    steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.NGERTIIN_PREVIOUS_SHA }}
+          path: .dev/desktop-prior
+          persist-credentials: false
+      - uses: ./.github/actions/desktop-build-tools
+      - run: bun install --frozen-lockfile
+        working-directory: .dev/desktop-prior
+      - run: bun install --frozen-lockfile
+        working-directory: .dev/desktop-prior/apps/web
+      - run: bun run package:desktop
+        working-directory: .dev/desktop-prior
+      - run: bun --no-env-file apps/desktop/scripts/archive-preview.ts
+        working-directory: .dev/desktop-prior
+        env:
+          NGERTIIN_RELEASE_DIR: ${{ runner.temp }}/reference-preview
+      - uses: ./.github/actions/seal-desktop
+        with:
+          os: ${{ matrix.os }}
+          revision: previous
+
+  desktop-test-kit:
+    name: Package public test fixtures
+    if: >-
+      ${{ github.repository == 'manikandareas/ngerti.in' && github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' && contains(github.event.head_commit.message, 'Desktop-Fresh: upgrade') && contains(github.event.head_commit.message, 'Desktop-Recipient: age1') }}
+    runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.kit.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun install --frozen-lockfile
+        working-directory: apps/web
+      - id: kit
+        run: |
+          bun --no-env-file apps/desktop/tests/native/kit.mjs
+          echo "digest=$(sha256sum "$RUNNER_TEMP/installed-tests.tar.gz" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installed-tests-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/installed-tests.tar.gz
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  # Start these jobs alongside the builders. Each recipient identity exists
+  # only for this job. Both Ubuntu sessions consume the same 24.04 package.
+  desktop-installed:
+    needs: desktop-test-kit
+    name: Fresh installation (${{ matrix.target }})
+    if: >-
+      ${{ github.repository == 'manikandareas/ngerti.in' && github.event_name == 'push' && github.ref == 'refs/heads/ngertiin-desktop' && contains(github.event.head_commit.message, 'Desktop-Fresh: upgrade') && contains(github.event.head_commit.message, 'Desktop-Recipient: age1') }}
+    permissions:
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {target: macos-15, builder: macos-15}
+          - {target: windows-2025, builder: windows-2025}
+          - {target: ubuntu-24.04, builder: ubuntu-24.04}
+          - {target: ubuntu-26.04, builder: ubuntu-24.04}
+    runs-on: ${{ matrix.target }}
+    timeout-minutes: 100
+    env:
+      NGERTIIN_FRESH_INSTALL: '1'
+      NGERTIIN_TEST_OS: ${{ matrix.target }}
+      NGERTIIN_BUILD_OS: ${{ matrix.builder }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: installed-tests-${{ github.run_attempt }}
+      - name: Prepare the isolated API and test client without a checkout
+        shell: bash
+        env:
+          DIGEST: ${{ needs.desktop-test-kit.outputs.digest }}
+        run: |
+          test -n "$DIGEST"
+          # BSD and GNU checksum tools disagree on reading a check list
+          # from stdin. Compare the digest of the archive itself.
+          if [[ "$RUNNER_OS" == macOS ]]; then
+            actual=$(shasum -a 256 installed-tests.tar.gz)
+          else
+            actual=$(sha256sum installed-tests.tar.gz)
+          fi
+          test "${actual%% *}" = "$DIGEST"
+          tar -xzf installed-tests.tar.gz
+          tar -xzf previous-api.tar.gz
+          test ! -e .git && test ! -e .dev && test ! -e apps/desktop/src-tauri
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun --no-env-file apps/desktop/scripts/preview-exchange.ts prepare
+      - name: Provide only this test runner's public recipient
+        uses: actions/upload-artifact@v4
+        with:
+          name: receiver-${{ matrix.builder }}-${{ github.run_attempt }}-${{ matrix.target }}
+          path: ${{ runner.temp }}/${{ matrix.target }}.pub
+          retention-days: 1
+          if-no-files-found: error
+      - run: bun install --frozen-lockfile
+        working-directory: apps/web
+      - name: Wait for both encrypted builds from this run
+        run: bun --no-env-file apps/desktop/scripts/preview-exchange.ts wait
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-current-${{ matrix.builder }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sealed-current
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-previous-${{ matrix.builder }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/sealed-previous
+      - name: Verify both packages before installing
+        run: bun --no-env-file apps/desktop/scripts/preview-exchange.ts open
+      - uses: ./.github/actions/test-installed-desktop
 
   runtime-and-cli:
     runs-on: ubuntu-24.04

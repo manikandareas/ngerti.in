@@ -1,24 +1,37 @@
-import { readLocalSessionTranscript } from './local-session-transcript.ts'
-import { listLocalAgentSessions, validateLocalSessionSource } from './local-sessions.ts'
+// Native code opens the selected file and checks its identity. The reader
+// only parses bytes on stdin. No renderer-supplied path is opened here.
+import { text } from 'node:stream/consumers'
 
-const [action, rawSource, id] = process.argv.slice(2)
+import { parseLocalSessionTranscript } from './local-session-transcript.ts'
+import {
+  listLocalAgentSessions,
+  recentSessionFiles,
+  validateLocalSessionSource,
+} from './local-sessions.ts'
+import type { SessionPreview } from './local-sessions.ts'
+
+const [action, rawSource] = process.argv.slice(2)
 const source = validateLocalSessionSource(rawSource ?? '')
-const sessions = await listLocalAgentSessions(source)
 
-if (action === 'list') {
-  process.stdout.write(JSON.stringify(sessions))
-} else if (action === 'read' || action === 'attach') {
-  const session = sessions.find((entry) => entry.id === id)
-
-  if (!session) throw new Error('Select a recent session on this computer.')
-  if (action === 'attach') {
-    process.stdout.write(JSON.stringify(session.path))
-  } else {
-    const transcript = await readLocalSessionTranscript(source, session.path)
-
-    if (!transcript.messages.length) throw new Error('This session has no messages to import.')
-    process.stdout.write(JSON.stringify(transcript))
-  }
+if (action === 'candidates') {
+  process.stdout.write(JSON.stringify(await recentSessionFiles(source)))
+} else if (action === 'list') {
+  const previews = JSON.parse(await text(process.stdin)) as SessionPreview[]
+  if (
+    !Array.isArray(previews) ||
+    previews.length > 24 ||
+    previews.some((row) => typeof row?.head !== 'string')
+  )
+    throw new Error('Invalid local session previews.')
+  process.stdout.write(JSON.stringify(await listLocalAgentSessions(source, previews)))
+} else if (action === 'read') {
+  const transcript = parseLocalSessionTranscript(
+    source,
+    'Imported session',
+    await text(process.stdin),
+  )
+  if (!transcript.messages.length) throw new Error('This session has no messages to import.')
+  process.stdout.write(JSON.stringify(transcript))
 } else {
   throw new Error('Unknown local session action.')
 }

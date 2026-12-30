@@ -5,7 +5,7 @@ import { basename, isAbsolute, join } from 'node:path'
 import { collectEntries } from '../../fileTransfer/local-entries.ts'
 import { uploadEntriesIndividually } from '../../fileTransfer/upload-entries.ts'
 
-import type { BridgeFiles } from './bridge-files.ts'
+import type { FilePolicy } from './bridge-files.ts'
 import type { SocketEvent, SocketLike } from './tunnel-client.ts'
 import type { PostTransfer } from '../../fileTransfer/types.ts'
 
@@ -21,9 +21,9 @@ export class LocalUploadStream implements SocketLike {
 
   private readonly upload: typeof uploadEntriesIndividually
 
-  private readonly bridge?: BridgeFiles
+  private readonly bridge?: FilePolicy
 
-  constructor(upload = uploadEntriesIndividually, bridge?: BridgeFiles) {
+  constructor(upload = uploadEntriesIndividually, bridge?: FilePolicy) {
     this.bridge = bridge
     this.upload = upload
     queueMicrotask(() => {
@@ -83,7 +83,8 @@ export class LocalUploadStream implements SocketLike {
       if (!isAbsolute(path)) return this.fail('absolute_path_required')
       const grant = await this.bridge?.authorize(path, 'Upload', false, this.abort.signal)
       if (grant) path = grant.path
-      const info = await stat(path)
+      const info =
+        grant?.size !== undefined ? { size: grant.size, isFile: () => true } : await stat(path)
 
       if (!info.isFile()) return this.fail('not_a_file')
       await this.upload(

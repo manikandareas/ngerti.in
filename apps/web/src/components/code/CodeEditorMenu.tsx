@@ -14,6 +14,8 @@ import { Check, ExternalLink, FolderOpen, ChevronDown, VSCode } from './icons'
 
 import type { WorkspaceBinding } from '../../lib/projectWorkspace'
 
+const fileManager = (name: string) => ['Finder', 'File Explorer', 'Files'].includes(name)
+
 export function CodeEditorMenu({
   teamId,
   sessionId,
@@ -36,7 +38,12 @@ export function CodeEditorMenu({
   const { deviceId, ownerId } = binding.computer
   const host = useTeamComputer(teamId, binding.computer)
   const supported =
-    host?.platform === 'darwin' && host.access !== 'use' && host.allowLocalExec !== false
+    host &&
+    !host.box &&
+    ['darwin', 'linux', 'win32', 'windows'].includes(host.platform) &&
+    host.mode !== 'bridge' &&
+    host.access !== 'use' &&
+    host.allowLocalExec !== false
   const key = `ngertiin.code.editor.v1.${JSON.stringify([teamId, ownerId, deviceId])}`
   const preferred = readAccountStorage(key)
   const editors = useQuery({
@@ -52,7 +59,7 @@ export function CodeEditorMenu({
   const choice =
     (preferred && (!available || available.includes(preferred)) ? preferred : undefined) ??
     available?.find((item) => item === 'Visual Studio Code') ??
-    available?.find((item) => item !== 'Finder')
+    available?.find((item) => !fileManager(item))
   const vscode = choice === 'Visual Studio Code'
   const label = t('Open on {computer}', { computer: host.label })
   const launch = async (application: string) => {
@@ -60,7 +67,7 @@ export function CodeEditorMenu({
     setPending(true)
     try {
       await workspaceEditor(teamId, sessionId, binding, application, path)
-      if (application !== 'Finder') writeAccountStorage(key, application)
+      if (!fileManager(application)) writeAccountStorage(key, application)
     } catch (error) {
       toast.error(atlasErrorInfo(error).message)
     } finally {
@@ -105,7 +112,7 @@ export function CodeEditorMenu({
           <span className="truncate">
             {choice
               ? t('Open in {editor}', { editor: vscode ? 'VS Code' : choice })
-              : t('Open in editor or Finder')}
+              : t('Open in an editor or file manager')}
           </span>
         )}
         {card && <ChevronDown className="ml-auto shrink-0" size={14} />}
@@ -129,7 +136,7 @@ export function CodeEditorMenu({
                   key={app}
                   onClick={() => void launch(app)}
                   icon={
-                    app === 'Finder' ? (
+                    fileManager(app) ? (
                       <FolderOpen size={15} />
                     ) : app === choice ? (
                       <Check size={15} />
@@ -138,7 +145,11 @@ export function CodeEditorMenu({
                     )
                   }
                 >
-                  {app === 'Finder' ? t('Reveal in Finder') : app}
+                  {app === 'Finder'
+                    ? t('Reveal in Finder')
+                    : fileManager(app)
+                      ? t('Show in folder')
+                      : app}
                 </MenuItem>
               ))}
             {!editors.data.available.length && (

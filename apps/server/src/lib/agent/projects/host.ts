@@ -1,4 +1,8 @@
-import { hasAsciiControl } from './path-characters'
+import { hostCommand, homeCommand, isNativeCommand, nativeCommand } from './native-command'
+import { validProjectRoot, windowsRoot } from './project-path'
+import { runtimePresenceStore } from '../devices/local-runtime/presence'
+import { supportsWindowsProjects } from '../devices/local-runtime/protocol'
+import { isDeviceBridge } from '../devices/box-access'
 import { dispatchLocalExec } from '../devices/dispatch'
 import { requireDeviceAccess } from '../devices/box-access'
 import { AppError } from '@/lib/errors'
@@ -13,7 +17,11 @@ export function quoteProjectArgument(value: string): string {
 }
 
 export function inspectRootCommand(path: string) {
-  return `cd -- ${quoteProjectArgument(path)} && pwd -P && printf '\\0' && (git rev-parse --show-toplevel 2>/dev/null || true) && printf '\\0'`
+  return hostCommand(
+    path,
+    `cd -- ${quoteProjectArgument(path)} && pwd -P && printf '\\0' && (git rev-parse --show-toplevel 2>/dev/null || true) && printf '\\0'`,
+    'inspect',
+  )
 }
 
 export function parseProjectRoot(stdout: string): ProjectRoot {
@@ -22,10 +30,10 @@ export function parseProjectRoot(stdout: string): ProjectRoot {
   const repositoryRoot = repository?.replace(/\n$/, '')
 
   if (
-    !rootPath?.startsWith('/') ||
-    (repositoryRoot && !repositoryRoot.startsWith('/')) ||
-    hasAsciiControl(rootPath) ||
-    (repositoryRoot && hasAsciiControl(repositoryRoot)) ||
+    !validProjectRoot(rootPath) ||
+    (repositoryRoot &&
+      (!validProjectRoot(repositoryRoot) ||
+        windowsRoot(rootPath) !== windowsRoot(repositoryRoot))) ||
     tail !== '' ||
     rest.length
   )
@@ -39,35 +47,65 @@ export function parseProjectRoot(stdout: string): ProjectRoot {
 }
 
 /** Project operations that touch the host use its existing manager-gated tunnel. */
+async function projectTarget(scope: ProjectScope, deviceId: string, expectedOwnerId?: string) {
+  const device = await requireDeviceAccess(scope.ownerId, scope.teamId, deviceId, 'manage')
+
+  if (expectedOwnerId && device.userId !== expectedOwnerId)
+    throw new AppError(404, 'project_computer_missing', 'The project computer is not available.')
+  if (isDeviceBridge(device) || !device.allowLocalExec)
+    throw new AppError(
+      409,
+      'project_computer_unsupported',
+      'Enable Full Local to work with projects on this computer.',
+    )
+  const windows = device.platform === 'win32' || device.platform === 'windows'
+
+  if (windows) {
+    const presence = await runtimePresenceStore().get(device.userId, deviceId)
+    if (!supportsWindowsProjects(presence?.status))
+      throw new AppError(
+        409,
+        'project_computer_unsupported',
+        'Connect an updated Windows desktop in Full Local and install Git for Windows.',
+      )
+  }
+  return { computer: { ownerId: device.userId, deviceId }, windows }
+}
+
 export async function resolveProjectComputer(
   scope: ProjectScope,
   deviceId: string,
   expectedOwnerId?: string,
 ): Promise<ProjectComputer> {
-  const device = await requireDeviceAccess(scope.ownerId, scope.teamId, deviceId, 'manage')
-
-  if (expectedOwnerId && device.userId !== expectedOwnerId)
-    throw new AppError(404, 'project_computer_missing', 'The project computer is not available.')
-  if (device.platform === 'win32' || device.platform === 'windows')
-    throw new AppError(409, 'project_computer_unsupported', 'Choose a supported project computer.')
-
-  return { ownerId: device.userId, deviceId }
+  return (await projectTarget(scope, deviceId, expectedOwnerId)).computer
 }
 
 export async function runProjectCommand(
   scope: ProjectScope,
   computer: ProjectComputer,
   command: string,
+  windowsCommand?: string,
 ) {
-  await resolveProjectComputer(scope, computer.deviceId, computer.ownerId)
+  const { windows } = await projectTarget(scope, computer.deviceId, computer.ownerId)
+  if (windows)
+    command = windowsCommand ?? (command === homeCommand ? nativeCommand('home') : command)
+  if (windows !== isNativeCommand(command))
+    throw new AppError(
+      409,
+      'project_host_mismatch',
+      'Choose a path and operation supported on the selected computer.',
+    )
   const result = await dispatchLocalExec(
     scope.ownerId,
     computer.deviceId,
-    'unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES;\n' +
-      command,
+    windows
+      ? command
+      : 'unset GIT_DIR GIT_WORK_TREE GIT_COMMON_DIR GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES;\n' +
+          command,
     {
       teamId: scope.teamId,
       expectedOwnerId: computer.ownerId,
+      ...(windows ? { projectProtocol: 'windows-v1' as const } : {}),
     },
   )
 

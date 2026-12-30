@@ -184,6 +184,7 @@ const deviceJoinSchema = z.object({
   label: z.string().trim().min(1).max(200),
   platform: z.string().trim().min(1).max(64),
   model: z.string().trim().min(1).max(64).optional(),
+  mode: z.enum(['bridge', 'full_runtime']).optional(),
 })
 
 auth.post('/devices/join', zv('json', deviceJoinSchema), async (c) => {

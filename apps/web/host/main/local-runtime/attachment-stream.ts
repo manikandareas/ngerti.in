@@ -89,6 +89,7 @@ export class LocalAttachmentStream implements SocketLike {
         env: {
           ELECTRON_RUN_AS_NODE: '1',
           SystemRoot: process.env.SystemRoot,
+          NODE_EXTRA_CA_CERTS: process.env.NODE_EXTRA_CA_CERTS,
         },
         stdio: ['pipe', 'pipe', 'ignore'],
         windowsHide: true,

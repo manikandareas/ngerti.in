@@ -191,3 +191,12 @@ describe('device join tokens', () => {
     }
   })
 })
+
+test('a Bridge join is private before the first tunnel status arrives', async () => {
+  const { token } = await issueDeviceJoinToken('u1', {})
+
+  await redeemDeviceJoinToken(token, { ...MACHINE, mode: 'bridge' })
+  expect(collection('agent_devices').docs).toEqual([
+    expect.objectContaining({ userId: 'u1', mode: 'bridge' }),
+  ])
+})

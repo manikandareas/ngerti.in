@@ -18,6 +18,9 @@ use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
+#[path = "workspace_login_tests.rs"]
+mod workspace_login_tests;
+
 #[derive(Default)]
 struct MemoryStore(SyncMutex<Option<String>>);
 impl CredentialStore for MemoryStore {
@@ -152,14 +155,7 @@ async fn echo_workspace_stream(
         .into_response()
 }
 
-#[tokio::test]
-async fn workspace_linked_files_match_the_authenticated_profile_and_revoke_on_logout() {
-    use crate::{local_runtime::LocalRuntime, workspace_local_files::FILES_PATH};
-
-    let (remote, _, stop) = fixture().await;
-    let home =
-        std::env::temp_dir().join(format!("ngertiin-workspace-files-{}", uuid::Uuid::new_v4()));
-    prepare_home(&home).unwrap();
+async fn workspace_gateway(home: &std::path::Path, remote: &Arc<Remote>) -> gateway::Gateway {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     drop(listener);
@@ -168,14 +164,84 @@ async fn workspace_linked_files_match_the_authenticated_profile_and_revoke_on_lo
         assets: home.join("web"),
         packaged: false,
     };
-    let mut session = DesktopSession::new(profile, paths, Log::new(&home, vec![])).unwrap();
+    let mut session = DesktopSession::new(profile, paths, Log::new(home, vec![])).unwrap();
     Arc::get_mut(&mut session).unwrap().remote = remote.clone();
+    gateway::start(session, None, home).await.unwrap()
+}
+
+#[tokio::test]
+async fn an_unavailable_account_can_only_turn_off_its_own_local_runtime() {
+    use crate::local_runtime::{DesktopMode, LocalRuntime, ModePreference, Session};
+
+    let (remote, _, stop) = fixture().await;
+    let home = std::env::temp_dir().join(format!("ngertiin-offline-{}", uuid::Uuid::new_v4()));
+    prepare_home(&home).unwrap();
+    let gateway = workspace_gateway(&home, &remote).await;
+    // This session was bound before the remote stopped accepting its cookie.
+    let bound = "ngertiin_session=expired";
+    let owner = Session {
+        client: remote.client.clone(),
+        origin: remote.origin.clone(),
+        cookie: bound.parse().unwrap(),
+        user_id: "owner".into(),
+    };
+    let dir = LocalRuntime::home(&home, &owner).unwrap();
+    let bridge = ModePreference {
+        mode: DesktopMode::DeviceBridge,
+        bridge_local_files: Some(false),
+    };
+    {
+        let mut runtime = gateway.local_runtime.lock().await;
+        runtime.restore(&home, owner).unwrap();
+        runtime.save_preference(&dir, bridge.clone()).unwrap();
+    }
+    let browser = reqwest::Client::builder().no_proxy().build().unwrap();
+    let switch = |cookie: &str, mode: &str, files: Option<bool>| {
+        browser
+            .post(format!(
+                "{}/_workspace/desktop-local-runtime",
+                gateway.origin
+            ))
+            .header("origin", &gateway.origin)
+            .header("x-ngertiin-desktop", &gateway.workspace_server_token)
+            .header("cookie", cookie)
+            .json(&json!({"action":"set_mode","mode":mode,"bridgeLocalFiles":files}))
+    };
+    for request in [
+        switch("ngertiin_session=unbound", "client_only", None),
+        switch(bound, "client_only", Some(true)),
+        switch(bound, "full_local_runtime", None),
+    ] {
+        assert_eq!(
+            request.send().await.unwrap().status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(crate::local_runtime::read_mode_preference(&dir), bridge);
+    }
+    let result = switch(bound, "client_only", None).send().await.unwrap();
+    assert_eq!(result.status(), StatusCode::OK);
+    let saved = crate::local_runtime::read_mode_preference(&dir);
+    assert_eq!(saved.mode, DesktopMode::ClientOnly);
+    assert_eq!(saved.bridge_local_files, Some(false));
+    gateway.shutdown.cancel();
+    stop.cancel();
+    std::fs::remove_dir_all(home).unwrap();
+}
+
+#[tokio::test]
+async fn workspace_linked_files_match_the_authenticated_profile_and_revoke_on_logout() {
+    use crate::{local_runtime::LocalRuntime, workspace_local_files::FILES_PATH};
+
+    let (remote, _, stop) = fixture().await;
+    let home =
+        std::env::temp_dir().join(format!("ngertiin-workspace-files-{}", uuid::Uuid::new_v4()));
+    prepare_home(&home).unwrap();
     for (account, bytes) in [("owner", "owner-data"), ("second", "second-data")] {
         let workspace = home.join(LocalRuntime::workspace_directory(&remote.origin, account));
         std::fs::create_dir_all(&workspace).unwrap();
         std::fs::write(workspace.join("sample.mp4"), bytes).unwrap();
     }
-    let gateway = gateway::start(session, None, &home).await.unwrap();
+    let gateway = workspace_gateway(&home, &remote).await;
     let browser = reqwest::Client::builder().no_proxy().build().unwrap();
     let prepare = |cookie: &str| {
         browser
@@ -670,9 +736,127 @@ async fn native_https_requires_trusted_tls_and_the_selected_issuer() {
     let certificate =
         std::env::var_os("NGERTIIN_NMA081_CA").expect("Select the fixture public CA.");
     let mut profile: Profile = serde_json::from_value(json!({"version":2,"managerId":uuid::Uuid::new_v4(),  "serverOrigin":"https://127.0.0.1:44431", "projectRoot":"/unused","uiPort":4312})).unwrap();
+    let port = std::env::var("NGERTIIN_NMA081_PORT")
+        .unwrap_or_else(|_| "44431".to_string())
+        .parse::<u16>()
+        .unwrap();
+    profile.server_origin = format!("https://127.0.0.1:{port}");
     assert!(Remote::new(&profile).unwrap().metadata().await.is_err());
     profile.server_certificate = Some(certificate.into());
     assert!(Remote::new(&profile).unwrap().metadata().await.is_ok());
-    profile.server_origin = "https://localhost:44431".into();
+    profile.server_origin = format!("https://localhost:{port}");
     assert!(Remote::new(&profile).unwrap().metadata().await.is_err());
+}
+
+#[tokio::test]
+#[ignore = "uses a private OS credential entry and the disposable native login service"]
+async fn native_https_gateway_sign_in_and_renewal() -> Result<()> {
+    let folder = tempfile::tempdir()?;
+    let home = folder.path().join("Private test");
+    prepare_home(&home)?;
+    let port = std::env::var("NGERTIIN_NMA081_PORT")?.parse::<u16>()?;
+    let origin = format!("https://127.0.0.1:{port}");
+    let client = reqwest::Client::builder()
+        .no_proxy()
+        .timeout(Duration::from_secs(25))
+        .build()?;
+    let profile = Profile {
+        version: 2,
+        manager_id: uuid::Uuid::new_v4().to_string(),
+        server_origin: origin.clone(),
+        server_certificate: Some(std::env::var("NGERTIIN_NMA081_CA")?.into()),
+        initial_path: None,
+        project_root: home.clone(),
+        ui_port: std::net::TcpListener::bind("127.0.0.1:0")?
+            .local_addr()?
+            .port(),
+    };
+    let (open, mut browser) = tokio::sync::mpsc::unbounded_channel();
+    let mut session = DesktopSession::new(
+        profile.clone(),
+        RuntimePaths {
+            assets: home.join("web"),
+            packaged: false,
+        },
+        Log::new(&home, vec![]),
+    )?;
+    Arc::get_mut(&mut Arc::get_mut(&mut session).unwrap().remote)
+        .unwrap()
+        .test_browser = Some(open);
+    let remote = session.remote.clone();
+    let gateway = gateway::start(session.clone(), None, &home).await?;
+    let post = |path: &str| {
+        client
+            .post(format!("{}{path}", gateway.origin))
+            .header("Origin", &gateway.origin)
+    };
+    let run = async {
+        ensure!(remote.store_read().await?.is_none());
+        for cancel in [true, false] {
+            let call = tokio::spawn(post("/_desktop/login").send());
+            let href = tokio::time::timeout(Duration::from_secs(12), browser.recv())
+                .await?
+                .ok_or_else(|| anyhow::anyhow!("No browser request"))?;
+            if cancel {
+                ensure!(
+                    post("/_desktop/cancel-login")
+                        .send()
+                        .await?
+                        .status()
+                        .is_success()
+                );
+                ensure!(call.await??.status() == StatusCode::BAD_GATEWAY);
+                ensure!(remote.store_read().await?.is_none());
+                continue;
+            }
+            let response = remote
+                .client
+                .get(href)
+                .send()
+                .await
+                .map_err(|_| anyhow::anyhow!("The test issuer did not reply."))?;
+            ensure!(response.status().is_redirection());
+            let redirect = response.headers().get("location").unwrap().to_str()?;
+            ensure!(redirect.starts_with("http://127.0.0.1:"));
+            ensure!(
+                client
+                    .get(redirect)
+                    .send()
+                    .await
+                    .map_err(|_| anyhow::anyhow!("Native callback unavailable."))?
+                    .status()
+                    .is_success()
+            );
+            ensure!(call.await??.status().is_success());
+        }
+        let reply = client
+            .get(format!("{}/v1/private", gateway.origin))
+            .send()
+            .await?;
+        ensure!(
+            reply.status().is_success() && reply.json::<Value>().await? == json!({"native":true})
+        );
+        let initial = remote.store_read().await?;
+        ensure!(initial.is_some());
+        let mut independent = profile.clone();
+        independent.manager_id = uuid::Uuid::new_v4().to_string();
+        ensure!(Remote::new(&independent)?.store_read().await?.is_none());
+        let renewed = Remote::new(&profile)?;
+        let (first, second) = tokio::join!(renewed.authorization(), renewed.authorization());
+        ensure!(first? == second?);
+        let rotated = renewed.store_read().await?;
+        ensure!(rotated.is_some() && rotated != initial);
+        let revoked = Remote::new(&profile)?;
+        let stream = revoked.stream_guard().await;
+        ensure!(revoked.authorization().await.is_err() && stream.is_cancelled());
+        ensure!(revoked.store_read().await?.is_none());
+        ensure!(post("/v1/auth/logout").send().await?.status().is_success());
+        ensure!(remote.authorization().await.is_err());
+        Ok(())
+    }
+    .await;
+    gateway.shutdown.cancel();
+    session.stop().await;
+    remote.store_clear().await?;
+    run
 }

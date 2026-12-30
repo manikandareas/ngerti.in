@@ -34,7 +34,7 @@ function controlStatus(state: ControlState) {
     case 'busy':
       return t('Another window or Task controls this desktop.')
     case 'unsupported':
-      return t('Update this Computer to take control.')
+      return t('Check screen permissions and the stop shortcut on this Computer, then reconnect.')
     case 'agent':
       return t('Watching the runtime’s desktop.')
   }

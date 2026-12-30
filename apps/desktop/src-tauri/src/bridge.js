@@ -1,10 +1,41 @@
 (() => {
   if (window.top !== window.self || location.pathname.startsWith("/_desktop/html/")) return;
   let visible = true;
+  let zoom = 1;
+  let fullscreen = false;
+  const fullscreenListeners = new Set();
+  Object.defineProperty(window, "__ngertiinDesktopZoom", {
+    value(next) {
+      if (!Number.isFinite(next) || next < 0.5 || next > 2) return;
+      zoom = next;
+      document.documentElement.style.setProperty("--zoom-factor", String(next));
+    },
+  });
+  Object.defineProperty(window, "__ngertiinDesktopFullscreen", {
+    value(next) {
+      if (typeof next !== "boolean" || fullscreen === next) return;
+      fullscreen = next;
+      for (const listener of fullscreenListeners) {
+        try { listener(next); } catch { /* A stale consumer cannot stop the others. */ }
+      }
+    },
+  });
+  // The native accelerator handles Ctrl/Cmd with the unshifted equals key.
+  // Layouts with a separate plus key and the numeric keypad also need zoom.
+  window.addEventListener?.("keydown", (event) => {
+    if (!event.isTrusted || event.key !== "+" || event.altKey || event.isComposing || event.defaultPrevented) return;
+    if (desktopPlatform === "darwin" ? !event.metaKey || event.ctrlKey : !event.ctrlKey || event.metaKey) return;
+    event.preventDefault();
+    void fetch("/_desktop/window/zoom-in", { method: "POST", signal: AbortSignal.timeout(5000) }).catch(() => {});
+  });
   let trayScopeUpdate = Promise.resolve();
   const listeners = new Set();
   const notices = new Map();
   async function nativeNotice(payload) {
+    if (payload.action === "show") {
+      await trayScopeUpdate;
+      if (!notices.has(payload.id)) return "closed";
+    }
     const response = await fetch("/_workspace/desktop-notifications", {
       method: "POST",
       headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
@@ -28,6 +59,35 @@
   window.addEventListener?.("pagehide", () => {
     for (const notice of notices.values()) notice.close();
   });
+  let signInAttempt = 0;
+  let pendingLogin = false;
+  async function browserSignIn(method, selection) {
+    const attempt = method === "GET" ? signInAttempt : ++signInAttempt;
+    if (method !== "GET") pendingLogin = method === "POST";
+    try {
+      const reply = await fetch("/_workspace/desktop-login", {
+        method,
+        cache: "no-store",
+        redirect: "error",
+        headers: {
+          "content-type": "application/json",
+          "x-ngertiin-client": "workspace",
+          "x-ngertiin-desktop": workspaceServerToken,
+        },
+        body: method === "POST" ? JSON.stringify(selection) : undefined,
+        signal: AbortSignal.timeout(method === "POST" ? 345000 : 15000),
+        keepalive: method === "DELETE",
+      });
+      if (method === "POST" && (attempt !== signInAttempt || reply.status === 409))
+        throw new DOMException("Sign-in cancelled.", "AbortError");
+      return reply;
+    } finally {
+      if (method === "POST" && attempt === signInAttempt) pendingLogin = false;
+    }
+  }
+  window.addEventListener?.("pagehide", () => {
+    if (pendingLogin) void browserSignIn("DELETE").catch(() => {});
+  });
   const sshJoins = new Map();
   const sshJoinRequest = (method, body, signal) =>
     fetch("/_workspace/desktop-ssh-join", {
@@ -50,9 +110,16 @@
   Object.defineProperty(window, "ngertiinDesktop", {
     configurable: false,
     value: Object.freeze({
-      platform: "darwin",
+      platform: desktopPlatform,
       appVersion: desktopAppVersion,
-      websiteHeartbeat: true,
+      getZoomFactor: () => zoom,
+      onWindowFullScreenChanged(callback) {
+        fullscreenListeners.add(callback);
+        callback(fullscreen);
+        return () => fullscreenListeners.delete(callback);
+      },
+      browserSignIn,
+      websiteHeartbeat: desktopPlatform === "darwin",
       async saveCloudExport(teamId, exportId, signal) {
         await trayScopeUpdate;
         return fetch("/_workspace/desktop-cloud-export", {
@@ -62,6 +129,7 @@
           signal,
         });
       },
+      ...(desktopPlatform === "darwin" ? {
       async websiteCredentials({ teamId, userId, indonesian, entry, action }, signal) {
         await trayScopeUpdate;
         const response = await fetch("/_workspace/desktop-website-credentials", {
@@ -76,6 +144,7 @@
         if (!response.ok) throw new Error("Website credentials are unavailable.");
         return response.json();
       },
+      } : {}),
       async appIcon(icon) {
         const response = await fetch("/_desktop/app-icon", {
           method: "POST", cache: "no-store",
@@ -91,7 +160,7 @@
           const response = await fetch("/_workspace/desktop-tray-scope", {
             method: "POST", cache: "no-store",
             headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
-            body: JSON.stringify({ teamId }),
+            body: JSON.stringify({ teamId, ...(globalThis.document?.documentElement?.lang === "id" ? { indonesian: true } : {}) }),
             signal: AbortSignal.timeout(5000),
           });
           if (!response.ok) throw new Error("The tray workspace could not be updated.");
@@ -99,6 +168,31 @@
         trayScopeUpdate = trayScopeUpdate.then(update, update);
         return trayScopeUpdate;
       },
+      ...(desktopPlatform !== "darwin" ? {
+        async controlStatus(bindShortcut = false) {
+          await trayScopeUpdate;
+          const response = await fetch("/_workspace/desktop-control", {
+            method: "POST", cache: "no-store",
+            headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
+            body: JSON.stringify(bindShortcut === true),
+            signal: AbortSignal.timeout(bindShortcut ? 98000 : 10000),
+          });
+          if (!response.ok) throw new Error("Desktop controls are unavailable.");
+          return response.json();
+        },
+      } : {}),
+      ...(desktopPlatform === "linux" ? {
+        async requestMicrophone(indonesian) {
+          await trayScopeUpdate;
+          const response = await fetch("/_workspace/desktop-microphone", {
+            method: "POST", cache: "no-store",
+            headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
+            body: JSON.stringify(indonesian === true),
+            signal: AbortSignal.timeout(95000),
+          });
+          return response.ok && (await response.json()) === true;
+        },
+      } : {}),
       notificationPermission(ask) {
         return nativeNotice({ action: ask === true ? "request" : "status" });
       },
@@ -124,7 +218,7 @@
       async focusWindow() {
         await fetch("/_desktop/focus", { method: "POST", signal: AbortSignal.timeout(5000) });
       },
-      customTitlebar: true,
+      customTitlebar: desktopPlatform === "darwin",
       async windowAction(action) {
         if (action !== "drag" && action !== "toggle-maximize") return;
         const response = await fetch(`/_desktop/window/${action}`, {
@@ -140,7 +234,7 @@
       projectDeviceId: () => projectRequest("/_desktop/project-device", 5000),
       ...(localSetupAvailable ? {
         async localSetup(action) {
-          const response = await fetch("/_desktop/local-setup", {
+          const response = await fetch("/_workspace/desktop-local-setup", {
             method: "POST", cache: "no-store",
             headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
             body: JSON.stringify(action), signal: AbortSignal.timeout(605000),
@@ -153,17 +247,22 @@
       } : {}),
       ...(localSessionsAvailable ? {
         async localSessions(action, source, id) {
-          const response = await fetch("/_desktop/local-sessions", {
+          const response = await fetch("/_workspace/desktop-local-sessions", {
             method: "POST",
             cache: "no-store",
             headers: { "content-type": "application/json", "x-ngertiin-desktop": workspaceServerToken },
             body: JSON.stringify({ action, source, id }),
             signal: AbortSignal.timeout(18000),
           });
-          if (!response.ok) throw new Error("The local session could not be opened.");
+          if (!response.ok) {
+            const error = new Error("The local session could not be opened.");
+            error.status = response.status;
+            throw error;
+          }
           return action === "attach" ? response.blob() : response.json();
         },
       } : {}),
+      ...(desktopPlatform === "darwin" ? {
       async macPermissions(action) {
         const response = await fetch("/_workspace/desktop-mac-permissions", {
           method: "POST",
@@ -175,6 +274,7 @@
         if (!response.ok) throw new Error("Mac permissions could not be checked.");
         return response.json();
       },
+      } : {}),
       async localRuntime(action) {
         const allowed = ["status", "start", "stop", "set_mode", "panic_stop"];
         const isString = typeof action === "string";

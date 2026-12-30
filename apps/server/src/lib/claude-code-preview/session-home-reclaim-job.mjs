@@ -25,9 +25,36 @@ const done = (result) => {
   process.stdout.write(JSON.stringify({ result, unreadable }))
   process.exit(0)
 }
-// Only Linux (/proc) and macOS (ps, lsof) can tell a home is in use; elsewhere,
-// Windows for one, every home is kept, and the backend retries quietly.
-if (process.platform !== 'linux' && process.platform !== 'darwin') done('in_use')
+// A personal Windows runtime owns all adapters and terminals in a private
+// kill-on-close job. Only the supervisor can attest the tree was idle at
+// dispatch. Retain legacy homes and any directory with an ambiguous owner.
+if (!['linux', 'darwin', 'win32'].includes(process.platform)) done('in_use')
+const windowsIdleOwner = Number(process.env.OPENAB_IDLE_HOME_OWNER)
+if (
+  process.platform === 'win32' &&
+  (!windowsIdleOwner || windowsIdleOwner !== process.ppid || process.argv[2])
+)
+  done('in_use')
+const windowsInUse = async (dir) => {
+  const meta = await fs.lstat(dir).catch(() => null)
+  if (!meta?.isDirectory() || meta.isSymbolicLink()) return true
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => null)
+  const leases = entries?.filter((entry) => entry.name.startsWith('.ngertiin-owner-'))
+  if (!leases?.length) return true
+  for (const lease of leases) {
+    const pid = Number(/^\.ngertiin-owner-([1-9]\d{0,9})$/.exec(lease.name)?.[1])
+    if (!lease.isFile() || !pid || pid > 0x7fffffff) return true
+    if (pid === windowsIdleOwner) continue
+    try {
+      // A reused PID conservatively delays cleanup. No signal is sent.
+      process.kill(pid, 0)
+      return true
+    } catch (error) {
+      if (error.code !== 'ESRCH') return true
+    }
+  }
+  return false
+}
 // Processes of this user, each marked whether it is inside the runtime's tree:
 // in the image, descendants of the topmost ancestor of this job that runs as the
 // same user (tini); as a computer's own job, descendants of the gateway that
@@ -98,6 +125,7 @@ const darwinInUse = async (dir, byHome) => {
   )
 }
 const inUse = async (dir, byHome) => {
+  if (process.platform === 'win32') return windowsInUse(dir)
   if (process.platform === 'darwin') return darwinInUse(dir, byHome)
   for (const [pid, inTree] of await userProcesses()) {
     try {
@@ -138,8 +166,14 @@ const reclaim = async (home) => {
   // Gone since the check: another backend replica's sweep took it first.
   const moved = await fs.rename(home, aside).then(
     () => true,
-    (err) => (err.code === 'ENOENT' ? false : Promise.reject(err)),
+    (err) => {
+      if (err.code === 'ENOENT') return false
+      if (process.platform === 'win32' && ['EPERM', 'EBUSY', 'EACCES'].includes(err.code))
+        return null
+      throw err
+    },
   )
+  if (moved === null) return 'in_use'
   if (!moved) return 'absent'
   if (await inUse(aside, home)) {
     await fs.rename(aside, home).catch(() => {})

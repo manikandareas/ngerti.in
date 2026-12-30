@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs'
+import { lstatSync, realpathSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 
 import { LOCAL_AGENT_PROVIDERS } from './providers.ts'
@@ -12,13 +12,19 @@ type Manifest = {
 }
 
 export function bundleFromManifest(root: string, manifest: Manifest): LocalRuntimeBundle | null {
-  if (typeof manifest.openab !== 'string') return null
+  const openab = process.platform === 'win32' ? 'openab.exe' : 'openab'
+  if (manifest.openab !== openab) return null
   const adapters: LocalRuntimeBundle['adapters'] = {}
 
   for (const provider of LOCAL_AGENT_PROVIDERS) {
     const adapter = manifest.adapters?.[provider]
 
     if (typeof adapter?.entry !== 'string' || typeof adapter.version !== 'string') continue
+    if (
+      /[\\:]/u.test(adapter.entry) ||
+      adapter.entry.split('/').some((part) => !part || part === '.' || part === '..')
+    )
+      return null
     const dir = path.join(root, 'adapters', provider)
 
     adapters[provider] = {
@@ -30,7 +36,7 @@ export function bundleFromManifest(root: string, manifest: Manifest): LocalRunti
 
   return {
     root,
-    openab: path.join(root, manifest.openab),
+    openab: path.join(root, openab),
     adapters,
     ...(typeof manifest.openabCommit === 'string' ? { openabCommit: manifest.openabCommit } : {}),
   }
@@ -42,11 +48,25 @@ export function readBundle(root: string): LocalRuntimeBundle | null {
     const manifest = JSON.parse(readFileSync(path.join(root, 'manifest.json'), 'utf8')) as Manifest
     const bundle = bundleFromManifest(root, manifest)
 
-    if (!bundle || !existsSync(bundle.openab)) return null
+    const base = realpathSync(root)
+    const contained = (file: string) => {
+      try {
+        const relative = path.relative(base, realpathSync(file))
+        return (
+          !path.isAbsolute(relative) &&
+          !relative.split(path.sep).includes('..') &&
+          lstatSync(file).isFile()
+        )
+      } catch {
+        return false
+      }
+    }
+    if (!bundle || !contained(bundle.openab)) return null
     for (const provider of LOCAL_AGENT_PROVIDERS) {
       const adapter = bundle.adapters[provider]
 
-      if (adapter && !existsSync(adapter.entry)) delete bundle.adapters[provider]
+      if (adapter && (!contained(adapter.entry) || !contained(adapter.bridge)))
+        delete bundle.adapters[provider]
     }
 
     return bundle

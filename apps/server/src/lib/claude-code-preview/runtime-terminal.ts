@@ -118,6 +118,16 @@ export function runtimeTerminalEvents(
         throw new Error(
           'This runtime does not offer interactive terminals. Update it and enable terminal support.',
         )
+      const windows =
+        target.platform === 'win32' ||
+        target.platform === 'windows' ||
+        /^[a-z]:[\\/]/i.test(target.cwd ?? '')
+      if (windows && capabilities._meta['dev.openab/runtimeTerminalBackend'] !== 'conpty-v1')
+        throw new Error(
+          'Update the Windows Computer and install Git for Windows to open a ConPTY terminal.',
+        )
+      if (windows && !['sh', 'bash'].includes(target.shell))
+        throw new Error('Choose sh or bash on this Windows Computer.')
       if (target.cwd && capabilities?._meta?.['dev.openab/runtimeTerminalCwd'] !== true)
         throw new Error(
           'This runtime does not offer project terminal working directories. Update the runtime.',
@@ -182,11 +192,10 @@ export function runtimeTerminalEvents(
       }
       startSent = true
       const result = (await client.terminalRequest(target.attach ? 'attach' : 'start', {
-        ...(target.binding
-          ? { binding: target.binding, after: target.after ?? 0, shell: target.shell }
-          : {}),
+        ...(target.binding ? { binding: target.binding, after: target.after ?? 0 } : {}),
         terminalId,
         sessionId: target.sessionId,
+        shell: target.shell,
         cols: dimension(size.cols, 80),
         rows: dimension(size.rows, 24),
         ...(target.cwd ? { cwd: target.cwd } : {}),

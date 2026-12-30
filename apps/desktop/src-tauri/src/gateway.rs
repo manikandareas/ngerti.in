@@ -1,7 +1,7 @@
 use crate::desktop_session::DesktopSession;
 use crate::local_runtime::{
-    CuaControl, DesktopMode, LocalRuntime, ModePreference, Session as RuntimeSession,
-    detect_cli_conflict,
+    CliConflict, CuaControl, DesktopMode, LocalRuntime, ModePreference, Session as RuntimeSession,
+    cli_identity,
 };
 use crate::local_sessions::{
     LocalSessions, Output as LocalSessionOutput, Query as LocalSessionQuery,
@@ -12,6 +12,7 @@ use crate::project_folders::ProjectFolders;
 use crate::ssh_join::{self, SshJoins};
 use crate::workspace_html::{HtmlFile, HtmlPreviews};
 use crate::workspace_local_files::{FILES_PATH, FileRequest, LocalFiles};
+use crate::workspace_login;
 use anyhow::{Context, Result};
 use axum::{
     Router,
@@ -33,16 +34,15 @@ use std::{
 use tokio::{io::AsyncReadExt, net::TcpListener, sync::Mutex};
 use tokio_util::{io::ReaderStream, sync::CancellationToken};
 
-#[cfg(target_os = "macos")]
 #[path = "cloud_export.rs"]
 mod cloud_export;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 #[path = "website/mod.rs"]
 mod website;
 
 pub struct Gateway {
-    #[cfg(all(test, target_os = "macos"))]
+    #[cfg(test)]
     state: Arc<GatewayState>,
     pub origin: String,
     pub workspace_web_base_url: String,
@@ -52,6 +52,8 @@ pub struct Gateway {
     pub local_runtime: Arc<Mutex<LocalRuntime>>,
     pub cua: Arc<CuaControl>,
     pub downloads: reqwest::Client,
+    #[cfg(target_os = "linux")]
+    pub(crate) download_names: Arc<crate::download_names::DownloadNames>,
     pub local_setup: Arc<Mutex<LocalSetup>>,
     pub local_setup_available: bool,
 }
@@ -66,7 +68,7 @@ struct GatewayState {
     shutdown: CancellationToken,
     app: Option<tauri::AppHandle>,
     personal_credentials: PersonalCredentials,
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", test))]
     website_device: website::DeviceCache,
     workspace_server_token: String,
     server_changed: tokio::sync::Mutex<bool>,
@@ -80,9 +82,12 @@ struct GatewayState {
     local_setup: Arc<Mutex<LocalSetup>>,
     local_sessions: Option<LocalSessions>,
     workspace_streams: Mutex<CancellationToken>,
+    workspace_login: Mutex<CancellationToken>,
     tray_session: Mutex<TraySession>,
     workspace_html: Arc<HtmlPreviews>,
     local_files: LocalFiles,
+    #[cfg(target_os = "linux")]
+    download_names: Arc<crate::download_names::DownloadNames>,
 }
 
 enum TraySession {
@@ -136,7 +141,7 @@ pub async fn start(
     let runtime_bundle = app
         .as_ref()
         .and_then(|app| app.path().resource_dir().ok())
-        .map(|resources| resources.join("local-runtime"));
+        .map(|resources| crate::child_env::runtime_bundle(&resources));
     let local_sessions = runtime_bundle
         .as_deref()
         .and_then(LocalSessions::from_bundle)
@@ -184,7 +189,7 @@ pub async fn start(
         shutdown: shutdown.clone(),
         app,
         personal_credentials: PersonalCredentials::default(),
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", test))]
         website_device: website::DeviceCache::default(),
         workspace_server_token: workspace_server_token.clone(),
         server_changed: tokio::sync::Mutex::new(false),
@@ -194,9 +199,12 @@ pub async fn start(
         local_setup: local_setup.clone(),
         local_sessions,
         workspace_streams: Mutex::new(CancellationToken::new()),
+        workspace_login: Mutex::new(CancellationToken::new()),
         tray_session: Mutex::new(TraySession::Unobserved),
         workspace_html: Arc::new(HtmlPreviews::default()),
         local_files: LocalFiles::default(),
+        #[cfg(target_os = "linux")]
+        download_names: Arc::default(),
     });
     let router = Router::new().fallback(handle).with_state(state.clone());
     let cancellation = shutdown.clone();
@@ -206,10 +214,12 @@ pub async fn start(
             .await;
     });
     Ok(Gateway {
-        #[cfg(all(test, target_os = "macos"))]
-        state,
+        #[cfg(test)]
+        state: state.clone(),
         cua,
         downloads,
+        #[cfg(target_os = "linux")]
+        download_names: state.download_names.clone(),
         origin,
         workspace_web_base_url,
         shutdown,
@@ -247,12 +257,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         if request.method() != Method::GET || origin.is_some() {
             return StatusCode::FORBIDDEN.into_response();
         }
-        let title = state.app.as_ref().and_then(|app| {
-            use tauri::Manager;
-            app.try_state::<crate::cua_guard::CuaGuardState>()
-                .and_then(|guard| guard.current_title())
-        });
-        let html = crate::cua_guard::hud_html(&state.workspace_server_token, title.as_deref());
+        let html = crate::cua_guard::hud_html();
         let mut response = Response::new(Body::from(html));
         response.headers_mut().insert(
             header::CONTENT_TYPE,
@@ -263,8 +268,91 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
         return response;
     }
+    #[cfg(not(target_os = "macos"))]
+    if matches!(
+        path,
+        "/_desktop/native-status" | "/_desktop/native-control" | "/_desktop/native-screen"
+    ) {
+        if origin.is_some() || request.method() != Method::GET {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let Some(app) = state.app.clone() else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        if path == "/_desktop/native-status" {
+            let Some(binding) = headers
+                .get("x-ngertiin-child")
+                .and_then(|key| state.cua.channel(key))
+            else {
+                return StatusCode::FORBIDDEN.into_response();
+            };
+            return axum::Json(binding.owner.status(&app, &state.cua).await).into_response();
+        }
+        // The packaged Node WebSocket accepts subprotocols, but cannot set a
+        // custom header. Never echo the per-child proof or put it in a URL.
+        let Some(binding) = headers
+            .get(header::SEC_WEBSOCKET_PROTOCOL)
+            .and_then(|h| h.to_str().ok())
+            .and_then(|s| {
+                s.split(',')
+                    .find_map(|item| item.trim().strip_prefix("ngertiin.child."))
+            })
+            .and_then(|s| HeaderValue::from_str(s).ok())
+            .and_then(|key| state.cua.channel(&key))
+        else {
+            return StatusCode::FORBIDDEN.into_response();
+        };
+        let screen = path == "/_desktop/native-screen";
+        let Ok(upgrade) =
+            WebSocketUpgrade::from_request_parts(&mut request.into_parts().0, &()).await
+        else {
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+        let cookie = binding.owner.session.cookie.clone();
+        let id = binding.owner.session.user_id.clone();
+        let limit = if screen { 65536 } else { 32768 };
+        return upgrade.max_message_size(limit).max_frame_size(limit).protocols(["ngertiin.control.v1"])
+            .on_upgrade(move|socket|async move{
+                let owner_valid=|| async {
+                    matches!(workspace_account_id(&state,cookie.clone()).await,Ok(current) if current==id)
+                };
+                if screen{
+                    crate::native_control::screen::serve(app,binding,socket,owner_valid).await;
+                }else{
+                    crate::native_control::serve(app,binding,socket,owner_valid).await;
+                }
+            });
+    }
+    #[cfg(not(target_os = "macos"))]
+    if path == "/_desktop/bridge-files" {
+        if origin.is_some() {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        let Some(binding) = headers
+            .get("x-ngertiin-child")
+            .and_then(|key| state.cua.channel(key))
+        else {
+            return StatusCode::FORBIDDEN.into_response();
+        };
+        let Some(bridge) = &binding.bridge else {
+            return StatusCode::FORBIDDEN.into_response();
+        };
+        let Some(app) = &state.app else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        if !matches!(workspace_account_id(&state,bridge.cookie.clone()).await,Ok(id) if id==bridge.user_id)
+        {
+            return StatusCode::UNAUTHORIZED.into_response();
+        }
+        return bridge.handle(app, &state.cua, request).await;
+    }
+    #[cfg(target_os = "macos")]
     if path == "/_desktop/cua-lease" {
-        if request.method() != Method::POST || !has_desktop_token(&state, headers) {
+        let Some(key) = headers.get("x-ngertiin-desktop") else {
+            return StatusCode::FORBIDDEN.into_response();
+        };
+        if request.method() != Method::POST || origin.is_some() || state.cua.channel(key).is_none()
+        {
             return StatusCode::FORBIDDEN.into_response();
         }
         #[derive(serde::Deserialize)]
@@ -274,12 +362,16 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             session_id: Option<String>,
             title: Option<String>,
         }
+        let key = key.clone();
         let Ok(body) = to_bytes(request.into_body(), 2048).await else {
             return StatusCode::PAYLOAD_TOO_LARGE.into_response();
         };
         let Ok(payload) = serde_json::from_slice::<LeasePayload>(&body) else {
             return StatusCode::BAD_REQUEST.into_response();
         };
+        if state.cua.channel(&key).is_none() {
+            return StatusCode::FORBIDDEN.into_response();
+        }
         state.cua.set_active(payload.active);
         if let Some(app) = &state.app {
             crate::cua_guard::set_lease(app, payload.active, payload.session_id, payload.title);
@@ -297,7 +389,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         }
         return StatusCode::NO_CONTENT.into_response();
     }
-    if path == "/_desktop/local-setup" {
+    if path == "/_workspace/desktop-local-setup" {
         if origin != Some(&state.origin) || !has_desktop_token(&state, headers) {
             return StatusCode::FORBIDDEN.into_response();
         }
@@ -361,7 +453,6 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             Err(_) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
         };
     }
-    #[cfg(target_os = "macos")]
     if path == "/_workspace/desktop-cloud-export" {
         if request.method() != Method::POST
             || origin != Some(&state.origin)
@@ -371,7 +462,14 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         }
         return cloud_export::handle(&state, request).await.into_response();
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(not(target_os = "macos"))]
+    if matches!(
+        path,
+        "/_workspace/desktop-website-credentials" | "/_workspace/desktop-mac-permissions"
+    ) {
+        return StatusCode::NOT_IMPLEMENTED.into_response();
+    }
+    #[cfg(any(target_os = "macos", test))]
     if path == "/_workspace/desktop-website-credentials" {
         if request.method() != Method::POST
             || origin != Some(&state.origin)
@@ -381,8 +479,14 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         }
         return website::handle(&state, request).await;
     }
-    #[cfg(target_os = "macos")]
-    if path == "/_workspace/desktop-notifications" {
+    if matches!(
+        path,
+        "/_workspace/desktop-notifications"
+            | "/_workspace/desktop-microphone"
+            | "/_workspace/desktop-control"
+    ) {
+        let microphone = path.ends_with("-microphone");
+        let control = path.ends_with("-control");
         if request.method() != Method::POST
             || origin != Some(&state.origin)
             || !has_desktop_token(&state, headers)
@@ -398,15 +502,36 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         let Ok(body) = to_bytes(request.into_body(), 4096).await else {
             return StatusCode::PAYLOAD_TOO_LARGE.into_response();
         };
-        let session = {
-            let scope = state.workspace_streams.lock().await;
-            match &*state.tray_session.lock().await {
-                TraySession::Unobserved => {}
-                TraySession::Current(current) if current == cookie => {}
-                _ => return StatusCode::UNAUTHORIZED.into_response(),
-            }
-            scope.clone()
+        let Some(session) = current_account_scope(&state, &cookie).await else {
+            return StatusCode::UNAUTHORIZED.into_response();
         };
+        if control {
+            #[cfg(not(target_os = "macos"))]
+            {
+                let Ok(ask) = serde_json::from_slice::<bool>(&body) else {
+                    return StatusCode::BAD_REQUEST.into_response();
+                };
+                if !state.local_runtime.lock().await.active(&cookie)
+                    || !crate::tray_menu::observe_scope(app).is_some_and(|scope| {
+                        scope
+                            .borrow()
+                            .as_ref()
+                            .is_some_and(|active| active.cookie == cookie)
+                    })
+                {
+                    return StatusCode::FORBIDDEN.into_response();
+                }
+                return crate::emergency_shortcut::status(app, ask, session).await;
+            }
+            #[cfg(target_os = "macos")]
+            return StatusCode::NOT_IMPLEMENTED.into_response();
+        }
+        if microphone {
+            #[cfg(target_os = "linux")]
+            return crate::linux_microphone::request(app, &body, session).await;
+            #[cfg(not(target_os = "linux"))]
+            return StatusCode::NOT_IMPLEMENTED.into_response();
+        }
         return crate::notifications::handle(app, &body, session).await;
     }
     if path == "/_workspace/desktop-tray-scope" {
@@ -427,6 +552,8 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         #[serde(rename_all = "camelCase")]
         struct TrayScopeRequest {
             team_id: Option<String>,
+            #[serde(default)]
+            indonesian: bool,
         }
         let Ok(input) = serde_json::from_slice::<TrayScopeRequest>(&body) else {
             return StatusCode::BAD_REQUEST.into_response();
@@ -437,7 +564,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             {
                 let Some(cookie) = cookie else {
                     crate::tray_menu::set_scope(app, None);
-                    #[cfg(target_os = "macos")]
+                    #[cfg(any(target_os = "macos", test))]
                     state.website_device.clear();
                     return StatusCode::UNAUTHORIZED.into_response();
                 };
@@ -454,11 +581,15 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                 _ => return StatusCode::UNAUTHORIZED.into_response(),
             }
         }
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", test))]
         let changed =
             crate::tray_menu::observe_scope(app).is_none_or(|active| *active.borrow() != scope);
+        state
+            .cua
+            .indonesian
+            .store(input.indonesian, std::sync::atomic::Ordering::Release);
         crate::tray_menu::set_scope(app, scope);
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", test))]
         if changed {
             state.website_device.clear();
         }
@@ -494,16 +625,19 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         };
         return mac_permissions(&bundle, &body).await;
     }
-    if path == "/_desktop/local-sessions" {
+    if path == "/_workspace/desktop-local-sessions" {
         if request.method() != Method::POST
             || origin != Some(&state.origin)
             || !has_desktop_token(&state, headers)
         {
             return StatusCode::FORBIDDEN.into_response();
         }
-        if workspace_session_cookie(headers).is_none() {
+        let Some(cookie) = workspace_session_cookie(headers) else {
             return StatusCode::UNAUTHORIZED.into_response();
-        }
+        };
+        let Some(scope) = current_account_scope(&state, &cookie).await else {
+            return StatusCode::UNAUTHORIZED.into_response();
+        };
         let Some(reader) = &state.local_sessions else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
@@ -513,13 +647,29 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         let Ok(query) = serde_json::from_slice::<LocalSessionQuery>(&body) else {
             return StatusCode::BAD_REQUEST.into_response();
         };
-        let mut response = match reader.run(query).await {
+        let user = match workspace_account_id(&state, cookie).await {
+            Ok(id) => id,
+            Err(status) => return status.into_response(),
+        };
+        let result = tokio::select! {
+            biased;
+            _ = state.shutdown.cancelled() => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+            _ = scope.cancelled() => return StatusCode::UNAUTHORIZED.into_response(),
+            value = reader.run(query,&user,&scope) => value,
+        };
+        let mut response = match result {
             Ok(LocalSessionOutput::Json(value)) => axum::Json(value).into_response(),
             Ok(LocalSessionOutput::Log { file, bytes }) => {
-                let mut response = Response::new(Body::from_stream(ReaderStream::with_capacity(
-                    file.take(bytes),
-                    64 * 1024,
-                )));
+                let shutdown = state.shutdown.clone();
+                let stream = ReaderStream::with_capacity(file.take(bytes), 64 * 1024).take_until(
+                    async move {
+                        tokio::select! {
+                            _ = scope.cancelled() => {},
+                            _ = shutdown.cancelled() => {},
+                        }
+                    },
+                );
+                let mut response = Response::new(Body::from_stream(stream));
                 response
                     .headers_mut()
                     .insert(header::CONTENT_LENGTH, HeaderValue::from(bytes));
@@ -529,7 +679,34 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                 );
                 response
             }
-            Err(_) => return StatusCode::UNPROCESSABLE_ENTITY.into_response(),
+            Err(error) => {
+                // Do not record paths, command output or transcript bytes.
+                if std::env::var_os("NGERTIIN_DESKTOP_STARTUP_TRACE").as_deref()
+                    == Some(std::ffi::OsStr::new("1"))
+                {
+                    let event = error
+                        .downcast_ref::<&str>()
+                        .copied()
+                        .filter(|tag| {
+                            matches!(
+                                *tag,
+                                "reader_spawn"
+                                    | "reader_input"
+                                    | "reader_output"
+                                    | "reader_candidates"
+                                    | "reader_previews"
+                                    | "reader_transcript"
+                                    | "reader_json"
+                            )
+                        })
+                        .unwrap_or("reader_selection");
+                    state
+                        .session
+                        .log
+                        .event(&format!("desktop.{event}"), json!({}));
+                }
+                return StatusCode::UNPROCESSABLE_ENTITY.into_response();
+            }
         };
         response
             .headers_mut()
@@ -585,7 +762,15 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             )
             .await
         {
-            Ok(response) => response,
+            Ok(response) => {
+                #[cfg(target_os = "linux")]
+                if response.status().is_success() {
+                    state
+                        .download_names
+                        .remember(request.uri(), response.headers());
+                }
+                response
+            }
             Err(status) => status.into_response(),
         };
     }
@@ -664,6 +849,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                         | "/_desktop/focus"
                         | "/_desktop/window/drag"
                         | "/_desktop/window/toggle-maximize"
+                        | "/_desktop/window/zoom-in"
                 )
         {
             return StatusCode::FORBIDDEN.into_response();
@@ -696,7 +882,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
     }
     if matches!(
         path,
-        "/_desktop/window/drag" | "/_desktop/window/toggle-maximize"
+        "/_desktop/window/drag" | "/_desktop/window/toggle-maximize" | "/_desktop/window/zoom-in"
     ) {
         if request.method() != Method::POST || origin != Some(&state.origin) {
             return StatusCode::FORBIDDEN.into_response();
@@ -708,6 +894,15 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         let Some(window) = app.get_webview_window("main") else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
+        if path.ends_with("/zoom-in") {
+            let handle = app.clone();
+            return match app
+                .run_on_main_thread(move || crate::host::change_zoom(&handle, "zoom-in"))
+            {
+                Ok(()) => StatusCode::ACCEPTED.into_response(),
+                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+            };
+        }
         let result = if path.ends_with("/drag") {
             window.start_dragging()
         } else {
@@ -753,21 +948,109 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             return StatusCode::FORBIDDEN.into_response();
         }
         let backend = state.session.remote.origin.clone();
+        let browser_login = path == workspace_login::PATH;
+        if path == workspace_login::REDEEM || path.starts_with("/_workspace/desktop-passkey") {
+            // Only the native loopback flow may send this request.
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        if browser_login {
+            if !has_desktop_token(&state, headers)
+                || (request.method() != Method::GET && origin != Some(&state.origin))
+                || *state.server_changed.lock().await
+            {
+                return StatusCode::FORBIDDEN.into_response();
+            }
+            match *request.method() {
+                Method::GET => {
+                    return match workspace_login::providers(&state.session.remote).await {
+                        Ok(options) => ([(header::CACHE_CONTROL, "no-store")], axum::Json(options))
+                            .into_response(),
+                        Err(_) => unavailable(StatusCode::BAD_GATEWAY),
+                    };
+                }
+                Method::DELETE => {
+                    state.workspace_login.lock().await.cancel();
+                    return StatusCode::NO_CONTENT.into_response();
+                }
+                Method::POST
+                    if headers
+                        .get(header::CONTENT_TYPE)
+                        .is_some_and(|v| v == "application/json") => {}
+                _ => return StatusCode::BAD_REQUEST.into_response(),
+            }
+        }
         let account_change = workspace_account_path(path)
             && matches!(*request.method(), Method::POST | Method::DELETE);
-        if matches!(
-            (request.method(), path),
-            (&Method::DELETE, "/_workspace/auth/sessions/current")
-                | (
-                    &Method::POST,
-                    "/_workspace/auth/email/verify-code" | "/_workspace/auth/mfa/verify"
-                )
-        ) || account_change
+        if request.method() == Method::POST && path == "/_workspace/auth/email/request-code" {
+            state.workspace_login.lock().await.cancel();
+        }
+        if browser_login
+            || matches!(
+                (request.method(), path),
+                (&Method::DELETE, "/_workspace/auth/sessions/current")
+                    | (
+                        &Method::POST,
+                        "/_workspace/auth/email/verify-code" | "/_workspace/auth/mfa/verify"
+                    )
+            )
+            || account_change
         {
             let previous_cookie = workspace_session_cookie(headers);
+            let attempt = state.shutdown.child_token();
+            {
+                let mut pending = state.workspace_login.lock().await;
+                pending.cancel();
+                if browser_login {
+                    *pending = attempt.clone();
+                }
+            }
+            let request = if browser_login {
+                let (mut parts, body) = request.into_parts();
+                let Ok(bytes) = to_bytes(body, 256).await else {
+                    return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+                };
+                let Ok(selection) = serde_json::from_slice::<workspace_login::Selection>(&bytes)
+                else {
+                    return StatusCode::BAD_REQUEST.into_response();
+                };
+                let passkey = matches!(selection, workspace_login::Selection::Passkey { .. });
+                let (destination, body) = tokio::select! {
+                    biased;
+                    _ = attempt.cancelled() => return StatusCode::CONFLICT.into_response(),
+                    result = workspace_login::authorize(&state.session.remote, selection, attempt.clone()) => match result {
+                        Ok(body) => body,
+                        Err(_) if passkey => return (StatusCode::BAD_GATEWAY, axum::Json(json!({"error":{
+                            "code":"passkey_unavailable","message":"Passkey sign-in could not finish. Use your authenticator or a recovery code."
+                        }}))).into_response(),
+                        Err(_) => return (StatusCode::BAD_GATEWAY, axum::Json(json!({"error": {
+                            "code":"sign_in_failed", "message":"Sign-in could not finish. Return to Ngertiin and try again."
+                        }}))).into_response(),
+                    }
+                };
+                parts.uri = axum::http::Uri::from_static(destination);
+                parts.headers.remove(header::CONTENT_LENGTH);
+                if destination == workspace_login::REDEEM {
+                    parts.headers.clear();
+                    parts.headers.insert(
+                        header::CONTENT_TYPE,
+                        HeaderValue::from_static("application/json"),
+                    );
+                    parts.headers.insert(
+                        "x-ngertiin-client",
+                        HeaderValue::from_static("desktop-login"),
+                    );
+                    if let Some(cookie) = previous_cookie.clone() {
+                        parts.headers.insert(header::COOKIE, cookie);
+                    }
+                }
+                Request::from_parts(parts, body)
+            } else {
+                request
+            };
             let mut streams = state.workspace_streams.lock().await;
             let response = tokio::select! {
-                _ = state.shutdown.cancelled() => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+                biased;
+                _ = attempt.cancelled() => StatusCode::CONFLICT.into_response(),
                 result = tokio::time::timeout(std::time::Duration::from_secs(10), proxy(&state, request, &backend, false)) =>
                     result.unwrap_or_else(|_| unavailable(StatusCode::GATEWAY_TIMEOUT)),
             };
@@ -801,9 +1084,8 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                     crate::tray_menu::set_scope(app, None);
                 }
                 streams.cancel();
-                #[cfg(target_os = "macos")]
+                #[cfg(any(target_os = "macos", test))]
                 state.website_device.clear();
-                #[cfg(target_os = "macos")]
                 if let Some(app) = &state.app {
                     crate::notifications::clear(app);
                 }
@@ -839,6 +1121,20 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
     static_asset(&state, request).await
 }
 
+// Serialize with account changes. A request queued by the old document must
+// not inherit the next account's cancellation token.
+async fn current_account_scope(
+    state: &GatewayState,
+    cookie: &HeaderValue,
+) -> Option<CancellationToken> {
+    let scope = state.workspace_streams.lock().await;
+    match &*state.tray_session.lock().await {
+        TraySession::Unobserved => Some(scope.clone()),
+        TraySession::Current(current) if current == cookie => Some(scope.clone()),
+        _ => None,
+    }
+}
+
 async fn desktop_local_setup(state: &GatewayState, request: Request<Body>) -> Response {
     if request.method() != Method::POST {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
@@ -852,7 +1148,9 @@ async fn desktop_local_setup(state: &GatewayState, request: Request<Body>) -> Re
     let Ok(action) = serde_json::from_slice::<serde_json::Value>(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    let scope = state.workspace_streams.lock().await.clone();
+    let Some(scope) = current_account_scope(state, &cookie).await else {
+        return StatusCode::UNAUTHORIZED.into_response();
+    };
     let user_id = match workspace_account_id(state, cookie.clone()).await {
         Ok(id) => id,
         Err(status) => return status.into_response(),
@@ -929,6 +1227,46 @@ async fn mac_permissions(bundle: &Path, body: &[u8]) -> Response {
     }
 }
 
+// Look up the effective CLI device on this account. The CLI replaces its
+// launcher with Node, so neither an executable name nor a process list can
+// identify its tunnel. An existing shared id always requires an explicit choice.
+async fn cli_conflict(
+    state: &GatewayState,
+    home: &Path,
+    owner: &RuntimeSession,
+) -> Option<CliConflict> {
+    #[derive(serde::Deserialize)]
+    struct Devices {
+        devices: Vec<Computer>,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Computer {
+        device_id: String,
+        online: bool,
+    }
+    let id = match cli_identity(owner) {
+        Some(id) => id,
+        None => state.project_folders.cli_device_id().await?.to_owned(),
+    };
+    let same = crate::local_runtime::device_id(home, owner).as_ref() == Some(&id);
+    let online = workspace_json::<Devices>(
+        state,
+        Method::GET,
+        "/agent/devices",
+        StatusCode::OK,
+        owner.cookie.clone(),
+        None,
+    )
+    .await
+    .is_some_and(|list| list.devices.iter().any(|d| d.device_id == id && d.online));
+    (same || online).then_some(CliConflict {
+        detected: true,
+        cli_device_id: Some(id),
+        cli_running: online,
+    })
+}
+
 async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> Response {
     if request.method() != Method::POST {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
@@ -961,15 +1299,23 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
         return StatusCode::BAD_REQUEST.into_response();
     };
     if command.action == "panic_stop" {
-        state.cua.panic_stop();
         if let Some(app) = &state.app {
-            crate::cua_guard::set_lease(app, false, None, None);
+            crate::cua_guard::trigger_panic_stop(app);
+        } else {
+            state.cua.panic_stop();
         }
     }
     let mut runtime = state.local_runtime.lock().await;
     let status = runtime.status(&cookie).await;
+    // Switching an already bound session back to Thin Client may only
+    // withdraw capabilities. Do not depend on another /auth/me round trip
+    // to stop this computer when the account service is unreachable.
+    let local_opt_out = command.action == "set_mode"
+        && command.mode == Some(DesktopMode::ClientOnly)
+        && command.bridge_local_files != Some(true)
+        && runtime.owns_session(&cookie);
     // Invalidate an in-flight start even if this stop still needs to restore the owner.
-    if command.action == "stop" {
+    if command.action == "stop" || local_opt_out {
         runtime.generation = runtime.generation.wrapping_add(1);
     }
     match command.action.as_str() {
@@ -980,7 +1326,9 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
             }
             return axum::Json(status).into_response();
         }
-        "stop" if !runtime.needs_restore(&cookie) => {
+        "stop" | "set_mode"
+            if local_opt_out || (command.action == "stop" && !runtime.needs_restore(&cookie)) =>
+        {
             let generation = runtime.generation;
             if runtime.active(&cookie)
                 && let Some(done) = runtime.begin_stop()
@@ -992,7 +1340,14 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
                     return StatusCode::CONFLICT.into_response();
                 }
             }
-            if runtime.stop_by_request(&cookie).await.is_err() {
+            if runtime
+                .stop_by_request(
+                    &cookie,
+                    local_opt_out && command.bridge_local_files == Some(false),
+                )
+                .await
+                .is_err()
+            {
                 return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
             }
             let updated = runtime.status(&cookie).await;
@@ -1071,7 +1426,7 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
             return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
         };
         if command.action == "stop" {
-            if runtime.stop_by_request(&cookie).await.is_err() {
+            if runtime.stop_by_request(&cookie, false).await.is_err() {
                 return unavailable(StatusCode::INTERNAL_SERVER_ERROR);
             }
             let updated = runtime.status(&cookie).await;
@@ -1113,13 +1468,12 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
     // explicitly chose to take over.
     let conflict = if target_mode != DesktopMode::ClientOnly && !command.force_takeover {
         drop(runtime);
-        let cli_id = state.project_folders.cli_device_id().await;
-        let conflict = detect_cli_conflict(&home, &session, cli_id).await;
+        let conflict = cli_conflict(state, &home, &session).await;
         runtime = match current().await {
             Ok(runtime) => runtime,
             Err(response) => return response,
         };
-        conflict.detected.then_some(conflict)
+        conflict
     } else {
         None
     };
@@ -1196,7 +1550,6 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
             token,
             state.session.profile.server_certificate.as_deref(),
             Some(&control_url),
-            Some(&state.workspace_server_token),
             &state.session.log,
         )
         .await;
@@ -1340,9 +1693,10 @@ async fn workspace_json<T: DeserializeOwned>(
         result = async {
             let mut reply = request.send().await.ok()?;
             if reply.status() != status { return None; }
+            let limit = if path == "/agent/devices" { 1024 * 1024 } else { 8192 };
             let mut bytes = Vec::new();
             while let Some(chunk) = reply.chunk().await.ok()? {
-                if bytes.len() + chunk.len() > 8192 { return None; }
+                if bytes.len() + chunk.len() > limit { return None; }
                 bytes.extend_from_slice(&chunk);
             }
             serde_json::from_slice(&bytes).ok()
@@ -1512,6 +1866,7 @@ async fn workspace_server(state: &GatewayState, request: Request<Body>) -> Respo
     {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
+    state.workspace_login.lock().await.cancel();
     *changed = true;
     axum::Json(json!({"origin": selected_origin, "changed": true})).into_response()
 }
@@ -1615,6 +1970,7 @@ fn clean_headers(headers: &mut HeaderMap) {
         "transfer-encoding",
         "upgrade",
         "x-forwarded-host",
+        "x-ngertiin-desktop",
         "x-forwarded-for",
         "authorization",
     ] {
@@ -1731,6 +2087,10 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
         state.session.remote.invalidate(access).await;
     }
     let mut headers = reply.headers().clone();
+    #[cfg(target_os = "linux")]
+    if workspace && path.starts_with("/_workspace/file-bytes/") && status.is_success() {
+        state.download_names.remember(&parts.uri, &headers);
+    }
     clean_headers(&mut headers);
     headers.remove(header::ACCESS_CONTROL_ALLOW_ORIGIN);
     let workspace_cookies: Vec<_> = if workspace {

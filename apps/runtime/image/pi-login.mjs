@@ -11,8 +11,8 @@
 //
 // The same wrapper signs in Pi on a computer, which names its own CLI and home.
 import { execFile } from 'node:child_process'
-import { mkdirSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { pathToFileURL } from 'node:url'
 
@@ -62,9 +62,12 @@ const restore = (file, before) =>
 /** Runs a Pi command in the agent's home and resolves with what it printed. */
 export function runPi(args, agentDir) {
   return new Promise((resolve, reject) => {
+    const shim = process.platform === 'win32' && PI.toLowerCase().endsWith('.cmd')
+    const script = join(dirname(PI), 'node_modules/@earendil-works/pi-coding-agent/dist/bundle/cli.js')
+    const npm = shim && existsSync(script)
     execFile(
-      PI,
-      args,
+      npm ? process.execPath : shim ? `"${PI}"` : PI,
+      npm ? [script, ...args] : args,
       {
         // Not the gateway's environment: no transport keys or session tokens.
         env: {
@@ -79,7 +82,7 @@ export function runPi(args, agentDir) {
         },
         timeout: 60_000,
         windowsHide: true,
-        shell: PI.endsWith('.cmd'),
+        shell: shim && !npm,
       },
       (error, stdout) => (error ? reject(new LoginError('pi failed')) : resolve(stdout)),
     )

@@ -15,6 +15,9 @@ export function useDesktopRuntimeAction(userId?: string, teamId?: string) {
   const localRuntime = workspaceDesktopBridge()?.localRuntime
 
   return useMutation({
+    // Send the command once to the local gateway. Only it can verify the
+    // current session, decline a start or stop a bound runtime offline.
+    networkMode: 'always',
     mutationFn: (command: DesktopRuntimeCommand) =>
       localRuntime?.(command) ?? Promise.resolve(null),
     onMutate: () => client.cancelQueries({ queryKey: hostKey }),

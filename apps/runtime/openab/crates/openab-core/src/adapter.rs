@@ -620,6 +620,20 @@ fn message_matches_session(message: &JsonRpcMessage, session_id: &str) -> bool {
         == Some(session_id)
 }
 
+// acp-shim sends a final state report immediately after the prompt
+// response. Forward it, but do not count it as a new autonomous turn.
+// It also cannot cancel the grace period of any actual background work.
+fn is_idle_report(message: &JsonRpcMessage, session_id: &str) -> bool {
+    message.method.as_deref() == Some("session/update")
+        && message.id.is_none()
+        && message_matches_session(message, session_id)
+        && message.params.as_ref().is_some_and(|params| {
+            let update = &params["update"];
+            update["sessionUpdate"] == "session_info_update"
+                && update["_meta"]["ai.ngertiin/sessionState"]["state"] == "idle"
+        })
+}
+
 fn is_permission_for_session(message: &JsonRpcMessage, session_id: &str) -> bool {
     message.method.as_deref() == Some("session/request_permission")
         && message.id.is_some()
@@ -1594,15 +1608,12 @@ impl AdapterRouter {
                                 }
                                 let awaiting_permission =
                                     permission_route == IdlePermissionRoute::Handle;
-                                // Everything arriving here is agent-initiated turn
-                                // traffic — permission requests included, since the
-                                // idle subscriber only carries what reaches us after
-                                // prompt_done. Counting only *forwarded* updates
-                                // would let a turn whose very first act needs
-                                // approval close silently, which is the exact
-                                // silence this relay exists to break.
-                                relay_saw_traffic = true;
-                                idle_activity.mark_agent_relay();
+                                // Count even a permission request as relay activity.
+                                // A final idle report by itself is not an autonomous turn.
+                                if !is_idle_report(&notification, &prompt_session_id) {
+                                    relay_saw_traffic = true;
+                                    idle_activity.mark_agent_relay();
+                                }
                                 // A permission request parks this loop on a human
                                 // for as long as they take. Nothing is forwarded
                                 // meanwhile, so the relay stamp above ages out and
@@ -2536,6 +2547,23 @@ mod tests {
         assert!(!is_permission_for_session(&cross_session, "session-1"));
         assert!(!is_permission_for_session(&missing_session, "session-1"));
         assert!(!is_permission_for_session(&malformed_session, "session-1"));
+    }
+
+    #[test]
+    fn checkout_release_distinguishes_idle_report_from_background_traffic() {
+        let update = |kind: &str, state: &str| {
+            incoming(serde_json::json!({
+                "method": "session/update",
+                "params": {"sessionId": "a", "update": {
+                    "sessionUpdate": kind, "_meta": {"ai.ngertiin/sessionState": {"state": state}}
+                }}
+            }))
+        };
+        let done = update("session_info_update", "idle");
+        assert!(is_idle_report(&done, "a"));
+        assert!(!is_idle_report(&done, "b"));
+        assert!(!is_idle_report(&update("session_info_update", "active"), "a"));
+        assert!(!is_idle_report(&update("tool_call", "idle"), "a"));
     }
 
     #[test]

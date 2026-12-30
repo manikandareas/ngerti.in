@@ -8,7 +8,7 @@ import { probeAgentCli } from './agent-cli.ts'
 import { podOwnerAgentHome } from './agent-home.ts'
 import { withE2eStagedUpdate } from './app-update-request.ts'
 import { localFileConnectors } from './attachment-stream.ts'
-import { bridgeFileConnectors } from './bridge-files.ts'
+import { BridgeFiles, bridgeFileConnectors, bridgeFilePolicy } from './bridge-files.ts'
 import { cliAutoUpdate } from './cli-auto-update.ts'
 import { cliBrowser } from './cli-browser.ts'
 import { readCliCache, writeCliCache } from './cli-cache.ts'
@@ -24,6 +24,8 @@ import { LocalExecStream } from './exec-stream.ts'
 import { withHostProvider } from './host-provider.ts'
 import { cliMacScreenHost, enableMacScreen, macScreenDeps } from './mac-screen.ts'
 import { bundledModelProbe } from './model-probe.ts'
+import { nativeDesktop } from './native-desktop.ts'
+import { windowsProjects } from './project-connector.ts'
 import { OpenabProcess } from './openab-process.ts'
 import { RuntimeTunnelClient } from './tunnel-client.ts'
 import { VncStream } from './vnc-stream.ts'
@@ -47,46 +49,69 @@ const {
   signedIn,
   owner,
   connectBackend,
+  onLocalStop,
   onDesktopClosed,
 } = await openHostContext()
 let activeCuaLeases = 0
 
-function notifyDesktopCuaLease(active: boolean, info?: { session?: string; title?: string }): void {
-  if (!desktop?.controlUrl || !desktop.controlToken) return
-  void fetch(desktop.controlUrl, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-ngertiin-desktop': desktop.controlToken,
-    },
-    body: JSON.stringify({
-      active,
-      ...(info?.session ? { sessionId: info.session } : {}),
-      ...(info?.title ? { title: info.title } : {}),
-    }),
-    signal: AbortSignal.timeout(2_000),
-  }).catch(() => {})
+let announcing = Promise.resolve(true)
+let inputStopping = false
+
+// Serialize UI changes across simultaneous calls and never acknowledge a stop
+// before each affected host has exited. No runtime lifecycle mutex is involved.
+function notifyDesktopCuaLease(active: boolean, info?: { session?: string; title?: string }) {
+  const url = desktop?.controlUrl
+  const token = desktop?.controlToken
+  if (!url || !token) return Promise.resolve(!desktop)
+  announcing = announcing.then(async () => {
+    if (active && inputStopping) return false
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-ngertiin-desktop': token },
+      body: JSON.stringify({
+        active,
+        ...(info?.session ? { sessionId: info.session } : {}),
+        ...(info?.title ? { title: info.title.slice(0, 160) } : {}),
+      }),
+      signal: AbortSignal.timeout(2_000),
+    }).catch(() => null)
+    return response?.ok === true
+  })
+  return announcing
 }
-function handleCuaLeaseChange(active: boolean, info?: { session: string; title?: string }): void {
+async function handleCuaLeaseChange(active: boolean, info?: { session: string; title?: string }) {
+  if (inputStopping) return false
   activeCuaLeases = Math.max(0, activeCuaLeases + (active ? 1 : -1))
-  notifyDesktopCuaLease(activeCuaLeases > 0, info)
+  return notifyDesktopCuaLease(activeCuaLeases > 0, info)
 }
-const connectCua =
-  process.platform === 'darwin' ? createCuaStreamFactory(handleCuaLeaseChange) : undefined
 const log = (message: string, data?: Record<string, unknown>) => {
   if (process.env.NGERTIIN_DEBUG) console.error(`[agent] ${message}`, data ?? '')
 }
 let stopping = false
 let tunnel: RuntimeTunnelClient | undefined
+const native = nativeDesktop(desktop, () => tunnel?.sendStatus())
+const cua = native
+  ? { nativeCua: () => native.ready, connectCua: native.connectCua }
+  : process.platform === 'darwin'
+    ? { connectCua: createCuaStreamFactory(handleCuaLeaseChange) }
+    : {}
 
 // Immediate local Panic / Emergency Stop from Tauri (⌘⇧. or tray menu): kills CUA immediately
 // and notifies the backend / VPS run with an explicit `user_local_stop` frame.
-process.on('SIGUSR1', () => {
-  forceStopAllCuaHosts()
-  activeCuaLeases = 0
-  tunnel?.sendUserLocalStop('Stopped by user via local Panic Stop (⌘⇧.)')
-  notifyDesktopCuaLease(false)
-})
+function stopInput() {
+  if (inputStopping) return
+  inputStopping = true
+  native?.screen.invalidate()
+  const stopped = forceStopAllCuaHosts()
+  tunnel?.sendUserLocalStop('Stopped locally by the user.')
+  void stopped.then(async () => {
+    activeCuaLeases = 0
+    if (process.platform === 'darwin') await notifyDesktopCuaLease(false)
+    inputStopping = false
+  })
+}
+onLocalStop(stopInput)
+if (process.platform === 'darwin') process.on('SIGUSR1', stopInput)
 
 if (bridgeMode) {
   // Lightweight Device Bridge mode: opens a single capability-scoped reverse tunnel with zero
@@ -105,8 +130,7 @@ if (bridgeMode) {
     if (stopping) process.exit(130)
     stopping = true
     console.log(message)
-    forceStopAllCuaHosts()
-    notifyDesktopCuaLease(false)
+    void forceStopAllCuaHosts()
     tunnel?.stop()
     process.exit(0)
   }
@@ -127,18 +151,20 @@ if (bridgeMode) {
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const)
     process.on(signal, () => stopBridge())
 
+  const files = bridgeLocalFiles ? bridgeFilePolicy(bundleRoot, desktop) : undefined
+
   tunnel = new RuntimeTunnelClient({
     mode: 'bridge',
     connectBackend,
     onRevoked: () => {
-      forceStopAllCuaHosts()
+      void forceStopAllCuaHosts()
       tunnel?.stop()
       exitRevoked()
     },
     connectRuntime: () => null,
-    ...(connectCua ? { connectCua } : {}),
-    ...cliBrowser(dataDir, findBrowser()),
-    ...(bridgeLocalFiles ? bridgeFileConnectors(bundleRoot) : {}),
+    ...cua,
+    ...cliBrowser(dataDir, findBrowser(), files),
+    ...(files ? bridgeFileConnectors(files) : {}),
     status: () => ({
       mode: 'bridge',
       harnessHost: false,
@@ -185,6 +211,7 @@ const deps: ConstructorParameters<typeof LocalRuntimeController>[0] = {
   probeModels: bundledModelProbe(bundle),
   createTunnel: withE2eStagedUpdate(stop, (runtime, runtimeStatus, onChange, runtimeInstances) => {
     const [status, instances] = autoUpdate.wrap(runtimeStatus, runtimeInstances)
+    const projects = windowsProjects(bundleRoot)
 
     tunnel = new RuntimeTunnelClient({
       instances,
@@ -195,9 +222,10 @@ const deps: ConstructorParameters<typeof LocalRuntimeController>[0] = {
         void controller.shutdown().then(exitRevoked)
       },
       ...localFileConnectors(() => controller.state(), bundleRoot),
-      connectExec: () => new LocalExecStream(),
-      ...(connectCua ? { connectCua } : {}),
-      ...cliBrowser(dataDir, findBrowser()),
+      ...(projects ? { projectProtocol: 'windows-v1' as const } : {}),
+      connectExec: () => new LocalExecStream(undefined, projects),
+      ...cua,
+      ...cliBrowser(dataDir, findBrowser(), new BridgeFiles(async () => null)),
       connectRuntime: (purpose, provider, instanceId) => {
         const running = runtime(provider, instanceId)
 
@@ -239,6 +267,7 @@ const autoUpdate = cliAutoUpdate(apiUrl, () => tunnel?.sendStatus())
 /** The tunnel's desktops, whose holders ride along with the agents' status. */
 function desktops(status: () => LocalRuntimeTunnelStatus, instances?: Instances) {
   if (macScreen) return macScreenDeps(macScreen, status, macScreenHost, instances)
+  if (native) return native.screen.deps(owner, status, instances)
   if (!desktopPool) return {}
 
   return {

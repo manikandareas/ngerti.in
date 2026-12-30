@@ -284,3 +284,20 @@ test('a result too large for one tunnel frame keeps its text and drops the image
   )
   assert.ok(JSON.stringify(fitted).length < CUA_RESULT_MAX_CHARS)
 })
+
+test('emergency stop waits for exit and refuses work queued during approval', async () => {
+  const cua = host()
+  let prompted!: () => void
+  const started = new Promise<void>((resolve) => {
+    prompted = resolve
+  })
+  const first = cua.run({ session: 's1', turn: 't1', code: '1' }, signal(), () => {
+    prompted()
+    return new Promise<boolean>(() => {})
+  })
+  await started
+  const queued = cua.run({ session: 's1', turn: 't1', code: '2' }, signal(), async () => true)
+  await cua.forceKill()
+  assert.match(JSON.stringify((await first).content), /user_local_stop/u)
+  assert.equal((await queued).isError, true)
+})

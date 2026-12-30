@@ -45,7 +45,8 @@ import {
 } from './workspace-turn'
 import { voiceTranscribe } from './workspace-voice'
 
-import type { UserInfo } from './types/team'
+import type { SocialOption } from './types/app-misc'
+import type { SocialProvider, UserInfo } from './types/team'
 
 // Browser clients have no native window controls or host subscriptions.
 const done = () => Promise.resolve()
@@ -116,6 +117,7 @@ async function finishMfa(mfaToken: string, answer: { code: string } | { passkey:
 
 if (usesWorkspaceClient) {
   const desktopAppIcon = workspaceDesktopBridge()?.appIcon
+  const browserSignIn = workspaceDesktopBridge()?.browserSignIn
   const client = {
     ...workspaceAccountSettings,
     ...workspaceAgent,
@@ -164,7 +166,9 @@ if (usesWorkspaceClient) {
         }
       : {}),
     appSetNativeTheme: done,
-    getZoomFactor: () => 1,
+    getZoomFactor: () => workspaceDesktopBridge()?.getZoomFactor?.() ?? 1,
+    onWindowFullScreenChanged: (callback) =>
+      workspaceDesktopBridge()?.onWindowFullScreenChanged?.(callback) ?? unsubscribe,
     notifyZoom: unsubscribe,
     suspendAppShortcuts: unsubscribe,
     setSessionShortcutsActive: unsubscribe,
@@ -237,8 +241,28 @@ if (usesWorkspaceClient) {
       await request('/auth/accounts', 'DELETE')
       workspaceSessionChanged()
     },
-    authSocialProviders: () => Promise.resolve([]),
-    authCancel: done,
+    authSocialProviders: async (): Promise<SocialOption[]> => {
+      if (!browserSignIn) return []
+      const reply = await browserSignIn('GET')
+
+      if (!reply.ok) throw await workspaceError(reply)
+
+      return reply.json()
+    },
+    authLogin: async (provider: SocialProvider) => {
+      if (!browserSignIn) throw new Error('Browser sign-in requires a newer desktop app.')
+      const reply = await browserSignIn('POST', { provider })
+
+      if (!reply.ok) throw await workspaceError(reply)
+      const user: UserInfo = await reply.json()
+
+      workspaceSessionChanged()
+
+      return user
+    },
+    authCancel: async () => {
+      await browserSignIn?.('DELETE').catch(unsubscribe)
+    },
     authEmailRequestCode: async (email) => {
       await request('/auth/email/request-code', 'POST', { email })
     },
@@ -251,6 +275,16 @@ if (usesWorkspaceClient) {
     },
     authMfaVerify: (mfaToken, code) => finishMfa(mfaToken, { code }),
     authMfaVerifyPasskey: async (mfaToken) => {
+      if (browserSignIn) {
+        const reply = await browserSignIn('POST', { mfaToken })
+
+        if (!reply.ok) throw await workspaceError(reply)
+        const user: UserInfo = await reply.json()
+
+        workspaceSessionChanged()
+
+        return user
+      }
       if (
         typeof PublicKeyCredential === 'undefined' ||
         typeof PublicKeyCredential.parseRequestOptionsFromJSON !== 'function' ||

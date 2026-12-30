@@ -10,9 +10,14 @@ export const VOICE_PROMPT = 'Ngertiin, Claude Code, Codex, GitHub, Linear, Slack
 /** Longest take: far below the route's 25 MB limit at the recorder's Opus bitrate. */
 export const MAX_RECORDING_MS = 10 * 60 * 1000
 
-const RECORDING_TYPES = ['audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus']
+const RECORDING_TYPES = [
+  'audio/webm;codecs=opus',
+  'audio/webm',
+  'audio/ogg;codecs=opus',
+  'audio/mp4',
+]
 
-/** The first container the recorder supports; Whisper accepts WebM and Ogg as recorded. */
+/** The first container the recorder supports; the server accepts these formats directly. */
 export function recordingMimeType(isSupported: (type: string) => boolean): string | undefined {
   return RECORDING_TYPES.find(isSupported)
 }
@@ -36,7 +41,31 @@ export async function openMicrophone<S extends { getTracks: () => { stop: () => 
 
 /** Whisper reads the format from the file name. */
 export function recordingFilename(mimeType: string): string {
+  if (mimeType.startsWith('audio/wav')) return 'dictation.wav'
+  if (mimeType.startsWith('audio/mp4')) return 'dictation.mp4'
   return mimeType.startsWith('audio/ogg') ? 'dictation.ogg' : 'dictation.webm'
+}
+
+/** PCM16 little-endian mono at 16 kHz, as emitted by dictation-pcm. */
+export function waveRecording(chunks: ArrayBuffer[]): Blob {
+  const size = chunks.reduce((total, part) => total + part.byteLength, 0)
+  const header = new DataView(new ArrayBuffer(44))
+  const label = (offset: number, text: string) => {
+    for (let i = 0; i < text.length; i++) header.setUint8(offset + i, text.charCodeAt(i))
+  }
+  label(0, 'RIFF')
+  header.setUint32(4, size + 36, true)
+  label(8, 'WAVEfmt ')
+  header.setUint32(16, 16, true)
+  header.setUint16(20, 1, true)
+  header.setUint16(22, 1, true)
+  header.setUint32(24, 16000, true)
+  header.setUint32(28, 32000, true)
+  header.setUint16(32, 2, true)
+  header.setUint16(34, 16, true)
+  label(36, 'data')
+  header.setUint32(40, size, true)
+  return new Blob([header.buffer, ...chunks], { type: 'audio/wav' })
 }
 
 /** How many recent levels a take keeps for its waveform, as on iOS. */

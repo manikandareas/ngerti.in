@@ -126,6 +126,9 @@ export abstract class OpenAbAcpLifecycle {
   closeSession(sessionId: string): Promise<Record<string, unknown>> {
     return this.call('session/close', { sessionId })
   }
+  releaseCheckout(sessionId: string, path: string): Promise<Record<string, unknown>> {
+    return this.call('_openab/session/release_checkout', { sessionId, path })
+  }
   getSessionExecutionState(
     sessionId: string,
     timeoutMs?: number,

@@ -6,7 +6,13 @@ import path from 'node:path'
 export async function piProxyModels(executable: string): Promise<string[] | undefined> {
   const dir = path.dirname(executable)
 
-  for (const root of ['../..', '..']) {
+  // A global Windows npm install leaves pi.cmd next to node_modules.
+  const roots =
+    path.basename(executable).toLowerCase() === 'pi.cmd'
+      ? ['node_modules/@earendil-works/pi-coding-agent', '.']
+      : ['../..', '..']
+
+  for (const root of roots) {
     const data = path.resolve(dir, root, 'node_modules/@earendil-works/pi-ai/dist/providers/data')
 
     try {

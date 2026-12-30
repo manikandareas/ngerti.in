@@ -49,6 +49,7 @@ export function runtimeDesktopEvents(
 
       if (pending || frame.t !== 'control' || !['agent', 'human'].includes(frame.owner))
         throw new Error('Invalid control request')
+      input.transition()
       const take = frame.owner === 'human'
 
       if (inputLease) {
@@ -78,7 +79,15 @@ export function runtimeDesktopEvents(
           JSON.stringify(
             tab
               ? { t: 'open', sessionId, tab: tab.id, width: tab.width, height: tab.height }
-              : { t: 'open', sessionId, display, viewer },
+              : {
+                  t: 'open',
+                  sessionId,
+                  display,
+                  viewer,
+                  ...(display === 0 && inputLease
+                    ? { teamId: device.teamId, deviceId: device.deviceId }
+                    : {}),
+                },
           ),
         )
       })
@@ -93,13 +102,14 @@ export function runtimeDesktopEvents(
         if (inputLease && data.startsWith('{')) {
           try {
             const { t, owner } = JSON.parse(data)
-            const expected = pending?.take ? ['human', 'busy'] : ['agent']
+            const expected = pending?.take ? ['human', 'busy', 'unsupported'] : ['agent']
 
             if (!pending || t !== 'control' || !expected.includes(owner))
               throw new Error('Unexpected desktop control reply')
+            input.transition()
             holding = owner === 'human'
             if (pending.notify) ws.send(JSON.stringify({ t, owner }))
-            else if (owner === 'busy') {
+            else if (owner === 'busy' || owner === 'unsupported') {
               close()
               ws.close(1013, 'Desktop input is in use')
             }

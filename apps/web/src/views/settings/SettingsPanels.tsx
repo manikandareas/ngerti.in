@@ -69,7 +69,7 @@ export function SettingsPanels({ children, onBack, onSelect, ...nav }: Props) {
           id={controls}
           ref={panel}
           className={clsx(
-            'min-h-0 shrink-0 max-[720px]:w-full min-[720px]:flex',
+            'workspace-screen-enter min-h-0 shrink-0 max-[720px]:w-full min-[720px]:flex',
             open ? 'flex' : 'hidden',
           )}
         >

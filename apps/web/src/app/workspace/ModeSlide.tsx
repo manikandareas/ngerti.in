@@ -6,26 +6,31 @@ import type { ReactNode } from 'react'
 /** Animate only the incoming view, without mounting a second set of live controls. */
 export function ModeSlide({
   mode,
+  page,
   children,
 }: {
   mode: WorkMode | undefined
+  page?: string
   children: ReactNode
 }) {
   const root = useRef<HTMLDivElement>(null)
-  const previous = useRef(mode)
+  const previous = useRef({ mode, page })
 
   useLayoutEffect(() => {
-    if (!mode || previous.current === mode) return
-    if (previous.current && root.current) root.current.dataset.enterMode = mode
-    previous.current = mode
-  }, [mode])
+    if (!mode) return
+    const from = previous.current
+
+    previous.current = { mode, page }
+    if (!from.mode || !root.current || (from.mode === mode && from.page === page)) return
+    root.current.dataset.enterScreen = from.mode === mode ? 'page' : mode
+  }, [mode, page])
 
   return (
     <div
       ref={root}
       className="workspace-mode flex min-h-0 min-w-0 flex-1 flex-col"
       onAnimationEnd={(event) => {
-        if (event.target === event.currentTarget) delete event.currentTarget.dataset.enterMode
+        if (event.target === event.currentTarget) delete event.currentTarget.dataset.enterScreen
       }}
     >
       {children}

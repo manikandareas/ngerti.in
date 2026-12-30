@@ -75,14 +75,19 @@ export function WorkspaceConversationSurface({
 
   const code = target.mode === 'code'
   const flow = target.mode === 'flow'
-  const board = flow && ws.mainPageTab?.active === 'team.board' && !ws.dockOpen
+  const page = ws.mainPageTab?.active
+  const board = flow && page === 'team.board' && !ws.dockOpen
   const draft =
     code &&
     !ws.selectedSessionId &&
     !target.state.drafts.find((row) => row.id === target.state.draftId)?.projectId
 
   return (
-    <ModeSlide key={JSON.stringify([user.id, teamId, paneId])} mode={target.mode}>
+    <ModeSlide
+      key={JSON.stringify([user.id, teamId, paneId])}
+      mode={target.mode}
+      page={ws.settingsOpen ? 'settings' : page}
+    >
       {!target.mode && (
         <div className="m-auto text-sm text-secondary">
           {target.error ? t('This task is unavailable') : t('Loading…')}

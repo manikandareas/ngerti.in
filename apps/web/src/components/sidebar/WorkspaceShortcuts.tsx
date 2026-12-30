@@ -41,7 +41,7 @@ export function WorkspaceShortcuts({
                 aria-description={count ? String(count) : undefined}
                 aria-current={active === key ? 'page' : undefined}
                 onClick={(event) => onSelect(key, event)}
-                className="relative grid size-9 cursor-pointer place-items-center rounded-[11px] text-secondary hover:bg-state-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-line-focus aria-[current=page]:bg-state-selected aria-[current=page]:text-primary"
+                className="relative grid size-9 cursor-pointer place-items-center rounded-[11px] text-secondary motion-safe:transition-colors hover:bg-state-hover hover:text-primary focus-visible:ring-2 focus-visible:ring-line-focus aria-[current=page]:bg-state-selected aria-[current=page]:text-primary"
               />
             }
           >
@@ -64,7 +64,7 @@ export function SidebarMarketplace({ active, onSelect }: Props) {
         active === 'team.integrations' || active === 'team.accounts' ? 'page' : undefined
       }
       onClick={(event) => onSelect('team.integrations', event)}
-      className="titlebar-no-drag flex h-10 min-w-0 flex-1 cursor-pointer items-center justify-between gap-1 rounded-full border border-line-control bg-surface-sheet pl-4 pr-3 text-sm font-medium tracking-tight text-primary shadow-sm hover:border-line-active focus-visible:ring-2 focus-visible:ring-line-focus aria-[current=page]:border-line-active aria-[current=page]:bg-state-selected"
+      className="titlebar-no-drag flex h-10 min-w-0 flex-1 cursor-pointer items-center justify-between gap-1 rounded-full border border-line-control bg-surface-sheet pl-4 pr-3 text-sm font-medium tracking-tight text-primary shadow-sm motion-safe:transition-colors hover:border-line-active focus-visible:ring-2 focus-visible:ring-line-focus aria-[current=page]:border-line-active aria-[current=page]:bg-state-selected"
     >
       <span className="truncate">{t('Marketplace')}</span>
       <span className="flex shrink-0 -space-x-1.5" aria-hidden>

@@ -6,6 +6,7 @@ import { AppError } from '@/lib/errors'
 import { getTeamMembership } from '@/lib/identity'
 import { logEvent } from '@/lib/observability'
 
+import { channelIdOf } from './channel-wake'
 import { codeQueueBlocked, codeQueueHeld, parkCodeMessages, finishCodeDelivery } from './code-queue'
 import { reportUndelivered, runTurn } from './conversation-turn'
 import { getConversationBySessionId } from './db'
@@ -36,7 +37,12 @@ const runtimeAccepts = (state: SessionExecutionState) =>
  * state the chat route queues a new message on (routes-chat-post.ts, admitQueueableChat).
  * Keep the two in step.
  */
-async function ready(userId: string, sessionId: string, target: AgentConversation | null) {
+async function ready(
+  userId: string,
+  sessionId: string,
+  target: AgentConversation | null,
+  waiting: PendingUserMessage | undefined,
+) {
   // The holder runs this again when it lets go.
   if (await turnRunner.hasActiveAgentRunForSession(userId, sessionId)) return false
   if (await workspaceQueueBlocked(target)) {
@@ -45,6 +51,21 @@ async function ready(userId: string, sessionId: string, target: AgentConversatio
     return false
   }
   if (!target?.claudeCodePreview) return { detached: false }
+  if (
+    target.avatar &&
+    target.agentRuntime === 'pi' &&
+    waiting &&
+    !waiting.attempts &&
+    !waiting.offlineSince
+  ) {
+    const channelId = waiting.taskResult?.channelId ?? channelIdOf(waiting)
+
+    if (channelId) {
+      const { readyForBotNotice } = await import('@/lib/claude-code-preview/prompt-admission')
+
+      if (await readyForBotNotice(target, channelId)) return { detached: false }
+    }
+  }
   const state = await conversationExecutionState(target)
 
   // Runtime-owned work (an automatic continuation) holds no backend claim.
@@ -100,7 +121,7 @@ export async function startQueuedTurn(
   if (waitingOutRefusal(waiting, released)) return
   const target = await getConversationBySessionId(sessionId)
 
-  const runtime = await ready(userId, sessionId, target)
+  const runtime = await ready(userId, sessionId, target, waiting)
 
   if (!runtime) return
   const release = await turnRunner.claimAgentRunForSession(userId, sessionId)

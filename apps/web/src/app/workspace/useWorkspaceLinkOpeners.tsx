@@ -21,6 +21,7 @@ import { ATLAS_WEB_BASE_URL, toAbsoluteAtlasUrl } from '../../lib/webBaseUrl'
 import { settingsLinkTarget, settingsSectionForPage } from '../../views/settings/settingsNav'
 
 import { navigationForLink } from './linkNavigation'
+import { messageBot } from './messageBot'
 import { selectActiveTab, selectCurrentBucket, selectScope } from './store/workspaceState'
 import { useProjectLink } from './useProjectLink'
 import { useWorkspacePane } from './WorkspacePaneContext'
@@ -128,14 +129,22 @@ export function useWorkspaceLinkOpeners(a: Args) {
       // a computer's Open desktop there would otherwise open out of sight.
       setSettingsOpen(false)
 
-      if (isConnectorsPage(navigation.scope, navigation.active)) {
-        if (!teams.some((team) => team.id === navigation.scope.teamId)) return false
-        if (navigation.scope.teamId !== selectScope(workspaceStore.getState())?.teamId) {
-          workspaceActions.openTeamTab(navigation.scope.teamId)
+      const chats = navigation.active === 'team.chats'
+
+      if (chats || isConnectorsPage(navigation.scope, navigation.active)) {
+        const { teamId } = navigation.scope
+        const current = selectScope(workspaceStore.getState())?.teamId
+
+        if (!teams.some((team) => team.id === teamId)) return false
+        if (chats) {
+          if (teamId === current) workspaceActions.openBotChat(teamId)
+          else workspaceActions.switchTeam(teamId)
+        } else {
+          if (teamId !== current) workspaceActions.openTeamTab(teamId)
+          workspaceActions.openMainPage(teamId, (tab) =>
+            retargetWorkspaceTabToNavigation(tab, navigation),
+          )
         }
-        workspaceActions.openMainPage(navigation.scope.teamId, (tab) =>
-          retargetWorkspaceTabToNavigation(tab, navigation),
-        )
 
         return true
       }
@@ -164,8 +173,9 @@ export function useWorkspaceLinkOpeners(a: Args) {
       if (navigation.active === 'team.agent') {
         if (navigation.agentSessionId) {
           openConversationInNewTab(navigation.agentSessionId, navigation.scope.teamId)
-        } else {
-          workspaceActions.selectSession(null)
+        } else if (navigation.scope.teamId && isTeamId(navigation.scope.teamId)) {
+          if (paneId) messageBot(navigation.scope.teamId, paneId, workspaceActions)
+          else workspaceActions.openBotChat(navigation.scope.teamId)
         }
 
         return true
@@ -196,6 +206,7 @@ export function useWorkspaceLinkOpeners(a: Args) {
     },
     [
       openProjectLink,
+      paneId,
       accountsByTeam,
       openConversationInNewTab,
       openSessionBeside,
@@ -216,22 +227,12 @@ export function useWorkspaceLinkOpeners(a: Args) {
 
   const openAppOpenDeepLink = useCallback(
     (payload: AppOpenDeepLinkPayload) => {
-      // A bare team link keeps its historical "activate the team's tab"
-      // semantics instead of resolving to a fresh team-home tab.
-      const [pathnameOnly] = payload.path.split(/[?#]/, 1)
-      const isBareTeamPath = /^\/teams\/[^/]+\/?$/.test(pathnameOnly)
-
-      if (!isBareTeamPath && openNgertiinLinkInNewTab(payload.path)) return
+      if (openNgertiinLinkInNewTab(payload.path)) return
 
       const teamId = teamIdFromAppPath(payload.path)
 
-      if (teamId) {
-        workspaceActions.openTeamTab(teamId)
-
-        return
-      }
-
-      openInChat(payload.url, { forceOpen: true })
+      if (teamId) workspaceActions.openTeamTab(teamId)
+      else openInChat(payload.url, { forceOpen: true })
     },
     [openInChat, openNgertiinLinkInNewTab, workspaceActions],
   )
@@ -265,6 +266,7 @@ export function useWorkspaceLinkOpeners(a: Args) {
 
       if (
         navigation &&
+        navigation.active !== 'team.chats' &&
         !settingsSectionForPage(navigation.active) &&
         !isConnectorsPage(navigation.scope, navigation.active)
       ) {

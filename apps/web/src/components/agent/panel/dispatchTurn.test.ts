@@ -148,6 +148,21 @@ async function settle() {
   for (let i = 0; i < 5; i++) await Promise.resolve()
 }
 
+test('a follow-up leaves the live reply out of the stored prefix and keeps it on screen', async () => {
+  calls.length = 0
+  const state = context({ streaming: true, streamId: 'a1', flowWork: true })
+
+  await runDispatchTurn(state.ctx, 'tab', 'follow-up', [])
+  await settle()
+  const start = calls.find(([kind]) => kind === 'start')?.[1] as StartArgs
+
+  assert.deepEqual(
+    start.messages.map((message) => message.id),
+    ['u1', 'follow-up'],
+  )
+  assert.deepEqual(state.tabs()[0].messages, history)
+})
+
 test('a failed Code transfer stays retryable only on its Task and does not enter later turns', async () => {
   calls.length = 0
   const state = context({

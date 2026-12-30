@@ -5,11 +5,11 @@ import { useAgentSessions } from '../../components/sidebar/agentSessions'
 import { t } from '../../i18n'
 import { isBotRow, useAgentAvatarPicks } from '../../lib/agentAvatarChoices'
 
-import { openListed } from '../inbox/openListed'
 import { BoardSection } from './HomeBoard'
 import { EmptyHeader, Header } from './HomeHeader'
 import { InboxSection } from './HomeInbox'
 import { GoalsPanel, RoutinePanel } from './HomePanels'
+import { HomeWork } from './HomeWork'
 import { Loading } from './parts'
 
 import type { HomeProps } from './parts'
@@ -99,23 +99,15 @@ export function HomeView({ teamId, onOpenConversation, onOpenLink }: HomeProps) 
     )
   }
 
-  // Goals and schedules address the Bot's work session. As in Inbox, show
-  // its chat to the user and leave group and task destinations intact.
-  const openOwner = (sessionId: string) => {
-    const listed = sessions.data?.find((item) => item.sessionId === sessionId)
-
-    if (listed) openListed(teamId, listed, onOpenConversation)
-    else onOpenConversation(sessionId)
-  }
   const page = (path: string) => onOpenLink(`/teams/${encodeURIComponent(teamId)}/${path}`)
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <div className="mx-auto w-full max-w-[720px] space-y-12 px-6 py-14">
+      <div className="mx-auto w-full max-w-[720px] space-y-8 px-6 py-10">
         {sessions.data && bots.length === 0 ? (
           <EmptyHeader teamId={teamId} page={page} />
         ) : (
-          <Header bots={bots} teamId={teamId} />
+          <Header bots={bots} teamId={teamId} onOpenConversation={onOpenConversation} page={page} />
         )}
         <InboxSection
           teamId={teamId}
@@ -123,10 +115,11 @@ export function HomeView({ teamId, onOpenConversation, onOpenLink }: HomeProps) 
           onOpenLink={onOpenLink}
           page={page}
         />
+        <HomeWork sessions={sessions.data ?? []} onOpenConversation={onOpenConversation} />
         <BoardSection teamId={teamId} page={page} />
-        <div className="grid grid-cols-2 gap-3">
-          <GoalsPanel teamId={teamId} onOpenConversation={openOwner} />
-          <RoutinePanel teamId={teamId} onOpenConversation={openOwner} />
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,17rem),1fr))] gap-3 empty:hidden">
+          <GoalsPanel teamId={teamId} onOpenConversation={onOpenConversation} />
+          <RoutinePanel teamId={teamId} onOpenConversation={onOpenConversation} />
         </div>
       </div>
     </div>

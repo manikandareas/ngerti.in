@@ -1,4 +1,20 @@
+import { until } from "./installed-fixture";
+
 export type Execute = (script: string, ...args: unknown[]) => Promise<unknown>;
+
+export async function waitForWorkspace(evaluate: Execute, reload = false) {
+  // WebKit can still run scripts on the outgoing document during a reload.
+  if (reload) await evaluate("window.__beforeReload=true;window.location.reload();return true;");
+  await until(
+    "the authenticated workspace",
+    async () =>
+      evaluate(`
+        return !window.__beforeReload && document.readyState === "complete" &&
+          !!document.querySelector('button[aria-label="Installed client · one@example.test"]')?.getClientRects().length;
+      `).catch(() => false),
+    45_000,
+  );
+}
 
 // Run inside the installed webview. Never export cookies, gateway credentials
 // or raw streaming frames to the driver or a test log.

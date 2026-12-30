@@ -50,6 +50,19 @@ describe('a Bot that can reply', () => {
     })
   })
 
+  test('an eligible key replaces CLI login, but never bypasses offline or disabled status', () => {
+    const instance = computer({ signedIn: false })
+
+    expect(presence({ instance, keyAvailable: true })).toEqual({ state: 'online' })
+    expect(presence({ instance, keyAvailable: false })).toEqual({
+      state: 'offline',
+      reason: 'runtime_disabled',
+    })
+    expect(
+      presence({ instance: computer({ signedIn: false, online: false }), keyAvailable: true }),
+    ).toEqual({ state: 'offline', reason: 'computer_offline' })
+  })
+
   test('on a cloud runtime or the team default, is online', () => {
     expect(presence({ instance: cloud })).toEqual({ state: 'online' })
     expect(presence(null)).toEqual({ state: 'online' })

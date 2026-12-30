@@ -11,6 +11,7 @@ import { BotIdentityFields } from '../agent/BotIdentityFields'
 import { createBotChannel } from '../channels/botChannel'
 import { BotImportDialog } from '../channels/BotImportDialog'
 import { markChannel } from '../channels/channelKind'
+import { inviteAfterCreation } from '../channels/newGroup'
 import { useBotDestination } from '../runtime/useBotDestination'
 import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
@@ -21,15 +22,17 @@ import { NewBotModal } from './NewBotModal'
 
 import type { BotAvatarBackground } from '../../lib/botAvatarBackgrounds'
 
-/** "+" on Bots: a new Bot, with the face and name picked here, or a new group chat. */
+/** The shared New menu and first Bot entry point. */
 export function NewChatButton({
   teamId,
   onCreated,
+  round = false,
   empty = false,
   visible = true,
   firstBot = false,
 }: {
   teamId: string
+  round?: boolean
   empty?: boolean
   visible?: boolean
   firstBot?: boolean
@@ -46,12 +49,7 @@ export function NewChatButton({
   return (
     <>
       {empty ? (
-        <BotStartIntro
-          firstBot={firstBot}
-          visible={visible}
-          onCreate={() => setOpen(true)}
-          onImport={() => setImportOpen(true)}
-        />
+        <BotStartIntro firstBot={firstBot} visible={visible} onCreate={() => setOpen(true)} />
       ) : (
         <Menu>
           <MenuTrigger
@@ -59,11 +57,15 @@ export function NewChatButton({
             title={t('New')}
             onPointerDown={(event) => event.stopPropagation()}
             onClick={(event) => event.stopPropagation()}
-            className="ml-auto inline-flex h-5 w-5 items-center justify-center rounded text-tertiary hover:bg-[var(--sidebar-overlay-hover)] hover:text-secondary"
+            className={
+              round
+                ? 'grid size-9 cursor-pointer place-items-center rounded-full border border-line-control/80 bg-state-hover text-primary hover:bg-state-selected focus-visible:ring-2 focus-visible:ring-line-focus data-[popup-open]:bg-state-selected'
+                : 'ml-auto inline-flex h-5 w-5 items-center justify-center rounded text-tertiary hover:bg-[var(--sidebar-overlay-hover)] hover:text-secondary'
+            }
           >
-            <Plus className="h-3.5 w-3.5" strokeWidth={2} />
+            <Plus size={round ? 21 : 14} strokeWidth={round ? 1.75 : 2} />
           </MenuTrigger>
-          <MenuContent>
+          <MenuContent align="end">
             <MenuItem icon={<Bot className="size-3.5" />} onClick={() => setOpen(true)}>
               {t('New Bot')}
             </MenuItem>
@@ -74,6 +76,7 @@ export function NewChatButton({
                 api.agentCreateChannel(teamId, true).then(
                   ({ sessionId }) => {
                     markChannel(sessionId)
+                    inviteAfterCreation(sessionId)
                     onCreated(sessionId)
                   },
                   (error: unknown) => toast.apiError(t('Could not create the group chat'), error),
@@ -158,7 +161,7 @@ export function NewBotForm({
     select,
     loading,
     error: runtimeError,
-  } = useBotDestination(teamId)
+  } = useBotDestination(teamId, true)
 
   async function create() {
     const title = name.trim()
@@ -188,7 +191,8 @@ export function NewBotForm({
           avatar: botAvatarName(avatar),
           ...(background === 'none' ? {} : { background }),
           ...(runtime && {
-            runtimeId: runtime.id,
+            runtimeId: runtime.apiKeyOf?.runtimeId ?? runtime.id,
+            ...(runtime.apiKeyOf ? { providerConnectionId: runtime.apiKeyOf.connectionId } : {}),
             agentRuntime: runtime.provider,
             runtimeLabel: runtime.label,
           }),

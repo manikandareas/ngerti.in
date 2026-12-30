@@ -4,6 +4,7 @@ import { t } from '../../i18n'
 import { ChatSummaryPanel } from '../agent/summary/ChatSummaryPanel'
 import { toast } from '../ui/toast'
 import { BotDetailsPanel } from './BotDetails'
+import { BotRuntime } from './BotRuntime'
 import { showBotQuestion } from './showBotQuestion'
 
 import type { ChannelPaneModel } from './useChannelPane.ts'
@@ -14,7 +15,6 @@ export function ChannelDetails({ channelPane }: { channelPane: ChannelPaneModel 
     channelId,
     user,
     onOpenSession,
-    onOpenTask,
     onOpenNgertiinLink,
     detail,
     agents,
@@ -27,7 +27,6 @@ export function ChannelDetails({ channelPane }: { channelPane: ChannelPaneModel 
     botState,
     botOwned,
     needsRuntime,
-    canOpenTask,
     questions,
   } = channelPane
 
@@ -35,21 +34,17 @@ export function ChannelDetails({ channelPane }: { channelPane: ChannelPaneModel 
     <>
       {bot && (
         <BotDetailsPanel
+          botRuntime={channelPane.controls.modelSession && <BotRuntime {...channelPane.controls} />}
           routineAction={
             channelPane.draftRoutine && (
               <button
                 type="button"
                 title={t('Draft a routine request in chat')}
                 onClick={channelPane.draftRoutine}
-                className="bot-add-bar group flex h-8 w-full items-center gap-3 pr-4 pl-2 text-[12.5px] font-medium text-tertiary hover:text-main focus-visible:ring-2 focus-visible:ring-line-focus focus-visible:outline-none focus-visible:ring-inset"
+                className="flex size-7 shrink-0 items-center justify-center rounded-full text-secondary hover:bg-state-hover hover:text-main focus-visible:ring-2 focus-visible:ring-line-focus"
+                aria-label={t('Add routine')}
               >
-                <span className="flex w-10 shrink-0 justify-center">
-                  <span className="bot-add-bar-plus px-corners grid size-5 place-items-center">
-                    <Plus className="size-3" strokeWidth={3} />
-                  </span>
-                </span>
-                {t('Add routine')}
-                <span aria-hidden="true" className="bot-add-bar-line h-0.5 min-w-4 flex-1" />
+                <Plus className="size-4" />
               </button>
             )
           }
@@ -61,7 +56,6 @@ export function ChannelDetails({ channelPane }: { channelPane: ChannelPaneModel 
           needsRuntime={needsRuntime}
           owned={botOwned}
           botState={botState}
-          onOpenTask={canOpenTask ? (onOpenTask ?? onOpenSession) : undefined}
           onEdited={refresh}
           onOpenSession={onOpenSession}
           onOpenLink={onOpenNgertiinLink}

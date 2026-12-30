@@ -1,16 +1,11 @@
 import { accountScoped } from '../../../app/accountStorage.ts'
 
-export type DraftMention =
-  { start: number; name: string; userId: string } | { start: number; url: string }
-export type ComposerDraft = {
-  text: string
-  filePaths: string[]
-  folderPaths: string[]
-  mentions?: DraftMention[]
-  selection?: { anchor: number; focus: number }
-}
+import { normalizeDraft } from './composerDraftData.ts'
 
-type StoredDraft = ComposerDraft & { updatedAt: number }
+import type { ComposerDraft, StoredDraft } from './composerDraftData.ts'
+
+export type { ComposerDraft, DraftMention } from './composerDraftData.ts'
+
 type DraftStore = { owner: string | null; drafts: Record<string, StoredDraft> }
 type Storage = Pick<globalThis.Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -80,42 +75,6 @@ function defaultStorage(): Storage | undefined {
   }
 }
 
-function strings(value: unknown): string[] {
-  return Array.isArray(value)
-    ? value.filter((item): item is string => typeof item === 'string')
-    : []
-}
-
-function normalizeDraft(value: Partial<ComposerDraft> & { text: string }, updatedAt: number): StoredDraft {
-  return {
-    text: value.text,
-    filePaths: strings(value.filePaths),
-    folderPaths: strings(value.folderPaths),
-    ...(value.selection &&
-    [value.selection.anchor, value.selection.focus].every(
-      (n) => Number.isSafeInteger(n) && n >= 0 && n <= value.text.length,
-    )
-      ? { selection: { anchor: value.selection.anchor, focus: value.selection.focus } }
-      : {}),
-    ...(Array.isArray(value.mentions)
-      ? {
-          mentions: value.mentions
-            .slice(0, 100)
-            .filter(
-              (row: DraftMention) =>
-                row &&
-                typeof row === 'object' &&
-                Number.isSafeInteger(row.start) &&
-                ('url' in row
-                  ? typeof row.url === 'string'
-                  : typeof row.name === 'string' && typeof row.userId === 'string'),
-            ),
-        }
-      : {}),
-    updatedAt,
-  }
-}
-
 function cacheSet(storage: Storage, key: string, raw: string | null, store: DraftStore): void {
   let byKey = storeCache.get(storage)
 
@@ -138,7 +97,10 @@ function read(storage: Storage | undefined, key = accountScoped(STORAGE_KEY)): D
 
     for (const [entryKey, value] of Object.entries(parsed?.drafts ?? {})) {
       if (typeof value?.text !== 'string') continue
-      drafts[entryKey] = normalizeDraft(value, typeof value.updatedAt === 'number' ? value.updatedAt : 0)
+      drafts[entryKey] = normalizeDraft(
+        value,
+        typeof value.updatedAt === 'number' ? value.updatedAt : 0,
+      )
     }
     const store: DraftStore = {
       owner: typeof parsed?.owner === 'string' ? parsed.owner : null,
@@ -242,6 +204,42 @@ export function loadComposerDraft(key: string, storage = defaultStorage()): Comp
         ...(draft.mentions?.length ? { mentions: draft.mentions } : {}),
       }
     : null
+}
+
+/** Move a legacy Flow draft with its mentions and files in one owner-scoped write. */
+export function recoverFlowDraft(
+  source: string,
+  destination: string,
+  storage = defaultStorage(),
+): ComposerDraft | null {
+  const store = read(storage)
+  const team = destination.split(':', 1)[0]
+  const key = composerDraftKey(team, 'new')
+  const draft = store.drafts[source]
+
+  if (
+    !team ||
+    !store.owner ||
+    !draft ||
+    !storage ||
+    (source !== key && !source.startsWith(`${key}:`)) ||
+    isCodeDraftKey(source) ||
+    source === destination ||
+    loadComposerDraft(destination, storage) ||
+    unsaved.has(accountScoped(source))
+  )
+    return null
+
+  const drafts = { ...store.drafts, [destination]: { ...draft, updatedAt: Date.now() } }
+
+  delete drafts[source]
+  write(storage, { owner: store.owner, drafts })
+  const moved = loadComposerDraft(destination, storage)
+
+  if (!moved || loadComposerDraft(source, storage)) return null
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event(changeEvent))
+
+  return moved
 }
 
 /** An empty draft removes the entry, so a sent message never comes back. */

@@ -1,4 +1,5 @@
 import { getConversationBySessionId } from '@/lib/agent/db'
+import { boundProviderConnectionId } from '@/lib/agent/db/credential-source'
 import { isBot } from '@/lib/agent/db/read-state'
 import { liveAttachment } from '@/lib/agent/db/shared'
 import { sameRuntimeUrl } from '@/lib/agent/devices/local-runtime/address'
@@ -122,13 +123,19 @@ export async function adoptRuntimeHandoff(handoff: RuntimeHandoff): Promise<void
     if (!liveAttachment(conversation)) return
     if (await getActiveAgentRunForSession(handoff.ownerUserId, handoff.conversationId)) return
   }
+  // Reattach with the same selection as normal dispatch. An observer cannot
+  // start a new key-backed session or mint another turn's proxy credentials.
+  const providerConnectionId = await boundProviderConnectionId(conversation)
+
+  if (providerConnectionId && !liveAttachment(conversation)) return
   const { endpoint } = await resolveConversationChatRuntime(handoff.teamId, conversation, {
     userId: handoff.actorUserId,
+    providerConnectionId,
   })
 
   if (!endpoint) throw new Error('The handed-off conversation has no runtime to resume on')
   if (
-    handoff.abandonedStreamId &&
+    (handoff.abandonedStreamId || providerConnectionId) &&
     !sameRuntimeUrl(liveAttachment(conversation)?.runtimeUrl, endpoint.url)
   )
     return

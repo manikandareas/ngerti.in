@@ -37,6 +37,8 @@ export async function clearConversationPreviewTurn(
         'claudeCodePreviewContext.activeTurnKind': '',
         'claudeCodePreviewContext.proactiveSourceStreamId': '',
         'claudeCodePreviewContext.activeChannelId': '',
+        'claudeCodePreviewContext.workPostIndices': '',
+        'claudeCodePreviewContext.activeTaskReportId': '',
         'claudeCodePreviewContext.sharedChannel': '',
         'claudeCodePreviewContext.briefingPostIds': '',
         'claudeCodePreviewContext.briefingRequests': '',

@@ -20,6 +20,8 @@ export type PreviewToolContext = {
   groupRoutineChannelId?: string
   activeChannelId?: string
   sharedChannel?: true
+  /** Owner posts in the current private Bot turn. Empty for a report-only turn. */
+  dmPostIndices?: number[]
   locale: string
   /** Whether the client driving this turn can run tools on the user's machine. */
   localTools?: boolean

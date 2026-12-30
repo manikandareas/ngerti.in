@@ -27,6 +27,7 @@ export async function resolveChatConversation(
     body.providerConnectionId ||
     body.workspace?.projectId ||
     body.workspace?.scratch ||
+    conversation?.delegation?.flow ||
     conversation?.workspace?.projectId
   )
     return conversation

@@ -18,7 +18,9 @@ export const post = z
       .trim()
       .min(1)
       .max(20_000)
-      .describe('One short message: one idea, no headings or long tables.'),
+      .describe(
+        'Keep one answer together in a concise message. Reply separately to distinct requests. No headings or long tables.',
+      ),
     files: z
       .array(z.string().min(1))
       .max(10)

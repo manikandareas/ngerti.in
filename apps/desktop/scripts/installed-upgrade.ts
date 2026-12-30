@@ -1,4 +1,5 @@
 import { join } from "node:path";
+import { waitForWorkspace } from "./installed-api";
 import { until } from "./installed-fixture";
 import { desktop } from "./toolchain";
 import { fingerprint } from "./verify-package";
@@ -48,13 +49,8 @@ export async function checkUpgrade(
       if (step === "previous") {
         await ui.login("one@example.test");
         await ui.mode("client_only");
-        await ui.evaluate("window.location.reload();return true;");
       }
-      await until("the preserved account", async () =>
-        ui.evaluate(
-          "return document.body.innerText.includes('Installed client') || document.body.innerText.includes('one@example.test')",
-        ),
-      );
+      await waitForWorkspace(ui.evaluate, step === "previous");
       if ((await ui.request("/auth/me")) !== 200) throw new Error(`The ${step} login was lost.`);
       await ui.mode();
       const saved = await ui.runAsync(

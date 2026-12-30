@@ -1,7 +1,3 @@
-import { useAgentSessions } from '../../components/sidebar/agentSessions'
-import { readTask, taskMode, useWorkTarget, setWorkMode, workMode } from './code/workMode'
-import { t } from '../../i18n'
-import { toast } from '../../components/ui/toast'
 import { clsx } from 'clsx'
 import {
   Activity,
@@ -15,31 +11,38 @@ import {
   useRef,
   useState,
 } from 'react'
-import { usePaneId } from './WorkspacePaneContext'
+
+import { useAgentSessions } from '../../components/sidebar/agentSessions'
+import { toast } from '../../components/ui/toast'
+import { useStableCallback } from '../../hooks/useStableCallback'
+import { t } from '../../i18n'
 import { useRegisterPaneSession } from '../../lib/chatSummaryPanel'
+
+import { BotTaskMode } from './BotTaskMode'
+import { readTask, taskMode, useWorkTarget, setWorkMode, workMode } from './code/workMode'
 import {
   ConversationSidebarContext,
   ConversationSidebarMetaContext,
 } from './ConversationSidebarContext'
-import type { ReactNode } from 'react'
-import type { SidebarDetails } from './ConversationSidebarContext'
-
-import { BotTaskMode } from './BotTaskMode'
 import { ModeSlide } from './ModeSlide'
+import { OpeningBotChat } from './OpeningBotChat'
+import { category, openSidebarTool } from './sidebarTool'
 import { WorkspaceDockPanels } from './WorkspaceDockPanels'
 import { WorkspaceMainPage } from './WorkspaceMainPage'
+import { usePaneId } from './WorkspacePaneContext'
 import { WorkspaceSessionPane } from './WorkspaceSessionPane'
 
+import type { SidebarDetails } from './ConversationSidebarContext'
 import type { WorkspaceController } from './useWorkspaceController'
 import type { UserInfo } from '../../types'
+import type { ReactNode } from 'react'
 
 const CodeWorkspace = lazy(() =>
   import('./code/CodeWorkspace').then((module) => ({ default: module.CodeWorkspace })),
 )
 
 /**
- * The conversation column, or the management page in its place, with the dock
- * beside either. Temporary Bot work covers the column; the dock stays usable.
+ * The conversation or management page, with room for a Task or the workspace dock.
  */
 export function WorkspaceConversationSurface({
   ws,
@@ -57,8 +60,7 @@ export function WorkspaceConversationSurface({
     if (!teamId || ws.mainPageOpen || ws.selectedSessionId || !destination) return
     const saved = workMode(teamId, paneId)
 
-    if (destination === 'flow')
-      setWorkMode(teamId, paneId, { mode: 'flow', flow: null, page: undefined })
+    if (destination === 'flow') setWorkMode(teamId, paneId, { mode: 'flow', flow: null })
     else if (destination.startsWith('code:')) {
       const draftId = destination.slice('code:'.length)
 
@@ -68,17 +70,24 @@ export function WorkspaceConversationSurface({
   }, [destination, teamId, paneId, ws.selectedSessionId, ws.mainPageOpen])
   useRegisterPaneSession(paneId, ws.selectedSessionId)
   if (!teamId) return null
+  if (ws.openingBotChat)
+    return <OpeningBotChat teamId={teamId} paneId={paneId} store={ws.workspaceStore} />
 
   const code = target.mode === 'code'
   const flow = target.mode === 'flow'
-  const board = flow && ws.mainPageTab?.active === 'team.board' && !ws.dockOpen
+  const page = ws.mainPageTab?.active
+  const board = flow && page === 'team.board' && !ws.dockOpen
   const draft =
     code &&
     !ws.selectedSessionId &&
     !target.state.drafts.find((row) => row.id === target.state.draftId)?.projectId
 
   return (
-    <ModeSlide key={JSON.stringify([user.id, teamId, paneId])} mode={target.mode}>
+    <ModeSlide
+      key={JSON.stringify([user.id, teamId, paneId])}
+      mode={target.mode}
+      page={ws.settingsOpen ? 'settings' : page}
+    >
       {!target.mode && (
         <div className="m-auto text-sm text-secondary">
           {target.error ? t('This task is unavailable') : t('Loading…')}
@@ -112,18 +121,20 @@ function ModeCache({
   retain: boolean
   children: ReactNode
 }) {
-  const [warm, setWarm] = useState(false)
+  const [warm, setWarm] = useState(active && retain)
+
+  // Only the active view knows whether its draft or board should stay mounted.
+  if (active && warm !== retain) setWarm(retain)
+
   useEffect(() => {
-    if (active) {
-      setWarm(retain)
-      return
-    }
-    if (!warm) return
+    if (active || !warm) return
     const expiry = setTimeout(() => setWarm(false), 30_000)
+
     return () => clearTimeout(expiry)
-  }, [active, retain, warm])
+  }, [active, warm])
 
   if (!active && !warm) return null
+
   return (
     <Activity mode={active ? 'visible' : 'hidden'}>
       <ModeContent active={active}>{children}</ModeContent>
@@ -142,23 +153,23 @@ function FlowWorkspace({
 }) {
   const sessions = useAgentSessions(teamId, false)
   const navigation = useRef(0)
+  const [task, setTask] = useState<{ id: string; side: boolean } | null>(null)
 
   useLayoutEffect(
     () => () => {
       navigation.current++
     },
-    [ws.selectedSessionId, ws.mainPageOpen, teamId],
+    [ws.selectedSessionId, ws.mainPageOpen, teamId, task?.id],
   )
-  const [taskSessionId, setTaskSessionId] = useState<string | null>(null)
   const surfaceKey = `${ws.scope?.teamId ?? ''}:${ws.selectedSessionId ?? ''}:${ws.mainPageOpen}`
   const [seededSurfaceKey, setSeededSurfaceKey] = useState(surfaceKey)
 
   if (seededSurfaceKey !== surfaceKey) {
     setSeededSurfaceKey(surfaceKey)
-    setTaskSessionId(null)
+    setTask(null)
   }
-  const taskOpen = Boolean(taskSessionId) && !ws.mainPageOpen
-  const owner = ws.mainPageOpen ? null : taskOpen ? taskSessionId : ws.selectedSessionId
+  const fullTask = task?.side === false
+  const owner = ws.mainPageOpen ? null : fullTask ? task.id : ws.selectedSessionId
   const [target, setTarget] = useState<HTMLDivElement | null>(null)
   const [registered, setRegistered] = useState<SidebarDetails | null>(null)
   const register = useCallback((details: SidebarDetails) => {
@@ -166,48 +177,41 @@ function FlowWorkspace({
 
     return () => setRegistered((current) => (current === details ? null : current))
   }, [])
-  const details = owner && registered && registered.owner === owner ? registered : null
-  const detailsVisible = Boolean(details?.open && !ws.dockOpen)
-  const visible = ws.dockOpen || detailsVisible
+  const details = owner && registered?.owner === owner ? registered : null
+  const visible = ws.dockOpen || Boolean(details?.open)
   const lastSidebar = useRef<{ owner: string | null; tool: boolean } | undefined>(undefined)
-  const sidebarStateRef = useRef({
-    owner,
-    dockOpen: ws.dockOpen,
-    details,
-    setDockOpen: ws.workspaceActions.setDockOpen,
+  const selectDetails = useStableCallback(() => {
+    lastSidebar.current = { owner, tool: false }
+    ws.workspaceActions.setDockOpen(false)
+    details?.openDetails()
   })
-
-  useLayoutEffect(() => {
-    sidebarStateRef.current = {
-      owner,
-      dockOpen: ws.dockOpen,
-      details,
-      setDockOpen: ws.workspaceActions.setDockOpen,
-    }
+  const toggle = useStableCallback(() => {
+    if (ws.dockOpen) {
+      lastSidebar.current = { owner, tool: true }
+      ws.workspaceActions.setDockOpen(false)
+    } else if (details?.open) {
+      lastSidebar.current = { owner, tool: false }
+      details.closeDetails()
+    } else if (lastSidebar.current?.owner === owner && lastSidebar.current.tool) {
+      ws.workspaceActions.setDockOpen(true)
+    } else details?.openDetails()
   })
-  const selectDetails = useCallback(() => {
-    const current = sidebarStateRef.current
-
-    lastSidebar.current = { owner: current.owner, tool: false }
-    current.setDockOpen(false)
-    current.details?.openDetails()
-  }, [])
-  const toggle = useCallback(() => {
-    const current = sidebarStateRef.current
-
-    if (current.dockOpen) {
-      lastSidebar.current = { owner: current.owner, tool: true }
-      current.setDockOpen(false)
-    } else if (current.details?.open) {
-      lastSidebar.current = { owner: current.owner, tool: false }
-      current.details.closeDetails()
-    } else if (lastSidebar.current?.owner === current.owner && lastSidebar.current.tool) {
-      current.setDockOpen(true)
-    } else current.details?.openDetails()
-  }, [])
+  const openBotComputer = useStableCallback(() => {
+    if (details?.kind === 'Agent') openSidebarTool(ws, details, 'Computer', details.sessionId)
+  })
+  const tool = ws.dockOpen ? category(ws.activeTab?.active) : undefined
   const sidebarValue = useMemo(
-    () => ({ owner, target, visible, detailsVisible, register, toggle, selectDetails }),
-    [owner, target, visible, detailsVisible, register, toggle, selectDetails],
+    () => ({
+      owner,
+      target,
+      visible,
+      register,
+      toggle,
+      selectDetails,
+      tool,
+      openBotComputer,
+    }),
+    [owner, target, visible, register, toggle, selectDetails, tool, openBotComputer],
   )
   const sidebarMeta = useMemo(() => ({ owner }), [owner])
   // A link or native tool request can open the dock outside these tabs. Keep one
@@ -219,21 +223,30 @@ function FlowWorkspace({
 
     previous.current = { owner, open: Boolean(details?.open) }
 
+    if (task?.side && (opened || ws.dockOpen)) setTask(null)
     if (details?.open && ws.dockOpen) {
       if (opened) ws.workspaceActions.setDockOpen(false)
       else details.closeDetails()
     }
-  }, [details, owner, ws.dockOpen, ws.workspaceActions])
+  }, [details, owner, ws.dockOpen, ws.workspaceActions, task?.side])
 
-  const openTask = async (id: string) => {
+  const openTask = async (id: string, placement?: 'side') => {
     try {
       const attempt = ++navigation.current
-      const task =
+
+      if (placement === 'side') {
+        if (ws.dockOpen) ws.workspaceActions.setDockOpen(false)
+        if (details?.open) details.closeDetails()
+        setTask({ id, side: true })
+
+        return
+      }
+      const session =
         sessions.data?.find((row) => row.sessionId === id) ?? (await readTask(teamId, id))
 
       if (attempt !== navigation.current) return
-      if (taskMode(task) === 'code') ws.workspaceActions.selectSession(id, { teamId })
-      else setTaskSessionId(id)
+      if (taskMode(session) === 'code') ws.workspaceActions.selectSession(id, { teamId })
+      else setTask({ id, side: false })
     } catch (error) {
       toast.apiError(t('This task is unavailable'), error)
     }
@@ -246,29 +259,34 @@ function FlowWorkspace({
           data-flow-docked={Boolean(details)}
           className="workspace-conversation-surface relative flex flex-1 min-h-0 min-w-0 overflow-hidden"
         >
-          <div className="relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
+          <div className="@container/flow relative flex flex-1 min-h-0 min-w-0 overflow-hidden">
             <div
-              className={clsx('min-h-0 min-w-0 flex-1', ws.mainPageTab ? 'hidden' : 'flex')}
-              inert={taskOpen}
+              className={clsx(
+                'min-h-0 min-w-0 flex-1',
+                ws.mainPageTab ? 'hidden' : 'flex',
+                task?.side && 't-task-underlay',
+              )}
+              inert={fullTask}
             >
               <WorkspaceSessionPane
                 ws={ws}
                 user={user}
                 workspaceExpanded={(ws.dockOpen && ws.workspaceDockExpanded) || ws.mainPageOpen}
-                onOpenTask={(id) => void openTask(id)}
+                onOpenTask={(id, placement) => void openTask(id, placement)}
               />
             </div>
             {ws.mainPageTab && (
               <WorkspaceMainPage key={ws.mainPageTab.id} ws={ws} user={user} tab={ws.mainPageTab} />
             )}
-            {taskOpen && taskSessionId && ws.scope?.teamId && (
+            {task && !ws.mainPageOpen && (
               <BotTaskMode
                 ws={ws}
                 user={user}
-                teamId={ws.scope.teamId}
-                sessionId={taskSessionId}
-                onSessionChange={setTaskSessionId}
-                onBack={() => setTaskSessionId(null)}
+                teamId={teamId}
+                sessionId={task.id}
+                onMaximize={task.side ? () => void openTask(task.id) : undefined}
+                onSessionChange={(id) => void openTask(id, task.side ? 'side' : undefined)}
+                onBack={() => setTask(null)}
               />
             )}
           </div>

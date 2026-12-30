@@ -126,6 +126,35 @@ try {
   assert.ok(
     updates.some((u) => u.sessionUpdate === 'tool_call' && u.toolCallId === 'history-search'),
   )
+  // A resumed thread can retain its original developer message even after a new config.
+  const promptContext = async () => {
+    await rpc('session/prompt', {
+      sessionId: created.sessionId,
+      prompt: [{ type: 'text', text: 'Check current instructions' }],
+    })
+    const { params } = readFileSync(`${base}/requests.jsonl`, 'utf8')
+      .trim()
+      .split('\n')
+      .map(JSON.parse)
+      .findLast((call) => call.method === 'turn/start')
+
+    assert.equal(params.input[0].text, 'Check current instructions')
+    const entries = Object.entries(params.additionalContext)
+
+    for (const [, entry] of entries) {
+      assert.equal(entry.kind, 'application')
+      assert.ok(Buffer.byteLength(entry.value) <= 4000)
+    }
+    return entries
+      .sort()
+      .map(([, entry]) => entry.value)
+      .join('')
+  }
+  const loaded = await promptContext()
+
+  assert.match(loaded, /context actor-b$/)
+  assert.doesNotMatch(loaded, /actor-a|NGERTIIN_TOKEN/)
+  assert.equal(JSON.stringify(updates).includes('context actor-b'), false)
   // A teammate's load moves the session home; the owner's reload above did not.
   const teammate = args('actor-c')
 
@@ -246,8 +275,11 @@ try {
       '--max-old-space-size=6144',
     )
   }
-  const turn = calls.find((call) => call.method === 'turn/start')
+  const turn = calls.find(
+    (call) => call.method === 'turn/start' && call.params.input[0].text === 'Fixture prompt',
+  )
 
+  assert.match(Object.values(turn.params.additionalContext)[0].value, /context actor-c$/)
   assert.equal(turn.params.model, 'smoke-model')
   assert.equal(turn.params.effort, 'high')
   assert.equal(turn.params.serviceTier, 'fast')
@@ -344,8 +376,19 @@ try {
     .findLast((call) => call.method === 'turn/start')
 
   assert.equal(defaultTurn.params.model, 'gpt-6-astra')
+  assert.equal(defaultTurn.params.additionalContext, undefined)
   assert.equal(defaultTurn.params.effort, 'ultra')
   assert.equal(defaultTurn.params.serviceTier, 'fast')
+  const updated = args('actor-d')
+  const longInstructions = 'Updated guidance. '.repeat(2500) + '🌎'.repeat(2000) + ' Final rule.'
+
+  updated._meta['ai.ngertiin/codex'].developerInstructions = longInstructions
+  await rpc('session/resume', { ...updated, sessionId: created.sessionId })
+  const resumed = await promptContext()
+
+  assert.ok(resumed.endsWith(longInstructions))
+  assert.doesNotMatch(resumed, /actor-[abc]/)
+  assert.equal(await promptContext(), resumed)
   // Discover models against the real pinned adapter. Only the executable shim
   // supplies the offline App Server fixture; no live account.
   const modelCalls = join(base, 'model-discovery.jsonl')

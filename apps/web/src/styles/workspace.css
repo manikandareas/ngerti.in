@@ -73,10 +73,18 @@
 
   /* Keep the canvas opaque so the native window color cannot tint the workspace. */
   .login-surface,
-  .content-canvas,
+  .content-canvas {
+    background-color: rgb(var(--color-surface-canvas));
+  }
+
   .sidebar-surface,
   .workspace-desk {
-    background-color: rgb(var(--color-surface-canvas));
+    --sidebar-background: var(--color-surface-sunken);
+    background-color: rgb(var(--sidebar-background));
+  }
+  html.light .sidebar-surface,
+  html.light .workspace-desk {
+    --sidebar-background: var(--color-surface-canvas);
   }
 
   :root {
@@ -321,28 +329,33 @@ html.platform-darwin:not(.window-fullscreen) .workspace-corner-titlebar {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .workspace-mode[data-enter-mode] {
-    --mode-offset: var(--page-slide-distance);
-    animation: workspace-enter-code var(--duration-quick) var(--ease-smooth-out);
+  .workspace-mode[data-enter-screen],
+  .workspace-screen-enter {
+    animation: workspace-enter-page var(--screen-enter-dur) var(--ease-smooth-out);
   }
-  .sidebar-surface .workspace-mode[data-enter-mode] {
-    --mode-offset: 24px;
-    animation-duration: var(--duration-fast);
+  .workspace-mode[data-enter-screen='code'] {
+    animation-name: workspace-enter-code;
   }
-  .workspace-mode[data-enter-mode='flow'] {
+  .workspace-mode[data-enter-screen='flow'] {
     animation-name: workspace-enter-flow;
+  }
+}
+@keyframes workspace-enter-page {
+  from {
+    opacity: 0.55;
+    transform: translateY(calc(var(--page-slide-distance) / 2));
   }
 }
 @keyframes workspace-enter-code {
   from {
-    opacity: 0.4;
-    transform: translateX(var(--mode-offset));
+    opacity: 0.55;
+    transform: translateX(var(--page-slide-distance));
   }
 }
 @keyframes workspace-enter-flow {
   from {
-    opacity: 0.4;
-    transform: translateX(calc(-1 * var(--mode-offset)));
+    opacity: 0.55;
+    transform: translateX(calc(-1 * var(--page-slide-distance)));
   }
 }
 

@@ -106,6 +106,29 @@ channelRoutes.get('/conversations/:sessionId/agents', async (c) => {
   )
 })
 
+// Only an open owner DM may prime its already-online computer transport.
+// Never open a native session, dispatch work or select a different account here.
+channelRoutes.post('/conversations/:sessionId/channel-prepare', async (c) => {
+  if (!c.get('sessionId')) throw new AppError(403, 'forbidden', 'Sign in to prepare a chat.')
+  const teamId = await requireTeam(c)
+  const ownerId = c.get('userId')
+  const channel = channelOrNotFound(
+    await getReadableConversation(c.req.param('sessionId'), ownerId, teamId),
+  )
+  const botId = channel.agentSessionIds?.[0]
+  const { isPrivateDestination } = await import('@/lib/agent/chief-store')
+
+  if (botId && isPrivateDestination(channel, { ownerId, teamId }, botId)) {
+    const { prepareBotConnection } = await import('@/lib/claude-code-preview/bot-connection')
+
+    void prepareBotConnection(teamId, ownerId, botId).catch(() => {
+      // The next send checks availability and reports any connection failure.
+    })
+  }
+
+  return c.body(null, 204)
+})
+
 // Only the channel owner can select an existing member as its lead.
 channelRoutes.patch('/conversations/:sessionId/lead', async (c) => {
   if (!c.get('sessionId'))

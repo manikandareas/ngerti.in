@@ -4,22 +4,14 @@ import { botAvatarSchema } from '@/lib/agent/bot-avatars'
 import { syncChiefProfile } from '@/lib/agent/chief-store'
 import { updateConversationSettings } from '@/lib/agent/db/settings-history'
 import { agentConversations } from '@/lib/agent/db/shared'
-import {
-  assertHarnessCanUseConnection,
-  requireHarnessConnection,
-  requireProviderAccess,
-} from '@/lib/agent/providers'
-import { chatBlock } from '@/lib/claude-code-preview/chat-eligibility'
-import {
-  requireRuntimeInstance,
-  withRuntimeReadiness,
-} from '@/lib/claude-code-preview/runtime-catalog'
 import { runtimeModelCatalog } from '@/lib/claude-code-preview/runtime-models'
 import { offeredSessionConfig } from '@/lib/claude-code-preview/session-config-catalog'
 import { sessionConfigPickSchema } from '@/lib/claude-code-preview/session-config-options'
 import { AppError } from '@/lib/errors'
 import { isManagedConnection } from '@/lib/managed-ai/catalog'
 import { offerSelection, selectManagedOffer } from '@/lib/managed-ai/first-chat'
+
+import { resolveBotAccount } from './bot-account'
 
 import type { Audience, liveChief } from '@/lib/agent/chief-store'
 
@@ -131,28 +123,12 @@ async function initialConfig(scope: Audience, body: Introduction, runtimeId: str
 }
 
 async function resolveRuntime(scope: Audience, body: Introduction, runtimeId: string) {
-  const [instance] = await withRuntimeReadiness(scope.teamId, [
-    await requireRuntimeInstance(scope.teamId, runtimeId, scope.ownerId),
-  ])
-
-  if (!instance) throw new AppError(409, 'runtime_offline', 'Choose an available private runtime.')
-  requireHarnessConnection(instance.provider, body.providerConnectionId)
-  const source = body.providerConnectionId
-    ? await requireProviderAccess(scope.ownerId, scope.teamId, body.providerConnectionId, 'use')
-    : undefined
-
-  if (source) assertHarnessCanUseConnection(source.connection, instance.provider)
-  const reason = chatBlock(instance, 'private', source && { ...source, canUse: true })
-
-  if (reason) throw new AppError(409, reason, 'Choose an available account on a private computer.')
+  const account = await resolveBotAccount(scope, runtimeId, body.providerConnectionId)
   const settings = await initialConfig(scope, body, runtimeId)
 
   return {
-    runtimeId: instance.id,
-    runtimeLabel: instance.label,
-    agentRuntime: instance.provider,
+    ...account,
     ...(settings ? { initialSessionConfig: settings.kept } : {}),
-    ...(body.providerConnectionId ? { providerConnectionId: body.providerConnectionId } : {}),
   }
 }
 
@@ -204,7 +180,6 @@ export async function saveIntroduction(scope: Audience, binding: Chief, body: In
           ? {
               title: profile.name,
               avatar: profile.avatar,
-              ...(!offer ? { firstBotGreeting: true as const } : {}),
             }
           : {}),
       },

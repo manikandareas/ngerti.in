@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, test } from 'bun:test'
+import { beforeEach, describe, expect, spyOn, test } from 'bun:test'
 import { Hono } from 'hono'
 import { ObjectId } from 'mongodb'
 
@@ -101,6 +101,32 @@ beforeEach(() => {
   viewer = OWNER
   memory = portabilityDb()
   appended = []
+})
+
+test('only the owner opening a private Bot chat may warm its connection', async () => {
+  const connections = await import('@/lib/claude-code-preview/bot-connection')
+  const prepare = spyOn(connections, 'prepareBotConnection').mockResolvedValue(undefined)
+  const channel = {
+    kind: 'channel',
+    avatar: undefined,
+    agentSessionIds: ['bot'],
+    generalAccess: 'none',
+  }
+
+  try {
+    await seedAgent('bot', OWNER)
+    await seedAgent('dm', OWNER, channel)
+    await seedAgent('group', OWNER, { ...channel, group: true })
+    expect((await send('POST', '/conversations/dm/channel-prepare')).status).toBe(204)
+    expect(prepare).toHaveBeenCalledWith(TEAM, OWNER, 'bot')
+    expect((await send('POST', '/conversations/group/channel-prepare')).status).toBe(204)
+    viewer = TEAMMATE
+    expect((await send('POST', '/conversations/dm/channel-prepare')).ok).toBe(false)
+    expect(prepare).toHaveBeenCalledTimes(1)
+    expect(appended).toHaveLength(0)
+  } finally {
+    prepare.mockRestore()
+  }
 })
 
 describe('creating a channel', () => {

@@ -5,6 +5,10 @@ import { Hono } from 'hono'
 
 import { agent } from './router'
 
+import {
+  forgetRuntimeState,
+  rememberRuntimeState,
+} from '@/lib/claude-code-preview/runtime-state-store'
 import { useAgentDb } from '@/lib/test/doubles/agent-db'
 import { useAgentRunStore } from '@/lib/test/doubles/agent-run-store'
 import { useIdentity } from '@/lib/test/doubles/identity'
@@ -14,6 +18,7 @@ import { useSlackAgentBot } from '@/lib/test/doubles/slack-agent-bot'
 const teamId = 'aaaaaaaaaaaaaaaaaaaaaaaa'
 const userId = 'bbbbbbbbbbbbbbbbbbbbbbbb'
 let run: { streamId: string; startedAt: string } | null = null
+let flow = false
 let probes = 0
 let probed: { state: string; schemaVersion?: number } = { state: 'active', schemaVersion: 2 }
 let requestedTail: number | undefined
@@ -33,7 +38,19 @@ useAgentDb({
     requestedTail = options?.tail
 
     return {
-      conversation: { sessionId: 'open-probe', userId, teamId, title: 'Chat' },
+      conversation: {
+        sessionId: 'open-probe',
+        userId,
+        teamId,
+        title: 'Chat',
+        ...(flow && {
+          delegation: { flow: true },
+          claudeCodePreview: {
+            openabSessionId: 'active-worker',
+            runtimeUrl: 'wss://runtime.invalid',
+          },
+        }),
+      },
       messages: [],
     }
   },
@@ -57,6 +74,7 @@ const open = (query: string) =>
 beforeEach(() => {
   run = null
   probes = 0
+  flow = false
   probed = { state: 'active', schemaVersion: 2 }
   requestedTail = undefined
 })
@@ -89,6 +107,26 @@ test('opening with a run still confirms it against the runtime', async () => {
 
   expect(probes).toBe(1)
   expect((body.activeRun as { streamId: string }).streamId).toBe('stream-1')
+})
+
+test('opening a running Flow task uses the active push for that attachment only', async () => {
+  run = { streamId: 'stream-1', startedAt: '1700000000000' }
+  flow = true
+  rememberRuntimeState(teamId, 'active-worker', { state: 'active', schemaVersion: 2 }, 'open-probe')
+  try {
+    const body = (await (await open('&runtimeState=omit')).json()) as {
+      activeRun: { streamId: string }
+    }
+
+    expect(probes).toBe(0)
+    expect(body.activeRun.streamId).toBe('stream-1')
+    await open('')
+    expect(probes).toBe(1)
+  } finally {
+    forgetRuntimeState(teamId, 'active-worker')
+  }
+  await open('&runtimeState=omit')
+  expect(probes).toBe(2)
 })
 
 test('polls without the flag keep reading runtime state', async () => {

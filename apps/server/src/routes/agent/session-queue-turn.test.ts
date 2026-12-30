@@ -10,6 +10,10 @@ import {
   removePendingUserMessage,
 } from '@/lib/agent/pending-messages'
 import { listPendingUserMessages } from '@/lib/agent/pending-queue'
+import {
+  forgetRuntimeState,
+  rememberRuntimeState,
+} from '@/lib/claude-code-preview/runtime-state-store'
 import { queuedRefusal, refusal } from '@/lib/claude-code-preview/runtime-refusal'
 import { AppError, errorHandler } from '@/lib/errors'
 import { useAgentDb } from '@/lib/test/doubles/agent-db'
@@ -17,6 +21,7 @@ import { useBoxWake } from '@/lib/test/doubles/box-wake'
 import { useDb } from '@/lib/test/doubles/db'
 import { useIdentity } from '@/lib/test/doubles/identity'
 
+import { resolveAdmissionSnapshot } from './chat-admission-snapshot'
 import { claimAgentRunOrEnqueue } from './claim-or-enqueue'
 import { answeringIds } from './decision-reply'
 import { agentRuns, createAgentRun, registerAgentRun } from './run-registry'
@@ -113,6 +118,45 @@ beforeEach(() => {
 })
 afterEach(async () => {
   await clearPendingUserMessages(OWNER, SESSION)
+})
+
+test('a busy Flow worker can queue a fresh owner message from its push while a prompt is pending', async () => {
+  const release = busy()
+  const openabSessionId = 'worker-session'
+  const input = message('direct-followup')
+  const snapshot = {
+    state: 'active' as const,
+    schemaVersion: 2,
+    actions: { send: false, cancel: true, steer: false, reply: false },
+    requestPending: true,
+    requests: [],
+  }
+
+  rememberRuntimeState('team', openabSessionId, snapshot, SESSION)
+  try {
+    const state = await resolveAdmissionSnapshot(
+      {} as never,
+      {
+        id: SESSION,
+        userId: OWNER,
+        runOwnerUserId: OWNER,
+        body: { id: SESSION, messages: [input] },
+        readOnlyResume: false,
+        clientView: [input],
+        conversationForResume: {
+          ...conversation,
+          delegation: { flow: true },
+          claudeCodePreview: { openabSessionId, runtimeUrl: 'wss://runtime.invalid' },
+        },
+      } as never,
+    )
+
+    expect(state).toMatchObject(snapshot)
+    expect((await admit(input.id, { snapshot: state }))?.mode).toBe('queued')
+  } finally {
+    forgetRuntimeState('team', openabSessionId)
+    release()
+  }
 })
 
 test('a continuation keeps the earlier admission', async () => {

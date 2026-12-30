@@ -110,7 +110,15 @@ export function runtimeTunnelEvents(
         {
           send: (frame) => {
             backlog = Math.max(backlog, raw?.getBufferedAmount?.() ?? 0)
-            ws.send(JSON.stringify(frame))
+            // Sending an entire session context can otherwise cost several
+            // round trips on a remote computer. Keep file and display data out.
+            const compress =
+              frame.t === 'data' &&
+              frame.d.length >= 8192 &&
+              frame.d.length <= 256 * 1024 &&
+              frame.d.slice(0, 100).includes('"method":"session/')
+
+            ws.send(JSON.stringify(frame), { compress })
           },
           close: (code, reason) => {
             ws.close(code, reason)

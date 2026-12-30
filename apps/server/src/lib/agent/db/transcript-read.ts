@@ -1,3 +1,4 @@
+import { currentBotInstructions } from '../bot-starters'
 import { renderAttributedMessage } from '../message-metadata'
 import { steeringHistoryText } from '../steering-history'
 
@@ -162,7 +163,9 @@ export async function getConversationTranscriptForAgent(
       title: conversation.title,
       createdAt: conversation.createdAt,
       messageCount: conversation.messageCount,
-      instructions: conversation.instructions,
+      instructions: conversation.avatar
+        ? currentBotInstructions(conversation.instructions)
+        : conversation.instructions,
     },
     lines: page.map((message) =>
       compactTranscriptLine(message, { includeToolDetails: options.includeToolDetails }),

@@ -29,7 +29,8 @@ function createHarness(members: Actor[]) {
 
   const deps: ProviderRouteDependencies = {
     access: {
-      getRole: async (actorId, teamId) => (teamId === TEAM_ID ? (roleMap.get(actorId) ?? null) : null),
+      getRole: async (actorId, teamId) =>
+        teamId === TEAM_ID ? (roleMap.get(actorId) ?? null) : null,
       findConnection: async (teamId, connectionId, options) => {
         const found = store.get(`${teamId}:${connectionId}`) ?? null
 
@@ -157,6 +158,47 @@ describe('provider connections registry and access control', () => {
   const admin: Actor = { id: 'admin-1', role: 'ADMINISTRATOR' }
   const userA: Actor = { id: 'user-a', role: 'EDITOR' }
   const userB: Actor = { id: 'user-b', role: 'EDITOR' }
+
+  test('a custom provider needs a URL and model IDs before creation or reconfiguration', async () => {
+    const { as, store } = createHarness([admin, userA])
+    const base = {
+      scope: 'org',
+      billingMode: 'api_key',
+      provider: 'custom-openai',
+      apiKey: 'test',
+      label: 'Custom',
+    }
+    const url = { baseUrl: 'https://example.com/v1' }
+    const headers = { 'content-type': 'application/json' }
+    const create = (body: object) =>
+      as(admin).request('/providers', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ ...base, ...body }),
+      })
+
+    expect((await create({})).status).toBe(400)
+    expect((await create(url)).status).toBe(400)
+    expect(store.size).toBe(0)
+    const result = await create({ ...url, limits: { allowedModels: ['model-a'] } })
+
+    expect(result.status).toBe(201)
+    const { provider } = (await result.json()) as { provider: { connectionId: string } }
+    const update = await as(admin).request(`/providers/${provider.connectionId}`, {
+      method: 'PATCH',
+      headers,
+      body: JSON.stringify({ limits: null }),
+    })
+
+    expect(update.status).toBe(400)
+    const denied = await as(userA).request('/providers/check-models', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ...url, apiKey: 'test' }),
+    })
+
+    expect(denied.status).toBe(403)
+  })
 
   test('Org provider shared with User A only is visible to User A and returns 404/403 to User B', async () => {
     const { as, audit, store } = createHarness([admin, userA, userB])

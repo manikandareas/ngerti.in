@@ -1,3 +1,5 @@
+import { t } from '../../../i18n/index.ts'
+
 import type { AtlasTeam, TeamInvitation, UserInfo } from '../../../types'
 
 export type OnboardingFlowProps = {
@@ -57,5 +59,5 @@ export function deriveFirstName(user: UserInfo): string {
 export function deriveDefaultWorkspaceName(user: UserInfo): string {
   const first = deriveFirstName(user)
 
-  return first ? `${first}'s Workspace` : 'My Workspace'
+  return first ? t("{name}'s Workspace", { name: first }) : t('My Workspace')
 }

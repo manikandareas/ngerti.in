@@ -6,6 +6,7 @@ import { sessionReleased } from '@/lib/agent/session-released'
 import { abandonPendingPreviewWaits } from '@/lib/claude-code-preview/decision-waiter'
 import { OpenAbConnectError } from '@/lib/claude-code-preview/openab-acp-connect'
 import { cancelConversationRuntime } from '@/lib/claude-code-preview/session-execution-state'
+import { AppError } from '@/lib/errors'
 import { leaveMeeting } from '@/lib/meetings/recall'
 import { logError } from '@/lib/observability'
 
@@ -30,15 +31,22 @@ export function signalAgentRunCancellation(run: AgentRun): boolean {
  * Asks the turn holding a session to stop, on whichever replica runs it. A
  * runtime-started turn holds no claim, so nothing waits behind it.
  */
-export async function cancelSessionRun(userId: string, sessionId: string): Promise<boolean> {
+export async function cancelSessionRun(
+  userId: string,
+  sessionId: string,
+  expected?: string,
+): Promise<boolean> {
   const local = getLocalActiveAgentRun(userId, sessionId, { claimsOnly: true })
   const run = local && agentRuns.get(agentRunKey(userId, local.streamId))
 
-  if (run) return signalAgentRunCancellation(run)
+  if (run) return (!expected || run.streamId === expected) && signalAgentRunCancellation(run)
   const shared = await getActiveAgentRunForSession(userId, sessionId)
 
   return Boolean(
-    shared && !shared.runtimeOwned && (await requestAgentRunCancellation(userId, shared.streamId)),
+    shared &&
+    !shared.runtimeOwned &&
+    (!expected || shared.streamId === expected) &&
+    (await requestAgentRunCancellation(userId, shared.streamId)),
   )
 }
 
@@ -51,6 +59,7 @@ export async function cancelSessionRun(userId: string, sessionId: string): Promi
  */
 export async function stopConversationTurn(
   conversation: AgentConversation,
+  expected?: string,
 ): Promise<'requested' | 'runtime_unreachable'> {
   const { userId, sessionId } = conversation
 
@@ -67,13 +76,27 @@ export async function stopConversationTurn(
     void leaveMeeting(conversation.meeting.botId).catch((error: unknown) => {
       logError('meeting.leave_failed', error, { session_id: sessionId })
     })
-  const runStopped = await cancelSessionRun(userId, sessionId)
+  const runStopped = await cancelSessionRun(userId, sessionId, expected)
+
+  if (expected && !runStopped)
+    throw new AppError(409, 'run_changed', 'This run has changed. Check the current work.')
 
   try {
     // A ready Task can be queued before it ever opens a native session.
     // Its backend claim is cancelled above; there is no attachment to signal.
     if (!liveAttachment(conversation)) return 'requested'
-    await cancelConversationRuntime(conversation)
+    await cancelConversationRuntime(
+      conversation,
+      expected
+        ? async () => {
+            const active =
+              getLocalActiveAgentRun(userId, sessionId) ??
+              (await getActiveAgentRunForSession(userId, sessionId))
+
+            return !active || active.streamId === expected
+          }
+        : undefined,
+    )
 
     return 'requested'
   } catch (error) {
@@ -90,4 +113,39 @@ export async function stopConversationTurn(
   } finally {
     sessionReleased(userId, sessionId)
   }
+}
+
+/** An owner stopping from detail gets the same per-run and queue rules as the chat card.
+ * The current owner can still stop a private session after the originating chat closes. */
+export async function stopFromDetail(conversation: AgentConversation, userId: string) {
+  const { teamId, sessionId } = conversation
+  const runId = conversation.claudeCodePreviewContext?.activeTurnStreamId
+
+  const sourceId = conversation.parentSessionId
+  const originId = conversation.delegation?.originId
+
+  if (
+    teamId &&
+    conversation.delegation?.flow &&
+    sourceId &&
+    originId &&
+    runId &&
+    userId === conversation.userId
+  ) {
+    const { latestWork, resolveWorkChat } = await import('@/lib/agent/work-chat')
+    const link = await latestWork({ userId, teamId, sourceId, originId, targetId: sessionId })
+
+    if (link && (await resolveWorkChat(link))) {
+      const { stopAgentThread } = await import('@/lib/agent/thread-stop')
+      const result = await stopAgentThread(
+        { userId, teamId, sessionId: sourceId, locale: 'en' },
+        sessionId,
+        { linkId: link._id, streamId: runId },
+      )
+
+      return result.nativeStop
+    }
+  }
+
+  return stopConversationTurn(conversation)
 }

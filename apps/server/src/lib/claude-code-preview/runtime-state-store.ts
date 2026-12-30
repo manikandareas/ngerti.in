@@ -51,6 +51,43 @@ return 1`
 // own memory holds every session it observes.
 const local = new Map<string, { snapshot: SessionExecutionState; expiresAt: number }>()
 
+// A Bot post may arrive while its session is still opening. Wake only local
+// waiters for this team and conversation. A missed push or another replica
+// falls back to the queue's normal retry timer.
+const waiting = new Map<string, Set<() => void>>()
+
+export function waitForSteerableState(teamId: string, conversationId: string, delay: number) {
+  const id = JSON.stringify([teamId, conversationId])
+
+  return new Promise<boolean>((resolve) => {
+    const listeners = waiting.get(id) ?? new Set<() => void>()
+    const ready = () => {
+      finish(true)
+    }
+    const timer = setTimeout(finish, delay, false)
+
+    function finish(woken: boolean) {
+      clearTimeout(timer)
+      listeners.delete(ready)
+      if (!listeners.size) waiting.delete(id)
+      resolve(woken)
+    }
+
+    listeners.add(ready)
+    waiting.set(id, listeners)
+  })
+}
+
+function stateChanged(teamId: string, conversationId: string, snapshot: SessionExecutionState) {
+  if (waiting.size && snapshot.state === 'active' && snapshot.actions?.steer) {
+    const listeners = waiting.get(JSON.stringify([teamId, conversationId]))
+
+    for (const ready of listeners ?? []) ready()
+  }
+  notifyLiveActivities(conversationId, snapshot)
+  notifyRuntimeDecisions(conversationId, snapshot)
+}
+
 /** Stores the session's newest runtime state; a newer one also moves its
  *  Live Activity, so the card shows what the app shows. */
 export function rememberRuntimeState(
@@ -67,15 +104,12 @@ export function rememberRuntimeState(
     const verdict = live ? compare(live.snapshot, snapshot) : 'write'
 
     if (verdict === 'skip') return
-    if (verdict === 'write') {
-      notifyLiveActivities(conversationId, snapshot)
-      notifyRuntimeDecisions(conversationId, snapshot)
-    }
     local.delete(id)
     local.set(id, {
       snapshot: verdict === 'refresh' && live ? live.snapshot : snapshot,
       expiresAt: Date.now() + TTL_SECONDS * 1_000,
     })
+    if (verdict === 'write') stateChanged(teamId, conversationId, snapshot)
     // Insertion order is write order, so expired entries sit at the front.
     for (const [entryId, entry] of local) {
       if (entry.expiresAt > Date.now()) break
@@ -95,10 +129,7 @@ export function rememberRuntimeState(
       String(TTL_SECONDS),
     ),
   ).then((written) => {
-    if (written === 1) {
-      notifyLiveActivities(conversationId, snapshot)
-      notifyRuntimeDecisions(conversationId, snapshot)
-    }
+    if (written === 1) stateChanged(teamId, conversationId, snapshot)
   })
 }
 

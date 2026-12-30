@@ -167,6 +167,7 @@ export function PanelConversationPage(props: Parameters<typeof usePanelConversat
     <ConversationPlaceholder
       unavailable={c.openingConversation?.unavailable === true}
       onNewChat={c.startNewChat}
+      newChatLabel={c.newChatLabel}
     />
   )
 }

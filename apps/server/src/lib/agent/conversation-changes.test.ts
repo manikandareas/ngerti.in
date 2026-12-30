@@ -8,7 +8,10 @@ import type {
   ChangedProjectRegistry,
 } from './conversation-changes'
 
-type TestResource = ChangedConversation | ChangedProjectRegistry | ChangedBoardResource
+import type { PrivateReplyChange } from './conversation-change-types'
+
+type TestResource =
+  ChangedConversation | ChangedProjectRegistry | ChangedBoardResource | PrivateReplyChange
 
 const TEAM = 'team-a'
 const VIEWER = 'viewer'
@@ -58,6 +61,7 @@ function open(options: { isMember?: () => Promise<boolean>; clock?: { at: number
       listener?.({ boardChanged: true, ...board }),
     project: (project: Partial<ChangedProjectRegistry>) =>
       listener?.({ projectRegistry: true, teamId: TEAM, ownerId: VIEWER, ...project }),
+    draft: (change: PrivateReplyChange) => listener?.(change),
     frames: () => [...text.matchAll(/^data: (.+)$/gm)].map((match) => JSON.parse(match[1]!)),
     settle: () => new Promise((resolve) => setTimeout(resolve, 5)),
     heard: () =>
@@ -82,6 +86,90 @@ describe('conversation changes, as one member hears them', () => {
     await stream.settle()
     expect(stream.ended()).toBe(true)
     expect(stream.unsubscribed()).toBe(true)
+  })
+
+  test('only the owner in this team receives a private Bot reply preview', async () => {
+    const stream = open()
+    const replyPreview = { botId: 'bot', id: 'draft', text: 'Hello' }
+    const draft = { sessionId: 'dm', teamId: TEAM, ownerId: VIEWER, replyPreview }
+
+    stream.draft({ ...draft, teamId: 'other-team' })
+    stream.draft({ ...draft, ownerId: 'other-user' })
+    stream.draft(draft)
+    await stream.settle()
+    expect(stream.frames()).toEqual([{ sessionId: 'dm', replyPreview }])
+    await stream.close()
+  })
+
+  test.each([true, false])(
+    'drafts waiting for membership keep only the latest text (member %s)',
+    async (member) => {
+      const clock = { at: 0 }
+      const check = Promise.withResolvers<boolean>()
+      const stream = open({ clock, isMember: () => check.promise })
+
+      clock.at = MEMBERSHIP_RECHECK_MS
+      for (let i = 0; i < 100; i++) {
+        stream.draft({
+          teamId: TEAM,
+          ownerId: VIEWER,
+          sessionId: 'dm',
+          replyPreview: { botId: 'bot', id: 'draft', text: 'x'.repeat(1800 + i) },
+        })
+      }
+      stream.change({ sessionId: 'other', userId: VIEWER })
+      await stream.settle()
+      expect(stream.heard()).toEqual([])
+      expect(stream.unsubscribed()).toBe(false)
+      check.resolve(member)
+      await stream.settle()
+      expect(stream.ended()).toBe(!member)
+      expect(stream.heard()).toEqual(member ? ['other', 'dm'] : [])
+      if (member)
+        expect(stream.frames().find((frame) => frame.replyPreview)?.replyPreview.text).toHaveLength(
+          1899,
+        )
+      await stream.close()
+    },
+  )
+
+  test('a transcript update supersedes queued text before the membership check finishes', async () => {
+    const clock = { at: 0 }
+    const check = Promise.withResolvers<boolean>()
+    const stream = open({ clock, isMember: () => check.promise })
+
+    clock.at = MEMBERSHIP_RECHECK_MS
+    stream.draft({
+      teamId: TEAM,
+      ownerId: VIEWER,
+      sessionId: 'dm',
+      replyPreview: { botId: 'bot', id: 'draft', text: 'Provisional' },
+    })
+    stream.change({ sessionId: 'dm', userId: VIEWER, transcriptUpdatedAt: new Date(100) })
+    check.resolve(true)
+    await stream.settle()
+    expect(stream.frames()).toEqual([{ sessionId: 'dm', revision: new Date(100).toISOString() }])
+    await stream.close()
+  })
+
+  test('a draft burst leaves capacity for a transcript update on a slow connection', async () => {
+    const stream = open()
+
+    for (let i = 0; i < 100; i++)
+      stream.draft({
+        teamId: TEAM,
+        ownerId: VIEWER,
+        sessionId: 'dm',
+        replyPreview: { botId: 'bot', id: 'draft', text: 'y'.repeat(1800 + i) },
+      })
+    stream.change({ sessionId: 'dm', userId: VIEWER, transcriptUpdatedAt: new Date(100) })
+    await stream.settle()
+    expect(stream.ended()).toBe(false)
+    expect(stream.frames().at(-1)).toEqual({
+      sessionId: 'dm',
+      revision: new Date(100).toISOString(),
+    })
+    await stream.close()
   })
 
   test('registry hints are owner-only and carry no project metadata or identifiers', async () => {
@@ -113,6 +201,26 @@ describe('conversation changes, as one member hears them', () => {
       { sessionId: 'mine', revision: '', listingChanged: true },
       { sessionId: 'joined', revision: '', listingChanged: true },
       { sessionId: 'unlisted', revision: '' },
+    ])
+    await stream.close()
+  })
+
+  test('work and read receipts can refresh separately without revealing private read markers', async () => {
+    const stream = open()
+
+    stream.change({ sessionId: 'task', userId: VIEWER, workOnly: true })
+    stream.change({ sessionId: 'own', userId: VIEWER, listingChanged: true, listingOnly: true })
+    stream.change({
+      sessionId: 'other',
+      generalAccess: 'view',
+      listingChanged: true,
+      listingOnly: true,
+    })
+    await stream.settle()
+    expect(stream.frames()).toEqual([
+      { sessionId: 'task', revision: '', workOnly: true },
+      { sessionId: 'own', revision: '', listingChanged: true, listingOnly: true },
+      { sessionId: 'other', revision: '' },
     ])
     await stream.close()
   })

@@ -1,4 +1,5 @@
 import { t } from '../../i18n/index.ts'
+import { isMac } from '../../lib/platform.ts'
 
 import { BOX_BADGE } from './boxPresentation.ts'
 
@@ -15,21 +16,26 @@ export const MODES: {
 }[] = [
   {
     id: 'client_only',
-    title: 'Thin client',
+    title: 'Use a remote computer',
     badge: 'Default',
-    description: 'Bots run on your server. This computer only displays your workspace.',
+    description: isMac
+      ? 'Use this Mac just for chat. Your Bots work on a remote computer.'
+      : 'Use this computer for chat. Your Bots work on a remote computer.',
   },
   {
     id: 'device_bridge',
-    title: 'Device bridge',
+    title: isMac ? 'Allow control of this Mac' : 'Allow control of this computer',
     badge: 'Private',
-    description:
-      'Server Bots can use this browser and approved local tools. AI credentials stay on your server.',
+    description: isMac
+      ? 'Remote Bots can see and control this Mac and its browser after you grant access.'
+      : 'Remote Bots can see and control this computer and its browser after you grant access.',
   },
   {
     id: 'full_local_runtime',
-    title: 'Full local',
-    description: 'Run Bots on this computer. Keep it awake while they work.',
+    title: isMac ? 'Run Bots on this Mac' : 'Run Bots on this computer',
+    description: isMac
+      ? 'Run agents directly on this Mac. Keep it awake while they work.'
+      : 'Keep this computer awake while your Bots work here.',
   },
 ]
 

@@ -1,11 +1,11 @@
 import { clsx } from 'clsx'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 
 import { useIsChannel } from '../../components/channels/channelKind'
 import { ChannelPane } from '../../components/channels/ChannelPane'
 import { usePrefetchRecentChannels } from '../../components/channels/useChannel'
 import { useAgentSessions } from '../../components/sidebar/agentSessions'
-import { useSidebarMode } from '../../components/sidebar/useSidebarMode'
+import { useStableCallback } from '../../hooks/useStableCallback'
 
 import { useConversationSidebar } from './ConversationSidebarContext'
 import { CORNER_TITLEBAR_CLASS, CornerSidebarToggle } from './CornerSidebarToggle'
@@ -24,7 +24,7 @@ type SessionPaneProps = {
   ws: WorkspaceController
   user: UserInfo
   workspaceExpanded?: boolean
-  onOpenTask?: (sessionId: string) => void
+  onOpenTask?: (sessionId: string, placement?: 'side') => void
 }
 
 /** The open session: a channel's own view, or the agent's session as before. */
@@ -50,9 +50,8 @@ function TeamSessionPane({
   const channel = useIsChannel(teamId, sessionId)
 
   const views = useRetainedViews(ws, teamId, channel)
-  const [mode] = useSidebarMode(teamId, sessionId)
-  const botsStart = mode === 0 && !sessionId && !ws.mainPageOpen
-  const agentVisible = channel === false && !botsStart
+  const botsStart = !sessionId && !ws.mainPageOpen
+  const agentVisible = channel === false && Boolean(sessionId)
   const channelVisible = channel === true
 
   return (
@@ -65,7 +64,7 @@ function TeamSessionPane({
         teamId={teamId}
         onOpen={(id) => ws.workspaceActions.selectSession(id, { teamId })}
       />
-      {views.agent && (
+      {views.agent?.sessionId && (
         <WorkspaceAgentPane
           ws={{
             ...ws,
@@ -121,6 +120,15 @@ function ChannelSession({
 }: SessionPaneProps & { teamId: string; channelId: string; visible: boolean }) {
   const sidebar = useConversationSidebar()
   const cornerPane = useWorkspacePane()?.cornerPane ?? false
+  const openSession = useStableCallback((id: string) =>
+    ws.workspaceActions.selectSession(id, { teamId }),
+  )
+  const openSettings = useStableCallback(() => ws.openSettingsSection('workspace.computers'))
+  const isTeamAdmin = ws.currentTeam?.role === 'ADMINISTRATOR'
+  const fixes = useMemo(
+    () => ({ isTeamAdmin, onOpenAgentSettings: openSettings }),
+    [isTeamAdmin, openSettings],
+  )
 
   return (
     <main
@@ -137,6 +145,8 @@ function ChannelSession({
         key={`${teamId}:${channelId}`}
         teamId={teamId}
         channelId={channelId}
+        botPrompt={ws.pendingBotPrompt}
+        consumeBotPrompt={ws.consumeBotPrompt}
         visible={visible && !ws.mainPageOpen && !workspaceExpanded}
         user={user}
         grip={
@@ -149,12 +159,9 @@ function ChannelSession({
         titlebarLeading={<CornerSidebarToggle />}
         titlebarClassName={cornerPane ? CORNER_TITLEBAR_CLASS : undefined}
         onOpenTask={onOpenTask}
-        onOpenSession={(agentId) => ws.workspaceActions.selectSession(agentId, { teamId })}
+        onOpenSession={openSession}
         onOpenNgertiinLink={ws.stableOpenNgertiinLinkFromChat}
-        fixes={{
-          isTeamAdmin: ws.currentTeam?.role === 'ADMINISTRATOR',
-          onOpenAgentSettings: () => ws.openSettingsSection('workspace.computers'),
-        }}
+        fixes={fixes}
       />
     </main>
   )

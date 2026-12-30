@@ -1,3 +1,4 @@
+import { currentBotInstructions } from '@/lib/agent/bot-starters'
 import { openInputRequests } from '@/lib/agent/db/pending-decision'
 import { withCostUsd } from '@/lib/agent/model-pricing'
 import { waitingNote } from '@/lib/agent/waiting-answers'
@@ -20,6 +21,8 @@ export function serializeConversationDoc(
     projectSettlementActions: _projectSettlementActions,
     projectFork,
     delegation,
+    workUpdatedAt: _workAt,
+    workStop: _workStop,
     botCreation: _botCreation,
     chiefRevision: _chiefRevision,
     chiefIdentityId: _chiefIdentityId,
@@ -46,9 +49,12 @@ export function serializeConversationDoc(
   } = conversation
 
   if (!_chiefPrivate || !_chiefRevision || conversation.archivedAt) delete rest.isChiefOfStaff
+  if (rest.avatar && typeof rest.instructions === 'string')
+    rest.instructions = currentBotInstructions(rest.instructions)
   if (delegation && typeof delegation === 'object') {
     const {
       pendingPrompt: _pending,
+      acknowledgement: _acknowledgement,
       workspaceKey: _workspaceKey,
       cancelledAt: _cancelled,
       dispatchAcceptedAt: _accepted,
@@ -56,7 +62,7 @@ export function serializeConversationDoc(
       ...visible
     } = delegation as NonNullable<AgentConversation['delegation']>
 
-    rest.delegation = visible
+    rest.delegation = visible.flow ? { flow: true } : visible
   }
   if (projectFork && typeof projectFork === 'object') {
     const {

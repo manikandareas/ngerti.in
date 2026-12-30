@@ -9,8 +9,8 @@ import { isTeamIntegrationsActive } from '../../lib/connectorScopeCrumb'
 import { isTeamManagementKey } from '../../lib/teamOverviewNav'
 import { settingsSectionForPage } from '../../views/settings/settingsNav'
 
-import { selectActiveTab, selectCurrentBucket, selectScope } from './store/workspaceState'
 import { draftSurface } from './code/workMode'
+import { selectActiveTab, selectCurrentBucket, selectScope } from './store/workspaceState'
 import { usePaneId, useWorkspacePane } from './WorkspacePaneContext'
 
 import type { WorkspaceAccountsResult } from './useWorkspaceAccounts'
@@ -100,12 +100,24 @@ export function useWorkspaceSidebarNav(a: Args) {
 
         return
       }
+      if (key === 'team.chats' || key === 'team.home') {
+        const teamId = selectScope(workspaceStore.getState())?.teamId
+
+        if (teamId) workspaceActions.openBotChat(teamId)
+
+        return
+      }
       const sessionId = /^agent-session:(.+)$/.exec(key)?.[1]
 
       if (sessionId || key === 'team.agent') {
         const teamId = selectScope(workspaceStore.getState())?.teamId
 
         if (sessionId && focusSession?.(sessionId, teamId)) return
+        if (!sessionId && teamId && draftSurface(teamId, paneId) === 'flow') {
+          workspaceActions.openBotChat(teamId)
+
+          return
+        }
         workspaceActions.selectSession(sessionId ?? null, {
           draftSurface: !sessionId && teamId ? draftSurface(teamId, paneId) : undefined,
         })

@@ -37,6 +37,9 @@
   --panel-blur: 2px;
   --panel-ease: var(--ease-smooth-out);
 
+  /* Workspace screens */
+  --screen-enter-dur: 180ms;
+
   /* Page side-by-side */
   --page-slide-dur: var(--duration-fast);
   --page-fade-dur: var(--duration-fast);

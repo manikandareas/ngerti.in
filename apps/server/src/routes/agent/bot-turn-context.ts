@@ -16,7 +16,7 @@ import type { UIMessage } from 'ai'
 
 type Audience = Pick<
   ConversationPreviewContext,
-  'activeChannelId' | 'sharedChannel' | 'briefingPostIds' | 'briefingRequests'
+  'activeChannelId' | 'sharedChannel' | 'briefingPostIds' | 'briefingRequests' | 'workPostIndices' | 'activeTaskReportId'
 >
 
 const unavailable = () => new AppError(409, 'chat_changed', 'This chat changed. Try again.')
@@ -43,6 +43,8 @@ export async function botAudience(args: PreviewChatTurnArgs, bot: AgentConversat
   if (channel.chiefPrivate && !privateChat) throw unavailable()
   const audience: Audience = {
     activeChannelId: id,
+    ...(args.channelInput?.taskReportId ? { activeTaskReportId: args.channelInput.taskReportId } : {}),
+    ...(args.channelInput?.workPostIndices ? { workPostIndices: args.channelInput.workPostIndices } : {}),
     ...(!privateChat ? { sharedChannel: true } : {}),
   }
 

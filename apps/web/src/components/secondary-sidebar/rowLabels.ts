@@ -1,3 +1,5 @@
+import { t } from '../../i18n'
+
 import type { BotPresence } from '../../api'
 
 /** "in 30 min", "5 min ago": a time near now, either way. */
@@ -13,10 +15,10 @@ export function fromNow(at: string | null | undefined): string {
 }
 
 export function presenceLabel(presence: BotPresence) {
-  if (presence.state === 'online') return 'Online'
-  if (presence.state === 'busy') return 'Busy'
-  if (presence.reason === 'sign_in_required') return 'Needs sign-in'
-  if (presence.reason === 'usage_limit') return 'Out of usage'
+  if (presence.state === 'online') return t('Online')
+  if (presence.state === 'busy') return t('Busy')
+  if (presence.reason === 'sign_in_required') return t('Needs sign-in')
+  if (presence.reason === 'usage_limit') return t('Out of usage')
 
-  return presence.reason === 'computer_offline' ? 'Offline' : 'Unavailable'
+  return presence.reason === 'computer_offline' ? t('Offline') : t('Unavailable')
 }

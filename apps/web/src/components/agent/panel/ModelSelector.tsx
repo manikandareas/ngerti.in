@@ -40,12 +40,14 @@ export function ModelSelector({
   control,
   disabled,
   hero = false,
+  sidebar = false,
   disabledHint,
 }: {
   control: ModelControl
   disabled: boolean
   /** Sized like the hero composer's other controls; compact otherwise. */
   hero?: boolean
+  sidebar?: boolean
   /** Why the picker is disabled, when it is not just waiting for the task. */
   disabledHint?: string
 }) {
@@ -81,6 +83,7 @@ export function ModelSelector({
   const open = control.open
 
   useEffect(() => {
+    if (sidebar) return
     const onKeyDown = (event: KeyboardEvent) => {
       if (
         !event.ctrlKey ||
@@ -107,7 +110,7 @@ export function ModelSelector({
     window.addEventListener('keydown', onKeyDown)
 
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [open, setOpen])
+  }, [open, setOpen, sidebar])
 
   // A runtime that exposes no model controls gets no picker at all.
   if (status === 'unsupported') return null
@@ -171,7 +174,8 @@ export function ModelSelector({
       <Tooltip
         content={
           <span className="flex items-center gap-2">
-            {model ? t('Select model') : t('Select effort')} <Kbd combo={EFFORT_SHORTCUT} />
+            {model ? t('Select model') : t('Select effort')}{' '}
+            {!sidebar && <Kbd combo={EFFORT_SHORTCUT} />}
           </span>
         }
         disabled={control.open}
@@ -179,7 +183,7 @@ export function ModelSelector({
       >
         <MenuTrigger
           ref={chipRef}
-          data-model-chip=""
+          data-model-chip={sidebar ? undefined : ''}
           aria-label={chipLabel([name, level].filter(Boolean).join(' '), fast?.currentValue)}
           // A filled pill at rest, so opening it changes nothing but the text.
           className={clsx(
@@ -203,7 +207,7 @@ export function ModelSelector({
       </Tooltip>
       <MenuPanel
         ref={menuRef}
-        finalFocus={finalFocus}
+        finalFocus={sidebar ? true : finalFocus}
         className="w-[min(336px,calc(100vw-24px))] rounded-2xl"
         footer={
           <>

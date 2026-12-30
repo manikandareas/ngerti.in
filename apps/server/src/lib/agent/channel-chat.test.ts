@@ -1,6 +1,10 @@
 import { OUTDATED_HOST_HINT } from '@/lib/claude-code-preview/host-minimum-version'
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 
+import {
+  rememberRuntimeState,
+  forgetRuntimeState,
+} from '@/lib/claude-code-preview/runtime-state-store'
 import { OpenAbRpcError } from '@/lib/claude-code-preview/openab-acp-errors'
 import { AGENT_CLI_UNSTARTABLE_MESSAGE } from '@/lib/claude-code-preview/plain-failure'
 import { AppError } from '@/lib/errors'
@@ -12,7 +16,6 @@ import { useSessionExecutionState } from '@/lib/test/doubles/session-execution-s
 import { portabilityDb } from '@/lib/test/runtime-portability-db'
 
 import { agentConversations, agentMessages } from './db'
-import { QUEUED_NOTICE_STEER, withChannelPosts } from './channel-wake'
 import { listChannelMentions, readChannelMessages } from './db/channels'
 import {
   CHANNEL_AGENT_TURN_BUDGET,
@@ -25,6 +28,8 @@ import { wakeMissedPosts } from './channel-missed-posts'
 import { runTurn, startConversationTurn } from './conversation-turn'
 import { inviteToConversation, resolveMentions } from './mentions'
 import { firstLine } from './channel-newest-post'
+import { QUEUED_NOTICE_STEER } from './channel-steering'
+import { withChannelPosts } from './channel-wake'
 import {
   attributionHeader,
   parseMessageMetadata,
@@ -34,11 +39,13 @@ import { clearPendingUserMessages, enqueuePendingUserMessage } from './pending-m
 import { listPendingUserMessages } from './pending-queue'
 import { installTurnRunner, resetTurnRunner } from './turn-runner'
 import { noteReplyFailed } from './reply-failed'
+import { agentRuns } from './run-activity'
 
 import type { AgentConversation } from './db'
 import type { MessageMetadata } from './message-metadata'
 import type { TurnRunner } from './turn-runner'
 import type * as dbActual from '@/lib/db'
+import type { AgentRun } from '@/routes/agent/types'
 
 const TEAM = 'team'
 let memory = portabilityDb()
@@ -90,6 +97,7 @@ useIdentity({
 // Agents whose turn is running, by session, with who runs it.
 let running = new Map<string, string>()
 let steerable = true
+let steerGate: (() => Promise<void>) | undefined
 const steers: { sessionId: string; text: string; userId: string; metadata?: MessageMetadata }[] = []
 // The channels recorded on a running turn, as `${ownerId} ${streamId} ${channelIds}`.
 const runChannels: string[] = []
@@ -111,6 +119,7 @@ useAgentRunStore({
 useSessionExecutionState({
   steerConversationRuntime: async (conversation, steer) => {
     if (!steerable) throw new Error('runtime_steering_unavailable')
+    if (steerGate) await steerGate()
     steers.push({ sessionId: conversation.sessionId, ...steer })
 
     return steer.text
@@ -253,10 +262,7 @@ describe('waking a channel’s agents', () => {
     expect(wokenSessions()).toEqual(['agent-b'])
     await catchUp()
     wakes = []
-    await agentConversations().updateOne(
-      { sessionId: 'agent-b' },
-      { $set: { title: 'Editor' } },
-    )
+    await agentConversations().updateOne({ sessionId: 'agent-b' }, { $set: { title: 'Editor' } })
     await agentConversations().updateOne(
       { sessionId: 'channel' },
       { $set: { leadAgentSessionId: 'agent-a' } },
@@ -861,9 +867,148 @@ describe('waking a channel’s agents', () => {
   })
 })
 
+const botQueue = () => listPendingUserMessages('agent-a-owner', 'agent-a')
+
+async function until(assertion: () => boolean) {
+  for (let i = 0; i < 100 && !assertion(); i++)
+    await new Promise((resolve) => setTimeout(resolve, 3))
+  expect(assertion()).toBe(true)
+}
+
 describe('a person posting while an agent’s turn runs', () => {
   const steeredSessions = () =>
     steers.map((steer) => steer.sessionId).sort((a, b) => a.localeCompare(b))
+
+  const ownerPost = { ...person, sender: { ...person.sender, id: 'agent-a-owner' } }
+  const session = { openabSessionId: 'live-bot', runtimeUrl: 'wss://runtime.invalid' }
+  const binding = { activeTurnStreamId: 'bot-turn', activeChannelId: 'channel' }
+
+  async function busyBot() {
+    await agentConversations().updateOne(
+      { sessionId: 'channel' },
+      { $set: { agentSessionIds: ['agent-a'], 'agentReadIndex.agent-a': -1 } },
+    )
+    await agentConversations().updateOne(
+      { sessionId: 'agent-a' },
+      { $set: { avatar: '07-ada', claudeCodePreviewContext: binding } },
+    )
+    agentRuns.set('bot-turn', {
+      userId: 'agent-a-owner',
+      sessionId: 'agent-a',
+      streamId: 'bot-turn',
+      createdAt: Date.now(),
+      done: false,
+      channelIds: ['channel'],
+    } as AgentRun)
+    QUEUED_NOTICE_STEER.attempts = 60
+    QUEUED_NOTICE_STEER.delayMs = 3
+  }
+
+  async function attachBot() {
+    await agentConversations().updateOne(
+      { sessionId: 'agent-a' },
+      { $set: { claudeCodePreview: session } },
+    )
+    rememberRuntimeState(
+      TEAM,
+      session.openabSessionId,
+      {
+        state: 'active',
+        schemaVersion: 2,
+        phase: 'thinking',
+        label: 'Thinking',
+        tools: [],
+        actions: { send: false, cancel: true, steer: true },
+      },
+      'agent-a',
+    )
+  }
+
+  afterEach(() => {
+    agentRuns.delete('bot-turn')
+    forgetRuntimeState(TEAM, session.openabSessionId)
+    steerGate = undefined
+  })
+
+  test('a Bot post returns before steering and new posts never repeat the in-flight page', async () => {
+    await busyBot()
+    await attachBot()
+    const gate = Promise.withResolvers<undefined>()
+    let attempts = 0
+
+    steerGate = () => {
+      attempts++
+
+      return gate.promise
+    }
+    try {
+      await say('first question', ownerPost)
+      await until(() => attempts > 0)
+      expect(steers).toEqual([])
+      await say('second question', ownerPost)
+      await new Promise((resolve) => setTimeout(resolve, 12))
+      expect(attempts).toBe(1)
+      expect(await botQueue()).toHaveLength(1)
+    } finally {
+      gate.resolve(undefined)
+    }
+    await until(() => steers.length === 2)
+    expect(steers[0]!.text).toContain('first question')
+    expect(steers[1]!.text).toContain('second question')
+    expect(steers[1]!.text).not.toContain('first question')
+    expect(await botQueue()).toHaveLength(0)
+    expect((await channel()).agentNotifiedIndex?.['agent-a']).toBe(1)
+  })
+
+  test('the Bot re-reads its attachment when a post arrives during session opening', async () => {
+    await busyBot()
+    await say('arrived early', ownerPost)
+    await say('also early', ownerPost)
+    expect(await botQueue()).toHaveLength(1)
+    expect(steers).toEqual([])
+    await attachBot()
+    await until(() => steers.length === 1)
+    expect(steers[0]!.text).toContain('arrived early')
+    expect(steers[0]!.text).toContain('also early')
+    expect(await botQueue()).toHaveLength(0)
+  })
+
+  test('a Bot leaves its unread post queued after an adapter refusal', async () => {
+    await busyBot()
+    await attachBot()
+    QUEUED_NOTICE_STEER.attempts = 1
+    let refused = false
+
+    steerGate = () => {
+      refused = true
+
+      return Promise.reject(new Error('runtime_steering_unavailable'))
+    }
+    await say('keep this question', ownerPost)
+    await until(() => refused)
+    expect(steers).toEqual([])
+    expect(await botQueue()).toHaveLength(1)
+    expect((await channel()).agentNotifiedIndex?.['agent-a']).toBeUndefined()
+  })
+
+  test.each([
+    { activeTurnStreamId: 'other-turn' },
+    { activeChannelId: 'other-chat' },
+    { activeTaskReportId: 'child-report' },
+  ])('a Bot preserves the post for a separate turn when the binding is %j', async (change) => {
+    await busyBot()
+    await attachBot()
+    QUEUED_NOTICE_STEER.attempts = 1
+    await agentConversations().updateOne(
+      { sessionId: 'agent-a' },
+      { $set: { claudeCodePreviewContext: { ...binding, ...change } } },
+    )
+    await say('separate post', ownerPost)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(steers).toEqual([])
+    expect(await botQueue()).toHaveLength(1)
+    expect((await channel()).agentNotifiedIndex?.['agent-a']).toBeUndefined()
+  })
 
   test('steers the running turn once, with the notice, its posts and its sender', async () => {
     running.set('agent-a', 'agent-a-owner')
@@ -876,7 +1021,7 @@ describe('a person posting while an agent’s turn runs', () => {
     expect(steer!.userId).toBe('agent-a-owner')
     expect(steer!.text).toStartWith('New messages in a Ngertiin channel (channelId channel).')
     expect(steer!.text).toContain('go ahead')
-    expect(steer!.text).toContain('"fromOwner": true')
+    expect(steer!.text).toContain('"fromOwner":true')
     expect(steer!.metadata).toMatchObject({
       sender: { type: 'system', id: 'channel:channel', displayName: 'channel title' },
       source: 'agent.resource',
@@ -912,6 +1057,36 @@ describe('a person posting while an agent’s turn runs', () => {
     await say('go ahead', { ...person, sender: { ...person.sender, id: 'agent-a-owner' } })
     // Steered mid-turn, the same turn now answers the channel too.
     expect(runChannels).toEqual(['agent-a-owner s channel'])
+  })
+
+  test('a busy adapter that reports no steering queues the post without an RPC', async () => {
+    running.set('agent-a', 'agent-a-owner')
+    const openabSessionId = 'busy-adapter'
+
+    await agentConversations().updateOne(
+      { sessionId: 'agent-a' },
+      { $set: { claudeCodePreview: { openabSessionId, runtimeUrl: 'wss://runtime.invalid' } } },
+    )
+    rememberRuntimeState(
+      TEAM,
+      openabSessionId,
+      {
+        state: 'active',
+        schemaVersion: 2,
+        phase: 'thinking',
+        label: 'Thinking',
+        tools: [],
+        actions: { send: false, cancel: true, steer: false },
+      },
+      'agent-a',
+    )
+    try {
+      await say('go ahead', { ...person, sender: { ...person.sender, id: 'agent-a-owner' } })
+      expect(steers).toEqual([])
+      expect(await listPendingUserMessages('agent-a-owner', 'agent-a')).toHaveLength(1)
+    } finally {
+      forgetRuntimeState(TEAM, openabSessionId)
+    }
   })
 
   test('a steer the runtime refuses records nothing; the notice queues', async () => {
@@ -1148,7 +1323,7 @@ describe('reading a channel', () => {
     }
     const [message] = (await withChannelPosts('agent-b', 'agent-b-owner', [notice])).messages
 
-    expect(message!.renderedText).toContain('"fromOwner": true')
+    expect(message!.renderedText).toContain('"fromOwner":true')
   })
 
   test('the wake notice shows people its newest post, and keeps it out of the trusted metadata', async () => {

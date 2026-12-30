@@ -14,6 +14,7 @@ import { setRowDragImage } from './rowDragImage'
 import { SidebarPinShelf } from './SidebarPinShelf'
 import { useBotPinDrag } from './useBotPinDrag'
 import { usePinPreview } from './usePinPreview'
+import './sidebar-pages.css'
 
 import type { Item, ItemMenuRequest } from './types'
 import type { ReactNode } from 'react'
@@ -26,6 +27,7 @@ type Props = {
   toggle: (item: Item) => void
   onItemMenu: (menu: ItemMenuRequest) => void
   onSelect: (key: string) => void
+  onOpenKey?: (key: string, label: string | null, newTab: boolean) => void
   teamId: string
   children: ReactNode
 }
@@ -36,6 +38,7 @@ export function SidebarBotPins({
   pinned,
   toggle,
   onSelect,
+  onOpenKey,
   onItemMenu,
   teamId,
   children,
@@ -45,7 +48,6 @@ export function SidebarBotPins({
   const pins = bots.filter(pinned).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
   const {
     zone: pinZone,
-    columns: availableColumns,
     cellWidth,
     preview: pinPreview,
     move: movePin,
@@ -80,16 +82,14 @@ export function SidebarBotPins({
   const draggedBot = bots.find((bot) => bot.key === dragged)
   const preview = pinPreview && pinPreview.key === draggedBot?.key ? pinPreview.before : undefined
   const displayPins = previewPinOrder(pins, draggedBot, preview)
-  const columns = Math.max(1, Math.min(displayPins.length, availableColumns))
-  const rows = Math.max(1, Math.ceil(displayPins.length / columns))
-  const faceSize = Math.min(56, cellWidth - 20)
-  const cellHeight = Math.max(cellWidth, faceSize + 44)
+  const faceSize = Math.min(60, cellWidth - 18)
+  const cellHeight = faceSize + 38
 
   const dropBot = (data: DataTransfer) =>
     bots.find((bot) => bot.key === data.getData(BOT_PIN_DRAG_TYPE))
 
   return (
-    <div {...pointerHandlers} className="flex min-h-full select-none flex-col">
+    <div {...pointerHandlers} className="flex flex-1 select-none flex-col">
       {draggedBot &&
         createPortal(
           <div
@@ -108,13 +108,8 @@ export function SidebarBotPins({
           ref={pinZone}
           data-bot-pin-zone
           aria-label={t('Pinned Bots')}
-          style={{
-            gridTemplateColumns: `repeat(${String(columns)}, ${String(cellWidth)}px)`,
-            gridTemplateRows: `repeat(${String(rows)}, ${String(cellHeight)}px)`,
-            gridAutoFlow: 'row',
-          }}
           className={clsx(
-            'relative grid justify-center gap-1 rounded-xl p-1 transition-colors',
+            'relative flex flex-wrap justify-center gap-1 rounded-xl p-1 transition-colors',
             (over || draggedBot) && 'bg-state-hover',
           )}
           onDragOver={(event) => {
@@ -140,61 +135,19 @@ export function SidebarBotPins({
           }}
         >
           {displayPins.map((bot) => (
-            <div
+            <PinTile
               key={bot.key}
-              data-pin-slot={bot.key}
-              className={clsx('relative shrink-0', bot.key === dragged && 'opacity-60')}
-              style={{ width: cellWidth }}
-            >
-              <button
-                data-bot-pin-key={bot.key}
-                draggable
-                title={bot.label}
-                aria-label={bot.label}
-                onClick={(event) =>
-                  bot.onActivate
-                    ? bot.onActivate(event.metaKey || event.ctrlKey)
-                    : onSelect(bot.key)
-                }
-                onContextMenu={(event) => {
-                  event.preventDefault()
-                  onItemMenu({ item: bot, x: event.clientX, y: event.clientY })
-                }}
-                onDragStart={(event) => {
-                  event.dataTransfer.effectAllowed = 'copyMove'
-                  event.dataTransfer.setData(BOT_PIN_DRAG_TYPE, bot.key)
-                  const sessionId = bot.key.replace('agent-session:', '')
-
-                  event.dataTransfer.setData(
-                    SESSION_DRAG_TYPE,
-                    JSON.stringify({ sessionId, teamId }),
-                  )
-                  setRowDragImage(
-                    event,
-                    event.currentTarget.parentElement ?? event.currentTarget,
-                    bot.label,
-                  )
-                }}
-                style={{ height: cellHeight }}
-                className={clsx(
-                  'flex w-full flex-col items-center justify-center gap-1 rounded-xl hover:bg-state-hover focus-visible:outline focus-visible:outline-line-focus',
-                  bot.active && 'bg-state-selected',
-                )}
-              >
-                <span className="relative">
-                  <BotPinFace item={bot} size={faceSize} />
-                  <span className="absolute -right-1 top-0">{bot.trailing}</span>
-                  <PixelIcon
-                    rows={PX_PIN}
-                    size={Math.max(1.5, faceSize / 28)}
-                    className="absolute -bottom-0.5 -left-1 rotate-[30deg] text-[#ff6b6b] [filter:drop-shadow(1px_1px_0_rgba(0,0,0,0.45))]"
-                  />
-                </span>
-                <span className="line-clamp-2 w-full break-words px-1 text-center text-[12px] leading-4 text-secondary">
-                  {bot.label}
-                </span>
-              </button>
-            </div>
+              bot={bot}
+              cellWidth={cellWidth}
+              faceSize={faceSize}
+              cellHeight={cellHeight}
+              dragging={bot.key === dragged}
+              onItemMenu={onItemMenu}
+              onSelect={onSelect}
+              onOpenKey={onOpenKey}
+              toggle={toggle}
+              teamId={teamId}
+            />
           ))}
         </div>
       </SidebarPinShelf>
@@ -219,6 +172,109 @@ export function SidebarBotPins({
       >
         {children}
       </div>
+    </div>
+  )
+}
+
+type TileProps = Pick<Props, 'onItemMenu' | 'onSelect' | 'onOpenKey' | 'teamId' | 'toggle'> & {
+  bot: Item
+  cellWidth: number
+  faceSize: number
+  cellHeight: number
+  dragging: boolean
+}
+
+function PinTile({
+  bot,
+  cellWidth,
+  faceSize,
+  cellHeight,
+  dragging,
+  onItemMenu,
+  onSelect,
+  onOpenKey,
+  toggle,
+  teamId,
+}: TileProps) {
+  const unpin = bot.bot || bot.botChannelOf ? t('Unpin Bot') : t('Unpin chat')
+
+  return (
+    <div
+      onContextMenu={(event) => {
+        event.preventDefault()
+        onItemMenu({ item: bot, x: event.clientX, y: event.clientY })
+      }}
+      data-pin-slot={bot.key}
+      className={clsx('group/pin relative shrink-0', dragging && 'opacity-60')}
+      style={{ width: cellWidth }}
+    >
+      <button
+        data-bot-pin-key={bot.key}
+        draggable
+        title={bot.label}
+        aria-label={bot.label}
+        type="button"
+        aria-current={bot.active ? 'page' : undefined}
+        disabled={!bot.enabled}
+        onClick={(event) => {
+          const newTab = event.metaKey || event.ctrlKey
+
+          if (bot.onActivate) bot.onActivate(newTab)
+          else if (newTab && onOpenKey) onOpenKey(bot.key, null, true)
+          else onSelect(bot.key)
+        }}
+        onKeyDown={(event) => {
+          if (!(event.shiftKey && event.key === 'F10') && event.key !== 'ContextMenu') return
+          event.preventDefault()
+          const rect = event.currentTarget.getBoundingClientRect()
+
+          onItemMenu({ item: bot, x: rect.left, y: rect.bottom })
+        }}
+        onDragStart={(event) => {
+          event.dataTransfer.effectAllowed = 'copyMove'
+          event.dataTransfer.setData(BOT_PIN_DRAG_TYPE, bot.key)
+          const sessionId = bot.key.replace('agent-session:', '')
+
+          event.dataTransfer.setData(SESSION_DRAG_TYPE, JSON.stringify({ sessionId, teamId }))
+          setRowDragImage(
+            event,
+            event.currentTarget.parentElement ?? event.currentTarget,
+            bot.label,
+          )
+        }}
+        style={{ height: cellHeight }}
+        className={clsx(
+          'flex w-full cursor-pointer flex-col items-center justify-center gap-1.5 rounded-[13px] hover:bg-state-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-line-focus',
+          bot.active && 'bg-state-selected',
+        )}
+      >
+        <span className="relative">
+          <BotPinFace item={bot} size={faceSize} />
+          <span className="absolute -right-1 top-0">{bot.trailing}</span>
+        </span>
+        <span className="w-full truncate px-1 text-center text-[12.5px] font-medium leading-4 text-primary">
+          {bot.label}
+        </span>
+      </button>
+      <button
+        type="button"
+        aria-label={unpin}
+        title={unpin}
+        onClick={() => toggle(bot)}
+        style={{ left: (cellWidth - faceSize) / 2 - 9, top: faceSize - 9 }}
+        className="absolute grid size-5 cursor-pointer place-items-center rounded-md hover:bg-surface-raised focus-visible:ring-2 focus-visible:ring-line-focus"
+      >
+        <PixelIcon
+          rows={PX_PIN}
+          size={Math.max(1.5, faceSize / 28)}
+          className="rotate-[30deg] text-[#ff6b6b] [filter:drop-shadow(1px_1px_0_rgba(0,0,0,0.45))]"
+        />
+      </button>
+      {bot.actions && (
+        <span className="absolute right-1 top-1 hidden rounded-md bg-surface-raised group-hover/pin:flex group-has-[:focus-visible]/pin:flex group-has-[[aria-expanded=true]]/pin:flex [@media(hover:none)]:flex">
+          {bot.actions}
+        </span>
+      )}
     </div>
   )
 }

@@ -13,7 +13,7 @@ const names = ['Mochi', 'Nori', 'Pico', 'Kiko', 'Milo', 'Sora']
 
 function firstBotSubtitle(connected: boolean, managed?: boolean) {
   if (managed) return t('Choose a name and a face for your private chat.')
-  if (connected) return t('Check the account and model for your first message.')
+  if (connected) return t('Choose the account for your private chat.')
 
   return t('Choose a face and name. You can connect an account later.')
 }
@@ -39,8 +39,8 @@ export function FirstBot({
   const display = name.trim() || 'Bot'
   const message = managed
     ? (draft ?? t('Hi {name}! Help me set up my workspace and get started.', { name: display }))
-    : `Hi ${display}! Help me set up my workspace and get started.`
-  const blocked = disabled || !name.trim() || !message.trim()
+    : ''
+  const blocked = disabled || !name.trim() || (managed && !message.trim())
 
   return (
     <div className="@container m-auto w-full max-w-[750px] shrink-0">
@@ -112,14 +112,13 @@ export function FirstBot({
               </p>
             </div>
           ) : (
-            <div className="text-[13px] leading-5 text-secondary">
-              <p className="mb-1.5 font-medium text-main">
-                {connected
-                  ? t('Sent as soon as you start the chat')
-                  : t('Your message when you start the chat')}
+            connected && (
+              <p className="text-[13px] leading-5 text-secondary">
+                {t(
+                  'Your Bot will greet you using this account. Give it a task right away or tell it how you like to work.',
+                )}
               </p>
-              <p className="break-words border-l-2 border-accent-primary pl-3 text-sm">{message}</p>
-            </div>
+            )
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
             {connected && onDefer && (

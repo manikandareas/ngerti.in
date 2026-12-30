@@ -12,6 +12,18 @@ import type { DecisionAnswer } from '../../api/agent-chat-types'
 import type { CredentialSelectorControl } from '../agent/panel/credentialSections'
 import type { ReactNode } from 'react'
 
+const noQuestions: TimelineRow[] = []
+const chooseAccess: TimelineRow = {
+  at: Number.MAX_SAFE_INTEGER,
+  key: 'choose-access',
+  node: (
+    <div className="px-[2.375rem]">
+      <ChooseAccessBanner />
+    </div>
+  ),
+}
+const accessOnly = [chooseAccess]
+
 /**
  * The open questions of a Bot and of every agent under it, as lines in the Bot's
  * chat at the time each was asked, drawn from the same records the Inbox reads,
@@ -79,13 +91,13 @@ export function useBotChatQuestions(
   // A Bot never given computers or credentials is asked to choose, below everything said so far.
   const banner = !choosingRuntime && ownCredentials?.unset ? <ChooseAccessBanner /> : undefined
 
-  if (banner && !empty)
-    rows.push({
-      at: Number.MAX_SAFE_INTEGER,
-      key: 'choose-access',
-      // Inset past the faces on both sides, so the banner lines up with the bubbles.
-      node: <div className="px-[2.375rem]">{banner}</div>,
-    })
+  let timeline: TimelineRow[] = rows.length ? rows : noQuestions
 
-  return { rows, credentials: botCredentials, banner: empty ? banner : undefined }
+  if (banner && !empty) timeline = rows.length ? [...rows, chooseAccess] : accessOnly
+
+  return {
+    rows: timeline,
+    credentials: botCredentials,
+    banner: empty ? banner : undefined,
+  }
 }

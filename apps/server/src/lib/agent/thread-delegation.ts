@@ -33,6 +33,7 @@ export async function prepareThread(
   prompt: string,
   title: string,
   pick: ThreadModelPick & {
+    acknowledgement?: string
     runtimeId?: string
     requestId?: string
     projectId?: string
@@ -40,7 +41,7 @@ export async function prepareThread(
     workspaceMode?: 'inherit' | 'isolated'
   },
 ) {
-  const { assertThreadRuntime } = await import('./thread-runtime')
+  const { assertThreadRuntime, currentPick, setThreadModel } = await import('./thread-runtime')
   const runtime = await assertThreadRuntime(actor, pick.runtimeId)
   const runtimeId = runtime?.id ?? source.runtimeId
   const scope = { ownerId: actor.userId, teamId: actor.teamId }
@@ -64,26 +65,35 @@ export async function prepareThread(
     if (row.archivedAt || row.unregisteredAt)
       throw new Error('Restore this Project before delegating work.')
   }
-  const origin = project ? await workOrigin(actor, source) : undefined
+  const chat = Boolean(
+    source.avatar && (source.claudeCodePreviewContext?.activeChannelId || actor.activeChannelId),
+  )
+  // A group may only delegate if the parent's existing grants cover its audience.
+  const origin =
+    project || chat ? await workOrigin(actor, source, chat ? source : undefined, true) : undefined
+  const flow = chat && !project
+  const inherits =
+    !pick.model && !pick.effort && !pick.fast && (!runtime || runtime.id === source.runtimeId)
+  const inheritedPick = flow && inherits ? currentPick(source) : undefined
 
   if (pick.reviewCriteria?.length && !project)
     throw new Error('Choose a registered Project for a Code review.')
-  if (project && !pick.requestId)
-    throw new Error(
-      'Supply a stable requestId for a Project Task so workspace preparation can be resumed.',
-    )
+  if (origin && !pick.requestId)
+    throw new Error('Supply a stable requestId for this Task. Reuse it on retry.')
   const threadId = pick.requestId ? delegationThreadId(actor, pick.requestId) : randomUUID()
   const messageId = pick.requestId ? `delegation-${threadId}` : randomUUID()
   const delegation = pick.requestId
     ? {
         requestId: pick.requestId,
         promptHash: createHash('sha256').update(prompt).digest('hex'),
-        ...(project
+        ...(origin
           ? {
               workspaceKey: createHash('sha256')
                 .update(
                   JSON.stringify([
-                    pick.workspaceMode ?? 'inherit',
+                    flow ? 'flow' : (pick.workspaceMode ?? 'inherit'),
+                    ...(flow ? [title] : []),
+                    ...(chat && pick.acknowledgement ? [{ acknowledgement: pick.acknowledgement }] : []),
                     ...(pick.projectId ? [pick.projectId] : []),
                     ...(pick.reviewCriteria ? [pick.reviewCriteria] : []),
                     pick.runtimeId ?? null,
@@ -94,8 +104,10 @@ export async function prepareThread(
                 )
                 .digest('hex'),
               pendingPrompt: prompt,
-              originId: origin?.originId,
-              originMessageId: origin?.originMessageId,
+              originId: origin.originId,
+              originMessageId: origin.originMessageId,
+              ...(chat && pick.acknowledgement ? { acknowledgement: pick.acknowledgement } : {}),
+              ...(flow ? { flow: true as const, inherited: inherits } : {}),
               ...(pick.reviewCriteria?.length ? { reviewCriteria: pick.reviewCriteria } : {}),
             }
           : {}),
@@ -111,6 +123,7 @@ export async function prepareThread(
       task.parentSessionId !== actor.sessionId ||
       task.archivedAt ||
       (task.delegation?.originId && task.delegation.originId !== origin?.originId) ||
+      (flow && task.delegation?.originMessageId !== origin?.originMessageId) ||
       task.delegation?.requestId !== delegation?.requestId ||
       task.delegation?.promptHash !== delegation?.promptHash ||
       (task.delegation?.workspaceKey ?? null) !== (delegation?.workspaceKey ?? null)
@@ -120,7 +133,7 @@ export async function prepareThread(
       )
     if (task.delegation?.cancelledAt)
       throw new Error(
-        'This Project Task was stopped before delivery. Use a new requestId only for newly requested work.',
+        'This Task was stopped before delivery. Use a new requestId only for newly requested work.',
       )
 
     return task
@@ -128,13 +141,13 @@ export async function prepareThread(
 
   if (existing && delegation) {
     if (verify(existing).delegation?.ready) return { threadId, messageId }
-    if (!project || !existing.workspace?.projectId)
+    if (!flow && (!project || !existing.workspace?.projectId))
       throw new Error(
         'This Task is still preparing or its preparation was interrupted. Inspect the existing Task before retrying; do not create duplicate work.',
       )
   }
   const { getActiveAgentRunForSession, readRunChannels } = await import('./run-store')
-  const active = await getActiveAgentRunForSession(actor.userId, actor.sessionId)
+  const active = origin ? null : await getActiveAgentRunForSession(actor.userId, actor.sessionId)
   const originChannelIds = origin
     ? origin.originId === actor.sessionId
       ? []
@@ -168,7 +181,8 @@ export async function prepareThread(
       const { isNew } = await upsertConversationShell({
         ...filter,
         title,
-        firstMessage: prompt,
+        firstMessage: chat ? title : prompt,
+        initialSessionConfig: inheritedPick,
         locale: actor.locale,
         source: 'agent.thread',
         agentRuntime: runtime?.provider ?? source.agentRuntime,
@@ -177,7 +191,7 @@ export async function prepareThread(
         parentSessionId: actor.sessionId,
         delegation,
         originChannelIds,
-        parentGrants: source,
+        parentGrants: chat ? { generalAccess: 'none' } : source,
         workspace,
       })
 
@@ -197,16 +211,14 @@ export async function prepareThread(
       actor.userId,
       await getSessionBypass(actor.sessionId, actor.userId),
     )
-    const { currentPick, setThreadModel } = await import('./thread-runtime')
-    const inherits =
-      !pick.model && !pick.effort && !pick.fast && (!runtime || runtime.id === source.runtimeId)
-
+    // Inherited Flow picks are applied on first use, without a model-catalog round trip.
     try {
-      await setThreadModel(threadId, actor.userId, inherits ? currentPick(source) : pick, {
-        actorId: actor.userId,
-        agentSessionId: actor.sessionId,
-        via: 'create_thread',
-      })
+      if (!inheritedPick)
+        await setThreadModel(threadId, actor.userId, inherits ? currentPick(source) : pick, {
+          actorId: actor.userId,
+          agentSessionId: actor.sessionId,
+          via: 'create_thread',
+        })
     } catch (error) {
       if (project) throw error
       if (inherits) logError('agent.thread.parent_model_failed', error, { session_id: threadId })
@@ -220,7 +232,7 @@ export async function prepareThread(
       await agentConversations().updateOne(filter, { $set: { 'delegation.ready': true } })
     const { noteDelegation } = await import('./delegation-note')
 
-    if (!project)
+    if (!origin)
       await noteDelegation(
         actor,
         originChannelIds,

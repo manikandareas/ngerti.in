@@ -76,15 +76,17 @@ test('the pill rests, opens the Task while working, and shows the oldest questio
     await render()
     assert.equal(button(), null)
 
-    // Tasks are named in the line itself: one, then several.
+    // Task titles stay out of a chat without access to child work.
     const kid = (title: string) => ({ conversation: { sessionId: title, title } }) as Run
     const waiting = (...titles: string[]): BotWork => ({ kind: 'waiting', kids: titles.map(kid) })
 
     reading = { work: waiting('Draft notes'), since: undefined }
     await render()
+    assert.equal(container.textContent, '')
+    await render((id) => opened.push(id))
     assert.equal(container.textContent, 'Waiting on 1 Task: Draft notes')
     reading = { work: waiting('Draft notes', 'Verify staging'), since: 15_000 }
-    await render()
+    await render((id) => opened.push(id))
     assert.equal(container.textContent, 'Waiting on 2 Tasks: Draft notes, Verify staging0:45')
 
     reading = {

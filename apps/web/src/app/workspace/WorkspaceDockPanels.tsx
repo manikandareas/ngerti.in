@@ -65,7 +65,10 @@ export function WorkspaceDockPanels({
           />
           <div
             ref={summaryTarget}
-            className={clsx('flex min-h-0 flex-1 flex-col overflow-hidden', showTool && 'hidden')}
+            className={clsx(
+              'flex min-h-0 flex-col overflow-hidden',
+              !showTool ? 'flex-1' : details.kind === 'Agent' ? 'max-h-[50%] shrink-0' : 'hidden',
+            )}
           />
           <div
             className={clsx('flex min-h-0 flex-1 flex-col overflow-hidden', !showTool && 'hidden')}

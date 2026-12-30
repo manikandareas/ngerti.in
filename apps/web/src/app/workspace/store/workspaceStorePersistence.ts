@@ -48,6 +48,8 @@ function hydrateBucket(persisted: PersistedWorkspace, isDock: boolean): TabBucke
   const restored = persisted.tabs
     .map(isDock ? restoreTab : restorePersistedTab)
     .filter((tab): tab is WorkspaceTabState => tab !== null)
+    // The former Home page is a chat command now, never a persistent tab.
+    .filter((tab) => tab.active !== 'team.chats' && tab.active !== 'team.home')
     .filter((tab) => !isDock || !isManagementTab(tab))
 
   if (restored.length === 0) return null

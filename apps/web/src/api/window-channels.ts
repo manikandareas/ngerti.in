@@ -21,6 +21,7 @@ export type WindowChannelsApi = {
       title?: string
       avatar?: string
       background?: string
+      providerConnectionId?: string
       runtimeId?: string
       agentRuntime?: string
       runtimeLabel?: string
@@ -67,5 +68,6 @@ export type WindowChannelsApi = {
     mentions?: string[],
     replyTo?: string,
     managedSelectionId?: string,
+    workId?: string,
   ): Promise<{ id: string; operationId?: string }>
 }

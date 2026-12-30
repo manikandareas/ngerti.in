@@ -1,6 +1,8 @@
 import type { ConversationInputRequests } from './db/pending-decision'
 
 export type ConversationTaskState = ConversationInputRequests & {
+  workUpdatedAt?: Date
+  workStop?: { streamId?: string; linkId: string; at: Date; state: 'requested' | 'unconfirmed' | 'stopped' }
   delegation?: {
     requestId: string
     promptHash: string
@@ -8,8 +10,11 @@ export type ConversationTaskState = ConversationInputRequests & {
     workspaceKey?: string
     originId?: string
     originMessageId?: string
+    acknowledgement?: string
     reviewCriteria?: string[]
     pendingPrompt?: string
+    flow?: true
+    inherited?: boolean
     cancelledAt?: Date
     dispatchAcceptedAt?: Date
     dispatchStatus?: 'started' | 'queued'

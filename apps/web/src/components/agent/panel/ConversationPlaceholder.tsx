@@ -7,6 +7,7 @@ type Props = {
   /** The chat could not be read: private to others, or deleted. */
   unavailable: boolean
   onNewChat: () => void
+  newChatLabel: string
 }
 
 /**
@@ -15,7 +16,7 @@ type Props = {
  * private chat and a deleted one the same way, so one message covers both, and
  * it names nothing about the chat itself.
  */
-export function ConversationPlaceholder({ unavailable, onNewChat }: Props) {
+export function ConversationPlaceholder({ unavailable, onNewChat, newChatLabel }: Props) {
   if (unavailable) {
     return (
       <div className="flex flex-1 items-center justify-center px-6">
@@ -26,7 +27,7 @@ export function ConversationPlaceholder({ unavailable, onNewChat }: Props) {
             description={t(
               'It may be private, or it may have been deleted. If someone shared it with you, ask them to invite you.',
             )}
-            primaryAction={{ label: t('New task'), icon: SquarePen, onClick: onNewChat }}
+            primaryAction={{ label: newChatLabel, icon: SquarePen, onClick: onNewChat }}
           />
         </div>
       </div>

@@ -19,8 +19,9 @@ window.__testStep = 5;
   const { id } = await read("auth/me");
   await wait(
     () =>
-      document.body.innerText.includes("WebKit trial") ||
-      document.body.innerText.includes("webkit@example.test"),
+      document
+        .querySelector('button[aria-label="WebKit trial · webkit@example.test"]')
+        ?.getClientRects().length,
   );
   const [{ id: teamId }] = (await read("teams")).teams;
   const { localRuntime, platform } = window.ngertiinDesktop;

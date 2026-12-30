@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promi
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { packagedApp } from "./install-package";
+import { waitForWorkspace } from "./installed-api";
 import { checkRemoteBox } from "./installed-box";
 import { checkCli } from "./installed-cli";
 import { checkCloudExport } from "./installed-cloud";
@@ -553,15 +554,7 @@ async function checkWebview(app: string, fixture: Fixture, peer?: "previous" | "
       if (!result.ok) return null;
       return (await result.json()).team.id;`);
     if (!teamId) throw new Error("The fixture team could not be created.");
-    await first.evaluate("window.location.reload();return true;");
-    await until(
-      "the authenticated workspace",
-      async () =>
-        first.evaluate(
-          "return document.body.innerText.includes('one@example.test') || document.body.innerText.includes('Installed client')",
-        ),
-      45_000,
-    );
+    await waitForWorkspace(first.evaluate, true);
     await first.mode();
     if (peer) {
       if (peer === "previous") await checkPreviousService(first, teamId, folder);
@@ -688,6 +681,7 @@ echo 'Created preview'
     };
     const conversation = await readFile(join(desktop, "tests/native/conversation.mjs"), "utf8");
     let sid: string | undefined;
+    let privateChatId: string | undefined;
     const exercise = async (scenario: string, task?: string) => {
       const result = await first.runAsync(
         `
@@ -702,6 +696,7 @@ echo 'Created preview'
       );
       if (!result?.ok) throw Error(`Installed ${scenario} failed at ${result?.stage}.`);
       if (!task && result.sid) sid = result.sid;
+      if (scenario === "dm") privateChatId = result.chatId;
       if (
         scenario === "stop" &&
         (await readFile(join(bin, ".test-cancelled"), "utf8")) !== "cancelled"
@@ -759,9 +754,10 @@ echo 'Created preview'
           const workspace = await readFile(join(desktop, "tests/native/workspace.mjs"), "utf8");
           const result = await first.runAsync(
             `${workspace}
-window.workspaceSteps = window.testWorkspace(arguments[0]);
+window.workspaceSteps = window.testWorkspace(arguments[0], arguments[1]);
 return (await window.workspaceSteps.next()).value;`,
             !!checkSwitched,
+            privateChatId,
           );
           if (!result?.chat) throw Error(`Installed workspace failed at ${result?.stage}.`);
           await independently("voice", () => checkVoice(app, first));

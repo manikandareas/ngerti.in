@@ -142,10 +142,32 @@ export function registerChannelMessages(channelRoutes: Hono<{ Variables: AuthVar
       resolveWorkReferences(teamId, userId, text, channel.agentSessionIds ?? []),
     ])
 
+    let workPost: string | undefined
+
+    if (body.workId !== undefined) {
+      if (typeof body.workId !== 'string' || !/^[a-f0-9]{64}$/.test(body.workId) || !text.trim())
+        throw new AppError(400, 'invalid_request', 'Write a message for the selected Task.')
+      const { currentChatWork } = await import('@/lib/agent/work-chat')
+      const { link, task, privateChat } = await currentChatWork(
+        userId,
+        teamId,
+        channel.sessionId,
+        body.workId,
+      )
+
+      if (!privateChat || !task.delegation?.flow || task.delegation.cancelledAt)
+        throw new AppError(
+          409,
+          'work_unavailable',
+          'This Task is unavailable. Keep or remove the reference.',
+        )
+      workPost = link.originMessageId
+      references.unshift({ kind: 'flow', id: task.sessionId })
+    }
     if (references.length) metadata.references = references
     if (mentions.length > 0) metadata.mentions = mentions
     // A reply quotes what it answers, as the server read it; an unknown id is no reply.
-    const replyTo = await replyQuote(channel, body.replyTo)
+    const replyTo = await replyQuote(channel, workPost ?? body.replyTo)
 
     if (replyTo) metadata.replyTo = replyTo
     const post = { id, text, metadata, files: upload ? [upload] : [] }
@@ -156,7 +178,13 @@ export function registerChannelMessages(channelRoutes: Hono<{ Variables: AuthVar
       post,
       signedIn: Boolean(c.get('sessionId')),
       selectionId: typeof selection === 'string' ? selection : undefined,
-      fingerprint: [text, body.upload, body.mentions, body.replyTo],
+      fingerprint: [
+        text,
+        body.upload,
+        body.mentions,
+        body.replyTo,
+        ...(body.workId ? [body.workId] : []),
+      ],
     })
 
     if (queued) {

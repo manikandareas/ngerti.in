@@ -26,10 +26,12 @@ import type { ReactNode } from 'react'
 export function chatSectionActions(
   teamId: string,
   onSelect: (key: string) => void,
+  round = false,
 ): Record<string, ReactNode> {
   return {
     Channels: (
       <NewChatButton
+        round={round}
         teamId={teamId}
         onCreated={(sessionId) => {
           void queryClient.invalidateQueries({ queryKey: queryKeys.proactive(teamId) })
@@ -98,7 +100,7 @@ export function useProjectRows(
             (project || added.includes(path)) && {
               actions: (
                 <>
-                  {(!project?.archivedAt) && (
+                  {!project?.archivedAt && (
                     <RowButton
                       label={t('New task in {name}', { name: project?.name ?? projectName(path) })}
                       onPress={() => {
@@ -110,9 +112,7 @@ export function useProjectRows(
                       <Plus className="h-3.5 w-3.5" strokeWidth={1.8} />
                     </RowButton>
                   )}
-                  {project && (
-                    <ProjectSettingsButton teamId={teamId} project={project} />
-                  )}
+                  {project && <ProjectSettingsButton teamId={teamId} project={project} />}
                   {empty && !project && (
                     <RowButton
                       label={t('Remove project')}

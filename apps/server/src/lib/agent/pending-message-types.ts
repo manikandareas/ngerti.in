@@ -1,3 +1,4 @@
+import type { ConversationTriggerRun } from './conversation-trigger-run'
 import type { InputRequest } from './db/pending-decision'
 import type { AgentCredentialAccess } from './db/shared'
 import type { MessageMetadata } from './message-metadata'
@@ -46,8 +47,12 @@ export type PendingUserMessage = {
   retryAfter?: string
   /** When a turn first found its computer offline or failed to start; reported once that outlasts the grace. */
   offlineSince?: string
-  /** The question this notice answers: open again when the notice never runs. */
+  /** Private execution instructions. The transcript stores the owner's request. */
+  workBrief?: string
+  /** A result turn may post only to this originating chat. */
+  taskResult?: { reportId: string; channelId: string }
   websiteReply?: { requestId: string; channelId: string }
+  /** Reopen the question if its answer never runs. */
   answers?: InputRequest
   briefingAnswer?: import('./proactive-replies').BriefingRequest
 }
@@ -73,4 +78,34 @@ export function parkedFor(userId: string, actorUserId: string, sources?: readonl
   return (message: PendingUserMessage) =>
     (message.actorUserId === actorUserId || (!message.actorUserId && actorUserId === userId)) &&
     (!sources || sources.includes(message.source))
+}
+
+export type ConversationTurn = {
+  userId: string
+  teamId: string
+  targetSessionId: string
+  messageId: string
+  locale: string
+  /** The Trigger fire this turn answers, when it came from one. */
+  trigger?: ConversationTriggerRun
+  /** The member whose schedule initiated the work, even on a teammate's older Task. */
+  triggerOwnerId?: string
+  /** Optional ProviderConnection ID rechecked before dispatching this turn. */
+  providerConnectionId?: string
+  projectOccurrence?: string
+  resourceWatch?: NonNullable<PendingUserMessage['resourceWatch']>
+  introductionChannelId?: string
+  workBrief?: string
+  taskResult?: NonNullable<PendingUserMessage['taskResult']>
+  websiteReply?: NonNullable<PendingUserMessage['websiteReply']>
+  /** Persist before attempting delivery. A ready turn can be claimed immediately. */
+  persistBeforeStart?: boolean
+  queueOnly?: boolean
+  /** The question this message answers, when it carries a person's answer to one. */
+  answers?: NonNullable<PendingUserMessage['answers']>
+  briefingAnswer?: NonNullable<PendingUserMessage['briefingAnswer']>
+}
+
+export type DeliveredTo = Pick<ConversationTurn, 'userId' | 'teamId' | 'targetSessionId'> & {
+  locale?: string
 }

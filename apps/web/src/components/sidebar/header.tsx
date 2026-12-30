@@ -1,15 +1,9 @@
-import { Columns3 } from 'lucide-react'
-
-import { t } from '../../i18n'
-import { usesWorkspaceClient } from '../../workspace-client'
 import { SidebarSearchButton } from '../session-search/SidebarSearchButton'
-import { Tooltip } from '../ui/tooltip'
 
 import { SidebarHistoryButtons } from './history-buttons'
 import { SidebarToggleButton } from './nav-stack'
 
 import type { ChatLookup, HistoryTimeline } from './historyRows'
-import type { SidebarStatsButtonProps } from './SidebarStatsButton'
 
 /**
  * The 44px strip at the top of the sidebar: the collapse toggle on the leading
@@ -25,9 +19,7 @@ export function SidebarHeaderBar({
   history,
   chatOf,
   onSearch,
-  stats,
 }: {
-  stats?: SidebarStatsButtonProps
   collapsed: boolean
   onToggleCollapse?: () => void
   canGoBack: boolean
@@ -49,21 +41,8 @@ export function SidebarHeaderBar({
           <SidebarToggleButton collapsed={collapsed} onClick={onToggleCollapse} />
         )}
         {onSearch && <SidebarSearchButton onSearch={onSearch} />}
-        {stats && usesWorkspaceClient && (
-          <Tooltip content={t('Board')}>
-            <button
-              type="button"
-              aria-label={t('Board')}
-              aria-pressed={stats.active === 'team.board'}
-              className="flex size-8 items-center justify-center rounded-md text-tertiary hover:bg-[var(--sidebar-overlay-hover)] hover:text-secondary aria-pressed:bg-[var(--sidebar-overlay-active)] aria-pressed:text-secondary"
-              onClick={() => stats.onSelect('team.board')}
-            >
-              <Columns3 className="size-[15px]" strokeWidth={1.5} />
-            </button>
-          </Tooltip>
-        )}
       </div>
-      <div className={stats ? '[&_button]:w-6' : undefined}>
+      <div>
         <SidebarHistoryButtons
           canGoBack={canGoBack}
           canGoForward={canGoForward}

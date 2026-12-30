@@ -1,5 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 
+import { usePaneId } from '../../app/workspace/WorkspacePaneContext'
 import { t } from '../../i18n'
 import { isMac } from '../../lib/platform'
 import { searchKeyAction } from '../../lib/searchKeyboard'
@@ -10,6 +11,7 @@ import { onBotsPage } from '../sidebar/chat-item'
 
 import { searchPreview } from './matchedResource'
 import { PaletteCommandRows } from './PaletteCommandRows'
+import { useWorkMode } from '../../app/workspace/code/workMode'
 import { useCodeCommands } from '../../app/workspace/code/codeBindings'
 import { matchPaletteCommands } from './paletteCommands'
 import { kindOf, metaFor, trackOpened } from './searchResultMeta'
@@ -56,13 +58,14 @@ export function SearchResults({
   const [selected, setSelected] = useState(0)
   const listId = useId()
   const code = useCodeCommands()
+  const codeMode = useWorkMode(teamId, usePaneId()).mode === 'code'
   const noSessions = !results.loading && !results.error && !results.sessions.length
   const commands = useMemo(
     () =>
       !pending && mode === 'sessions' && !owner
-        ? matchPaletteCommands(query, otherTeams, code, noSessions)
+        ? matchPaletteCommands(query, otherTeams, code, noSessions, codeMode)
         : [],
-    [pending, mode, owner, query, otherTeams, code, noSessions],
+    [pending, mode, owner, query, otherTeams, code, noSessions, codeMode],
   )
   // As the sidebar lists them: chats and Bots under Bots, everything else under Tasks.
   const sessions = useMemo(() => {

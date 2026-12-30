@@ -2,12 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { getTeamMembership } from '@/lib/identity'
 import { logError } from '@/lib/observability'
 import { getConversationBySessionId } from './db'
-import {
-  channelNotice,
-  channelNoticeSender,
-  steerQueuedNotice,
-  steerRunningTurn,
-} from './channel-wake'
+import { steerQueuedNotice, steerRunningTurn } from './channel-steering'
+import { channelNotice, channelNoticeSender } from './channel-wake'
 import { chatName, isChannel } from './db/channels'
 import { pushTimelineEvent } from './db/participants'
 import { agentConversations } from './db/shared'
@@ -58,12 +54,9 @@ async function notePause(channelId: string) {
 }
 
 /**
- * Tells an agent its channel has news. A person's post reaches a running turn
- * at once, steered in like a follow-up typed in the conversation, or as soon as
- * a starting turn can take it; otherwise an idle agent starts a turn now and a
- * busy one finds the notice in its queue when that turn ends. One notice per agent and channel waits at a time, and the
- * agent then reads all of it, so a second notice is dropped here and costs
- * nothing.
+ * An idle agent starts a turn. A busy Bot gets one queued notice per chat,
+ * covering all unread posts. A human post can reach the current turn as soon
+ * as the runtime is ready to take it.
  */
 export async function notifyAgent(
   channel: AgentConversation & { teamId: string },
@@ -86,13 +79,16 @@ export async function notifyAgent(
   )
 
   // An agent's posts still wait for the turn to end: one wake per turn (#1458).
-  if (!fromAgent && (await steerRunningTurn(agent, channel.sessionId, metadata))) return
+  // Save the Bot's wake before contacting a remote adapter. Admission and
+  // publication of the human post must not wait on a steering round trip.
+  if (!fromAgent && !agent.avatar && (await steerRunningTurn(agent, channel.sessionId, metadata)))
+    return
   const waiting = (await listPendingUserMessages(agent.userId, sessionId)).find(
     (message) => message.metadata?.sender?.id === metadata.sender.id,
   )
   const queued = waiting?.id ?? (await startNotice(channel, agent, metadata, fromAgent))
 
-  // A turn still starting refused the steer above: the post must not wait for its end.
+  // A busy Bot can receive the saved post as soon as its turn accepts a steer.
   if (queued && !fromAgent) steerQueuedNotice(agent, channel.sessionId, metadata, queued)
 }
 

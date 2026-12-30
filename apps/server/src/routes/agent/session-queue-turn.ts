@@ -113,6 +113,11 @@ export async function admitQueueableChat(
       'message_queue_unavailable',
       'Could not queue this message. Send it again.',
     )
+  if (conversation.delegation?.flow && conversation.teamId) {
+    const { announceWork } = await import('@/lib/agent/work-events')
+
+    void announceWork(conversation.teamId, sessionId)
+  }
   logEvent('info', 'agent.chat.queued', {
     user_id: args.userId,
     session_id: sessionId,

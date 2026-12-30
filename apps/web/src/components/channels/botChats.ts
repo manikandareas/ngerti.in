@@ -13,6 +13,38 @@ export function botOfChannel(
   return faces?.length === 1 && faces[0]?.agent ? faces[0].id : undefined
 }
 
+type BotChatRow = Pick<
+  AgentConversation,
+  'sessionId' | 'teamId' | 'kind' | 'group' | 'faces' | 'readOnly' | 'archivedAt'
+>
+
+export function isBotChat(chat: BotChatRow, teamId: string): boolean {
+  return (
+    (!chat.teamId || chat.teamId === teamId) &&
+    chat.kind === 'channel' &&
+    !chat.archivedAt &&
+    !chat.readOnly &&
+    Boolean(botOfChannel(chat))
+  )
+}
+
+/** The sidebar listing is ordered by recent activity. A remembered DM takes precedence. */
+export function recentBotChat<T extends BotChatRow>(
+  rows: readonly T[],
+  teamId: string,
+  remembered: string | null,
+): T | undefined {
+  let fallback: T | undefined
+
+  for (const row of rows) {
+    if (!isBotChat(row, teamId)) continue
+    if (row.sessionId === remembered) return row
+    fallback ??= row
+  }
+
+  return fallback
+}
+
 /** One page of the viewer's channels, archived ones included. */
 export type ReadChannelPage = (cursor?: string) => Promise<AgentConversationsPage>
 

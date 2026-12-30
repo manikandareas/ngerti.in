@@ -200,9 +200,12 @@ export function SettingsPage({
     <div className="fixed inset-0 z-50 flex flex-col content-canvas text-main">
       <SettingsPanels groups={navGroups} section={parent} onSelect={select} onBack={onClose}>
         {/* One sheet from the top of the window, as in Linear; no empty title-bar row above it. */}
-        <div className="workspace-content-surface flex flex-1 min-h-0 flex-col overflow-hidden">
+        <div
+          key={section}
+          className="workspace-screen-enter workspace-content-surface flex flex-1 min-h-0 flex-col overflow-hidden"
+        >
           {fullHeightSection ?? (
-            <HeaderEdge key={section} className="flex-1 overflow-y-auto scrollbar-thin">
+            <HeaderEdge className="flex-1 overflow-y-auto scrollbar-thin">
               <SettingsColumn>
                 {page?.tabs && (
                   <>

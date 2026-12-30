@@ -32,7 +32,7 @@ export const workspaceAgent = {
   agentWakeChannelAgent: (id, teamId, sessionId) =>
     request(inTeam(at(id, `/agents/${encodeURIComponent(sessionId)}/wake`), teamId), 'POST'),
   agentPostChannelMessage: (
-    ...[channelId, teamId, text, id, upload, mentions, replyTo, managedSelectionId]
+    ...[channelId, teamId, text, id, upload, mentions, replyTo, managedSelectionId, workId]
   ) =>
     request(inTeam(at(channelId, '/channel-messages'), teamId), 'POST', {
       text,
@@ -40,6 +40,7 @@ export const workspaceAgent = {
       ...(upload ? { upload } : {}),
       ...(mentions?.length ? { mentions } : {}),
       ...(replyTo ? { replyTo } : {}),
+      ...(workId ? { workId } : {}),
       ...(managedSelectionId ? { managedSelectionId } : {}),
     }),
   agentSidebarPages: (teamId, signal) =>

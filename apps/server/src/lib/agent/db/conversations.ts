@@ -71,7 +71,7 @@ export async function setConversationPreviewContext(
 ): Promise<void> {
   await agentConversations().updateOne(
     { sessionId, teamId },
-    { $set: { claudeCodePreviewContext: context } },
+    { $set: { claudeCodePreviewContext: context }, ...(context.activeWorkPromptId ? { $currentDate: { workUpdatedAt: true as const } } : {}) },
   )
 }
 

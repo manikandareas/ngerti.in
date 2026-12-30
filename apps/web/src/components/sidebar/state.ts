@@ -3,7 +3,7 @@ import { CONNECTOR_CATEGORIES } from '../../lib/connectorCategories.ts'
 import { isBotTreeFold } from './chat-sections.ts'
 
 export const DEFAULT_SIDEBAR_WIDTH = 248
-export const WORKSPACE_SIDEBAR_WIDTH = 288
+export const WORKSPACE_SIDEBAR_WIDTH = 280
 
 // Storage: { [teamId]: { [title]: 'open' | 'closed' } } explicit user
 // overrides, PER TEAM — but only for groups outside DEFAULT_COLLAPSED_GROUPS;

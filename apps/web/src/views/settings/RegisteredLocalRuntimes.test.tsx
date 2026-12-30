@@ -6,7 +6,7 @@ import { Window } from 'happy-dom'
 import { act } from 'react'
 
 import type { RuntimeInstance } from '../../types/runtime'
-import type { DesktopRuntimeCommand, DesktopRuntimeStatus } from '../../workspace-oauth'
+import type { DesktopMode, DesktopRuntimeCommand, DesktopRuntimeStatus } from '../../workspace-oauth'
 
 const dom = new Window({ url: 'http://127.0.0.1:8331' })
 const browser: Record<string, unknown> = {
@@ -189,12 +189,10 @@ function render(
           </QueryClientProvider>,
         ),
       ),
-    selectMode: async (title: string) => {
-      const option = [...container.querySelectorAll('[data-slot="radio-group-item"]')].find(
-        (element) => element.textContent?.startsWith(title),
-      )
+    selectMode: async (mode: DesktopMode) => {
+      const option = container.querySelector(`[role="radio"][data-desktop-mode="${mode}"]`)
 
-      assert.ok(option instanceof dom.HTMLElement, title)
+      assert.ok(option instanceof dom.HTMLElement, mode)
       await act(() => option.click())
     },
     click: async (text: string) => {
@@ -288,7 +286,15 @@ test('Web onboarding can continue or add a Team computer', async () => {
     await ui.click('Set up later')
     assert.equal(ui.continued(), true)
     await ui.click('Add computer')
-    assert.match(dom.document.querySelector('[role="dialog"]')?.textContent ?? '', /Add computer/)
+    const dialog = dom.document.querySelector('[role="dialog"]')
+
+    assert.ok(dialog)
+    assert.match(dialog.textContent, /Where should your Bot work\?/)
+    assert.ok(
+      [...dialog.querySelectorAll('button')].some((button) =>
+        button.textContent.includes('Your own computer'),
+      ),
+    )
     assert.equal(ui.checks(), 1)
     assert.deepEqual(ui.activityRequests, [])
   } finally {
@@ -344,7 +350,7 @@ test('an offline desktop reads its host, stops control and switches to Thin clie
     await until(() => assert.match(ui.text(), /Stop now/))
     await ui.click('Stop now')
     await until(() => assert.doesNotMatch(ui.text(), /Stop now/))
-    await ui.selectMode('Thin client')
+    await ui.selectMode('client_only')
     const expected = [{ action: 'panic_stop' }, { action: 'set_mode', mode: 'client_only' }]
 
     await until(() => assert.deepEqual(actions, expected))

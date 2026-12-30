@@ -6,6 +6,7 @@ import { tool } from 'ai'
 import { z } from 'zod'
 import { assignBotTask, listBotAssignments, cancelBotAssignment } from './bot-assignments'
 import { listManagedBots, ownedBot, requireChief } from './bot-management'
+import { currentBotInstructions } from './bot-starters'
 import { getSessionBypass } from './auto-mode/store'
 import { setAgentThreadArchived } from './thread-bridge'
 import { currentPick } from './thread-runtime'
@@ -133,7 +134,7 @@ export function createBotManagementTools(actor: ThreadActor) {
         return {
           session_id: bot.sessionId,
           name: bot.title,
-          instructions: bot.instructions ?? '',
+          instructions: currentBotInstructions(bot.instructions),
           isChiefOfStaff: bot.sessionId === actor.sessionId,
           archived: Boolean(bot.archivedAt),
           runtime_id: bot.runtimeId,

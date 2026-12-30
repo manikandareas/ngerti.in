@@ -24,6 +24,11 @@ export type TaskReport = {
   enqueuedAt?: Date
   deliveryError?: string
   deliveredAt?: Date
+  checkedAt?: Date
+  originId?: string
+  reservedMessageId?: string
+  postedAt?: Date
+  quietAt?: Date
   droppedAt?: Date
 }
 
@@ -91,6 +96,7 @@ export async function reportTask(
   if (
     !saved ||
     saved.parentSessionId !== parent.sessionId ||
+    (child.delegation?.flow && saved.promptMessageId !== promptMessageId) ||
     saved.status !== report.status ||
     saved.summary !== report.summary
   )
@@ -114,6 +120,15 @@ export async function reportTask(
       },
     },
   )
+  // Progress belongs on the card. An unbound private edit cannot wake a shared audience.
+  if (
+    child.delegation?.flow &&
+    (!promptMessageId || ['working', 'waiting'].includes(saved.status))
+  ) {
+    await taskReports().updateOne({ _id: id }, { $set: { quietAt: new Date() } })
+
+    return { report_id: report.reportId, status: report.status, delivery: 'recorded' }
+  }
   if (!saved.deliveredAt && !saved.droppedAt) {
     await taskReports().updateOne({ _id: id }, { $unset: { deliveryError: '' } })
     try {
@@ -142,11 +157,16 @@ export async function reportTask(
 
 /** The outbox repairs a crash between recording a report and adding its queue job. */
 export async function recoverTaskReports() {
+  await (await import('./work-result')).recoverVisibleResults()
   const pending = await taskReports()
     .find({
       deliveredAt: { $exists: false },
       droppedAt: { $exists: false },
-      enqueuedAt: { $exists: false },
+      quietAt: { $exists: false },
+      $or: [
+        { enqueuedAt: { $exists: false } },
+        { enqueuedAt: { $lt: new Date(Date.now() - 300_000) } },
+      ],
     })
     .sort({ createdAt: 1 })
     .limit(100)

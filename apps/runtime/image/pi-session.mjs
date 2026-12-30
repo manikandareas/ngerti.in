@@ -16,6 +16,8 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { isChatBinding } from './pi-chat.mjs'
 
 /** The settings a sign-in writes: the model every conversation starts on. */
 export const MODEL_SETTINGS = ['defaultProvider', 'defaultModel']
@@ -94,7 +96,13 @@ export function piProxyConfig(sessionEnv = {}, runtimeEnv = process.env) {
 }
 
 /** Prepares the agent directory for `sessionHome` and returns it (PI_CODING_AGENT_DIR). */
-export function piAgentDir(runtimeHome, sessionHome, workspace = process.cwd(), proxy = undefined) {
+export function piAgentDir(
+  runtimeHome,
+  sessionHome,
+  workspace = process.cwd(),
+  proxy = undefined,
+  chatBinding = undefined,
+) {
   const root = join(runtimeHome, '.pi', 'agent')
   const dir = join(sessionHome, '.pi', 'agent')
   mkdirSync(root, { recursive: true, mode: 0o700 })
@@ -138,6 +146,9 @@ export function piAgentDir(runtimeHome, sessionHome, workspace = process.cwd(), 
     quietStartup: true,
     ...(proxy?.managed ? { retry: { enabled: false } } : {}),
     enableInstallTelemetry: false,
+    ...(dir !== root && isChatBinding(chatBinding)
+      ? { extensions: [fileURLToPath(new URL('./pi-chat.mjs', import.meta.url))] }
+      : {}),
     // A workspace's own extensions and settings never load: no terminal is there to ask.
     defaultProjectTrust: 'never',
     skills: [join(workspace, '.agents', 'skills')],
@@ -156,7 +167,7 @@ const pairs = (values) =>
   Object.fromEntries((values ?? []).map(({ name, value }) => [name, literal(value)]))
 
 /** Writes a session's ACP MCP servers as the mcp.json Pi reads when it starts. */
-export function writePiMcpServers(agentDir, servers = []) {
+export function writePiMcpServers(agentDir, servers = [], chatBinding = undefined) {
   const mcpServers = Object.fromEntries(
     servers.map((server) => [
       server.name,
@@ -167,6 +178,19 @@ export function writePiMcpServers(agentDir, servers = []) {
         // Found through Pi's tool_search, as Claude Code defers large MCP tool sets: declaring
         // the product tools (~60, ~115 KB of schema) put ~30k tokens on every model call.
         exposure: 'deferred',
+        // Avoid a discovery round trip for chat, handoff and delivery. Pi applies
+        // these overrides only to tools offered by the current product session.
+        // Private DMs and their work channels expose compact tools instead.
+        // All full MCP tools remain available through tool_search.
+        ...(server.name === 'ngertiin-tools' && !isChatBinding(chatBinding) && {
+          toolExposure: {
+            channel_post: 'direct',
+            create_thread: 'direct',
+            lookup_work: 'direct',
+            send_message_to_thread: 'direct',
+            report_task: 'direct',
+          },
+        }),
       },
     ]),
   )

@@ -1,11 +1,8 @@
-import { useEffect, useRef } from 'react'
 import clsx from 'clsx'
+import { useEffect, useRef } from 'react'
 
 import { t } from '../../i18n'
-import { comboText } from '../../lib/platform'
-import { Plus } from '../code/icons'
 import { Button } from '../ui/button'
-import { IconButton } from '../ui/icon-button'
 import { StatusDot } from '../ui/status-dot'
 
 import type { WorkMode } from '../../app/workspace/code/workMode'
@@ -19,14 +16,17 @@ export function ModeTitle({
   mode,
   attention,
   change,
-  create,
+  newMenu,
+  toggle,
 }: {
   mode: WorkMode
   attention: boolean
   change: (mode: WorkMode) => void
-  create: () => void
+  newMenu: React.ReactNode
+  toggle?: React.ReactNode
 }) {
   const hover = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+
   function cancelHover() {
     clearTimeout(hover.current)
     hover.current = undefined
@@ -34,7 +34,7 @@ export function ModeTitle({
   useEffect(() => cancelHover, [mode])
 
   return (
-    <div className="titlebar-no-drag flex items-end gap-3 px-4 pb-2.5 pt-0.5">
+    <div className="group titlebar-no-drag flex h-9 shrink-0 items-center gap-3 px-4">
       {(['flow', 'code'] as const).map((m) => (
         <Button
           variant="plain"
@@ -52,7 +52,7 @@ export function ModeTitle({
           onFocus={m === 'code' && mode === 'flow' ? preloadCodeWorkspace : undefined}
           onClick={() => change(m)}
           className={clsx(
-            'relative text-[19px] font-semibold tracking-tight transition-colors rounded-sm focus-visible:outline-line-active',
+            'relative h-9 text-[19px] font-semibold tracking-tight transition-colors rounded-sm focus-visible:outline-line-active',
             mode === m ? 'text-primary' : 'text-tertiary hover:text-secondary',
           )}
         >
@@ -66,16 +66,10 @@ export function ModeTitle({
           )}
         </Button>
       ))}
-      {mode === 'flow' && (
-        <span className="ml-auto pb-0.5">
-          <IconButton
-            label={t('New chat')}
-            shortcut={comboText('mod+n')}
-            icon={<Plus />}
-            onClick={create}
-          />
-        </span>
-      )}
+      <div className="ml-auto flex shrink-0 items-center gap-2">
+        {toggle}
+        {mode === 'flow' && newMenu}
+      </div>
     </div>
   )
 }

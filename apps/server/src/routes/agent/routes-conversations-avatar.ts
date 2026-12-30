@@ -9,9 +9,9 @@ import {
   derivedAvatar,
 } from '@/lib/agent/bot-avatars'
 import { startBotOnboarding } from '@/lib/agent/bot-onboarding'
+import { currentBotInstructions } from '@/lib/agent/bot-starters'
 import { createBot } from '@/lib/agent/bots'
 import { setChiefOfStaff } from '@/lib/agent/chief-setup'
-import { changeChiefFirst } from '@/lib/agent/db/archive'
 import { startConversationTurn } from '@/lib/agent/conversation-turn'
 import {
   claimBotAvatar,
@@ -19,6 +19,7 @@ import {
   setConversationAvatar,
   updateBotSelf,
 } from '@/lib/agent/db'
+import { changeChiefFirst } from '@/lib/agent/db/archive'
 import { leaveChats } from '@/lib/agent/db/bot-membership'
 import { systemSender } from '@/lib/agent/message-metadata'
 import { delegationThreadId } from '@/lib/agent/thread-delegation'
@@ -31,6 +32,7 @@ import { pruneAvatars, storeAvatar } from '@/lib/identity/avatar-upload'
 import { logError } from '@/lib/observability'
 import { avatarBodyLimit } from '@/routes/auth'
 
+import { resolveBotAccount } from './bot-account'
 import { agent } from './router'
 import { readTeamIdCandidate, resolveVerifiedTeamId } from './team-scope'
 
@@ -44,8 +46,7 @@ const avatarBody = z
   })
   .strict()
 
-// The owner changes a Bot's face, or takes it away to make the Bot a Task, and
-// every viewer sees that. It never makes a Task a Bot: that is POST .../bot.
+// Only POST .../bot can promote a Task. This route edits or removes an existing Bot’s face.
 agent.patch('/conversations/:sessionId/avatar', async (c) => {
   const userId = c.get('userId')
   const sessionId = c.req.param('sessionId')
@@ -99,8 +100,6 @@ agent.put('/conversations/:sessionId/avatar/image', avatarBodyLimit, async (c) =
   return c.json({ avatar })
 })
 
-// "+" on Bots. It is placed on the runtime the client would start a new chat on, so its
-// composer shows that runtime and its first turn runs there.
 const createBotBody = z
   .object({
     teamId: z.string().optional(),
@@ -109,6 +108,7 @@ const createBotBody = z
     title: z.string().trim().min(1).max(120).optional(),
     avatar: botAvatarSchema.optional(),
     background: z.enum(BOT_AVATAR_BACKGROUNDS).optional(),
+    providerConnectionId: z.string().min(1).max(128).optional(),
     runtimeId: z.unknown().optional(),
     agentRuntime: z.unknown().optional(),
     runtimeLabel: z.string().max(200).optional(),
@@ -123,10 +123,9 @@ function botRequest(
   teamId: string,
   body: z.infer<typeof createBotBody>,
 ) {
-  if (key === undefined) return undefined
+  if (key === undefined) return
   if (!/^[a-zA-Z0-9._:-]{1,128}$/.test(key))
     throw new AppError(400, 'invalid_request', 'Invalid Idempotency-Key')
-  // The team is part of the id, wherever the request named it.
   const payload = JSON.stringify({ ...body, teamId: undefined })
 
   return {
@@ -150,6 +149,14 @@ agent.post('/bots', async (c) => {
 
   if (!teamId) throw new AppError(403, 'forbidden', 'Workspace membership is required')
   const userId = c.get('userId')
+  const id = body.data.providerConnectionId
+
+  if (id && !runtimeId)
+    throw new AppError(400, 'invalid_request', 'Choose a computer for this account.')
+  const placement =
+    id && runtimeId
+      ? await resolveBotAccount({ ownerId: userId, teamId }, runtimeId, id)
+      : { agentRuntime, runtimeId, runtimeLabel }
   const request = botRequest(c.req.header('Idempotency-Key'), userId, teamId, body.data)
 
   return c.json(
@@ -166,9 +173,7 @@ agent.post('/bots', async (c) => {
         avatar: body.data.avatar,
         background: body.data.background,
         botCreation: request?.botCreation,
-        agentRuntime,
-        runtimeId,
-        runtimeLabel,
+        ...placement,
         timeZone: body.data.timeZone,
       },
       request?.sessionId,
@@ -221,7 +226,7 @@ agent.patch('/conversations/:sessionId/bot-instructions', async (c) => {
   )
     throw new AppError(404, 'not_found', 'Bot not found')
 
-  return c.json({ instructions: body.data.instructions })
+  return c.json({ instructions: currentBotInstructions(body.data.instructions) })
 })
 
 const MAKE_BOT_PROMPT =

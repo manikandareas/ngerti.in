@@ -71,20 +71,23 @@ export async function checkCli(
       desktop: string;
       online: boolean;
     }>;
-  const click = async (label: string) => {
+  const click = async (label: string, menu = false) => {
     await until(
       `the ${label} action`,
       async () =>
         client.runAsync(
           `
-      const [name] = arguments;
-      const el = [...document.querySelectorAll("button,[role=menuitem],[role=radio]")].find(item =>
-        item.getClientRects().length && !item.disabled && [item.ariaLabel, item.title, item.innerText.trim(), item.getAttribute("role")==="radio" ? item.innerText.trim().split("\\n")[0] : null].includes(name));
+      const [name, menu] = arguments;
+      const el = [...document.querySelectorAll(menu ? "[role=menuitem]" : "button,[role=radio]")].find(item =>
+        item.getClientRects().length && !item.disabled && (menu
+          ? [...item.children].some(child => child.textContent === name)
+          : [item.ariaLabel, item.title, item.innerText.trim(), item.dataset.desktopMode].includes(name)));
       if (!el) return false;
       el.click();
       return true;
     `,
           label,
+          menu,
         ),
       15000,
     );
@@ -106,7 +109,7 @@ export async function checkCli(
     });
     enrolled = cli.deviceId;
     await click("Installed client · one@example.test");
-    await click("My preferences");
+    await click("Settings", true);
     await click("Computers");
     await click("Settings");
     // Opening Settings can render the last cached mode before its query
@@ -116,11 +119,11 @@ export async function checkCli(
       until("Thin client in Settings", async () =>
         client.runAsync(`
         return [...document.querySelectorAll("[role=radio][aria-checked=true]")].some(item =>
-          item.getClientRects().length && item.innerText.trim().split("\\n")[0] === "Thin client");
+          item.getClientRects().length && item.dataset.desktopMode === "client_only");
       `),
       );
     await ready();
-    await click("Device bridge");
+    await click("device_bridge");
     const conflict = () => {
       let previous = "";
       return until("the CLI warning in Settings", async () => {
@@ -183,7 +186,7 @@ export async function checkCli(
     // complete before the renderer receives an online event.
     await client.runAsync('window.dispatchEvent(new Event("offline")); return true;');
     try {
-      await click("Thin client");
+      await click("client_only");
       await until("Thin Client while offline", async () => (await status()).phase === "stopped");
       await ready();
       console.log("Verified Thin Client from Settings during a simulated offline event.");
@@ -197,7 +200,7 @@ export async function checkCli(
       label: "Shared test computer",
       createdAt: new Date().toISOString(),
     });
-    await click("Device bridge");
+    await click("device_bridge");
     const blocked = await conflict();
     if (blocked.phase !== "cli-conflict" || blocked.cli !== blocked.desktop)
       throw Error("The legacy shared identity was not protected.");

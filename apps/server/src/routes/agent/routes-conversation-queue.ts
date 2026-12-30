@@ -177,7 +177,7 @@ const TAKEABLE = new Set(['app', 'mcp'])
 
 /** Takes the sender's own waiting message off the queue, so nothing else can run it. */
 export async function takeOwnQueued(
-  conversation: { userId: string; sessionId: string },
+  conversation: { userId: string; sessionId: string; teamId?: string; delegation?: { flow?: boolean } },
   userId: string,
   messageId: string,
 ) {
@@ -197,6 +197,12 @@ export async function takeOwnQueued(
   )
 
   if (!removed) throw new AppError(404, 'not_found', 'This message is no longer waiting')
+
+  if (conversation.delegation?.flow && conversation.teamId) {
+    const { announceWork } = await import('@/lib/agent/work-events')
+
+    void announceWork(conversation.teamId, conversation.sessionId)
+  }
 
   return message
 }

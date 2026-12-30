@@ -3,7 +3,6 @@ import { useCallback, useEffect, useRef } from 'react'
 import { api } from '../../api'
 import { writeAccountStorage } from '../../app/accountStorage'
 import { LAST_TEAM_STORAGE_KEY } from '../../app/workspaceTabState'
-import { setSidebarMode } from '../../components/sidebar/sidebarModeStore'
 import { useStableCallback } from '../../hooks/useStableCallback'
 import { ATLAS_WEB_BASE_URL } from '../../lib/webBaseUrl'
 
@@ -46,10 +45,9 @@ export function useWorkspaceAgentLinks(a: Args) {
     setAgentSidebarPendingImport,
     setAgentSidebarPendingFork,
     setAuditChatLocate,
-    chatPromptNonceRef,
+    openAgentChatWithPrompt,
     workspaceStore,
     openConversationInNewTab,
-    enqueueChatPrompt,
     openInChat,
   } = a
 
@@ -64,22 +62,13 @@ export function useWorkspaceAgentLinks(a: Args) {
         .filter(Boolean)
         .join('\n\n')
 
-      const teamId = payload.teamId ?? selectScope(workspaceStore.getState())?.teamId
-
-      // As for any new task with a prompt: its composer is on the Tasks page.
-      if (teamId) setSidebarMode(teamId, 1)
-      chatPromptNonceRef.current += 1
-      workspaceActions.setSessionReadOnly(false)
-      enqueueChatPrompt({
-        text,
+      openAgentChatWithPrompt(text, {
+        teamId: payload.teamId,
         filePaths: payload.files,
-        autoSend: payload.autoSend,
-        newChat: true,
-        mode: 'text',
-        nonce: chatPromptNonceRef.current,
+        send: payload.autoSend,
       })
     },
-    [chatPromptNonceRef, enqueueChatPrompt, workspaceActions, workspaceStore],
+    [openAgentChatWithPrompt, workspaceActions],
   )
 
   useEffect(() => {
@@ -114,28 +103,18 @@ export function useWorkspaceAgentLinks(a: Args) {
     if (paneActive) return api.onAgentFocusSession(focusAgentSession)
   }, [paneActive, focusAgentSession])
 
-  // "Open in chat" from the Plans library: stay on the current page, open the
-  // docked agent sidebar, and seed the composer with a mention chip for the
-  // plan (rendered as "Plan #N"), waiting for the user to send. Reuses the
-  // same channel as the "Fix in chat" affordance.
+  // Resume the owner's conversation or offer a plan mention in a writable chat.
   const planChatInFlightRef = useRef(false)
   const openPlanInChat = useCallback(
     (planId: string) => {
       const tid = selectScope(workspaceStore.getState())?.teamId
 
-      // In-flight guard: rapid double-clicks must not enqueue overlapping
-      // resume/fork operations.
+      // A double click should open just one conversation.
       if (!planId || !tid || planChatInFlightRef.current) return
       planChatInFlightRef.current = true
       const seedPlanLink = () => openInChat(`${ATLAS_WEB_BASE_URL}/teams/${tid}/plans/${planId}`)
 
-      // Continue a plan in the conversation it was proposed in:
-      //  - your own plan  → resume that conversation in place (full context,
-      //    writable; no duplicate fork);
-      //  - someone else's → fork a writable copy carrying the context, since
-      //    only the owner can write to the original.
-      // Legacy plans with no source conversation fall back to seeding the
-      // self-contained plan link.
+      // Keep a writable source. Shared plans can be referenced in the user's own conversation.
       void api
         .agentGetPlan(planId, tid)
         .then((plan) => {
@@ -147,10 +126,7 @@ export function useWorkspaceAgentLinks(a: Args) {
           if (plan.createdBy === user.id) {
             workspaceActions.selectSession(plan.sourceConversationId)
           } else {
-            // Clear the previously shown session first so sidebar reconciliation
-            // can't race and clobber the forked tab.
-            workspaceActions.selectSession(null)
-            setAgentSidebarPendingFork(plan.sourceConversationId)
+            seedPlanLink()
           }
         })
         .catch(seedPlanLink)
@@ -158,7 +134,7 @@ export function useWorkspaceAgentLinks(a: Args) {
           planChatInFlightRef.current = false
         })
     },
-    [openInChat, setAgentSidebarPendingFork, user.id, workspaceActions, workspaceStore],
+    [openInChat, user.id, workspaceActions, workspaceStore],
   )
 
   // Open a conversation surfaced by the Audit log: always a

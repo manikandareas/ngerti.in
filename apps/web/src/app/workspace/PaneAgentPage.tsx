@@ -4,6 +4,7 @@ import { AgentProviderIcon } from '../../components/agent/panel/icons'
 import { useIsChannel } from '../../components/channels/channelKind'
 import { ChannelPane } from '../../components/channels/ChannelPane'
 import { t } from '../../i18n'
+import { WorkspaceBotsStart } from './WorkspaceBotsStart'
 
 import type { AgentSessionSnapshot } from '../../components/agent/AgentPanel'
 import type { UserInfo } from '../../types'
@@ -54,12 +55,26 @@ export function PaneAgentPage({
 
   // Still checking: neither view, so a channel never opens as an agent first.
   if (channel === undefined) return null
+  if (
+    teamId &&
+    tab.active === 'team.agent' &&
+    !tab.agentSessionId &&
+    pendingPageImport?.tabId !== tabId
+  )
+    return (
+      <WorkspaceBotsStart
+        teamId={teamId}
+        onOpen={(id) => updateTab(tabId, (cur) => ({ ...cur, agentSessionId: id }))}
+      />
+    )
   if (channel && teamId && tab.agentSessionId)
     return (
       <ChannelPane
         key={tab.agentSessionId}
         teamId={teamId}
         channelId={tab.agentSessionId}
+        draftSurfaceId={`tab:${tab.id}`}
+        visible={active}
         user={user}
         onOpenSession={(sid) => updateTab(tabId, (cur) => ({ ...cur, agentSessionId: sid }))}
         onOpenNgertiinLink={onOpenNgertiinLink}

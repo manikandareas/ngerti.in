@@ -12,6 +12,7 @@ import { useDesktopRuntimeStatus } from '../../hooks/useThisComputer'
 import { t } from '../../i18n'
 import { workspaceDesktopBridge } from '../../workspace-oauth'
 
+import { isOwnComputer } from './accountComputers'
 import { AccountChoices } from './AccountChoices'
 import { AddAgentChoices, AddAgentHeader } from './AddAgentChoice'
 import { BoxAgentSetup } from './BoxAgentSetup'
@@ -24,6 +25,7 @@ import { StepActions } from './StepActions'
 import { useAgentDevices } from './useAgentDevices'
 import { cloudSetupPoll, useCloudAccountCheck } from './useCloudAccountCheck'
 import { useInstaboxAccounts } from './useInstaboxAccounts'
+import { useTeamKeySetup } from './useTeamKeySetup'
 
 import type { Step } from './AddAgentChoice'
 import type { BoxJoin } from './joinCommand'
@@ -59,13 +61,7 @@ export function AddAgentDialog({
   const catalog = useRuntimeInstances(teamId)
   const inventory = useAgentDevices(cloudSetupPoll, JSON.stringify([teamId, userId]), { teamId })
   const devices = inventory.list
-  const computers = (devices?.devices ?? []).filter(
-    (device) =>
-      device.privateComputer &&
-      device.ownerUserId === userId &&
-      device.access === 'owner' &&
-      (device.online || device.box),
-  )
+  const computers = (devices?.devices ?? []).filter((device) => isOwnComputer(device, userId))
   const [computerId, selectComputer] = useState<string>()
 
   if (computerId === undefined && computers.length) selectComputer(computers[0].deviceId)
@@ -131,6 +127,9 @@ export function AddAgentDialog({
     onClose()
   }
 
+  const keys = useTeamKeySetup(teamId, onClose)
+
+  if (keys.dialog) return keys.dialog
   if (join) return <JoinDialog join={join} onClose={onClose} />
   if (adding)
     return (
@@ -203,18 +202,21 @@ export function AddAgentDialog({
                       {t('Checking accounts…')}
                     </p>
                   ) : step === 'accounts' ? (
-                    <AccountChoices
-                      teamId={teamId}
-                      computers={computers}
-                      device={currentComputer}
-                      select={selectComputer}
-                      instances={catalog.instances}
-                      footer={footer}
-                      onComputer={() => go('choose')}
-                      onSignIn={setSigningIn}
-                      onCreate={(device, provider) => setAdding({ device, provider })}
-                      refresh={refresh}
-                    />
+                    <>
+                      {keys.actions}
+                      <AccountChoices
+                        teamId={teamId}
+                        computers={computers}
+                        device={currentComputer}
+                        select={selectComputer}
+                        instances={catalog.instances}
+                        footer={footer}
+                        onComputer={() => go('choose')}
+                        onSignIn={setSigningIn}
+                        onCreate={(device, provider) => setAdding({ device, provider })}
+                        refresh={refresh}
+                      />
+                    </>
                   ) : (
                     step === 'choose' && (
                       <AddAgentChoices

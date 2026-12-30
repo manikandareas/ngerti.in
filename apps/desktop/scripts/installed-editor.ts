@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
-import type { Execute } from "./installed-api";
+import { type Execute, waitForWorkspace } from "./installed-api";
 import { until } from "./installed-fixture";
 
 // Loading a file via the API cannot tell us whether the bundled editor can
@@ -26,19 +26,7 @@ export async function checkEditor(
         ),
       16_000,
     );
-  // WebKit can still execute scripts on the outgoing document during a
-  // reload. Wait for the signed-in team on the replacement page first.
-  await evaluate("window.__beforeCodeCheck=true;window.location.reload();return true;");
-  await until(
-    "the reloaded workspace action",
-    async () =>
-      evaluate(`
-    return !window.__beforeCodeCheck && document.readyState==="complete" &&
-      [...document.querySelectorAll("button")].some(b=>b.getClientRects().length &&
-         (b.ariaLabel==="Installed client · one@example.test" || b.title==="Installed client · one@example.test"));
-  `).catch(() => false),
-    25000,
-  );
+  await waitForWorkspace(evaluate, true);
   await click("Code", 'b.innerText.trim()==="Code"');
   await click(
     "checkout",

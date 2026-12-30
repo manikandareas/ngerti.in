@@ -37,6 +37,9 @@ const SESSION_ENV = new Set([
   'TEAM',
   'NGERTIIN_SESSION_ID',
   'NGERTIIN_SESSION_ACTOR',
+  'NGERTIIN_BOT_DM',
+  'NGERTIIN_BOT_WORK',
+  'NGERTIIN_LLM_PROXY_ENCODING',
   'NGERTIIN_PLAN_API_BASE',
   'NGERTIIN_PLAN_API_TOKEN',
   // The backend clears these for a selected connector, so the runtime's own do
@@ -133,11 +136,17 @@ export const PROVIDERS = {
         sessionHome ?? runtimeHome,
         undefined,
         piProxyConfig(sessionEnv, runtimeEnv),
+        sessionEnv.NGERTIIN_BOT_DM ?? sessionEnv.NGERTIIN_BOT_WORK,
       ),
       PI_ACP_PI_COMMAND: runtimeEnv.NGERTIIN_AGENT_EXECUTABLE || 'pi',
     }),
     // pi-acp passes a session's MCP servers nowhere; Pi reads them from its agent directory.
-    mcpServers: (env, servers) => writePiMcpServers(env.PI_CODING_AGENT_DIR, servers),
+    mcpServers: (env, servers) =>
+      writePiMcpServers(
+        env.PI_CODING_AGENT_DIR,
+        servers,
+        env.NGERTIIN_BOT_DM ?? env.NGERTIIN_BOT_WORK,
+      ),
     // pi-acp ends a failed turn as if Pi had replied; Pi's session file says why it failed.
     turnError: (env, sessionId) => piTurnError(env.PI_CODING_AGENT_DIR, sessionId),
     instruct: null,
@@ -520,7 +529,15 @@ export function runShim({
     const context = sessionContext(message.params)
     const env = context?.env ? agentEnv(provider, context, runtimeEnv) : undefined
     // A conversation that gains or drops an API key restarts too: the agent's login changes.
-    const binding = env ? `${env.NGERTIIN_SESSION_HOME ?? ''}\n${env.NGERTIIN_LLM_PROXY_URL ?? ''}` : ''
+    const binding = env
+      ? JSON.stringify([
+          env.NGERTIIN_SESSION_HOME,
+          env.NGERTIIN_LLM_PROXY_URL,
+          env.NGERTIIN_BOT_DM,
+          env.NGERTIIN_BOT_WORK,
+          env.NGERTIIN_LLM_PROXY_ENCODING,
+        ])
+      : ''
     if (env && binding !== boundHome) {
       // The agent runs under the runtime's own env, or the previous actor's when
       // a teammate now acts in the conversation; restart it under this one's

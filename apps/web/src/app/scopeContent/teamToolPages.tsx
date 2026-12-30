@@ -1,4 +1,4 @@
-import { Archive, Bot, Columns3, House, Inbox, ScrollText, Users } from 'lucide-react'
+import { Archive, Bot, Columns3, Inbox, ScrollText, Users } from 'lucide-react'
 import { Suspense } from 'react'
 
 import { t } from '../../i18n'
@@ -7,7 +7,6 @@ import { ArtifactView } from '../../views/ArtifactView'
 import { AuditLogView } from '../../views/AuditLogView'
 import { LazyBoardView } from '../../views/board/LazyBoardView'
 import { BrowserView } from '../../views/BrowserView'
-import { HomeView } from '../../views/home/HomeView'
 import { InboxView } from '../../views/InboxView'
 import { RuntimeFilesView } from '../../views/RuntimeFilesView'
 import { AgentSection } from '../../views/settings/AgentSection'
@@ -130,18 +129,6 @@ export function renderTeamToolPages(ctx: ScopeRenderContext): React.ReactNode | 
         onCount={onCount}
         onLoading={onLoading}
         onOpenConversation={onOpenConversation}
-      />,
-    )
-  }
-  if (active === 'team.home') {
-    return renderPage(
-      'team.home',
-      t('Home'),
-      <House className="w-3.5 h-3.5 text-tertiary" strokeWidth={1.8} />,
-      <HomeView
-        teamId={scope.teamId}
-        onOpenConversation={onOpenConversation}
-        onOpenLink={onOpenNgertiinLink}
       />,
     )
   }

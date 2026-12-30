@@ -7,8 +7,10 @@ import { queryKeys } from '../../lib/query/keys'
 import { makeAttachmentTurn } from '../agent/panel/attachments'
 import { toast } from '../ui/toast'
 
+import { expectChatChange, refreshSentPost } from './agentChanges'
 import { sendingPost } from './sendingPosts'
 
+import type { Work } from './linkedWorkModel'
 import type { AgentMessageReply, AgentPersistedMessage } from '../../api'
 import type { UserInfo } from '../../types'
 import type { ComposerSend } from '../agent/panel/composerMentionChips'
@@ -45,6 +47,8 @@ export function useChannelSend({
   channelId,
   user,
   replying,
+  workReply,
+  setWorkReply,
   managedSelectionId,
   setReplying,
   setSending,
@@ -56,6 +60,8 @@ export function useChannelSend({
   channelId: string
   user: UserInfo
   replying: AgentMessageReply | null
+  workReply?: Work | null
+  setWorkReply?: Dispatch<SetStateAction<Work | null>>
   /** The Ngertiin AI offer that a Bot's first message accepts. */
   managedSelectionId?: string
   setReplying: (reply: AgentMessageReply | null) => void
@@ -70,7 +76,15 @@ export function useChannelSend({
   async function postDraft(...[text, paths, mentions, options]: Parameters<ComposerSend>) {
     if (!text.trim() && paths.length === 0) return
     const reply = replying ?? undefined
-    const key = JSON.stringify([teamId, channelId, managedSelectionId, reply?.id, text, paths])
+    const key = JSON.stringify([
+      teamId,
+      channelId,
+      managedSelectionId,
+      reply?.id,
+      workReply?.id,
+      text,
+      paths,
+    ])
 
     const id = deliveries.begin(key)
 
@@ -82,12 +96,14 @@ export function useChannelSend({
 
       stickToBottom()
       setReplying(null)
+      setWorkReply?.(null)
       setSending((posts) => [
         ...posts,
         sendingPost(id, text, user, files?.optimisticPart(), mentions, reply),
       ])
       const upload = files ? (await files.runUpload()).groupId : undefined
 
+      const sentAt = Date.now()
       const receipt = await api.agentPostChannelMessage(
         channelId,
         teamId,
@@ -97,8 +113,10 @@ export function useChannelSend({
         mentions?.map((mention) => mention.id),
         reply?.id,
         managedSelectionId,
+        workReply?.id,
       )
 
+      expectChatChange(client, teamId, channelId, sentAt)
       if (receipt.operationId) void client.invalidateQueries({ queryKey: ['cloud', teamId] })
       if (managedSelectionId !== undefined) {
         void client.invalidateQueries({ queryKey: queryKeys.proactive(teamId) })
@@ -109,18 +127,29 @@ export function useChannelSend({
       // completing later must not change it.
       deliveries.fail(key, id)
       setSending((posts) => posts.filter((post) => post.id !== id))
-      toast.apiError(t('Could not send the message'), error)
+      toast.apiError(
+        workReply
+          ? t('Could not send this Task reply. Check the reference and try again.')
+          : t('Could not send the message'),
+        error,
+      )
       setRestore({ text, filePaths: paths, nonce: Date.now() })
       setReplying(replying)
+      if (workReply) setWorkReply?.((current) => current ?? workReply)
 
       return
     } finally {
       deliveries.finish(key)
     }
-    refresh()
+    void refreshSentPost(client, teamId, channelId, id, refresh)
   }
 
   return (...draft) => {
+    if (workReply && !draft[0].trim()) {
+      toast.error(t('Write a message for this Task.'))
+
+      return false
+    }
     void postDraft(...draft)
 
     return true

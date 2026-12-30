@@ -120,7 +120,7 @@ window.testConversation = async (teamId, runtimeId, scenario, previous) => {
           replies[0].metadata?.sender?.id === previous
         );
       });
-      if (!other) return { ok: true };
+      if (!other) return { ok: true, chatId: sessionId };
       stage = "silent group member";
       const silent = await get(other);
       if (silent.activeRun || silent.messages.length) throw Error();

@@ -17,6 +17,7 @@ import { BotSection } from './BotSection'
 import { BackgroundTasksSection } from './ChatSummaryBackgroundTasks'
 import { ChangesSection } from './ChatSummaryChanges'
 import { ChatSummaryGoals } from './ChatSummaryGoals'
+import { SummarySection } from './ChatSummaryRows'
 import { changesOf, subAgentsOf } from './chatSummaryModel'
 import { SubAgentsSection } from './ChatSummarySubAgents'
 import { ChatSummaryTaskActions } from './ChatSummaryTaskActions'
@@ -54,6 +55,7 @@ export function SummaryBody({
   requestsFailed,
   lead,
   botIdentity,
+  botRuntime,
   routineAction,
   access,
   label,
@@ -148,9 +150,7 @@ export function SummaryBody({
   const tasks = subAgents.length > 0 && (
     <SubAgentsSection subAgents={subAgents} onOpen={onOpenSession} />
   )
-  const files = outputs.length > 0 && (
-    <OutputsSection files={outputs} teamId={teamId} sessionId={sessionId} />
-  )
+  const files = outputs.length > 0 && <OutputsSection files={outputs} teamId={teamId} sessionId={sessionId} />
   const working = runtimeTurnActive(runtimeStates.get(sessionId))
   const active = working || background.length > 0 || subAgents.some((task) => task.state !== 'done')
 
@@ -178,17 +178,19 @@ export function SummaryBody({
           />
         </>
       ) : botIdentity ? (
-        <BotOverview
-          key={sessionId}
-          identity={botIdentity}
+        <BotOverview key={sessionId} identity={botIdentity}
           settings={
             <>
-              {lead}
-              <BotInstructionsSection conversation={conversation} teamId={teamId} inline />
+              {(lead || conversation?.instructions) && (
+                <SummarySection title={t('Bot')}>
+                  {lead}
+                  <BotInstructionsSection conversation={conversation} teamId={teamId} inline />
+                </SummarySection>
+              )}
               {access}
               {inline && workspace && (
-                <details>
-                  <summary className="cursor-pointer px-2 text-[13px] text-secondary">{t('Workspace settings')}</summary>
+                <details className="bot-card p-3">
+                  <summary className="cursor-pointer text-sm text-main">{t('Workspace settings')}</summary>
                   {workspace}
                 </details>
               )}
@@ -197,15 +199,16 @@ export function SummaryBody({
         >
           {(requests.length > 0 || requestsFailed) && questions}
           {(active || tasks) && (
-            <BotSection title={t('Activity')} disclosure={{ icon: 'Activity', expanded: active }}>
+            <BotSection title={t('Activity')} defaultExpanded={active}>
               {working && <p role="status" className="px-2 text-xs text-secondary">{t('Working')}</p>}
               {background.length > 0 && <BackgroundTasksSection shells={background} />}
               {tasks}
             </BotSection>
           )}
           {responsibilities}
+          {botRuntime}
           {!inline && (
-            <BotSection title={t('Files')} disclosure={{ icon: 'Files', count: outputs.length }}>
+            <BotSection title={t('Files')} defaultExpanded={outputs.length > 0}>
               {files}
               {workspace}
               {!files && !workspace && (

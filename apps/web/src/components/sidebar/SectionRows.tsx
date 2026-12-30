@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { ChevronDown, ChevronRight } from 'lucide-react'
+
 import { t } from '../../i18n'
 import { favoriteSessionId } from '../../lib/sidebarPinnedChats'
 import { SIDEBAR_ITEM_SHORTCUTS } from '../../lib/teamOverviewNav'
@@ -7,6 +8,8 @@ import { SidebarNavIcon, SidebarNavItem } from '../SidebarNavItem'
 import { PX_PIN } from '../ui/chatGlyphs'
 import { Kbd } from '../ui/kbd'
 import { PixelIcon } from '../ui/PixelIcon'
+
+import { BotPinFace } from './BotPinFace'
 import { chatTime } from './chat-preview'
 import { BOTS_SECTION, sectionFolds } from './chat-sections'
 import { FavoriteToggle } from './favorite-toggle'
@@ -15,9 +18,9 @@ import { NestedRowBody } from './nest-guides'
 import { RowDetail } from './row-detail'
 import { SessionRowSurface } from './SessionRowSurface'
 import { isSidebarItemActive } from './types'
-import type { Item, Section } from './types'
 
 import type { SectionListProps } from './sections-list'
+import type { Item, Section } from './types'
 
 function foldLabel(item: Item, folded: boolean): string {
   if (item.project) return folded ? t('Expand') : t('Collapse')
@@ -48,7 +51,12 @@ export function SectionRows({ section, options }: { section: Section; options: S
     <>
       {folds.nest().map(({ item, trail, hasChildren, hidden }) => {
         const Icon = item.icon
-        const face = item.iconNode ?? (Icon && <SidebarNavIcon icon={Icon} />)
+        const face =
+          item.channel && Icon ? (
+            <BotPinFace item={item} size={36} />
+          ) : (
+            (item.iconNode ?? (Icon && <SidebarNavIcon icon={Icon} />))
+          )
         const isActive =
           item.enabled &&
           (item.key === 'team.agent'

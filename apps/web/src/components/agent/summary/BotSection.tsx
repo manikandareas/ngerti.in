@@ -1,6 +1,5 @@
+import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
-
-import { PixelIcon } from '../../secondary-sidebar/PixelIcon'
 
 import { SummarySection, focusRingClass } from './ChatSummaryRows'
 
@@ -9,47 +8,38 @@ import type { ReactNode } from 'react'
 export function BotSection({
   title,
   action,
-  disclosure,
+  defaultExpanded,
   children,
 }: {
   title: string
   action?: ReactNode
   children: ReactNode
-  disclosure?: {
-    icon: 'Activity' | 'Goals' | 'Routines' | 'Files'
-    count?: number
-    expanded?: boolean
-  }
+  defaultExpanded?: boolean
 }) {
   const [choice, setChoice] = useState<boolean>()
 
-  if (disclosure) {
-    const { icon, count } = disclosure
-    const open = choice ?? disclosure.expanded ?? Boolean(count)
+  if (defaultExpanded !== undefined) {
+    const open = choice ?? defaultExpanded
 
     return (
-      <section aria-label={title} className="min-w-0 py-2">
-        <div className="flex items-center justify-between gap-2">
+      <section aria-label={title} className="min-w-0">
+        <div className="mb-1.5 flex min-h-6 items-center justify-between gap-2 pl-2 pr-1">
           <h3 className="min-w-0 flex-1">
             <button
               type="button"
               aria-expanded={open}
               onClick={() => setChoice(!open)}
-              className={`bot-section-toggle flex w-full items-center gap-2.5 rounded-lg px-1.5 py-2.5 text-left text-[15px] font-semibold text-main hover:bg-state-hover ${focusRingClass}`}
+              className={`group flex max-w-full items-center gap-1 rounded-md px-1 text-left text-sm font-normal text-secondary hover:text-main ${focusRingClass}`}
             >
-              <PixelIcon name={icon} />
               <span className="min-w-0 truncate">{title}</span>
-              {Boolean(count) && (
-                <span className="font-mono text-xs font-normal text-tertiary">{count}</span>
-              )}
-              <span className={`ml-auto text-tertiary ${open ? '' : '-rotate-90'}`}>
-                <PixelIcon name="Chevron" />
-              </span>
+              <ChevronDown
+                className={`size-3.5 shrink-0 text-tertiary ${open ? 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100' : '-rotate-90'}`}
+              />
             </button>
           </h3>
           {action}
         </div>
-        <div hidden={!open} className="mt-1 pb-1">
+        <div hidden={!open} className="bot-card p-0.5">
           {children}
         </div>
       </section>

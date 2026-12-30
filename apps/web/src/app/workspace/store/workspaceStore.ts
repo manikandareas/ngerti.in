@@ -43,6 +43,7 @@ export type WorkspaceActions = {
       draftSurface?: string
     },
   ) => void
+  openBotChat: (teamId: string) => void
   /** Opens the main page, landing on `updater`'s page in the same step so it is one history entry. */
   openMainPage: (teamId: string, updater?: TabUpdater) => void
   stepSurface: (direction: -1 | 1) => void
@@ -122,13 +123,21 @@ export function createWorkspaceStore(
         draftSurface: options?.draftSurface,
         resetHomeScroll: sessionId === null && !options?.keepMainPage,
       }),
+    openBotChat: (teamId) =>
+      dispatch({
+        type: 'selectSession',
+        sessionId: null,
+        readOnly: false,
+        teamId,
+        openingBotChat: true,
+      }),
     openMainPage: (teamId, updater) => dispatch({ type: 'openMainPage', teamId, updater }),
     stepSurface: (direction) => dispatch({ type: 'stepSurface', direction }),
     goToSurface: (index) => dispatch({ type: 'goToSurface', index }),
     forgetSession: (sessionId) => dispatch({ type: 'forgetSession', sessionId }),
     setSessionReadOnly: (readOnly) => dispatch({ type: 'setSessionReadOnly', readOnly }),
     // The open session belongs to the team being left, so its dock is not
-    // rewritten with the new team's tab: switching lands on a new chat instead.
+    // rewritten with the new team's tab: the new team's Bot chat is resolved separately.
     switchTeam: (teamId) => {
       dispatch({ type: 'selectSession', sessionId: null, readOnly: false })
       inCurrentSession({ type: 'switchTeam', teamId })

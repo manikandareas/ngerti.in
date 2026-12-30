@@ -1,13 +1,5 @@
-import { Columns3, House, Inbox, Plus } from 'lucide-react'
 import { useLayoutEffect, useMemo } from 'react'
-import { useStableCallback } from '../../hooks/useStableCallback'
-import { useSuspendTitlebarDrag } from '../../hooks/useSuspendTitlebarDrag'
-import { t } from '../../i18n'
-import { openBotChannel } from '../channels/botChannel'
-import { isChatSection, withChatSections, withSectionActions } from './chat-sections'
-import { RowButton } from './project-actions'
-import { chatSectionActions } from './section-actions'
-import { usePaneId } from '../../app/workspace/WorkspacePaneContext'
+
 import {
   newCodeDraft,
   setWorkMode,
@@ -15,11 +7,19 @@ import {
   useWorkTarget,
   workMode,
 } from '../../app/workspace/code/workMode'
+import { usePaneId } from '../../app/workspace/WorkspacePaneContext'
+import { useStableCallback } from '../../hooks/useStableCallback'
+import { useSuspendTitlebarDrag } from '../../hooks/useSuspendTitlebarDrag'
+import { openBotChannel } from '../channels/botChannel'
+import { isBotChat, recentBotChat } from '../channels/botChats'
+
+import { isChatSection, withChatSections, withSectionActions } from './chat-sections'
+import { chatSectionActions } from './section-actions'
 import { setSidebarMode } from './sidebarModeStore'
 import { useChatNavKeys } from './use-chat-nav-keys'
-import type { Section, SidebarProps } from './types'
-
 import { useSidebarItems } from './useSidebarItems.ts'
+
+import type { Section, SidebarProps } from './types'
 
 function useSidebarModes(items: ReturnType<typeof useSidebarItems>) {
   const {
@@ -35,7 +35,6 @@ function useSidebarModes(items: ReturnType<typeof useSidebarItems>) {
     chatNavKeysLive,
     teamId,
     chief,
-    inboxCount,
     chrome,
     peek,
     agentSessions,
@@ -67,7 +66,7 @@ function useSidebarModes(items: ReturnType<typeof useSidebarItems>) {
     setSidebarMode(teamId, 0)
     closeDrawer()
     if (chief?.chiefBotId === botId && chief.dmChannelId)
-      return onSelect('agent-session:' + chief.dmChannelId)
+      return onSelect(`agent-session:${chief.dmChannelId}`)
 
     return openBotChannel(teamId, botId, onSelect)
   }
@@ -79,7 +78,7 @@ function useSidebarModes(items: ReturnType<typeof useSidebarItems>) {
       new Set(
         agentSessions
           .filter((row) => taskMode(row) === 'code')
-          .map((row) => 'agent-session:' + row.sessionId),
+          .map((row) => `agent-session:${row.sessionId}`),
       ),
     [agentSessions],
   )
@@ -101,19 +100,23 @@ function useSidebarModes(items: ReturnType<typeof useSidebarItems>) {
     const saved = workMode(teamId, paneId)
 
     if (!chatShown) {
-      if (active.startsWith('team.')) setWorkMode(teamId, paneId, { mode: 'flow', page: active })
+      if (active.startsWith('team.')) setWorkMode(teamId, paneId, { mode: 'flow' })
 
       return
     }
     if (agentSessionId) {
-      const projectId = agentSessions.find((row) => row.sessionId === agentSessionId)?.workspace
-        ?.projectId
+      const current = agentSessions.find((row) => row.sessionId === agentSessionId)
+      const projectId = current?.workspace?.projectId
 
       setWorkMode(
         teamId,
         paneId,
         resolved === 'flow'
-          ? { mode: 'flow', flow: agentSessionId, page: undefined }
+          ? {
+              mode: 'flow',
+              flow: agentSessionId,
+              ...(current && isBotChat(current, teamId) && { lastBotChat: agentSessionId }),
+            }
           : {
               mode: 'code',
               code: agentSessionId,
@@ -135,17 +138,16 @@ function useSidebarModes(items: ReturnType<typeof useSidebarItems>) {
   )
 
   const bots = sidebarSections.find((section) => section.title === 'Channels')
-  const tasks = sidebarSections.find((section) => section.title === 'Tasks')
-  const orderedBots = [...(bots?.items ?? [])].sort((a, b) => {
-    const pinned = Number(Boolean(favoriteMatch(b))) - Number(Boolean(favoriteMatch(a)))
+  const orderedBots = (bots?.items ?? [])
+    .filter((item) => !item.botNested && (item.channel || item.bot))
+    .sort((a, b) => {
+      const first = Boolean(favoriteMatch(a))
+      const second = Boolean(favoriteMatch(b))
 
-    return (
-      pinned ||
-      (favoriteMatch(a) && favoriteMatch(b)
-        ? (botPins?.order.indexOf(a.key) ?? -1) - (botPins?.order.indexOf(b.key) ?? -1)
-        : 0)
-    )
-  })
+      if (first && second) return botPins.order.indexOf(a.key) - botPins.order.indexOf(b.key)
+
+      return Number(second) - Number(first)
+    })
   const selectFlat = useStableCallback((key: string) => {
     if (teamView && key.startsWith('agent-session:')) {
       if (orderedBots.some((item) => item.key === key)) setSidebarMode(teamId, 0)
@@ -154,27 +156,24 @@ function useSidebarModes(items: ReturnType<typeof useSidebarItems>) {
     projects.select(key)
     closeDrawer()
   })
-  const openMode = (target: 'flow' | 'code') => {
-    if (target === mode) return
-    const id = state[target]
-    const row = agentSessions.find((task) => task.sessionId === id && taskMode(task) === target)
 
-    if (target === 'code' && !row && !state.drafts.some((draft) => draft.id === state.draftId))
-      newCodeDraft(teamId, paneId, state.filter)
-    else setWorkMode(teamId, paneId, { mode: target })
-    if (
-      target === 'flow' &&
-      state.page &&
-      [
-        'team.home',
-        'team.inbox',
-        'team.board',
-        'team.archived-chats',
-        'team.integrations',
-      ].includes(state.page)
+  function openChats() {
+    const last = recentBotChat(agentSessions, teamId, state.lastBotChat ?? state.flow)
+
+    if (last) selectFlat(`agent-session:${last.sessionId}`)
+    else selectFlat('team.chats')
+  }
+  const openMode = (target: 'flow' | 'code') => {
+    if (target === 'flow') return openChats()
+    if (mode === 'code') return
+    const row = agentSessions.find(
+      (item) => item.sessionId === state.code && taskMode(item) === 'code',
     )
-      selectFlat(state.page)
-    else if (row) selectFlat('agent-session:' + row.sessionId)
+
+    if (!row && !state.drafts.some((draft) => draft.id === state.draftId))
+      newCodeDraft(teamId, paneId, state.filter)
+    else setWorkMode(teamId, paneId, { mode: 'code' })
+    if (row) selectFlat(`agent-session:${row.sessionId}`)
     else {
       setSidebarMode(teamId, 1)
       selectFlat('team.agent')
@@ -183,32 +182,14 @@ function useSidebarModes(items: ReturnType<typeof useSidebarItems>) {
 
   const createTask = () => {
     setSidebarMode(teamId, 1)
-    if (mode === 'code') newCodeDraft(teamId, paneId, state.filter)
-    else setWorkMode(teamId, paneId, { flow: null, page: undefined })
+    newCodeDraft(teamId, paneId, state.filter)
     selectFlat('team.agent')
   }
   const flatSections: Section[] = [
-    {
-      items: [
-        { key: 'team.home', label: t('Home'), icon: House, enabled: true },
-        { key: 'team.inbox', label: t('Inbox'), icon: Inbox, enabled: true, badge: inboxCount },
-        { key: 'team.board', label: t('Board'), icon: Columns3, enabled: true },
-      ],
-    },
+    { items: orderedBots, loading: bots?.loading },
     ...(dynamicNavigation && favoriteItems.length
       ? [{ title: 'Favorites', items: favoriteItems }]
       : []),
-    { ...bots, title: 'Channels', items: orderedBots },
-    {
-      ...tasks,
-      title: 'Tasks',
-      action: (
-        <RowButton label={t('New task')} onPress={createTask}>
-          <Plus className="size-3.5" />
-        </RowButton>
-      ),
-      items: tasks?.items ?? [],
-    },
   ]
   const searchCode = useStableCallback(() => onSearch?.())
 
@@ -237,8 +218,10 @@ function useSidebarModes(items: ReturnType<typeof useSidebarItems>) {
   const showSidebar = !collapsed || peek
 
   useSuspendTitlebarDrag(collapsed && peek)
+
   return {
     paneId,
+    openChats,
     mode,
     codeItems,
     openMode,

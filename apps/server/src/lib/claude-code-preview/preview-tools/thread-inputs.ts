@@ -2,6 +2,14 @@ import { z } from 'zod'
 import { delegatedWorkspaceMode } from '@/lib/agent/projects/delegation-workspace'
 
 const common = {
+  originPostIndex: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe(
+      'Always supply the requesting owner post index when working from chat, even for one post.',
+    ),
   label: z
     .string()
     .trim()
@@ -56,7 +64,22 @@ export const lookup = z
 export const create = z
   .object({
     ...common,
+    useOwnerPost: z
+      .boolean()
+      .optional()
+      .describe(
+        'Use only for a self-contained, text-only owner DM request. Pass its index as originPostIndex. Omit for partial work or sensitive content.',
+      ),
     title: z.string().trim().min(1).max(160),
+    acknowledgement: z
+      .string()
+      .trim()
+      .min(1)
+      .max(240)
+      .optional()
+      .describe(
+        'One short public sentence in the requester’s language about what you will do. Shown in the original chat only on acceptance. No private details, links or progress claims.',
+      ),
     runtimeId,
     ...workFields,
     projectId: z
@@ -90,6 +113,16 @@ export const create = z
       .describe('Why this model and effort fit the work, in one sentence; shown to the person.'),
   })
   .strict()
+  .refine(
+    (input) =>
+      !input.useOwnerPost ||
+      (input.originPostIndex !== undefined &&
+        !input.runtimeId &&
+        !input.model &&
+        !input.projectId &&
+        !input.workspaceMode),
+    'Using an owner post requires its index and the current runtime, model and workspace.',
+  )
 export const send = z
   .object({
     ...common,

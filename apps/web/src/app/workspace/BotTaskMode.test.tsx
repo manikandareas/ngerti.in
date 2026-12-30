@@ -4,11 +4,22 @@ import { mock, test } from 'bun:test'
 import { Window } from 'happy-dom'
 import { act, createElement } from 'react'
 
-import type { ReactNode } from 'react'
-
 const none = () => null
+let contentOpen = false
 
 mock.module('../../components/agent/AgentPanel', () => ({ AgentPanel: none }))
+mock.module('../../components/sidebar/agentSessions', () => ({
+  useAgentSessions: () => ({ data: [] }),
+}))
+mock.module('../../components/channels/useLinkedWork', () => ({
+  useLinkedWork: () => ({
+    work: [
+      { sourceId: 'sam', sessionId: 'bot', status: 'working', title: 'Compare plans' },
+      { sourceId: 'sam', sessionId: 'second-bot', status: 'done', title: 'Review results' },
+      { sourceId: 'other', sessionId: 'unrelated', status: 'done', title: 'Other Bot task' },
+    ],
+  }),
+}))
 mock.module('../../components/agent/summary/ChatSummaryPanel', () => ({
   ChatSummaryPanel: ({ open, sessionId }: { open: boolean; sessionId: string }) =>
     open ? createElement('aside', { 'aria-label': 'Task summary' }, sessionId) : null,
@@ -16,12 +27,9 @@ mock.module('../../components/agent/summary/ChatSummaryPanel', () => ({
 mock.module('../../components/agent/summary/useSessionInputRequests', () => ({
   useSessionInputRequests: () => ({ requests: [], loaded: true, failed: false }),
 }))
-mock.module('../../components/SkeletonReveal', () => ({
-  SkeletonReveal: ({ children }: { children: ReactNode }) => children,
-}))
 mock.module('../../hooks/useDetailSidebarTransition', () => ({
   useDetailSidebarTransition: (onBack: () => void) => ({
-    contentOpen: true,
+    contentOpen,
     open: true,
     panelRef: { current: null },
     requestClose: onBack,
@@ -57,7 +65,7 @@ const { WorkspacePaneContext } = await import('./WorkspacePaneContext')
 const { setPaneSession, setChatSummaryOpen, isChatSummaryOpen } =
   await import('../../lib/chatSummaryPanel')
 
-test('a Bot Task exposes its summary without changing the underlying conversation summary', async () => {
+test('a Bot Task can open beside chat and maximize without changing the chat summary', async () => {
   setPaneSession('bot-pane', 'bot-chat')
   setChatSummaryOpen('bot-pane', true)
   const container = dom.document.createElement('div')
@@ -65,13 +73,16 @@ test('a Bot Task exposes its summary without changing the underlying conversatio
   dom.document.body.append(container)
   const root = createRoot(container as unknown as HTMLElement)
   let returned = false
+  let side = true
   const ws = { dockOpen: false, stableOpenSessionResource: none }
   const props = {
     ws: ws as never,
     user: { id: 'me', name: 'Me' } as never,
     teamId: 'team',
     sessionId: 'bot',
-    onSessionChange: none,
+    onSessionChange: (id: string) => {
+      props.sessionId = id
+    },
     onBack: () => {
       returned = true
     },
@@ -81,26 +92,68 @@ test('a Bot Task exposes its summary without changing the underlying conversatio
       createElement(
         WorkspacePaneContext,
         { value: { paneId: 'bot-pane', active: true, cornerPane: false } as never },
-        createElement(BotTaskMode, props),
+        createElement(BotTaskMode, {
+          ...props,
+          onMaximize: side
+            ? () => {
+                side = false
+              }
+            : undefined,
+        }),
       ),
     )
 
   try {
     await act(render)
+    const maximize = container.querySelector<HTMLButtonElement>('[aria-label="Maximize"]')
+    const close = container.querySelector<HTMLButtonElement>('[aria-label="Close"]')
+
+    assert.ok(maximize && close)
+    assert.ok(container.querySelector('[aria-label="Linked tasks · Compare plans"]'))
+    const reveal = container.querySelector('.t-skel')
+
+    assert.equal(reveal?.getAttribute('data-state'), 'loading')
+    contentOpen = true
+    await act(render)
+    assert.equal(reveal?.getAttribute('data-state'), 'ready')
+    contentOpen = false
+    await act(render)
+    assert.equal(reveal?.getAttribute('data-state'), 'ready', 'the transcript stays through exit')
+    assert.equal(container.querySelector('[aria-label="Back to conversation"]'), null)
+    await act(() => close.click())
+    assert.equal(returned, true)
+    returned = false
+    await act(() => maximize.click())
+    await act(render)
+    assert.equal(container.querySelector('[aria-label="Maximize"]'), null)
+    assert.equal(returned, false)
     const toggle = container.querySelector<HTMLButtonElement>('[aria-label="Toggle task summary"]')
 
     assert.ok(toggle, 'Bot Task has the ordinary Task summary control')
     const header = container.querySelector('header')
 
-    assert.ok(header?.classList.contains('pr-3'))
+    assert.ok(header?.classList.contains('px-3'))
+    assert.ok(header.textContent?.includes('Working'))
     ws.dockOpen = false
     await act(render)
     assert.equal(container.querySelector('aside'), null)
     await act(() => toggle.click())
     assert.equal(container.querySelector('aside')?.textContent, 'bot')
     assert.equal(isChatSummaryOpen('bot-pane'), true)
-    props.sessionId = 'second-bot'
+    const switcher = header.querySelector<HTMLButtonElement>(
+      '[aria-label="Linked tasks · Compare plans"]',
+    )
+
+    assert.ok(switcher)
+    await act(() => switcher.click())
+    const items = dom.document.querySelectorAll<HTMLElement>('[role="menuitem"]')
+
+    assert.equal(items.length, 2)
+    assert.match(items[0].textContent, /Compare plans/)
+    assert.match(items[1].textContent, /Review results/)
+    await act(() => items[1].click())
     await act(render)
+    assert.ok(header.querySelector('[aria-label="Linked tasks · Review results"]'))
     assert.equal(
       container.querySelector('aside'),
       null,

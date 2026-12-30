@@ -13,6 +13,7 @@ mock.module('../../api.ts', {
 
         return {
           messageCount: 1,
+          transcriptUpdatedAt: '2026-01-02T00:00:00.000Z',
           title: 'c',
           messages: [],
           ...(queued ? { pendingPostIds: ['op'] } : {}),
@@ -50,6 +51,40 @@ test('a refresh from any pane of the channel fetches it all, even with nothing c
   await load()
   assert.deepEqual(calls.splice(0), ['full'], 'an explicit refresh skips the redundant probe')
   client.clear()
+})
+
+test('a newer transcript hint reads the messages directly and an old hint only probes', async () => {
+  const { QueryObserver } = await import('@tanstack/react-query')
+  const { applyChange } = await import('./agentChanges.ts')
+
+  for (const newer of [true, false]) {
+    const client = createQueryClient()
+    const queryKey = queryKeys.channel('t', 'active')
+
+    const options = {
+      queryKey,
+      queryFn: () => loadChannel(client, 't', 'active'),
+      staleTime: Infinity,
+    }
+
+    await client.query(options)
+    assert.deepEqual(calls.splice(0), ['full'])
+    const shown = new QueryObserver(client, options)
+    const stop = shown.subscribe(() => {})
+
+    try {
+      applyChange(client, {
+        teamId: 't',
+        sessionId: 'active',
+        revision: newer ? '2026-01-03T00:00:00.000Z' : '2026-01-01T00:00:00.000Z',
+      })
+      await new Promise((resolve) => setImmediate(resolve))
+      assert.deepEqual(calls.splice(0), newer ? ['full'] : ['probe'])
+    } finally {
+      stop()
+      client.clear()
+    }
+  }
 })
 
 test('a queued private post survives a probe but disappears once the server withdraws it', async () => {

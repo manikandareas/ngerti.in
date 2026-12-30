@@ -1,4 +1,4 @@
-import { File, Image as ImageIcon, Pencil, ScrollText } from 'lucide-react'
+import { File, Image as ImageIcon, ChevronRight, ScrollText } from 'lucide-react'
 import { useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { request, withQuery } from '../../../workspace-request'
@@ -161,11 +161,11 @@ export function BotInstructionsSection({
         type="button"
         onClick={() => setDraft(text)}
         aria-label={t('Edit instructions')}
-        className={`group relative rounded-xl bg-[rgba(var(--color-text-base),0.04)] px-4 py-3 text-left text-[13px] leading-5 hover:bg-state-hover ${text ? 'text-secondary' : 'text-tertiary'}`}
+        className="bot-setting-row"
       >
-        <span className="mb-1.5 block font-medium text-main">{t('Instructions')}</span>
-        <span className="line-clamp-3 break-words">{text || t('Add instructions…')}</span>
-        <Pencil className="absolute right-4 top-4 size-3 text-tertiary" />
+        <span>{t('Instructions')}</span>
+        <span className="ml-auto truncate text-secondary">{text ? t('Custom') : t('None')}</span>
+        <ChevronRight className="size-4 shrink-0 text-secondary" />
       </button>
     ) : text ? (
       <p className="whitespace-pre-wrap break-words px-4 text-left text-[13px] text-secondary">

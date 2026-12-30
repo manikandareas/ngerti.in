@@ -61,13 +61,14 @@ async function render(props: Partial<Props>) {
   }
 }
 
-test("the identity shows the Bot's face, name and where it runs, with Edit Bot for its owner", async () => {
-  const card = await render({ onOpenTask: () => null, canOpenDesktop: true })
+test('the Bot identity keeps owner controls without a second task switcher', async () => {
+  const card = await render({ canOpenDesktop: true })
 
-  assert.ok(card.container.querySelector('[data-avatar-size="96"]'))
+  assert.ok(card.container.querySelector('[data-avatar-size="72"]'))
   assert.match(card.container.textContent, /Scout/)
   assert.match(card.container.textContent, /MacBook · Claude Code/)
-  assert.ok(card.button('Open Task'))
+  assert.equal(card.container.querySelector('[aria-label^="Linked tasks"]'), null)
+  assert.equal(card.button('Open Task'), undefined)
   assert.ok(card.button('Desktop'))
   const edit = card.button('Edit Bot')
 

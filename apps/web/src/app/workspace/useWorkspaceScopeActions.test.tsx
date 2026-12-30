@@ -7,13 +7,12 @@ import type { AgentPromptSeed } from '../../app/workspaceTabState'
 
 const TEAM = '0123456789abcdef01234567'
 
-// #3012: "Set up in a task" opens a new task with its prompt; from the Bots page
-// (the default) that task's composer was hidden, so the setup never sent.
-test('a chat opened with a prompt switches the sidebar to Tasks, where it sends', async () => {
+test('a Flow shortcut offers a team-scoped draft without silently sending to another recipient', async () => {
   const { Window } = await import('happy-dom')
   const dom = new Window()
   const values = {
     window: dom,
+    Event: dom.Event,
     document: dom.document,
     navigator: dom.navigator,
     location: dom.location,
@@ -65,10 +64,11 @@ test('a chat opened with a prompt switches the sidebar to Tasks, where it sends'
       open?.('Set up the Google Cloud connector.')
     })
 
-    assert.equal(sidebarMode(TEAM, 0), 1)
+    assert.equal(sidebarMode(TEAM, 0), 0)
+    assert.equal(store.getState().openingBotChat, true)
     assert.deepEqual(
-      queue.map((seed) => [seed.text, seed.autoSend, seed.newChat]),
-      [['Set up the Google Cloud connector.', true, true]],
+      queue.map((seed) => [seed.text, seed.autoSend, seed.newChat, seed.botTeamId]),
+      [['Set up the Google Cloud connector.', false, undefined, TEAM]],
     )
   } finally {
     await act(async () => {

@@ -1,3 +1,4 @@
+import { UsersRound } from 'lucide-react'
 import { useRef } from 'react'
 
 import { useConversationSidebarMeta } from '../../app/workspace/ConversationSidebarContext'
@@ -13,7 +14,7 @@ import { useAgentSessions } from '../sidebar/agentSessions'
 
 import { BotAccessSection } from './BotAccessSection'
 import { botOfChannel } from './botChats'
-import { BotIdentity } from './BotIdentity'
+import { BotEditButton, BotIdentity } from './BotIdentity'
 import { ChatHeaderIcon } from './channelParts'
 
 import type { ChannelAgent, ChannelFace } from '../../api'
@@ -79,7 +80,11 @@ export function ChannelHeading({
 
   return (
     <>
-      <ChatHeaderIcon faces={chat?.faces} title={title} loading={!chat} />
+      {chat?.group ? (
+        <UsersRound className="size-4 shrink-0" />
+      ) : (
+        <ChatHeaderIcon faces={chat?.faces} title={title} loading={!chat} />
+      )}
       <span className="min-w-0 truncate text-main">{title}</span>
     </>
   )
@@ -90,13 +95,13 @@ export function BotDetailsPanel({
   teamId,
   bot,
   sidebarOwner,
+  botRuntime,
   routineAction,
   title,
   agents,
   needsRuntime,
   owned,
   botState,
-  onOpenTask,
   onEdited,
   onOpenSession,
   onOpenLink,
@@ -106,13 +111,13 @@ export function BotDetailsPanel({
   teamId: string
   bot: string
   sidebarOwner?: string
+  botRuntime?: React.ReactNode
   routineAction?: React.ReactNode
   title: string
   agents: ChannelAgent[]
   needsRuntime: boolean
   owned: boolean
   botState: RuntimeExecution | undefined
-  onOpenTask?: (sessionId: string) => void
   onEdited: () => void
   onOpenSession: (sessionId: string) => void
   onOpenLink?: (href: string) => void
@@ -135,6 +140,7 @@ export function BotDetailsPanel({
   return (
     <ChatSummaryPanel
       sidebarOwner={sidebarOwner}
+      botRuntime={botRuntime}
       routineAction={routineAction}
       onOpen={() => setBotDetailsOpen(true)}
       open={useBotDetailsOpen(bot)}
@@ -151,6 +157,9 @@ export function BotDetailsPanel({
       requests={inputQueue.requests}
       requestsLoaded={inputQueue.loaded}
       requestsFailed={inputQueue.failed}
+      lead={
+        owned && <BotEditButton asRow teamId={teamId} bot={bot} title={title} onEdited={onEdited} />
+      }
       botIdentity={
         <BotIdentity
           teamId={teamId}
@@ -160,11 +169,9 @@ export function BotDetailsPanel({
           runtimeLabel={listed?.runtimeLabel}
           needsRuntime={needsRuntime}
           owned={owned}
-          onOpenTask={onOpenTask}
           canOpenDesktop={
             !sidebarOwner &&
-            sessionDesktopsOf(teamId, { runtimeState: botState, foreign: !owned }).canOpen ===
-              true
+            sessionDesktopsOf(teamId, { runtimeState: botState, foreign: !owned }).canOpen === true
           }
           onEdited={onEdited}
         />

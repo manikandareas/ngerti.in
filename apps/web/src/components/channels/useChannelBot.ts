@@ -1,16 +1,13 @@
 import { useEffect, useSyncExternalStore } from 'react'
 
 import { useProactiveSettings } from '../../api/proactive'
-import { botIsOnboarding } from '../../lib/agentInputRequests'
 import { runtimeStateOf, subscribeRuntimeStates } from '../../lib/agentRuntimeStates'
 import { runtimeTurnActive } from '../../lib/runtimeExecution'
 import { forgetSessionDesktops, publishSessionDesktops } from '../../lib/sessionDesktops'
 import { sessionDesktopsOf } from '../agent/panel/shells'
-import { useAgentSessions } from '../sidebar/agentSessions'
 
 import { botOfChannel, ownsBot } from './botChannel'
 import { useBotComposerControls } from './useBotComposerControls'
-import { useBotTaskAccess } from './useBotTaskAccess'
 
 import type { ChannelFixes } from './ChannelReplyFix'
 import type { useChannel } from './useChannel'
@@ -34,7 +31,6 @@ export function useChannelBot({
   const botState = useSyncExternalStore(subscribeRuntimeStates, () => runtimeStateOf(bot))
   const botOwned = ownsBot(teamId, bot, user.id, detail && agents)
   const lent = { manage: fixes?.onOpenAgentSettings, agents }
-  const sessions = useAgentSessions(teamId).data
   const { data: chief } = useProactiveSettings(botOwned ? teamId : '')
   const needsRuntime = chief?.dmChannelId === channelId && chief.status === 'setup'
   // Load the Bot's binding after Start chat has saved the selected account.
@@ -48,8 +44,6 @@ export function useChannelBot({
     refresh,
     lent,
   )
-  const settingUp = sessions?.some((row) => row.sessionId === bot && botIsOnboarding(row))
-  const taskAccess = useBotTaskAccess(teamId, bot, botOwned)
 
   useEffect(() => {
     if (!bot) return
@@ -69,6 +63,5 @@ export function useChannelBot({
     chief,
     needsRuntime,
     controls,
-    canOpenTask: taskAccess && !settingUp,
   }
 }

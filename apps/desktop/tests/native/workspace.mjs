@@ -1,7 +1,7 @@
 // Drive the installed renderer with its real account and local service.
 // Only a fixed stage name may cross the WebDriver boundary on failure.
-window.testWorkspace = async function* (imported) {
-  let stage = "home";
+window.testWorkspace = async function* (imported, privateChatId) {
+  let stage = "workspace";
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   let deadline = performance.now() + 50_000;
   const wait = async (name, test) => {
@@ -18,7 +18,11 @@ window.testWorkspace = async function* (imported) {
     [...document.querySelectorAll(query)].filter((el) => el.getClientRects().length);
   const button = (label) =>
     visible("button,[role=menuitem]").find(
-      (el) => !el.disabled && [el.ariaLabel, el.title, el.innerText.trim()].includes(label),
+      (el) =>
+        !el.disabled &&
+        ([el.ariaLabel, el.title, el.innerText.trim()].includes(label) ||
+          (el.matches("[role=menuitem]") &&
+            [...el.children].some((child) => child.textContent === label))),
     );
   const click = async (label) => (await wait(label, () => button(label))).click();
   const field = (name) =>
@@ -44,8 +48,11 @@ window.testWorkspace = async function* (imported) {
   const summary = () => visible("button[data-summary-toggle]")[0];
   const goal = () =>
     visible("button").find((b) => b.innerText.trim().startsWith("Track the installed review"));
-  const routine = () =>
-    visible("button").find((b) => b.innerText.trim().startsWith("Proactive check-ins"));
+  const routine = () => button("Enable Proactive check-ins");
+  const details = async () => {
+    const toggle = await wait("conversation details", summary);
+    if (!toggle.matches('[aria-pressed="true"],[aria-expanded="true"]')) toggle.click();
+  };
   try {
     if (imported) {
       await click("Search");
@@ -78,7 +85,8 @@ window.testWorkspace = async function* (imported) {
     await click("Bot Templates");
     await wait("catalog", () => text("Personal Assistant") && text("Code Reviewer"));
     await click("Installed client · one@example.test");
-    await click("My preferences");
+    await click("Settings");
+    await click("Preferences");
     await wait("app icons", () => button("Boba Cat") && button("Ngertiin"));
     // Windows and Mac paint separate surfaces over a transparent body.
     // Verify both applied palette values and the persisted preference.
@@ -103,30 +111,38 @@ window.testWorkspace = async function* (imported) {
     });
     await click("System");
     await click("Back to app");
-    await click("Home");
-    await wait("Goal and Routine", () => goal()?.innerText.includes("Paused") && routine());
-    goal().click();
-    await wait("Goal opens the same private chat", () =>
+    await click("Chat");
+    const chat = await wait(
+      "private Bot chat",
+      () => visible(`[data-bot-pin-key="agent-session:${CSS.escape(privateChatId)}"] button`)[0],
+    );
+    chat.click();
+    await wait("private reply", () =>
       visible("p").some((el) => el.innerText.trim() === "Installed private reply."),
     );
     // The compact Code layout can hide the composer. Hand control back to
     // the driver while the private conversation is visible on all displays.
     yield { chat: true };
     deadline = performance.now() + 50_000;
-    const toggle = await wait("conversation details", summary);
-    if (toggle.getAttribute("aria-pressed") !== "true") toggle.click();
-    await wait("Bot overview", () => goal() && routine());
+    await details();
+    await wait("Goal and Routine", () => goal()?.innerText.includes("Paused") && routine());
     goal().click();
     await click("Stop");
     await wait("stopped Goal", () => goal()?.innerText.includes("Stopped"));
-    routine().click();
-    const label = "Enable Proactive check-ins";
     await wait(
       "active Routine after Goal stop",
-      () => button(label)?.getAttribute("aria-checked") === "true",
+      () => routine()?.getAttribute("aria-checked") === "true",
     );
-    await click("Home");
-    await wait("refreshed Home", () => text("No Goals yet") && !goal() && routine());
+    await click("Board");
+    await wait("return to Board", () => text("Ticket from title"));
+    await click("Chat");
+    await wait("restored private chat", () => text("Installed private reply."));
+    await details();
+    await wait(
+      "saved Goal and Routine",
+      () =>
+        goal()?.innerText.includes("Stopped") && routine()?.getAttribute("aria-checked") === "true",
+    );
     await click("Installed client · one@example.test");
     await click("Create or join team");
     const name = await wait("team name", () =>

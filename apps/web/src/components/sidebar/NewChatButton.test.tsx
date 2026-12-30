@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 
-import { mock, test } from 'bun:test'
+import { afterAll, mock, test } from 'bun:test'
 import { Window } from 'happy-dom'
 import { act, createElement } from 'react'
 
@@ -10,6 +10,7 @@ import { newPixelAvatarId } from '../../lib/botAvatars'
 import type { RuntimeInstance } from '../../types/runtime'
 import type { ReactNode } from 'react'
 
+let account: RuntimeInstance | undefined
 let runtime: RuntimeInstance | null = null
 const created: unknown[] = []
 const groups: unknown[][] = []
@@ -18,6 +19,8 @@ const introductions: string[] = []
 mock.module('../agent/panel/useNewConversationRuntime', () => ({
   useNewConversationRuntime: () => ({
     newConversationRuntime: runtime,
+    newConversationAgent: account,
+    newConversationOptions: account ? [account] : undefined,
     runtimeInstancesLoading: false,
     runtimeInstancesError: null,
   }),
@@ -56,7 +59,9 @@ mock.module('../ui/toast', () => ({ toast: { apiError: () => {} } }))
 mock.module('../channels/botChannel', () => ({
   createBotChannel: () => Promise.resolve('made-chat'),
 }))
-mock.module('../channels/BotImportDialog', () => ({ BotImportDialog: () => null }))
+mock.module('../channels/BotImportDialog', () => ({
+  BotImportDialog: () => createElement('div', { 'data-modal': 'Import Bot' }),
+}))
 mock.module('../Modal', () => ({
   Modal: ({ children, title }: { children: ReactNode; title: string }) =>
     createElement('div', { 'data-modal': title }, children),
@@ -67,7 +72,14 @@ mock.module('../../views/onboarding/setup/LocalAgentsStep', () => ({
 mock.module('../agent/BotAvatarImage', () => ({ BotAvatarImage: () => createElement('img') }))
 const { NewChatButton } = await import('./NewChatButton')
 
-test('connect before creating, preserving the name and avatar when returning to the form', async () => {
+afterAll(() => mock.restore())
+
+async function mountNewChatButton() {
+  account = undefined
+  runtime = null
+  created.length = 0
+  groups.length = 0
+  introductions.length = 0
   const dom = new Window()
   const values = {
     window: dom,
@@ -75,6 +87,8 @@ test('connect before creating, preserving the name and avatar when returning to 
     HTMLElement: dom.HTMLElement,
     Element: dom.Element,
     Node: dom.Node,
+    requestAnimationFrame: dom.requestAnimationFrame.bind(dom),
+    cancelAnimationFrame: dom.cancelAnimationFrame.bind(dom),
     IS_REACT_ACT_ENVIRONMENT: true,
   }
   const originals = Object.keys(values).map(
@@ -89,11 +103,13 @@ test('connect before creating, preserving the name and avatar when returning to 
   dom.document.body.append(container)
   const root = createRoot(container as unknown as HTMLElement)
   const opened: string[] = []
-  const render = () =>
+  const render = (empty = false) =>
     act(() =>
       root.render(
         createElement(NewChatButton, {
           teamId: 'team',
+          empty,
+          round: !empty,
           onCreated: (id) => opened.push(id),
         }),
       ),
@@ -104,8 +120,9 @@ test('connect before creating, preserving the name and avatar when returning to 
   const pick = async (label: string) => {
     const item = [...container.querySelectorAll('[role="menuitem"]')].find((one) =>
       one.textContent?.includes(label),
-    ) as unknown as HTMLElement
+    )
 
+    assert.ok(item, label)
     await act(() => item.click())
   }
   const submit = async () =>
@@ -114,9 +131,42 @@ test('connect before creating, preserving the name and avatar when returning to 
         .querySelector('form')!
         .dispatchEvent(new dom.Event('submit', { bubbles: true, cancelable: true }))
     })
+  const close = async () => {
+    await act(() => root.unmount())
+    await dom.happyDOM.close()
+    for (const [key, descriptor] of originals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
+      else Reflect.deleteProperty(globalThis, key)
+    }
+  }
+
+  return { dom, container, render, click, pick, submit, opened, close }
+}
+
+test('the Bots start page offers import inside the New Bot form', async () => {
+  const { container, render, click, pick, close } = await mountNewChatButton()
+
+  try {
+    await render(true)
+    assert.equal(container.querySelector('button')?.textContent, 'New Bot')
+    assert.equal(container.querySelector('[role="menuitem"]'), null)
+    await click('button')
+    assert.ok(container.querySelector('form')?.textContent?.includes('More'))
+    await pick('Import from Grok Bot')
+    assert.ok(container.querySelector('[data-modal="Import Bot"]'))
+    assert.equal(container.querySelector('form'), null)
+    assert.equal(created.length, 0)
+  } finally {
+    await close()
+  }
+})
+
+test('connect before creating, preserving the name and avatar when returning to the form', async () => {
+  const { dom, container, render, click, pick, submit, opened, close } = await mountNewChatButton()
 
   try {
     await render()
+    assert.deepEqual([...container.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent?.trim()), ['New Bot', 'New Group Chat'])
     await pick('New Bot')
     const input = container.querySelector('input')!
     const form = container.querySelector('form')!
@@ -168,13 +218,29 @@ test('connect before creating, preserving the name and avatar when returning to 
     assert.deepEqual(groups, [['team', true]])
     assert.deepEqual(opened, ['made-chat', 'made-group'])
     assert.deepEqual(introductions, ['made-bot'])
-  } finally {
-    await act(() => root.unmount())
-    await dom.happyDOM.close()
-    for (const [key, descriptor] of originals) {
-      if (descriptor) Object.defineProperty(globalThis, key, descriptor)
-      else Reflect.deleteProperty(globalThis, key)
+    runtime = { ...runtime, id: 'local-pi', provider: 'pi', kind: 'local' }
+    account = {
+      ...runtime,
+      id: 'local-pi#key:team',
+      label: 'Team account',
+      chat: { privateComputer: true, keys: [] },
+      apiKeyOf: { connectionId: 'team', scope: 'org', runtimeId: runtime.id },
     }
-    mock.restore()
+    await pick('New Bot')
+    const next = container.querySelector('input')!
+
+    await act(() => {
+      Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')!.set!.call(
+        next,
+        'Second',
+      )
+      next.dispatchEvent(new dom.Event('input', { bubbles: true }))
+    })
+    await submit()
+    assert.equal(created.length, 2)
+    assert.equal((created[1] as { runtimeId: string }).runtimeId, 'local-pi')
+    assert.equal((created[1] as { providerConnectionId: string }).providerConnectionId, 'team')
+  } finally {
+    await close()
   }
 })

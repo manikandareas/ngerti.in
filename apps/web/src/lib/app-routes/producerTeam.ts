@@ -20,7 +20,7 @@ export function teamPageLocation(
     repoProvider,
   } = navigation
 
-  if (active === 'team.home') return pageLocation(`/teams/${pathSegment(scope.teamId)}/home`)
+  if (active === 'team.chats') return pageLocation(`/teams/${pathSegment(scope.teamId)}`)
   if (active === 'team.agents') {
     return pageLocation(`/teams/${pathSegment(scope.teamId)}/agents`)
   }
@@ -163,9 +163,6 @@ export function teamPageLocation(
   // once). Plans is top-level for the same reason.
   if (active === 'team.triggers') {
     return pageLocation(`/teams/${pathSegment(scope.teamId)}/inbox`)
-  }
-  if (active === 'team.home') {
-    return pageLocation(`/teams/${pathSegment(scope.teamId)}/home`)
   }
   if (active === 'team.inbox') {
     return pageLocation(`/teams/${pathSegment(scope.teamId)}/inbox`)

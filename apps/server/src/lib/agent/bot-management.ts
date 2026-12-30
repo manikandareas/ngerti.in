@@ -1,4 +1,5 @@
 import { AppError } from '@/lib/errors'
+import { currentBotInstructions } from './bot-starters'
 import { hasChiefRole } from './chief-store'
 
 import { agentConversations, getConversationBySessionId, getConversations } from './db'
@@ -149,7 +150,7 @@ export async function listManagedBots(actor: ThreadActor, cursor?: string) {
     bots: bots.map((bot, i) => ({
       session_id: bot.sessionId,
       name: bot.title,
-      instructions: bot.instructions ?? '',
+      instructions: currentBotInstructions(bot.instructions),
       isChiefOfStaff: bot.sessionId === actor.sessionId,
       runtime_id: bot.runtimeId,
       runtime: bot.runtimeLabel,

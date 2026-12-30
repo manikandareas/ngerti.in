@@ -100,6 +100,8 @@ export type AccountSet = {
 }
 
 export type AgentPromptSeed = {
+  /** Review in a writable DM of this team. Never auto-send or consume in a Task. */
+  botTeamId?: string
   text: string
   nonce: number
   filePaths?: string[]

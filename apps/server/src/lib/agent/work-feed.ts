@@ -1,13 +1,16 @@
 import { AppError } from '@/lib/errors'
+import { isPrivateDestination } from './chief-store'
 import { generalAccessOf } from './db/access'
 import { agentConversations } from './db/shared'
 import { canReplyIn } from './devices/conversation-computer'
+import { resolveWorkChat } from './work-chat'
 import { assertWorkTarget, audienceCanRead, reconcileWorkLink, workLinks } from './work-links'
 import type { AgentConversation } from './db/shared'
-import type { WorkLink } from './work-links'
-import { readState } from './work-read-state'
+import { workPage } from './work-feed-query'
 
-const pageSize = 20
+import type { CardLink } from './work-feed-query'
+
+import { readState } from './work-read-state'
 
 function linkScope(origin: AgentConversation, viewerId: string) {
   if (!origin.teamId || origin.archivedAt || origin.memberArchivedAt?.[viewerId]) return
@@ -19,30 +22,25 @@ export async function linkedWorkPage(origin: AgentConversation, viewerId: string
   const scope = linkScope(origin, viewerId)
 
   if (!scope) return { items: [] }
-  const cursor = before
-    ? await workLinks().findOne({ ...scope, _id: before }, { projection: { createdAt: 1 } })
-    : null
+  const { page, active, next } = await workPage(scope, before)
+  const items = await presentWork(origin, viewerId, scope.teamId, [...page, ...active])
+  const visible = items.filter(
+    (row) =>
+      page.some((link) => link._id === row.id) ||
+      [
+        'working',
+        'queued',
+        'needs_input',
+        'waiting',
+        'preparing',
+        'stopping',
+        'blocked',
+        'ready',
+      ].includes(row.status) ||
+      row.review?.state === 'blocked',
+  )
 
-  if (before && !cursor) return { items: [] }
-  const rows = await workLinks()
-    .find({
-      ...scope,
-      ...(cursor
-        ? {
-            $or: [
-              { createdAt: { $lt: cursor.createdAt } },
-              { createdAt: cursor.createdAt, _id: { $lt: cursor._id } },
-            ],
-          }
-        : {}),
-    })
-    .sort({ createdAt: -1, _id: -1 })
-    .limit(pageSize + 1)
-    .toArray()
-  const page = rows.slice(0, pageSize)
-  const items = await presentWork(origin, viewerId, scope.teamId, page)
-
-  return { items, ...(rows.length > pageSize ? { next: page.at(-1)!._id } : {}) }
+  return { items: visible, ...(next && { next }) }
 }
 
 // Answer against the exact dispatch, even when many other tasks have since
@@ -68,7 +66,7 @@ async function presentWork(
   origin: AgentConversation,
   viewerId: string,
   teamId: string,
-  links: WorkLink[],
+  links: CardLink[],
 ) {
   if (!links.length) return []
   const ids = [...new Set(links.flatMap((row) => [row.sourceId, row.targetId]))]
@@ -87,12 +85,24 @@ async function presentWork(
       if (
         !task ||
         !source ||
+        (task.delegation?.flow &&
+          (!source.avatar ||
+            task.parentSessionId !== link.sourceId ||
+            task.delegation.originId !== origin.sessionId ||
+            origin.external)) ||
         task.workspace?.workspaceId !== link.workspaceId ||
         task.workspace?.projectId !== link.projectId
       )
         return
       if (origin.kind === 'channel' && !audienceCanRead(origin, task)) return
       try {
+        if (task.delegation?.flow) {
+          const authorizedChat = origin.group
+            ? await resolveWorkChat(link)
+            : isPrivateDestination(origin, { ownerId: viewerId, teamId }, link.sourceId)
+
+          if (!authorizedChat) return
+        }
         const key = JSON.stringify([link.sourceId, link.targetId])
         const access =
           authorized.get(key) ??
@@ -108,12 +118,21 @@ async function presentWork(
         throw error
       }
       const accepted = await reconcileWorkLink(link)
+      // Keep the original handoff through revisions. Preparing a Task is not acceptance.
+      const handoffAt =
+        origin.kind === 'channel' &&
+        source.avatar &&
+        task.parentSessionId === source.sessionId &&
+        task.delegation?.originId === origin.sessionId &&
+        (task.delegation.dispatchAcceptedAt ??
+          (link.action === 'create' && accepted && (link.acceptedAt ?? link.createdAt)))
       const state = await readState(task, { ...link, status: accepted })
       const shared =
         origin.group ||
         generalAccessOf(origin) !== 'none' ||
         origin.participantIds?.some((id) => id !== viewerId)
 
+      const review = link.review ?? link.previousReview
       const canAnswer =
         !shared && state.questionIds.length > 0 && (await canReplyIn(task, viewerId))
 
@@ -122,22 +141,34 @@ async function presentWork(
         sourceId: link.sourceId,
         sessionId: task.sessionId,
         originMessageId: link.originMessageId,
+        ...(handoffAt && { handoff: { at: handoffAt, text: task.delegation?.acknowledgement } }),
         title: task.title,
         mode: task.workspace?.projectId ? 'code' : 'flow',
-        at: link.createdAt,
+        at: link.anchorAt ?? link.createdAt,
+        revisionPending: state.revisionPending,
+        ...(task.delegation?.flow && !shared
+          ? {
+              canReply: true,
+              streamId: state.streamId,
+              canStop: state.canStop,
+              queuedFollowUps: state.queuedFollowUps,
+              delivery: state.delivery,
+            }
+          : {}),
         status: state.status,
         revision: state.revision,
         runId: state.runId,
         ...(!shared
           ? {
-              summary: state.report?.slice(0, 420),
-              review: link.review
+              summary: task.delegation?.flow ? state.report : state.report?.slice(0, 420),
+              reviewId: link.reviewId,
+              review: review
                 ? {
-                    state: link.review.state,
-                    criteria: link.review.criteria,
-                    version: link.review.version,
-                    outcome: link.review.outcome,
-                    feedback: link.review.feedback,
+                    state: review.state,
+                    criteria: review.criteria,
+                    version: review.version,
+                    outcome: review.outcome,
+                    feedback: review.feedback,
                   }
                 : undefined,
               canAnswer,

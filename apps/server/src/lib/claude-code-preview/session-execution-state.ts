@@ -1,5 +1,6 @@
 import { liveAttachment } from '@/lib/agent/db/shared'
 import { sameRuntimeUrl } from '@/lib/agent/devices/local-runtime/address'
+import { controlRegistry } from './agent-chat-registry'
 import { resolveConversationChatRuntime } from './conversation-chat-route'
 import { abandonPendingPreviewWaits } from './decision-waiter'
 import { OpenAbAcpClient } from './openab-acp-client'
@@ -75,15 +76,31 @@ export async function probeExecutionState(
 
     if (!endpoint || (attachment && !sameRuntimeUrl(endpoint.url, attachment.runtimeUrl)))
       return { state: 'disconnected' }
-    client = await OpenAbAcpClient.connect({
-      ...endpoint,
-      connectTimeoutMs,
-      callTimeoutMs: 3_000,
-    })
-    await client.initialize()
+    // Admission can reuse an authenticated computer control socket. Always
+    // request a fresh snapshot. Short status probes never wait for a cold dial.
+    const shared =
+      attachment &&
+      endpoint.local &&
+      (connectTimeoutMs === undefined
+        ? controlRegistry.acquire(conversation.teamId, endpoint)
+        : controlRegistry.connected(conversation.teamId, endpoint))
+    let control: OpenAbAcpClient
+
+    if (shared) {
+      control = await shared
+    } else {
+      client = await OpenAbAcpClient.connect({
+        ...endpoint,
+        connectTimeoutMs,
+        callTimeoutMs: 3_000,
+      })
+      await client.initialize()
+      control = client
+    }
     const state = parseSessionExecutionState(
-      await client.getSessionExecutionState(
+      await control.getSessionExecutionState(
         attachment?.openabSessionId ?? 'sess_00000000-0000-0000-0000-000000000000',
+        3_000,
       ),
     )
 
@@ -147,7 +164,10 @@ export async function recoverSessionOutput(
 }
 
 /** Send control over a separate connection; never depend on a backend stream lease. */
-export async function cancelConversationRuntime(conversation: AgentConversation): Promise<void> {
+export async function cancelConversationRuntime(
+  conversation: AgentConversation,
+  stillCurrent?: () => Promise<boolean>,
+): Promise<void> {
   const attachment = liveAttachment(conversation)
 
   if (!attachment || !conversation.teamId) throw new Error('Conversation has no runtime session')
@@ -165,6 +185,7 @@ export async function cancelConversationRuntime(conversation: AgentConversation)
 
   try {
     await client.initialize()
+    if (stillCurrent && !(await stillCurrent())) return
     client.cancel(attachment.openabSessionId, true)
     // Round-trip after the notification confirms delivery, not completion.
     await client.getSessionExecutionState(attachment.openabSessionId)

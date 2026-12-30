@@ -1,3 +1,4 @@
+import { stopFromDetail } from './run-cancel'
 import {
   codeQueueBlocked,
   codeQueueHeld,
@@ -29,7 +30,6 @@ import { stopWebsiteAccess } from '@/lib/website-credentials/cancel'
 
 import { agent } from './router'
 import { takeOwnQueued } from './routes-conversation-queue'
-import { stopConversationTurn } from './run-cancel'
 import { resolveVerifiedTeamId, readTeamIdCandidate } from './team-scope'
 
 agent.post('/conversations/:sessionId/cancel-runtime', async (c) => {
@@ -44,7 +44,7 @@ agent.post('/conversations/:sessionId/cancel-runtime', async (c) => {
   const runId = conversation.claudeCodePreviewContext?.activeTurnStreamId
 
   const [status] = await Promise.all([
-    stopConversationTurn(conversation),
+    stopFromDetail(conversation, userId),
     runId && userId === conversation.userId
       ? stopWebsiteAccess({ userId, teamId, sessionId, runId })
       : undefined,
@@ -206,6 +206,20 @@ agent.post('/conversations/:sessionId/steer', async (c) => {
     sessionReleased(owner, sessionId)
   }
   const answers = claimed?.chat?.decisionReplyTo
+
+  if (!answers && active && conversation.delegation?.flow && owner === userId) {
+    // A rejected steer has already been requeued above. An accepted one must never be resent.
+    const { recordDirectWork } = await import('@/lib/agent/work-chat')
+    const { agentConversations } = await import('@/lib/agent/db/shared')
+    const id = await recordDirectWork(conversation, userId, messageId)
+
+    await agentConversations().updateOne(
+      { sessionId, userId, 'claudeCodePreviewContext.activeTurnStreamId': active.streamId },
+      id
+        ? { $set: { 'claudeCodePreviewContext.activeWorkPromptId': id } }
+        : { $unset: { 'claudeCodePreviewContext.activeWorkPromptId': '' } },
+    )
+  }
 
   // A waiting answer steered in has reached the agent: no turn of its own will resolve it.
   if (claimed && answers)

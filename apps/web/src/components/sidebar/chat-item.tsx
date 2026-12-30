@@ -7,6 +7,7 @@ import { sidebarTaskState } from '../../lib/sidebarTaskState'
 import { rowDot } from '../../lib/subAgentState'
 import { botOfChannel } from '../channels/botChannel'
 import { ChatIcon } from '../channels/channelParts'
+import { groupTitle } from '../channels/newGroup'
 
 import { chatPreview, chatTime } from './chat-preview'
 import { chatRowAccess } from './chat-row-access'
@@ -52,11 +53,12 @@ export function chatSidebarItem({
 
   return {
     key: `agent-session:${conversation.sessionId}`,
-    label:
-      conversation.title ||
-      conversation.firstMessage ||
-      // An unnamed chat is called by its other members; until anyone joins, this.
-      (conversation.kind === 'channel' ? t('New Group Chat') : t('Untitled task')),
+    label: conversation.group
+      ? groupTitle(conversation.title)
+      : conversation.title ||
+        conversation.firstMessage ||
+        // An unnamed chat is called by its other members; until anyone joins, this.
+        (conversation.kind === 'channel' ? t('New Group Chat') : t('Untitled task')),
     ...chatRowIcon(conversation),
     preview: chatPreview(conversation.lastMessage, conversation.faces),
     lastActiveAt: conversation.lastActiveAt,

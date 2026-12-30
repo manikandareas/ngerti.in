@@ -5,7 +5,7 @@ import { digest, mutate } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { requireBudget } from '@/lib/cloud-admin/budget'
 import { supportReference } from '@/lib/cloud-admin/incidents'
-import { allowance, enforce } from '@/lib/cloud-admin/policy'
+import { enforce, spendable } from '@/lib/cloud-admin/policy'
 import { authorize, currentMember, sameSeat, stale, unavailable } from '@/lib/entitlements/scope'
 import { AppError } from '@/lib/errors'
 import { managedCatalog } from '@/lib/managed-ai/catalog'
@@ -45,7 +45,7 @@ async function duration(tx: Transaction, period: Period) {
   if (!bucket) throw unavailable()
   const seconds = Math.min(
     3600,
-    allowance(bucket, limits),
+    spendable(bucket, limits),
     Math.floor((period.end.getTime() - tx.now.getTime()) / 1000),
   )
 

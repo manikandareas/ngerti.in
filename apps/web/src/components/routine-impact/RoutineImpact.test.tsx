@@ -9,6 +9,7 @@ import type { AgentTrigger } from '../../api/agent-trigger-types'
 
 const posted: Record<string, unknown>[] = []
 let available = 0
+let unlimited = false
 let periodEnd = new Date(Date.now() + 30 * 86_400_000).toISOString()
 let payer: string | null = null
 let cloudRuntimeId: string | undefined
@@ -22,7 +23,7 @@ mock.module('../../api/cloud', () => ({
       payer,
       period: { end: periodEnd },
       computer: { state: 'paused', ...(cloudRuntimeId ? { runtimeId: cloudRuntimeId } : {}) },
-      meters: [{ unit: 'computer_seconds', available }],
+      meters: [{ unit: 'computer_seconds', available, unlimited }],
       offer: null,
     },
   }),
@@ -121,6 +122,15 @@ test('a shortage offers an explicit paused save and never chooses it', async () 
   await render()
   assert.match(host.textContent, /Up to 2,8\d\d runs/)
   assert.match(host.textContent, /This may need more Computer time than you have/)
+  unlimited = true
+  await render()
+  assert.match(host.textContent, /Unlimited/)
+  assert.doesNotMatch(
+    host.textContent,
+    /This may need more Computer time than you have|Save paused/,
+  )
+  unlimited = false
+  await render()
   // Enter submits with the first submit button, which must stay the ordinary save.
   assert.equal(host.querySelector('[type=submit]')?.textContent, 'Create heartbeat')
   fill()

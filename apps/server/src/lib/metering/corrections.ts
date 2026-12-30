@@ -29,7 +29,13 @@ export function reverseDebit(change: Change, debitId: string, amount: number) {
     if (prior.reduce((total, item) => total + item.amount, amount) > debit.amount) throw stale()
     const id = randomUUID()
 
-    await post(tx, bucket, { operationId: id, kind: 'reverse', amount, sourceId: debitId })
+    await post(tx, bucket, {
+      operationId: id,
+      kind: 'reverse',
+      amount,
+      sourceId: debitId,
+      sponsored: debit.sponsored,
+    })
     await expire(tx, bucket)
     await emit(tx, bucket, 'usage', id)
 

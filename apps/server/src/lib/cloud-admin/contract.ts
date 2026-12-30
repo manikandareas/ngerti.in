@@ -23,6 +23,13 @@ const reason = z.enum([
 const team = { teamId: objectId }
 const machine = { ...team, allocationId: uuid, generation: revision.positive() }
 const confirmed = { reconciled: z.literal(true) }
+const allowance = {
+  ...team,
+  userId: objectId,
+  accountRevision: revision,
+  credits: revision,
+  seconds: revision,
+}
 
 export const command = z.discriminatedUnion('action', [
   z.object({ action: z.literal('activate_trial'), ...team, invitationId: uuid }).strict(),
@@ -53,13 +60,20 @@ export const command = z.discriminatedUnion('action', [
   z
     .object({
       action: z.literal('grant'),
-      ...team,
-      userId: objectId,
+      ...allowance,
       contactId: objectId,
-      accountRevision: revision,
-      credits: revision,
-      seconds: revision,
+      unlimitedAI: z.boolean().optional(),
+      unlimitedComputer: z.boolean().optional(),
       days: revision.min(1).max(31),
+    })
+    .strict(),
+  z
+    .object({
+      action: z.literal('adjust_allowance'),
+      ...allowance,
+      periodId: uuid,
+      unlimitedAI: z.boolean(),
+      unlimitedComputer: z.boolean(),
     })
     .strict(),
   z
@@ -72,6 +86,7 @@ export const command = z.discriminatedUnion('action', [
     })
     .strict(),
   z.object({ action: z.literal('limits'), ...team, credits: revision, seconds: revision }).strict(),
+  z.object({ action: z.literal('reset_limits'), ...team }).strict(),
   z.object({ action: z.literal('pause'), ...machine }).strict(),
   z.object({ action: z.literal('quarantine'), ...machine }).strict(),
   z.object({ action: z.literal('release'), ...machine, ...confirmed }).strict(),
@@ -101,13 +116,34 @@ export const command = z.discriminatedUnion('action', [
 export const actionInput = z
   .object({ command, revision, caseRef: reference, reason, code: otp.optional() })
   .strict()
+const page = z.number().int().min(1).max(1_000_000).optional()
+const order = z.enum(['newest', 'oldest']).optional()
+
 export const readInput = z
   .object({
     teamId: objectId.optional(),
     lookup: z.union([objectId, z.string().email().max(254), reference]).optional(),
     days: z.union([z.literal(7), z.literal(14), z.literal(30)]).default(14),
     caseState: z.enum(['active', 'resolved', 'all']).optional(),
-    waitlist: z.object({ after: address.optional() }).strict().optional(),
+    waitlist: z
+      .object({
+        after: address.optional(),
+        search: z.string().trim().min(1).max(254).toLowerCase().optional(),
+        stage: z.enum(['pending', 'invited', 'joined', 'closed']).optional(),
+        order,
+        page,
+      })
+      .strict()
+      .optional(),
+    directory: z
+      .object({
+        search: z.union([objectId, address]).optional(),
+        stage: z.enum(['funded', 'unfunded', 'no_team']).optional(),
+        order,
+        page,
+      })
+      .strict()
+      .optional(),
     beforeCase: z.object({ at: z.string().datetime(), ref: reference }).strict().optional(),
     auditAction: z
       .string()
@@ -117,7 +153,10 @@ export const readInput = z
     before: z.object({ at: z.string().datetime(), id: uuid }).strict().optional(),
   })
   .strict()
-  .refine((q) => !q.waitlist || (!q.teamId && !q.lookup))
+  .refine(
+    (q) =>
+      !(q.waitlist && q.directory) && (!(q.waitlist ?? q.directory) || (!q.teamId && !q.lookup)),
+  )
 export type Command = z.infer<typeof command>
 export type ActionInput = z.infer<typeof actionInput>
 export type Query = z.input<typeof readInput>

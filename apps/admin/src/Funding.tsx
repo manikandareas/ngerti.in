@@ -1,3 +1,4 @@
+import { Allowance } from './Allowance'
 import { useState } from 'react'
 import {
   Empty,
@@ -20,203 +21,8 @@ import {
 } from './ui'
 import type { Desk } from './ui'
 import type { Detail, Posting } from './api'
-import type { FormEvent } from 'react'
-
-function Allowance({ desk, d }: { desk: Desk; d: Detail }) {
-  const [mode, setMode] = useState<'grant' | 'limits'>()
-  const { caps, gates, global, budget } = desk.data
-  const maxDays =
-    budget.status === 'unconfigured'
-      ? 31
-      : Math.min(31, Math.floor((Date.parse(budget.end) - Date.now()) / 86400_000))
-  const p = d.periods.find((f) => Date.parse(f.start) <= Date.now() && active(f.end))
-  const balance = d.balances.filter((b) => b.periodId === p?.periodId)
-  const limit = d.controls.limits
-  const contact = d.contactId ?? d.members.find((m) => m.verified && m.role === 'ADMINISTRATOR')?.id
-  const members = d.members.filter((m) => m.verified && (!d.seat || m.id === d.seat))
-  const restriction = d.own
-    ? 'Changes to your own allowance need independent review.'
-    : d.legacy
-      ? 'Check legacy billing ownership before making changes.'
-      : undefined
-  const grantBlock =
-    ['stopped', 'outside_window'].includes(budget.status) || maxDays < 1
-      ? 'The pilot budget blocks new grants.'
-      : !desk.data.gates.enrollment ||
-          !gates.all ||
-          global.stops.enrollment ||
-          global.stops.all ||
-          d.controls.stops.all
-        ? 'Enrollment is stopped.'
-        : d.suspended || active(d.controls.until)
-          ? 'This team is suspended.'
-          : !contact || !members.length
-            ? 'A verified billing administrator and member are required.'
-            : undefined
-  const capsLabel = (ai: number, seconds: number) => ai + ' credits · ' + duration(seconds)
-  function preview(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const f = new FormData(e.currentTarget)
-    const credits = Number(f.get('credits'))
-    const seconds = Number(f.get('seconds'))
-    const userId = String(f.get('userId'))
-    const days = Number(f.get('days'))
-    const teamId = d.team.id
-    const target = d.team.label
-    if (mode === 'grant' && contact) {
-      desk.review({
-        title: 'Issue Personal grant',
-        target: target + ' · Member ' + suffix(userId) + ' · Contact ' + suffix(contact),
-        before: 'No current allowance',
-        after: capsLabel(credits, seconds) + ' for ' + days + ' days',
-        impact:
-          'Start one manual period now. No cash is collected. This does not start a Computer.',
-        command: {
-          action: 'grant',
-          userId,
-          teamId,
-          contactId: contact,
-          accountRevision: d.accountRevision,
-          credits,
-          seconds,
-          days,
-        },
-      })
-    } else if (mode === 'limits') {
-      desk.review({
-        title: 'Change usage limits',
-        target,
-        before: capsLabel(limit.credits, limit.seconds),
-        after: capsLabel(credits, seconds),
-        impact:
-          limit.credits > credits || limit.seconds > seconds
-            ? 'Reducing a limit requests a stop for active work. Existing holds can settle.'
-            : 'The funded balance still caps available use. This adds no credits.',
-        command: { action: 'limits', teamId, credits, seconds },
-      })
-    }
-  }
-  return (
-    <Panel
-      title="Personal allowance"
-      aside={<span className="subtle">{p ? 'Expires ' + date(p.end) : 'No active period'}</span>}
-    >
-      {balance.length ? (
-        <Table labels={['Meter', 'Included', 'Used', 'Held', 'Available', 'Limit']}>
-          {balance.map((b) => (
-            <tr key={b.id}>
-              <td>{b.unit === 'ai_nano_usd' ? 'Managed AI' : 'Computer'}</td>
-              {[b.included, b.used, b.held].map((v, i) => (
-                <td key={i}>{amount(v, b.unit)}</td>
-              ))}
-              <td>
-                <strong>{amount(b.available, b.unit)}</strong>
-              </td>
-              <td>{b.unit === 'ai_nano_usd' ? limit.credits + ' cr' : duration(limit.seconds)}</td>
-            </tr>
-          ))}
-        </Table>
-      ) : (
-        <Empty>No current grant. A manual grant can fund one member.</Empty>
-      )}
-      {restriction ? (
-        <p className="padded">{restriction}</p>
-      ) : (
-        <>
-          <div className="action-bar">
-            <span>
-              {!p && grantBlock
-                ? grantBlock
-                : 'Per period · Up to ' + capsLabel(caps.credits, caps.seconds)}
-            </span>
-            <div className="flex flex-wrap gap-2">
-              {d.accountRevision > 0 && (
-                <button onClick={() => setMode(mode === 'limits' ? undefined : 'limits')}>
-                  Edit limits
-                </button>
-              )}
-              {!p && (
-                <button
-                  disabled={!!grantBlock}
-                  onClick={() => setMode(mode === 'grant' ? undefined : 'grant')}
-                >
-                  Issue grant
-                </button>
-              )}
-            </div>
-          </div>
-          {mode && (mode !== 'grant' || !grantBlock) && (
-            <form key={mode} className="inline-form" onSubmit={preview}>
-              {mode === 'grant' && (
-                <div className="form-pair">
-                  <label>
-                    Member
-                    <select
-                      name="userId"
-                      required
-                      defaultValue={members.length === 1 ? members[0]?.id : ''}
-                    >
-                      <option value="" disabled>
-                        Select member
-                      </option>
-                      {members.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.email} · {suffix(m.id)}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Days
-                    <input
-                      name="days"
-                      type="number"
-                      required
-                      min={1}
-                      max={maxDays}
-                      defaultValue={Math.min(30, maxDays)}
-                    />
-                  </label>
-                </div>
-              )}
-              <div className="form-pair">
-                <label>
-                  AI credits
-                  <input
-                    type="number"
-                    required
-                    min={0}
-                    max={caps.credits}
-                    name="credits"
-                    defaultValue={mode === 'limits' ? limit.credits : 10}
-                  />
-                </label>
-                <label>
-                  Computer seconds
-                  <input
-                    type="number"
-                    required
-                    min={0}
-                    max={caps.seconds}
-                    name="seconds"
-                    defaultValue={mode === 'limits' ? limit.seconds : 3600}
-                  />
-                </label>
-              </div>
-              <footer>
-                <button type="button" onClick={() => setMode(undefined)}>
-                  Cancel
-                </button>
-                <button className="primary">Review {mode}</button>
-              </footer>
-            </form>
-          )}
-        </>
-      )}
-    </Panel>
-  )
-}
 function Correction({ row, desk, d }: { row: Posting; desk: Desk; d: Detail }) {
+  if (row.sponsored && row.kind !== 'debit') return <Pill value="unlimited" />
   if (row.kind !== 'debit') return row.source ? 'Linked to ' + suffix(row.source) : '—'
   const bucket = d.balances.find((b) => b.id === row.bucketId)
   if (row.corrected) return <Pill value="corrected" />
@@ -230,8 +36,10 @@ function Correction({ row, desk, d }: { row: Posting; desk: Desk; d: Detail }) {
         desk.review({
           title: 'Reverse linked debit',
           target: d.team.label + ' · Debit ' + suffix(row.id) + ' · Member ' + suffix(row.userId),
-          before: quantity + ' charged',
-          after: 'Return ' + quantity + ' to this period',
+          before: quantity + (row.sponsored ? ' recorded under Unlimited' : ' charged'),
+          after: row.sponsored
+            ? 'Correct recorded usage. The saved balance stays the same.'
+            : 'Return ' + quantity + ' to this period',
           impact:
             'A single linked correction will be recorded. Supplier costs and cash remain unchanged.',
           command: {
@@ -357,6 +165,7 @@ export function Credits({ desk }: { desk: Desk }) {
     !d?.controls.stops.all
   return (
     <>
+      {d ? <Allowance desk={desk} d={d} /> : <NeedTeam desk={desk} />}
       <Panel
         title="Managed AI"
         aside={<Link onClick={() => navigate('Settings')}>Service controls</Link>}
@@ -414,14 +223,7 @@ export function Credits({ desk }: { desk: Desk }) {
           </div>
         </div>
       </Panel>
-      {d ? (
-        <>
-          <Allowance desk={desk} d={d} />
-          <Journal desk={desk} d={d} />
-        </>
-      ) : (
-        <NeedTeam desk={desk} />
-      )}
+      {d && <Journal desk={desk} d={d} />}
     </>
   )
 }
@@ -480,7 +282,9 @@ export function Billing({ desk }: { desk: Desk }) {
             [
               ['Managed AI', budget.ai],
               ['Computer · Pro', budget.computer],
-              ...(budget.computerUsage ? [['Included usage limit', budget.computerUsage] as const] : []),
+              ...(budget.computerUsage
+                ? [['Included usage limit', budget.computerUsage] as const]
+                : []),
             ] as const
           ).map(([label, b]) => (
             <tr key={label}>

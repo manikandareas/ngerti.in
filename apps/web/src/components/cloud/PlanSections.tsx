@@ -6,17 +6,26 @@ import { t } from '../../i18n'
 import { Button } from '../ui/button'
 
 import { SupportCode } from './CloudHistory'
-import { creditAmount, credits, dateTime, duration, sourceName, units } from './format'
+import {
+  creditAmount,
+  credits,
+  dateTime,
+  duration,
+  finiteUsage,
+  remaining,
+  sourceName,
+  units,
+} from './format'
 
 import type { CloudMeter, CloudSummary } from '../../api/cloud'
 
 export function Balance({ value }: { value: CloudMeter }) {
   const ai = value.unit === 'ai_nano_usd'
-  const fraction = value.included ? Math.min(1, value.available / value.included) : 0
+  const { included, percent: used } = finiteUsage(value)
+  const fraction = included ? Math.min(1, value.available / included) : 0
   const timeLabel = value.held ? t('Unreserved Computer time') : t('Computer time left')
   const label = ai ? t('AI credits left') : timeLabel
   const format = (n: number) => (ai ? credits(n) : duration(n))
-  const used = value.included ? Math.floor((100 * value.spent) / value.included) : 0
 
   return (
     <section className="min-w-0 space-y-3 rounded-xl border border-line-control bg-surface-raised p-4">
@@ -25,36 +34,45 @@ export function Balance({ value }: { value: CloudMeter }) {
         {label}
       </h2>
       <p className="text-[25px] font-semibold leading-8 tracking-tight tabular-nums">
-        {format(value.available)}{' '}
-        <span className="text-[13px] font-normal tracking-normal text-secondary">
-          / {format(value.included)}
-        </span>
+        {remaining(value)}{' '}
+        {!value.unlimited && (
+          <span className="text-[13px] font-normal tracking-normal text-secondary">
+            / {format(included)}
+          </span>
+        )}
       </p>
-      <div
-        className="h-1.5 overflow-hidden rounded-full bg-surface-sunken"
-        role="meter"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={ai ? creditAmount(value.included) : value.included}
-        aria-valuenow={ai ? creditAmount(value.available) : value.available}
-        aria-valuetext={units(value.unit, value.available)}
-      >
+      {!value.unlimited && included > 0 && (
         <div
-          className={
-            ai ? 'h-full rounded-full bg-accent-primary' : 'h-full rounded-full bg-action-primary'
-          }
-          style={{ width: `${String(fraction * 100)}%` }}
-        />
-      </div>
+          className="h-1.5 overflow-hidden rounded-full bg-surface-sunken"
+          role="meter"
+          aria-label={label}
+          aria-valuemin={0}
+          aria-valuemax={ai ? creditAmount(included) : included}
+          aria-valuenow={ai ? creditAmount(value.available) : value.available}
+          aria-valuetext={units(value.unit, value.available)}
+        >
+          <div
+            className={
+              ai ? 'h-full rounded-full bg-accent-primary' : 'h-full rounded-full bg-action-primary'
+            }
+            style={{ width: `${String(fraction * 100)}%` }}
+          />
+        </div>
+      )}
       <p className="text-xs leading-5 text-secondary">
         {t('{used} used · {held} on hold', { used: format(value.spent), held: format(value.held) })}
+        {!value.unlimited && (value.unlimitedSpent ?? 0) > 0 && (
+          <span className="block">
+            {t('Unlimited')} · {format(value.unlimitedSpent ?? 0)}
+          </span>
+        )}
       </p>
-      {value.held > 0 && (
+      {!value.unlimited && value.held > 0 && (
         <p className="text-xs leading-5 text-secondary">
           {t('Balance before holds · {amount}', { amount: units(value.unit, value.posted, true) })}
         </p>
       )}
-      {used >= 80 && (
+      {!value.unlimited && used >= 80 && (
         <p className="text-xs font-medium" role="status" key={value.threshold}>
           {used >= 100
             ? t('Allowance used up')

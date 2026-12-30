@@ -14,9 +14,9 @@ import type { Command, Dashboard, Query, Unit } from './api'
 
 export const pages = [
   'Overview',
-  'Customers',
+  'Users',
   'Waitlist',
-  'AI & Credits',
+  'Usage & credits',
   'Cloud Computers',
   'Billing',
   'Incidents',
@@ -42,6 +42,10 @@ export type Desk = {
   filter: (query: Query) => void
   review: (change: Change) => void
   search: () => void
+  person: (userId: string, teamId?: string, edit?: boolean) => void
+  edit?: boolean
+  back?: { label: string; open: () => void }
+  loading: boolean
 }
 const formatter = new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 })
 export const count = (n: number) => formatter.format(n)
@@ -69,16 +73,15 @@ export const stamp = (s?: string) =>
 export const time = (s: string) => new Date(s).toLocaleTimeString('en-GB')
 export const credits = (n: number) =>
   (n / 1e7).toLocaleString('en-US', { maximumFractionDigits: 7 })
-export const duration = (s: number) =>
-  s >= 3600
-    ? Math.floor(s / 3600) +
-      'h ' +
-      Math.floor((s % 3600) / 60) +
-      'm' +
-      (s % 60 ? ' ' + (s % 60) + 's' : '')
-    : s >= 60
-      ? Math.floor(s / 60) + 'm ' + (s % 60) + 's'
-      : s + 's'
+export const duration = (s: number) => {
+  const hours = Math.floor(s / 3600)
+  const minutes = Math.floor((s % 3600) / 60)
+  return (
+    [hours && hours + 'h', minutes && minutes + 'm', s % 60 && (s % 60) + 's']
+      .filter(Boolean)
+      .join(' ') || '0s'
+  )
+}
 export const amount = (v: number, u: Unit) =>
   u === 'ai_nano_usd' ? credits(v) + ' cr' : duration(v)
 export const money = (v: number | null | undefined) =>
@@ -241,10 +244,13 @@ export function NeedTeam({ desk }: { desk: Desk }) {
   return (
     <Panel title="Select a team">
       <div className="padded space-y-4">
-        <p>Find the customer by email, account ID or support reference to review their records.</p>
-        <button className="primary" onClick={desk.search}>
-          Find customer
-        </button>
+        <p>Find the user by email, account ID or support reference to review their records.</p>
+        <div className="flex flex-wrap gap-2">
+          <button className="primary" onClick={() => desk.navigate('Users')}>
+            Browse users
+          </button>
+          <button onClick={desk.search}>Find a user or case</button>
+        </div>
       </div>
     </Panel>
   )
@@ -254,11 +260,13 @@ export function Modal({
   children,
   close,
   locked = false,
+  className,
 }: {
   title: string
   children: ReactNode
   close: () => void
   locked?: boolean
+  className?: string
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
@@ -271,6 +279,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      className={className}
       aria-label={title}
       onCancel={(e) => {
         e.preventDefault()

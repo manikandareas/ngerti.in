@@ -39,19 +39,46 @@ export function posted(b: Balance) {
 
 export const available = (b: Balance) => posted(b) - b.held
 
-export function accumulate(b: Balance, { kind, amount }: Pick<Entry, 'kind' | 'amount'>) {
+// Unlimited charges stay in the journal and supplier budget. They do not
+// consume a later finite allowance or trigger its low-balance warnings.
+export const finiteIncluded = (b: Balance) => b.included - (b.unlimitedSpent ?? 0)
+export const finiteSpent = (b: Balance) => b.debited - b.reversed - (b.unlimitedSpent ?? 0)
+
+export function usagePercent(b: Balance) {
+  const included = finiteIncluded(b)
+
+  return included ? Math.floor((100 * finiteSpent(b)) / included) : 0
+}
+
+const thresholds = [80, 95, 100]
+
+export function currentThreshold(b: Bucket) {
+  if (b.unlimited) return null
+  const used = usagePercent(b)
+
+  return thresholds.findLast((percent) => used >= percent) ?? null
+}
+
+type Posting = Pick<Entry, 'kind' | 'amount' | 'sponsored'>
+
+export function accumulate(b: Balance, { kind, amount, sponsored }: Posting) {
   quantity(amount)
   switch (kind) {
     case 'grant':
       b.included += amount
       break
     case 'hold':
+      // Unlimited use is funded per reservation. Only confirmed usage stays
+      // committed, even if the owner switches back to a finite allowance.
+      if (sponsored) b.included += amount
       b.held += amount
       break
     case 'release':
+      if (sponsored) b.included -= amount
       b.held -= amount
       break
     case 'debit':
+      if (sponsored) b.unlimitedSpent = (b.unlimitedSpent ?? 0) + amount
       b.held -= amount
       b.debited += amount
       break
@@ -59,6 +86,10 @@ export function accumulate(b: Balance, { kind, amount }: Pick<Entry, 'kind' | 'a
       b.expired += amount
       break
     case 'reverse':
+      if (sponsored) {
+        b.included -= amount
+        b.unlimitedSpent = (b.unlimitedSpent ?? 0) - amount
+      }
       b.reversed += amount
       break
     case 'refund':
@@ -66,6 +97,20 @@ export function accumulate(b: Balance, { kind, amount }: Pick<Entry, 'kind' | 'a
       break
     case 'loss':
       break
+  }
+}
+
+// Only confirmed debits count. Reversals and later re-crossings do not
+// issue the same period notification a second time.
+function recordThresholds(bucket: Bucket, at: Date) {
+  const used = usagePercent(bucket)
+
+  for (const percent of thresholds) {
+    if (used < percent) break
+    bucket.thresholds ??= []
+    const recorded = bucket.thresholds
+
+    if (!recorded.some((item) => item.percent === percent)) recorded.push({ percent, at })
   }
 }
 
@@ -77,26 +122,18 @@ export async function post(
     kind,
     amount,
     sourceId,
-  }: Pick<Entry, 'operationId' | 'kind' | 'amount' | 'sourceId'>,
+    sponsored,
+  }: Posting & Pick<Entry, 'operationId' | 'sourceId'>,
 ) {
   const { journal, buckets } = cloudStore()
   const { teamId, userId, periodId, unit, revision } = bucket
 
-  accumulate(bucket, { kind, amount })
+  accumulate(bucket, { kind, amount, sponsored })
+  quantity(bucket.included)
+  quantity(bucket.unlimitedSpent ?? 0, bucket.debited - bucket.reversed)
   if (available(bucket) < 0 || bucket.held < 0 || bucket.reversed > bucket.debited)
     throw new AppError(409, 'invalid_balance', 'Posting exceeds the balance')
-  // Only confirmed debits count. Reversals and later re-crossings do not
-  // issue the same period notification a second time.
-  if (kind === 'debit' && bucket.included) {
-    for (const percent of [80, 95, 100]) {
-      if ((bucket.debited - bucket.reversed) * 100 < percent * bucket.included) break
-      bucket.thresholds ??= []
-      const thresholds = bucket.thresholds
-
-      if (!thresholds.some((item) => item.percent === percent))
-        thresholds.push({ percent, at: tx.now })
-    }
-  }
+  if (kind === 'debit' && !bucket.unlimited && !sponsored) recordThresholds(bucket, tx.now)
   bucket.revision++
   const saved = await buckets.replaceOne({ _id: bucket._id, revision }, bucket, {
     session: tx.session,
@@ -115,13 +152,20 @@ export async function post(
       operationId,
       kind,
       amount,
+      ...(sponsored && { sponsored }),
       ...(sourceId ? { sourceId } : {}),
     },
     { session: tx.session },
   )
 }
 
-export async function grantBucket(tx: Transaction, period: Period, unit: Unit, amount: number) {
+export async function grantBucket(
+  tx: Transaction,
+  period: Period,
+  unit: Unit,
+  amount: number,
+  unlimited = false,
+) {
   const bucket: Bucket = {
     ...emptyBalance(),
     _id: randomUUID(),
@@ -129,6 +173,7 @@ export async function grantBucket(tx: Transaction, period: Period, unit: Unit, a
     userId: period.userId,
     periodId: period._id,
     unit,
+    ...(unlimited && { unlimited: true }),
     end: period.end,
     revision: 0,
   }

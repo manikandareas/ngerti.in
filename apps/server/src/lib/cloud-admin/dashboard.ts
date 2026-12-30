@@ -4,10 +4,12 @@ import { access } from './access'
 import { audit } from './audit'
 import { projectBudget } from './budget'
 import { customer, opRef, select } from './customers'
+import { directory } from './directory'
 import { fleet } from './fleet'
 import { projectUsage } from './fleet-project'
 import { caps } from './funding'
 import { readWaitlist } from './invitations'
+import { pendingApplications } from './lists'
 import { overview } from './overview'
 import { GLOBAL, policy } from './policy'
 import { credential } from './rotation'
@@ -150,6 +152,7 @@ async function history(tx: Transaction, q: Query) {
 
 export function readAction(q: Query) {
   if (q.waitlist) return 'waitlist'
+  if (q.directory) return 'directory'
 
   return q.lookup ? 'lookup' : 'dashboard'
 }
@@ -175,11 +178,17 @@ export async function dashboard(tx: Transaction, who: Principal, q: Query): Prom
     .sort({ issued: -1 })
     .limit(50)
     .toArray()
+  const waitlist = q.waitlist
+    ? await readWaitlist(tx, await policy(tx, GLOBAL), q.days ?? 14, q.waitlist)
+    : undefined
   const result: Dashboard = {
     ...(await access(tx, who)),
-    ...(q.waitlist && {
-      waitlist: await readWaitlist(tx, await policy(tx, GLOBAL), q.days ?? 14, q.waitlist.after),
-    }),
+    waitlist,
+    pendingApplications:
+      waitlist && !q.waitlist?.search && !q.waitlist?.after
+        ? waitlist.counts.pending
+        : await pendingApplications(tx),
+    directory: q.directory ? await directory(tx, q.directory, who.owner.userId) : undefined,
     budget: await projectBudget(tx),
     credential: await credential(tx),
     at: tx.now.toISOString(),

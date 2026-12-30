@@ -122,7 +122,9 @@ async function apply(
       return machineAction(tx, c)
     case 'activate_trial':
     case 'grant':
+    case 'adjust_allowance':
     case 'limits':
+    case 'reset_limits':
     case 'reverse':
       return funding(tx, who.owner.userId, controls, c, {
         teamId,

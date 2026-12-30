@@ -8,9 +8,10 @@ import { founderTrial, openInvitation, waitlist } from '@/lib/waitlist-store'
 
 import { invitationDeadline, requireTrialBudget, trialRows } from './founder-trial'
 import { waitlistFunnel } from './funnel'
+import { applications } from './lists'
 import { disabled } from './policy'
 
-import type { Command, WaitlistRow } from './contract'
+import type { Command, Query, WaitlistRow } from './contract'
 import type { Policy } from './store'
 import type { Transaction } from '@/lib/billing/storage'
 import type { WaitlistEntry } from '@/lib/waitlist-store'
@@ -18,7 +19,12 @@ import type { WaitlistEntry } from '@/lib/waitlist-store'
 type Decision = Extract<Command, { email: string }>
 
 function reserved(invite: WaitlistEntry['invitation'], now: Date) {
-  return !!invite?.trialApproval && !invite.revokedAt && !invite.teamId && invite.expiresAt > now
+  return (
+    invite?.trialApproval !== undefined &&
+    !invite.revokedAt &&
+    !invite.teamId &&
+    invite.expiresAt > now
+  )
 }
 
 function canInvite(global: Policy, now: Date) {
@@ -33,26 +39,20 @@ function canInvite(global: Policy, now: Date) {
     !disabled(global, 'provisioning', now) &&
     (fixtures ||
       (config.cloud.managedAI &&
-        !!config.cloud.aiProvider?.location &&
+        Boolean(config.cloud.aiProvider?.location) &&
         config.cloud.provisioning &&
         isEmailConfigured()))
   )
 }
 
-export async function readWaitlist(tx: Transaction, global: Policy, days: number, after?: string) {
-  const { session, now } = tx
-  const entries = await waitlist()
-    .find(after ? { _id: { $gt: after } } : {}, { session })
-    .sort({ _id: 1 })
-    .limit(51)
-    .toArray()
-  const page = entries.slice(0, 50)
-  const accounts = await users()
-    .find(
-      { email: { $in: page.map((row) => row._id) } },
-      { session, projection: { email: 1, deletedAt: 1 } },
-    )
-    .toArray()
+export async function readWaitlist(
+  tx: Transaction,
+  global: Policy,
+  days: number,
+  query: NonNullable<Query['waitlist']>,
+) {
+  const { now } = tx
+  const { rows: page, ...pagination } = await applications(tx, query)
   const access = await trialRows(tx, global, page)
   const deadline = await invitationDeadline(tx)
   const resendUntil =
@@ -61,42 +61,64 @@ export async function readWaitlist(tx: Transaction, global: Policy, days: number
     page.some(({ invitation }) => reserved(invitation, now) && !invitation?.activatedAt)
       ? (await invitationDeadline(tx, true))?.toISOString()
       : undefined
-  const rows = page.map(({ _id: email, createdAt, useCase, invitation: invite }): WaitlistRow => {
-    const common = { email, joined: createdAt.toISOString(), useCase }
-    const user = accounts.find((u) => u.email === email)
-
-    if (invite?.activatedAt) {
-      const verified = {
-        ...common,
-        verified: invite.activatedAt.toISOString(),
-        invitationId: invite.id,
+  const rows = page.map(
+    ({
+      _id: email,
+      createdAt,
+      useCase,
+      invitation: invite,
+      accounts,
+      firstInviteSentAt,
+    }): WaitlistRow => {
+      const common = {
+        email,
+        joined: createdAt.toISOString(),
+        useCase,
+        invited: (invite?.approvedAt ?? firstInviteSentAt)?.toISOString(),
+        revoked: invite?.revokedAt?.toISOString(),
       }
+      const user = accounts[0]
 
-      if (!user || user.deletedAt || !user._id.equals(invite.userId))
-        return { ...verified, status: 'review' }
-      if (!invite.teamId) return { ...verified, status: 'verified' }
+      if (invite?.activatedAt) {
+        const verified = {
+          ...common,
+          verified: invite.activatedAt.toISOString(),
+          invitationId: invite.id,
+        }
 
-      return { ...verified, ...access(invite) }
-    }
-    if (user) return { ...common, status: 'existing_account' }
-    if (!invite) return { ...common, status: 'waiting' }
+        if (!user || user.deletedAt || !user._id.equals(invite.userId))
+          return { ...verified, status: 'review' }
+        if (!invite.teamId) return { ...verified, userId: invite.userId, status: 'verified' }
 
-    if (invite.revokedAt) return { ...common, status: 'revoked' }
+        return { ...verified, userId: invite.userId, ...access(invite) }
+      }
+      if (user)
+        return {
+          ...common,
+          status: 'existing_account',
+          userId: user.deletedAt ? undefined : user._id.toHexString(),
+        }
+      if (!invite) return { ...common, status: 'waiting' }
 
-    return {
-      ...common,
-      status: invite.expiresAt <= now ? 'expired' : 'invited',
-      expires: invite.expiresAt.toISOString(),
-      invitationId: invite.id,
-      delivery: invite.delivery,
-      resendUntil: reserved(invite, now) ? resendUntil : undefined,
-    }
-  })
+      if (invite.revokedAt) return { ...common, status: 'revoked' }
+
+      return {
+        ...common,
+        status: invite.expiresAt <= now ? 'expired' : 'invited',
+        expires: invite.expiresAt.toISOString(),
+        invitationId: invite.id,
+        delivery: invite.delivery,
+        resendUntil: reserved(invite, now) ? resendUntil : undefined,
+      }
+    },
+  )
 
   return {
     rows,
+    ...pagination,
     funnel: await waitlistFunnel(tx, days),
-    next: entries.length > 50 ? rows.at(-1)?.email : undefined,
+    next:
+      !query.order && pagination.counts.all > pagination.pageSize ? rows.at(-1)?.email : undefined,
     canInvite: Boolean(deadline) && canInvite(global, now),
     inviteUntil: deadline?.toISOString(),
     trial: founderTrial,
@@ -142,7 +164,7 @@ export async function decideInvitation(
 
   await waitlist().updateOne(
     { _id: c.email },
-    { $set: { invitation: { id, expiresAt, delivery: 'queued', trialApproval } } },
+    { $set: { invitation: { id, approvedAt: now, expiresAt, delivery: 'queued', trialApproval } } },
     { session },
   )
 

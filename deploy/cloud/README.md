@@ -19,7 +19,11 @@ Use a private copy of the [supplier qualification worksheet](supplier-qualificat
 
 From the repository root, with the same prerequisites, run `./deploy/cloud/admin-local.sh`. Pass a free loopback port as the first argument to override 3010. This builds `apps/admin`, starts a disposable MongoDB replica set, seeds a private run and a blocked Routine, and serves the dashboard at `http://127.0.0.1:3010`. It ignores the developer environment and uses simulated suppliers.
 
-The terminal prints two private file paths. Use the password and enroll the Base32 `secret` in an authenticator (TOTP, SHA-1, six digits, 30 seconds). Keep the single-use `codes` offline. Each successful verification consumes a time step. Use a fresh code for the next sensitive change. Open Incidents, select the Routine reference and follow it to Customers, AI & Credits and Cloud Computers. Press Ctrl-C in the terminal to delete the disposable database and credentials.
+The terminal prints two private file paths. Use the password and enroll the Base32 `secret` in an authenticator (TOTP, SHA-1, six digits, 30 seconds). Keep the single-use `codes` offline. Each successful verification consumes a time step. Use a fresh code for the next sensitive change. Open Incidents, select the Routine reference and follow it to Users, Usage & credits and Cloud Computers. Press Ctrl-C in the terminal to delete the disposable database and credentials.
+
+Waitlist opens first. Approve an application to reserve its trial, then follow delivery, account verification and workspace activation. In Users, select the current workspace membership. **Add usage** adds to the active period without changing its end date. Token amounts convert to whole AI credits at the displayed rate, rounded up. Computer time is metered in seconds.
+
+**Unlimited** applies separately to AI and Computer time for the current period. It preserves the remaining finite balance. Reservations still require platform budget, and normal service stops, capacity and run limits apply. Switching back restores the saved balance. The Cloud summary marks an available unlimited meter with `unlimited: true`. Its numeric `available` is the saved balance. When present, `unlimitedSpent` is already included in both `included` and `spent`. Subtract it from each to calculate finite usage percentages.
 
 ## Private Cloud Owner process
 

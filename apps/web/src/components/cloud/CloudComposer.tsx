@@ -11,7 +11,7 @@ import {
 } from '../ui/popover'
 
 import { CloudNotice } from './CloudNotice'
-import { credits, duration, meter, sendStartsComputer } from './format'
+import { duration, finiteUsage, meter, remaining, sendStartsComputer } from './format'
 
 import type { CloudMeter, CloudSummary } from '../../api/cloud'
 
@@ -59,15 +59,13 @@ function UsageBalances({ ai, time }: { ai?: CloudMeter; time?: CloudMeter }) {
         {ai && (
           <div className="flex justify-between gap-2">
             <dt>{t('AI credits left')}</dt>
-            <dd className="font-medium text-main tabular-nums">{credits(ai.available)}</dd>
+            <dd className="font-medium text-main tabular-nums">{remaining(ai)}</dd>
           </div>
         )}
         {time && (
           <div className="flex justify-between gap-2">
             <dt>{time.held ? t('Unreserved Computer time') : t('Computer time left')}</dt>
-            <dd className="shrink-0 font-medium text-main tabular-nums">
-              {duration(time.available)}
-            </dd>
+            <dd className="shrink-0 font-medium text-main tabular-nums">{remaining(time)}</dd>
           </div>
         )}
       </dl>
@@ -184,11 +182,11 @@ function startsComputer(summary?: CloudSummary) {
 function LowCredits({ summary }: { summary: CloudSummary }) {
   const ai = meter(summary, 'ai_nano_usd')
 
-  if (!ai?.included || ai.spent < ai.included * 0.8) return null
+  if (!ai || ai.unlimited || finiteUsage(ai).percent < 80) return null
 
   return (
     <p role="status">
-      {t('AI credits left')} · {credits(ai.available)}
+      {t('AI credits left')} · {remaining(ai)}
     </p>
   )
 }

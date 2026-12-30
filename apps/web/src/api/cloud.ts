@@ -20,6 +20,8 @@ export type CloudSelection = { connectionId: string; revision: number; version: 
 export type CloudMeter = {
   unit: CloudUnit
   included: number
+  unlimitedSpent?: number
+  unlimited?: boolean
   posted: number
   spent: number
   held: number

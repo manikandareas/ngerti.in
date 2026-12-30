@@ -13,6 +13,7 @@ export type WaitlistEntry = {
   firstInviteSentAt?: Date
   invitation?: {
     id: string
+    approvedAt?: Date
     trialApproval?: { ownerId: string; caseRef: string }
     expiresAt: Date
     delivery:

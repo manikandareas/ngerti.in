@@ -167,7 +167,7 @@ export function ComputerCard({ m, desk }: { m: Computer; desk: Desk }) {
       <SupplierReport usage={m.supplierUsage} />
       <div className="action-bar">
         <div className="flex flex-wrap gap-x-4 gap-y-2">
-          <Link onClick={() => navigate('Customers', teamId)}>View customer</Link>
+          <Link onClick={() => navigate('Users', teamId)}>View user</Link>
           <Link onClick={() => navigate('Billing', teamId)}>Billing</Link>
           <Link onClick={() => navigate('Settings', teamId)}>Contain</Link>
         </div>

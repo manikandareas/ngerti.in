@@ -40,13 +40,17 @@ function project(
   const parsedEnd = summary?.period ? Date.parse(summary.period.end) : NaN
   const end = Number.isFinite(parsedEnd) ? parsedEnd : 0
   const plan = timing(schedule, now, end, runMs)
-  const available = summary && (meter(summary, 'computer_seconds')?.available ?? 0)
-  const short = plan && available !== undefined && (end <= now || plan.seconds > available)
+  const computer = summary && meter(summary, 'computer_seconds')
+  const available = summary && (computer?.available ?? 0)
+  const unlimited = Boolean(computer?.unlimited)
+  const short =
+    plan && available !== undefined && (end <= now || (!unlimited && plan.seconds > available))
 
   return {
     schedule,
     plan,
     available,
+    unlimited,
     short,
     payer: summary?.payer ? summary.teamName : undefined,
     end: end > now ? end : undefined,

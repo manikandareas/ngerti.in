@@ -1,9 +1,11 @@
 import { useState } from 'react'
 import {
   Activity01Icon,
-  AiBrain03Icon,
   AlertCircleIcon,
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
   Cancel01Icon,
+  Coins01Icon,
   ComputerIcon,
   DashboardSquare01Icon,
   DollarCircleIcon,
@@ -18,25 +20,53 @@ import {
   Sun03Icon,
   UserGroupIcon,
 } from '@hugeicons/core-free-icons'
-import { Brand, Icon, Modal, pages, time } from './ui'
+import { isPeople } from './navigation'
+import { Brand, Icon, Modal, time } from './ui'
+import { ConversionReport } from './Waitlist'
 import type { Desk, Page } from './ui'
 import type { ReactNode } from 'react'
 
-const icons = [
-  DashboardSquare01Icon,
-  UserGroupIcon,
-  Mail01Icon,
-  AiBrain03Icon,
-  ComputerIcon,
-  DollarCircleIcon,
-  AlertCircleIcon,
-  Activity01Icon,
-  Settings02Icon,
+const icons = {
+  Waitlist: Mail01Icon,
+  Users: UserGroupIcon,
+  Overview: DashboardSquare01Icon,
+  'Usage & credits': Coins01Icon,
+  'Cloud Computers': ComputerIcon,
+  Billing: DollarCircleIcon,
+  Incidents: AlertCircleIcon,
+  'Audit Logs': Activity01Icon,
+  Settings: Settings02Icon,
+}
+const groups: { title: string; pages: Page[] }[] = [
+  { title: 'People', pages: ['Waitlist', 'Users'] },
+  {
+    title: 'Operations',
+    pages: ['Overview', 'Usage & credits', 'Cloud Computers', 'Billing', 'Incidents'],
+  },
+  { title: 'System', pages: ['Audit Logs', 'Settings'] },
 ]
+
+export function ReportingPeriod({ desk }: { desk: Desk }) {
+  return (
+    <select
+      className="compact"
+      value={desk.query.days ?? 14}
+      aria-label="Reporting period"
+      onChange={(e) => desk.filter({ ...desk.query, days: Number(e.target.value) as 7 | 14 | 30 })}
+    >
+      {[7, 14, 30].map((d) => (
+        <option key={d} value={d}>
+          Last {d} days
+        </option>
+      ))}
+    </select>
+  )
+}
+
 export function Layout({
   desk,
   page,
-  loading,
+  selectPage,
   logout,
   refresh,
   children,
@@ -45,41 +75,64 @@ export function Layout({
 }: {
   desk: Desk
   page: Page
-  loading: boolean
+  selectPage: (p: Page) => void
   logout: () => void
   refresh: () => void
   allTeams: () => void
   children: ReactNode
   clearCase: () => void
 }) {
-  const { data, query, caseRef, search, navigate, filter } = desk
+  const { data, caseRef, search, navigate, loading, back } = desk
   const [mobile, setMobile] = useState(false)
   const [ink, setInk] = useState(document.documentElement.classList.contains('ink'))
   const teamId = data.detail?.team.id
   const stopped = !!data.global.stops.all || !data.gates.all
+  const profile = page === 'Users' && data.detail
+  const group = groups.find((g) => g.pages.includes(page))!.title
+  const badge = (p: Page) =>
+    p === 'Waitlist' ? data.pendingApplications : p === 'Incidents' ? data.overview.openCases : 0
+  const title = profile ? 'User details' : page
+  const subtitle =
+    page === 'Waitlist'
+      ? 'Review applications, send invitations and track sign-ups.'
+      : page === 'Users'
+        ? 'Manage access, AI credits and Computer time for each workspace.'
+        : (data.detail?.team.label ?? 'All teams')
+
   const nav = (
     <>
       <Brand />
-      <div className="scope">
-        <span>{data.environment}</span>
-        <span className={'dot ' + (stopped ? 'halt' : '')} />
-        {stopped ? 'Stopped' : 'Connected'}
-      </div>
-      <nav>
-        {pages.map((p, i) => (
-          <button
-            key={p}
-            className={p === 'Incidents' ? 'break-before' : ''}
-            aria-current={page === p ? 'page' : undefined}
-            onClick={() => {
-              setMobile(false)
-              navigate(p)
-            }}
-          >
-            <Icon i={icons[i]!} size={19} />
-            <span>{p}</span>
-            {p === 'Incidents' && data.overview.openCases > 0 && <b>{data.overview.openCases}</b>}
-          </button>
+      <button
+        className="finder"
+        onClick={() => {
+          setMobile(false)
+          search()
+        }}
+        aria-keyshortcuts="Control+k Meta+k"
+      >
+        <Icon i={Search01Icon} size={16} />
+        <span>Find a user or case</span>
+        <kbd>{/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘ K' : 'Ctrl K'}</kbd>
+      </button>
+      <nav aria-label="Admin">
+        {groups.map((g) => (
+          <div key={g.title}>
+            <h2>{g.title}</h2>
+            {g.pages.map((p) => (
+              <button
+                key={p}
+                aria-current={page === p ? 'page' : undefined}
+                onClick={() => {
+                  setMobile(false)
+                  selectPage(p)
+                }}
+              >
+                <Icon i={icons[p]} size={19} />
+                {p}
+                {badge(p) > 0 && <b>{badge(p)}</b>}
+              </button>
+            ))}
+          </div>
         ))}
       </nav>
       <div className="nav-bottom">
@@ -97,7 +150,7 @@ export function Layout({
         </button>
         <div className="owner">
           <span>
-            <Icon i={Shield01Icon} size={19} />
+            <Icon i={Shield01Icon} size={18} />
           </span>
           <div className="grow">
             <strong>Cloud Owner</strong>
@@ -114,7 +167,7 @@ export function Layout({
     <div className="shell">
       <aside className="sidebar">{nav}</aside>
       {mobile && (
-        <Modal title="Navigation" close={() => setMobile(false)}>
+        <Modal title="Navigation" className="navigation-menu" close={() => setMobile(false)}>
           <div className="mobile-nav">{nav}</div>
         </Modal>
       )}
@@ -127,14 +180,19 @@ export function Layout({
           >
             <Icon i={Menu01Icon} />
           </button>
-          <button className="finder" onClick={search} aria-label="Find a customer or case">
-            <Icon i={Search01Icon} />
-            <span>Find a customer or case</span>
-            <kbd>⌘ K</kbd>
-          </button>
-          <span className="grow" />
-          <span className="mobile subtle">{data.environment}</span>
-          {page !== 'Waitlist' && (
+          <div className="breadcrumb">
+            {profile && back ? (
+              <button className="row-link" onClick={back.open}>
+                <Icon i={ArrowLeft01Icon} size={16} /> {back.label}
+              </button>
+            ) : (
+              <span>{group}</span>
+            )}
+            <Icon i={ArrowRight01Icon} size={14} />
+            <strong>{title}</strong>
+          </div>
+          <div className="grow" />
+          {!isPeople(page) && (
             <select
               className="team-select"
               aria-label="Organization"
@@ -149,6 +207,12 @@ export function Layout({
               ))}
             </select>
           )}
+          <span className="updated subtle">
+            {loading ? 'Updating…' : 'Updated ' + time(data.at)}
+          </span>
+          <button className="icon mobile" aria-label="Find a user or case" onClick={search}>
+            <Icon i={Search01Icon} />
+          </button>
           <button
             className="icon"
             aria-label="Refresh data"
@@ -156,35 +220,30 @@ export function Layout({
             disabled={loading}
             onClick={refresh}
           >
-            <Icon i={RefreshIcon} />
+            <Icon i={RefreshIcon} size={16} />
           </button>
+          <div className="scope" title={stopped ? 'Cloud work stopped' : 'Connected'}>
+            <span className={'dot ' + (stopped ? 'halt' : '')} />
+            {data.environment}
+          </div>
         </div>
         <main className="content" aria-busy={loading}>
-          <header className="page-header">
-            <div>
-              <h1>{page}</h1>
-              <small>
-                {loading ? 'Updating…' : 'Updated ' + time(data.at)} ·{' '}
-                {page === 'Waitlist'
-                  ? 'Private invitations'
-                  : (data.detail?.team.label ?? 'All teams')}
-              </small>
-            </div>
-            {['Overview', 'Waitlist', 'Billing', 'AI & Credits'].includes(page) && (
-              <select
-                className="compact"
-                value={query.days ?? 14}
-                aria-label="Reporting period"
-                onChange={(e) => filter({ ...query, days: Number(e.target.value) as 7 | 14 | 30 })}
-              >
-                {[7, 14, 30].map((d) => (
-                  <option key={d} value={d}>
-                    Last {d} days
-                  </option>
-                ))}
-              </select>
-            )}
-          </header>
+          {!profile && (
+            <header className="page-header">
+              <div>
+                <h1>{title}</h1>
+                <p>{subtitle}</p>
+              </div>
+              {page === 'Waitlist' && (
+                <ConversionReport desk={desk}>
+                  <ReportingPeriod desk={desk} />
+                </ConversionReport>
+              )}
+              {['Overview', 'Billing', 'Usage & credits'].includes(page) && (
+                <ReportingPeriod desk={desk} />
+              )}
+            </header>
+          )}
           {caseRef && (
             <div className="case-context">
               <button
@@ -206,6 +265,22 @@ export function Layout({
           )}
           {children}
         </main>
+        <div className="mobile quick-nav" role="navigation" aria-label="Shortcuts">
+          {(['Waitlist', 'Users', 'Overview'] as const).map((p) => (
+            <button
+              key={p}
+              aria-current={page === p ? 'page' : undefined}
+              onClick={() => selectPage(p)}
+            >
+              <Icon i={icons[p]} size={19} />
+              {p}
+            </button>
+          ))}
+          <button onClick={() => setMobile(true)}>
+            <Icon i={Menu01Icon} size={19} />
+            More
+          </button>
+        </div>
       </div>
     </div>
   )

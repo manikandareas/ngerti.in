@@ -30,6 +30,7 @@ export type Account = {
 
 export type Balance = {
   included: number
+  unlimitedSpent?: number
   held: number
   debited: number
   expired: number
@@ -42,6 +43,7 @@ export type Bucket = Member &
     _id: string
     periodId: string
     unit: Unit
+    unlimited?: true
     thresholds?: { percent: number; at: Date }[]
     end: Date
     revision: number
@@ -56,6 +58,7 @@ export type Entry = Member & {
   operationId: string
   kind: 'grant' | 'hold' | 'debit' | 'release' | 'expire' | 'reverse' | 'refund' | 'loss'
   amount: number
+  sponsored?: true
   sourceId?: string
 }
 
@@ -66,6 +69,7 @@ export type Hold = Member & {
   periodId: string
   unit: Unit
   amount: number
+  sponsored?: true
   at: Date
   state: 'reserved' | 'dispatching' | 'pending' | 'settled' | 'released' | 'lost'
   deadline: Date

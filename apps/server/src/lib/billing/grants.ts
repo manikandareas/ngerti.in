@@ -76,11 +76,14 @@ type Grant = {
   end: Date
   credits: number
   seconds: number
+  unlimitedAI?: boolean
+  unlimitedComputer?: boolean
 }
 
 export function grantPersonal(change: Change, input: Grant) {
   assertCloudAuthority()
   const { beneficiary, revision, sourceId, start, end, credits, seconds } = input
+  const unlimited = input.unlimitedAI || input.unlimitedComputer
 
   quantity(credits, MAX_CREDITS)
   quantity(seconds, MAX_SECONDS)
@@ -90,14 +93,25 @@ export function grantPersonal(change: Change, input: Grant) {
     !Number.isFinite(end.getTime()) ||
     end <= start ||
     end.getTime() - start.getTime() > 31 * 86_400_000 ||
-    !(credits || seconds)
+    !(credits || seconds || unlimited) ||
+    (input.unlimitedAI && credits > 0) ||
+    (input.unlimitedComputer && seconds > 0)
   )
     throw new AppError(400, 'invalid_grant', 'Choose a valid Personal grant and service period')
 
   return mutate(
     change,
     'grant',
-    [beneficiary, revision, sourceId, start, end, credits, seconds],
+    [
+      beneficiary,
+      revision,
+      sourceId,
+      start,
+      end,
+      credits,
+      seconds,
+      ...(unlimited ? [Boolean(input.unlimitedAI), Boolean(input.unlimitedComputer)] : []),
+    ],
     async (tx) => {
       const { session, now } = tx
       const { teamId } = change
@@ -114,7 +128,7 @@ export function grantPersonal(change: Change, input: Grant) {
       )
         throw unavailable()
       await admission(tx, seat, 'enrollment', 'manual_grant')
-      await requireBudget(tx, input)
+      await requireBudget(tx, { start, end, ai: credits * CREDIT, seconds })
       if (account.seat && !sameSeat(account.seat, seat)) throw stale()
       const { periods, requests } = cloudStore()
 
@@ -134,8 +148,8 @@ export function grantPersonal(change: Change, input: Grant) {
       account.seat = seat
       await saveAccount(tx, account)
       await periods.insertOne(period, { session })
-      await grantBucket(tx, period, 'ai_nano_usd', credits * CREDIT)
-      await grantBucket(tx, period, 'computer_seconds', seconds)
+      await grantBucket(tx, period, 'ai_nano_usd', credits * CREDIT, input.unlimitedAI)
+      await grantBucket(tx, period, 'computer_seconds', seconds, input.unlimitedComputer)
       await requests.updateMany(
         { teamId, state: 'pending' },
         { $set: { state: 'stale' } },

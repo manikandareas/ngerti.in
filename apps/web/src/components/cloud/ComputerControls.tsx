@@ -8,7 +8,7 @@ import { Scenery } from '../runtime/Scenery'
 import { Button } from '../ui/button'
 
 import { Detail } from './CloudNotice'
-import { dateTime, duration, meter } from './format'
+import { dateTime, meter, remaining } from './format'
 
 import type { CloudAction, CloudSummary } from '../../api/cloud'
 
@@ -80,7 +80,7 @@ function StartNotice({ summary, team }: { summary: CloudSummary; team: string })
       </p>
       <dl className="rounded-xl bg-surface-sunken px-3 py-2">
         <Detail label={t('Paid by')}>{team}</Detail>
-        {time && <Detail label={t('Computer time left')}>{duration(time.available)}</Detail>}
+        {time && <Detail label={t('Computer time left')}>{remaining(time)}</Detail>}
       </dl>
       <p>{t('Starting the Computer uses no AI credits.')}</p>
     </>

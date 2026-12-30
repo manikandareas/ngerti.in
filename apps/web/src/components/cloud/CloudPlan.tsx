@@ -12,7 +12,7 @@ import { PlanOperations } from './CloudOperation'
 import { CloudRoutines } from './CloudRoutines'
 import { ComputerControls } from './ComputerControls'
 import { CloudExit } from './exit/CloudExit'
-import { credits, dateTime, duration, meter, recovery } from './format'
+import { dateTime, duration, meter, recovery, remaining } from './format'
 import { PersonalBilling } from './PersonalBilling'
 import { Balance, PlanOffer, PlanPeriod, StoppedRun } from './PlanSections'
 
@@ -20,11 +20,16 @@ import type { CloudSummary } from '../../api/cloud'
 
 function balanceLabel(ai: ReturnType<typeof meter>, time: ReturnType<typeof meter>) {
   if (!ai || !time) return t('Review Cloud access and usage')
+  if (ai.unlimited || time.unlimited)
+    return [
+      `${t('AI credits left')} · ${remaining(ai)}`,
+      `${t('Computer time left')} · ${remaining(time)}`,
+    ].join(' / ')
   if (time.held) return t('{time} of Computer time on hold', { time: duration(time.held) })
 
   return t('{credits} credits · {time} left', {
-    credits: credits(ai.available),
-    time: duration(time.available),
+    credits: remaining(ai),
+    time: remaining(time),
   })
 }
 

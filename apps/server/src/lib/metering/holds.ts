@@ -3,8 +3,9 @@ import { randomUUID } from 'node:crypto'
 import { emit } from '@/lib/billing/mutation'
 import { cloudStore } from '@/lib/billing/records'
 import { cloudTransaction } from '@/lib/billing/storage'
+import { requireBudget } from '@/lib/cloud-admin/budget'
 import { supportReference } from '@/lib/cloud-admin/incidents'
-import { admission, allowance, policy } from '@/lib/cloud-admin/policy'
+import { admission, policy, spendable } from '@/lib/cloud-admin/policy'
 import { stale, unavailable } from '@/lib/entitlements/scope'
 import { AppError } from '@/lib/errors'
 
@@ -50,12 +51,12 @@ export async function requireManagedCredit(
   )
 
   const limits = await policy(tx, period.teamId)
-  const left = ai ? allowance(ai, limits) : 0
+  const left = ai ? spendable(ai, limits) : 0
 
   if (!ai || left < minimum)
     throw insufficient(
       'ai_nano_usd',
-      Boolean(ai && allowance({ ...ai, held: 0 }, limits) >= minimum),
+      Boolean(ai && spendable({ ...ai, held: 0 }, limits) >= minimum),
     )
 
   return left
@@ -88,8 +89,15 @@ export async function reserve(tx: Transaction, period: Period, input: Reservatio
     `reserve_${unit}`,
   )
 
-  if (allowance(bucket, limits) < amount)
-    throw insufficient(unit, allowance({ ...bucket, held: 0 }, limits) >= amount)
+  if (spendable(bucket, limits) < amount)
+    throw insufficient(unit, spendable({ ...bucket, held: 0 }, limits) >= amount)
+  if (bucket.unlimited)
+    await requireBudget(tx, {
+      start: now,
+      end: deadline,
+      ai: unit === 'ai_nano_usd' ? amount : 0,
+      seconds: unit === 'computer_seconds' ? amount : 0,
+    })
   const hold: Hold = {
     ...input,
     _id: randomUUID(),
@@ -98,12 +106,13 @@ export async function reserve(tx: Transaction, period: Period, input: Reservatio
     periodId: period._id,
     supportRef: supportReference(),
     bucketId: bucket._id,
+    ...(bucket.unlimited && { sponsored: true }),
     at: now,
     state: 'reserved',
   }
 
   await holds.insertOne(hold, { session })
-  await post(tx, bucket, { operationId, kind: 'hold', amount })
+  await post(tx, bucket, { operationId, kind: 'hold', amount, sponsored: hold.sponsored })
 
   return hold
 }
@@ -187,11 +196,17 @@ export async function closeHold(tx: Transaction, hold: Hold, outcome: Outcome) {
 
   if (!update.matchedCount) throw stale()
   if (charged)
-    await post(tx, bucket, { operationId: hold.operationId, kind: 'debit', amount: charged })
+    await post(tx, bucket, {
+      operationId: hold.operationId,
+      kind: 'debit',
+      amount: charged,
+      sponsored: hold.sponsored,
+    })
   if (hold.amount > charged)
     await post(tx, bucket, {
       operationId: hold.operationId,
       kind: 'release',
+      sponsored: hold.sponsored,
       amount: hold.amount - charged,
     })
   // A missing reading has no known dollar value. Never turn it into a debit.

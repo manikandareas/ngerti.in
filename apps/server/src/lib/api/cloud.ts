@@ -71,6 +71,8 @@ export const summarySchema = z.object({
     z.object({
       unit,
       included: count,
+      unlimitedSpent: count.optional(),
+      unlimited: z.literal(true).optional(),
       posted: count,
       spent: count,
       threshold: count.nullable(),

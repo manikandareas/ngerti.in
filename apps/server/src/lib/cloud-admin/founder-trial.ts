@@ -117,6 +117,8 @@ export async function trialGrant(
     userId: seat.userId,
     contactId: seat.userId,
     accountRevision: 0,
+    unlimitedAI: false,
+    unlimitedComputer: false,
     ...founderTrial,
   }
 }

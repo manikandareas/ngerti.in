@@ -258,3 +258,48 @@ test.each([true, false])('a message to a paused Computer, with starts allowed: %
 
   expect(issue === undefined).toBe(provision)
 })
+
+test('switching back to finite usage excludes Unlimited charges from the progress bar', async () => {
+  await draw(
+    <Balance
+      value={{
+        unit: 'computer_seconds',
+        included: 36100,
+        posted: 100,
+        spent: 36000,
+        unlimitedSpent: 36000,
+        held: 0,
+        available: 100,
+        threshold: null,
+      }}
+    />,
+  )
+  const meter = box.querySelector('[role="meter"]')
+
+  expect(meter?.getAttribute('aria-valuemax')).toBe('100')
+  expect(meter?.getAttribute('aria-valuenow')).toBe('100')
+  expect(box.querySelector('[role="status"]')).toBeNull()
+})
+
+test('unlimited usage keeps settled and held amounts without a false exhaustion warning', async () => {
+  for (const unit of ['ai_nano_usd', 'computer_seconds'] as const) {
+    await draw(
+      <Balance
+        value={{
+          unit,
+          included: 60,
+          posted: 5,
+          spent: 55,
+          held: 5,
+          available: 0,
+          threshold: null,
+          unlimited: true,
+        }}
+      />,
+    )
+    expect(box.textContent).toContain('Unlimited')
+    expect(box.textContent).toContain('on hold')
+    expect(box.querySelector('[role="meter"]')).toBeNull()
+    expect(box.querySelector('[role="status"]')).toBeNull()
+  }
+})

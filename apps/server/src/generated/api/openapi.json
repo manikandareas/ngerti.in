@@ -4773,6 +4773,16 @@
                             "type": "integer",
                             "minimum": 0
                           },
+                          "unlimitedSpent": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "unlimited": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          },
                           "posted": {
                             "type": "integer",
                             "minimum": 0

@@ -1,6 +1,6 @@
 # Ngertiin Desktop rebuild with Rune
 
-**Master plan · updated 1 January 2027 · R0 and R1 in progress · R2–R9 open**
+**Master plan · updated 1 January 2027 · R0 and R1 in progress · R2 complete · R3–R9 open**
 
 [Reference build, observed results and reproduction steps](ngertiin-desktop-rune-baseline.md) · [Runnable Rune prototype](../apps/desktop-rune)
 
@@ -39,7 +39,7 @@ Start on macOS ARM64. Track Windows x64 and Linux x64 separately, including GNOM
 
 Keep network, file, parsing and decode work off the UI thread. Send bounded updates to Rune. A streaming reply changes the active block, a remote frame changes the viewer surface. Neither should rebuild unrelated tabs. Cancel obsolete work on scope changes and reject late results.
 
-Use typed Rust calls for trusted in-process UI actions. Inventory [gateway](../apps/desktop/src-tauri/src/gateway.rs) consumers before removing any routes. Preserve loopback services needed by helpers, callbacks and runtime processes. Keep origin, identity, membership, device, grant and expiry checks at each trust boundary. Keep native renewal separate from workspace cookies, provider authentication and billing.
+Use typed Rust calls for trusted in-process UI actions. Inventory [gateway](../packages/desktop-core/src/gateway.rs) consumers before removing any routes. Preserve loopback services needed by helpers, callbacks and runtime processes. Keep origin, identity, membership, device, grant and expiry checks at each trust boundary. Keep native renewal separate from workspace cookies, provider authentication and billing.
 
 Only interactive web content may use an isolated browser surface. Keep the primary UI native. Retain Node, OpenAB, setup and session workers, project programs, provider adapters and OS helpers from [local runtime packaging](../apps/desktop/scripts/local-runtime.ts). Removing Node or adding providers is a separate decision.
 
@@ -97,9 +97,25 @@ Check a task only after observing its outcome. Use the gap register below for pa
 
 ### R2 — Share desktop services
 
-- [ ] Extract profile, auth, gateway, runtime supervision, transfers, project folders, SSH, export, notifications and device control only as callers need them. Keep Tauri building and rerun each affected Tauri scenario.
-- [ ] Preserve server ownership of admission, queue, scheduling, persistence, events and recovery. Maintain cancellation intent separately from confirmed stop. Reconcile uncertain external effects before replay.
-- [ ] Verify scoped cache and stream cleanup on logout, account, team and server changes. Preserve 30-second default freshness, foreground refresh, bounded read retries and no automatic mutation retries.
+- [x] Extract profile, auth, gateway, runtime supervision, transfers, project folders, SSH, export, notifications and device control only as callers need them. Keep Tauri building and rerun each affected Tauri scenario.
+- [x] Preserve server ownership of admission, queue, scheduling, persistence, events and recovery. Maintain cancellation intent separately from confirmed stop. Reconcile uncertain external effects before replay.
+- [x] Verify scoped cache and stream cleanup on logout, account, team and server changes. Preserve 30-second default freshness, foreground refresh, bounded read retries and no automatic mutation retries.
+
+The [core](../packages/desktop-core/src/lib.rs) owns services and OS drivers. The [Tauri shell](../apps/desktop/src-tauri/src/shell.rs) implements the [host callbacks](../packages/desktop-core/src/host.rs) and remains the only local supervisor. Rune uses the shared profile, transport and file operations with the `host` feature disabled.
+
+[Stop](../apps/desktop-rune/src/stop.rs) checks the active run after requesting cancellation. [Delivery checks](../apps/desktop-rune/src/client.rs) compare the saved message ID with history and the queue. A queued receipt must match the stream ID. Reconnecting sends an empty message list with the original stream ID and cursor. If upload finalization is uncertain, Rune reads the same transfer.
+
+[Rune](../apps/desktop-rune/src/client/scope.rs) retires snapshots, requests and streams together, rejects late results and refreshes stale conversations on focus or visibility. A read can retry once after a transport failure before the first response. The [gateway](../packages/desktop-core/src/gateway.rs) returns 409 for requests from a superseded account so they cannot trigger logout of the new account.
+
+#### R2 verification
+
+The application and local test API used `8dbc0a1b6213` plus the R2 changes, Rune `0923d43a`, Rust 1.99 and Ubuntu 24.04 x64. The Linux reference was Tauri 0.2.0 extracted from the rebuilt amd64 Debian package with verified staged assets, user-local WebKitGTK 2.52.6 and a private Xvfb display. The API used disposable verified accounts, two teams and an offline OpenCode fixture. Private evidence is under `.dev/r2/evidence/`.
+
+| Repeat | Observed result |
+| --- | --- |
+| Run `cargo test --locked` in each desktop Cargo project and check the core separately with `--no-default-features --lib`. | 14 shell tests, 68 core tests with the host enabled, 3 with it disabled and 24 Rune tests passed. [Gateway](../packages/desktop-core/src/gateway_scope_tests.rs) and [client](../apps/desktop-rune/src/client/tests.rs) checks cover stale responses, idle streams, file grants, retry bounds and interrupted writes. |
+| Run the [packaged smoke scenarios](../apps/desktop/scripts/installed-smoke.ts), isolated Cloud export and [native checks](../apps/desktop/tests/native). | The three modes, single host, account switch, logout and restart, renewal, MFA, setup, session import, projects, terminal, SSH, transfers, export, notifications and control passed. Chromium Headless Shell exercised browser sessions and project previews on loopback pages with its sandbox disabled for this fixture. A nested Mutter 46 session verified view-only and interactive PipeWire capture. GNOME Shell 46 verified the emergency shortcut and cleanup. Box and microphone inputs were synthetic. |
+| Use the [two-client fixture](ngertiin-desktop-rune-baseline.md#repeat-the-experiment), run `check` and run `bun --no-env-file scripts/box.ts` in `apps/desktop-rune`. | Rune 0.1.0 passed live reconnect with one admission, queue inspection and withdrawal, stop confirmation, approval, attachment, project, PTY and synthetic Box checks. In the window, switch teams mid-reply, refocus before and after expiry, change server, sign out and change account. Old data stayed out of the new view. A read-only draft directory prevented submission. Restoring the pre-acknowledgement draft and checking delivery left one server message. |
 
 ### R3 — Match the design system
 
@@ -146,7 +162,7 @@ Check a task only after observing its outcome. Use the gap register below for pa
 
 1. Close the old app, acquire exclusive profile ownership and stop only owned workers. Verify a private backup and the matching Tauri binary before any migration. Use disposable copies for rehearsals.
 2. Inventory manager ID, server origin, certificate settings, device binding, mode, project root, window geometry, theme, locale, tabs, drafts, attachment references and permissions. Separate server records from local state. Do not duplicate live processes, leases, pending input or external actions.
-3. Use versioned, repeatable imports and atomic writes. Keep the old profile untouched until checks pass. Preserve [credential store](../apps/desktop/src-tauri/src/credential_store.rs) service names and account scoping. Use supported authenticated handoff for workspace sessions. If continuity cannot be proven, record the gap and require safe sign-in. Never export raw secrets into migration files.
+3. Use versioned, repeatable imports and atomic writes. Keep the old profile untouched until checks pass. Preserve [credential store](../packages/desktop-core/src/credential_store.rs) service names and account scoping. Use supported authenticated handoff for workspace sessions. If continuity cannot be proven, record the gap and require safe sign-in. Never export raw secrets into migration files.
 4. Test interruption, retry, revoked credentials, server switch and a second launch. Confirm device identity, history, drafts, settings and account isolation. Check that rollback preserves newer user work and never reactivates revoked authority.
 5. On failure, stop Rune and its owned workers, preserve new work separately, restore the verified compatible profile and Tauri package, revalidate the session and reconcile server activity before resuming. Block cutover if either direction loses data.
 
@@ -162,11 +178,13 @@ Maintain one row per observed difference and target. Include build revisions, re
 | --- | --- | --- | --- | --- |
 | R0-01 | macOS ARM64 | Current reference and feature inventory | Fresh Tauri host and workspace, both themes, partial walkthrough | Complete menu, error, permission and accessibility branches |
 | R0-02 | All targets | Comparable baseline | Mac relaunch, idle samples, frame intervals, input during streaming, mode switches and a 2,000-line diff | Attribute WebKit processes and measure cold start, workspace tabs and real viewer latency |
-| R0-03 | Windows and Linux | Installed Tauri behavior | Source inventory only | Repeat on Windows x64, GNOME Xorg and Wayland |
+| R0-03 | Windows and Linux | Installed Tauri behavior | R2 exercised the extracted Linux package under Xvfb and separate nested Wayland probes | Repeat the full walkthrough on installed Windows x64, GNOME Xorg and Wayland |
 | R1-01 | macOS ARM64 | Sign in, send once, stream and restore | Matched OpenCode DM, private tool input excluded. Interrupted a 180-line task in Rune and restored all lines, one message and the draft after restart | Verify public DM deltas with an eligible Pi Bot and test extended outages |
 | R1-02 | Embedded content | Interactive previews | Isolated bundled WKWebView form with escaped project text | Exercise actual artifacts, project URLs, clipping, focus, WebView2 and Linux embedding |
 | R1-03 | Code | Unicode and PTY | Native editor and split diff. Fixed default UTF-8 shell. Rune grid passed paste, pointer, scroll, resize, replay, interrupt and exit on Mac | Repeat with the other target shells |
 | R1-04 | Computer | View, control, release and reconnect | Rust decoded a synthetic Box frame over the real tunnel. Control released on disconnect. Reconnect was view-only | Verify real Box and personal pixels, stale input, visible rendering and latency |
 | R1-05 | Composer | Preserve inputs and attachments | Mention, Unicode undo, internal folder drop, interrupted PUT retry and cross-client attachment history | Check system IME, Finder drop and Tauri caret behavior |
 | R1-06 | Media and upgrade | Record, play, read and transfer sessions | Physical Mac mic discarded in memory. Audio, video and PDF exercised. Ad hoc re-signing interrupted Keychain restore | Rehearse a signed Tauri upgrade and rollback. Repeat media on Windows and Linux |
+| R2-01 | macOS ARM64 | Native services in the reference app | Rust targets checked for both clients. The Linux runner lacked the Apple SDK for the Objective-C build and native execution | Build with the Apple SDK and repeat native prompts, Keychain, notifications and device checks on Mac |
+| R2-02 | Windows x64 | Native services in the reference app | Both clients passed Rust checks and Tauri linked for Windows GNU | Run the Windows shell, credential, notification, input and capture checks on Windows |
 | R8-01 | Each installer | Existing user can upgrade and recover safely | Unverified | Rehearse both directions with private test profiles |

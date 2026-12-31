@@ -1,9 +1,9 @@
 use axum::{
     Json,
-    http::StatusCode,
     response::{IntoResponse, Response},
 };
 use block2::{DynBlock, RcBlock};
+use desktop_core::notifications::{Action, Live};
 use objc2::{
     AnyThread, DefinedClass, define_class, msg_send,
     rc::Retained,
@@ -16,27 +16,11 @@ use objc2_user_notifications::{
     UNNotificationRequest, UNNotificationResponse, UNNotificationSettings,
     UNUserNotificationCenter as Center, UNUserNotificationCenterDelegate,
 };
-use std::{cell::OnceCell, collections::VecDeque, ptr::NonNull, sync::Mutex, time::Duration};
+use std::{cell::OnceCell, ptr::NonNull, time::Duration};
 use tauri::Manager;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
-
-// The owning document holds the actual conversation and click handler. Notifications contain
-// an opaque handle only, never an account identifier, a Task URL or an executable command.
-#[derive(Default)]
-struct Live(Mutex<VecDeque<Uuid>>);
-
-impl Live {
-    fn take(&self, id: Uuid) -> bool {
-        let mut ids = self.0.lock().unwrap_or_else(|e| e.into_inner());
-        let Some(index) = ids.iter().position(|item| *item == id) else {
-            return false;
-        };
-        ids.remove(index);
-        true
-    }
-}
 
 define_class!(
     // SAFETY: NSObject is subclassable. AppHandle is Send + Sync. The delegate may
@@ -73,12 +57,12 @@ define_class!(
             // SAFETY: The system default action identifier is an immutable framework constant.
             let open =
                 &*response.actionIdentifier() == unsafe { UNNotificationDefaultActionIdentifier };
-            if let Some(id) = known(&app, &response.notification()) {
+            if let Some((id, generation)) = known(&app, &response.notification()) {
                 let _ = self.ivars().run_on_main_thread(move || {
-                    if !app.state::<Live>().take(id) {
+                    if !app.state::<Live>().remove(id, generation) {
                         return;
                     }
-                    remove([id]);
+                    remove([generation]);
                     if let Some(window) = app.get_webview_window("main") {
                         if open {
                             crate::host::show(&app);
@@ -94,10 +78,10 @@ define_class!(
     }
 );
 
-fn known(app: &tauri::AppHandle, notification: &UNNotification) -> Option<Uuid> {
-    let id = Uuid::parse_str(&notification.request().identifier().to_string()).ok()?;
+fn known(app: &tauri::AppHandle, notification: &UNNotification) -> Option<(Uuid, Uuid)> {
+    let generation = Uuid::parse_str(&notification.request().identifier().to_string()).ok()?;
     let live = app.try_state::<Live>()?;
-    live.0.lock().ok()?.contains(&id).then_some(id)
+    Some((live.resolve(generation)?, generation))
 }
 
 thread_local! {
@@ -139,24 +123,8 @@ fn remove(ids: impl IntoIterator<Item = Uuid>) {
 
 pub fn clear(app: &tauri::AppHandle) {
     if let Some(live) = app.try_state::<Live>() {
-        let ids = std::mem::take(&mut *live.0.lock().unwrap_or_else(|e| e.into_inner()));
-        remove(ids);
+        remove(live.clear());
     }
-}
-
-#[derive(serde::Deserialize)]
-#[serde(tag = "action", rename_all = "camelCase", deny_unknown_fields)]
-enum Action {
-    Status,
-    Request,
-    Show {
-        id: String,
-        title: String,
-        body: String,
-    },
-    Close {
-        id: String,
-    },
 }
 
 async fn permission(request: bool) -> &'static str {
@@ -195,79 +163,66 @@ async fn permission(request: bool) -> &'static str {
         .unwrap_or("unsupported")
 }
 
-fn submit(id: Uuid, title: &str, body: &str) -> mpsc::Receiver<bool> {
+fn submit(
+    generation: Uuid,
+    title: &str,
+    body: &str,
+    cancel: CancellationToken,
+) -> mpsc::Receiver<bool> {
     let (tx, rx) = mpsc::channel(1);
     let content = UNMutableNotificationContent::new();
     content.setTitle(&NSString::from_str(title));
     content.setBody(&NSString::from_str(body));
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
-        &NSString::from_str(&id.to_string()),
+        &NSString::from_str(&generation.to_string()),
         &content,
         None,
     );
     let callback = RcBlock::new(move |error: *mut NSError| {
-        let _ = tx.try_send(error.is_null());
+        // Submission can finish after the scope was cleared or the reply timed out.
+        let delivered = error.is_null();
+        let expired = tx.try_send(delivered).is_err();
+        if delivered && (expired || cancel.is_cancelled()) {
+            remove([generation]);
+        }
     });
     Center::currentNotificationCenter()
         .addNotificationRequest_withCompletionHandler(&request, Some(&callback));
     rx
 }
 
-pub async fn handle(app: &tauri::AppHandle, bytes: &[u8], session: CancellationToken) -> Response {
+pub async fn handle(
+    app: &tauri::AppHandle,
+    action: Action,
+    session: CancellationToken,
+) -> Response {
     let Some(live) = app.try_state::<Live>() else {
         return Json("unsupported").into_response();
-    };
-    let Ok(action) = serde_json::from_slice::<Action>(bytes) else {
-        return StatusCode::BAD_REQUEST.into_response();
     };
     match action {
         Action::Status | Action::Request => {
             Json(permission(matches!(action, Action::Request)).await).into_response()
         }
         Action::Close { id } => {
-            let Ok(id) = Uuid::parse_str(&id) else {
-                return StatusCode::BAD_REQUEST.into_response();
-            };
-            if live.take(id) {
-                remove([id]);
+            if let Some(generation) = live.close(id, &session) {
+                remove([generation]);
             }
             Json("closed").into_response()
         }
         Action::Show { id, title, body } => {
-            let Ok(id) = Uuid::parse_str(&id) else {
-                return StatusCode::BAD_REQUEST.into_response();
+            let (generation, cancel) = match live.reserve(id, &session) {
+                Ok(reservation) => reservation,
+                Err(status) => return status.into_response(),
             };
-            if title.chars().count() > 160 || body.chars().count() > 500 {
-                return StatusCode::BAD_REQUEST.into_response();
-            }
-            if permission(false).await != "granted" {
+            if permission(false).await != "granted" || cancel.is_cancelled() {
+                live.remove(id, generation);
                 return Json("unavailable").into_response();
             }
-            {
-                let mut ids = live.0.lock().unwrap_or_else(|e| e.into_inner());
-                if session.is_cancelled() {
-                    return StatusCode::UNAUTHORIZED.into_response();
-                }
-                if ids.contains(&id) {
-                    return StatusCode::CONFLICT.into_response();
-                }
-                if ids.len() >= 50 {
-                    return StatusCode::TOO_MANY_REQUESTS.into_response();
-                }
-                ids.push_back(id);
-            }
-            let mut result = submit(id, &title, &body);
+            let mut result = submit(generation, &title, &body, cancel.clone());
             let delivered = tokio::time::timeout(Duration::from_secs(5), result.recv()).await;
-            if !matches!(delivered, Ok(Some(true)))
-                || session.is_cancelled()
-                || !live
-                    .0
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .contains(&id)
-            {
-                live.take(id);
-                remove([id]);
+            if !matches!(delivered, Ok(Some(true))) || cancel.is_cancelled() {
+                live.remove(id, generation);
+                remove([generation]);
                 return Json("unavailable").into_response();
             }
             Json("accepted").into_response()

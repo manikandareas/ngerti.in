@@ -1270,16 +1270,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "fs2"
-version = "0.4.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9564fc758e15025b46aa6643b1b77d047d1a56a1aea6e01002ac0c7026876213"
-dependencies = [
- "libc",
- "winapi",
-]
-
-[[package]]
 name = "futures-channel"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2500,24 +2490,55 @@ dependencies = [
  "anyhow",
  "ashpd",
  "axum",
- "base64 0.22.1",
  "block2",
- "cc",
- "chrono",
  "dirs 6.0.0",
- "dunce",
- "fs2",
  "futures-util",
- "getrandom 0.3.4",
  "gtk",
- "jpeg-encoder",
- "keyring-core",
  "libc",
- "mime_guess",
+ "ngertiin-desktop-core",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-user-notifications",
+ "open",
+ "reqwest 0.12.28",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "url",
+ "uuid",
+ "webkit2gtk",
+ "windows",
+ "windows-future",
+ "windows-sys 0.61.2",
+ "x11rb",
+ "zbus",
+]
+
+[[package]]
+name = "ngertiin-desktop-core"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "ashpd",
+ "axum",
+ "base64 0.22.1",
+ "cc",
+ "chrono",
+ "dirs 6.0.0",
+ "dunce",
+ "futures-util",
+ "getrandom 0.3.4",
+ "jpeg-encoder",
+ "keyring-core",
+ "libc",
+ "mime_guess",
  "open",
  "percent-encoding",
  "pkg-config",
@@ -2527,22 +2548,16 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
  "tempfile",
  "tokio",
  "tokio-tungstenite 0.28.0",
  "tokio-util",
  "url",
  "uuid",
- "webkit2gtk",
  "windows",
- "windows-future",
  "windows-native-keyring-store",
  "windows-sys 0.61.2",
  "x11rb",
- "zbus",
  "zbus-secret-service-keyring-store",
  "zeroize",
 ]

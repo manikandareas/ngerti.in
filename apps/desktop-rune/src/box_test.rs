@@ -24,7 +24,7 @@ fn read(socket: &mut Socket, n: usize) -> Result<Vec<u8>> {
     while bytes.len() < n {
         let frame = socket.read()?;
         ensure!(
-            frame.is_text() && frame.len() <= 65536,
+            frame.is_text() && frame.len() <= (n - bytes.len()).div_ceil(3) * 4,
             "Unexpected display frame"
         );
         let chunk = STANDARD.decode(frame.to_text()?)?;
@@ -51,6 +51,7 @@ fn synthetic_box() -> Result<()> {
     api.post("/teams", json!({"name":"Viewer Lab"}))?;
     let teams = api.get("/teams")?;
     let team = id(&teams["teams"][0]["id"])?;
+    let api = api.select(owner, team)?;
     let checkpoint = |step: &str| -> Result<()> {
         ensure!(
             ask(&format!("box-{step} {owner} {team}"))? == "ok",
@@ -94,8 +95,9 @@ fn synthetic_box() -> Result<()> {
             &pixels[..16],
             &[0, 0, 0, 1, 0, 0, 0, 0, 0, 128, 0, 96, 0, 0, 0, 0]
         );
+        let (colors, extra) = pixels[16..].as_chunks::<4>();
         ensure!(
-            pixels[16..].chunks_exact(4).all(|p| p == [255, 0, 255, 0]),
+            extra.is_empty() && colors.iter().all(|p| *p == [255, 0, 255, 0]),
             "Incorrect display pixels"
         );
         eprintln!(

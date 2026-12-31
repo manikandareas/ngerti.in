@@ -4,8 +4,11 @@ mod client;
 mod media;
 #[cfg(target_os = "macos")]
 mod preview;
+mod stop;
+mod storage;
 mod terminal;
 mod view;
+mod workspace;
 
 use anyhow::{Context, Result, ensure};
 use client::{Workspace, id, message};
@@ -19,6 +22,8 @@ use uuid::Uuid;
 #[derive(Default, Serialize, Deserialize)]
 struct Draft {
     text: String,
+    #[serde(default)]
+    unconfirmed: Option<String>,
     anchor: usize,
     focus: usize,
     mentions: Vec<(usize, usize, String)>,
@@ -27,6 +32,7 @@ impl Draft {
     fn capture(edit: &TextEdit) -> Self {
         Self {
             text: edit.text.clone(),
+            unconfirmed: None,
             anchor: edit.anchor,
             focus: edit.focus,
             mentions: edit
@@ -57,6 +63,13 @@ struct State {
     preview: Option<preview::Preview>,
     handle: Option<AppHandle<Self>>,
     root: Option<PathBuf>,
+    home: Option<PathBuf>,
+    storage: storage::Storage,
+    visible: bool,
+    checking: bool,
+    refresh_pending: bool,
+    stop_intent: Option<stop::Intent>,
+    unconfirmed: Option<String>,
     api: Option<Workspace>,
     email: TextEdit,
     code: TextEdit,
@@ -93,6 +106,13 @@ impl Default for State {
             preview: None,
             handle: None,
             root: None,
+            home: None,
+            storage: Default::default(),
+            visible: true,
+            checking: false,
+            refresh_pending: false,
+            stop_intent: None,
+            unconfirmed: None,
             api: None,
             email: TextEdit::default(),
             code: TextEdit::default(),
@@ -127,249 +147,6 @@ impl Default for State {
 
 type Update = Box<dyn FnOnce(&mut State) + Send>;
 impl State {
-    fn run(
-        &mut self,
-        job: impl FnOnce(Workspace, AppHandle<State>) -> Result<Update> + Send + 'static,
-    ) {
-        if self.busy || self.queue_busy {
-            return;
-        }
-        let (Some(api), Some(handle)) = (self.api.clone(), self.handle.clone()) else {
-            return;
-        };
-        self.busy = true;
-        self.generation += 1;
-        let generation = self.generation;
-        self.notice.clear();
-        std::thread::spawn(move || {
-            let result = job(api, handle.clone());
-            handle.update(move |s, _| {
-                if s.generation != generation {
-                    return;
-                }
-                s.busy = false;
-                s.approval = None;
-                s.stream.clear();
-                s.partial.clear();
-                match result {
-                    Ok(apply) => apply(s),
-                    Err(e) => {
-                        s.notice = e.to_string();
-                        s.pending = None
-                    }
-                }
-            })
-        });
-    }
-    fn start(&mut self) {
-        let Some(root) = self.root.as_ref() else {
-            return;
-        };
-        let root = root.clone();
-        let Some(handle) = self.handle.clone() else {
-            return;
-        };
-        self.busy = true;
-        std::thread::spawn(move || {
-            let result = Workspace::open(&root);
-            handle.update(move |s, _| {
-                s.busy = false;
-                match result {
-                    Ok(api) => {
-                        s.api = Some(api);
-                        s.restore()
-                    }
-                    Err(e) => s.notice = e.to_string(),
-                }
-            })
-        });
-    }
-    fn restore(&mut self) {
-        self.run(|api, _| {
-            let user = match api.get("/auth/me") {
-                Ok(v) => v,
-                Err(e) if e.to_string().contains("401 Unauthorized") => {
-                    return Ok(Box::new(|_| {}));
-                }
-                Err(e) => return Err(e),
-            };
-            Self::enter(api, user)
-        });
-    }
-    fn login(&mut self) {
-        let email = self.email.text.trim().to_owned();
-        if !email.ends_with("@example.test") {
-            self.notice = "Use a disposable @example.test account.".into();
-            return;
-        }
-        let code = self.code.text.trim().to_owned();
-        let verify = self.requested;
-        self.run(move |api, _| {
-            if !verify {
-                api.post("/auth/email/request-code", json!({"email":email}))?;
-                return Ok(Box::new(|s| s.requested = true));
-            }
-            let user = api.login(&email, &code)?;
-            Self::enter(api, user)
-        });
-    }
-    fn enter(api: Workspace, user: Value) -> Result<Update> {
-        let owner = id(&user["id"])?.to_owned();
-        let teams = api.get("/teams")?["teams"]
-            .as_array()
-            .context("Missing teams")?
-            .clone();
-        for team in &teams {
-            id(&team["id"])?;
-        }
-        Ok(Box::new(move |s| {
-            s.user = owner;
-            // Only the fixture owner in the seeded workspace can read the shared sample directory.
-            if user["email"] == "rune@example.test" {
-                s.sample_team = teams
-                    .iter()
-                    .find(|t| t["name"] == "Orbit Lab")
-                    .and_then(|t| t["id"].as_str())
-                    .map(str::to_owned);
-            }
-            s.teams = teams;
-            s.dark = s
-                .root
-                .as_ref()
-                .and_then(|p| std::fs::read(p.join(format!("theme-{}", s.user))).ok())
-                .is_none_or(|b| b != b"paper");
-            s.code = TextEdit::default();
-            s.requested = false;
-            let saved = s
-                .root
-                .as_ref()
-                .and_then(|p| std::fs::read_to_string(p.join(format!("rune-{}", s.user))).ok());
-            let team = saved
-                .as_deref()
-                .and_then(|v| v.split_once('/'))
-                .map(|x| x.0)
-                .unwrap_or_default();
-            if let Some(t) = s
-                .teams
-                .iter()
-                .find(|t| t["id"] == team)
-                .or_else(|| s.teams.first())
-            {
-                s.select_team(t["id"].as_str().unwrap().to_owned());
-            } else {
-                s.notice = "Create a workspace in the reference client first.".into()
-            }
-        }))
-    }
-    fn theme(&mut self) {
-        self.dark = !self.dark;
-        if let Some(root) = &self.root
-            && std::fs::write(
-                root.join(format!("theme-{}", self.user)),
-                if self.dark { "ink" } else { "paper" },
-            )
-            .is_err()
-        {
-            self.notice = "Theme could not be saved.".into()
-        }
-    }
-    fn sign_out(&mut self) {
-        self.close_code();
-        self.save();
-        self.run(|api, _| {
-            api.sign_out()?;
-            Ok(Box::new(|s| {
-                *s = Self {
-                    root: s.root.take(),
-                    handle: s.handle.take(),
-                    dark: s.dark,
-                    ..Default::default()
-                };
-                s.start();
-            }))
-        })
-    }
-    fn select_team(&mut self, team: String) {
-        if self.busy || self.queue_busy || team.is_empty() {
-            return;
-        }
-        self.close_code();
-        self.attachment = None;
-        self.upload = None;
-        self.save();
-        self.chat = Value::Null;
-        self.rows.clear();
-        self.edit = TextEdit::default();
-        self.approval = None;
-        self.team = team.clone();
-        self.run(move |api, _| {
-            let rows = api.chats(&team)?;
-            Ok(Box::new(move |s| {
-                s.rows = rows;
-                let saved = s
-                    .root
-                    .as_ref()
-                    .and_then(|p| std::fs::read_to_string(p.join(format!("rune-{}", s.user))).ok());
-                let selected = s
-                    .rows
-                    .iter()
-                    .find(|r| {
-                        saved.as_deref()
-                            == Some(&format!("{}/{}", team, r["sessionId"].as_str().unwrap()))
-                    })
-                    .or_else(|| s.rows.first());
-                if let Some(r) = selected {
-                    s.open(r["sessionId"].as_str().unwrap().to_owned())
-                }
-            }))
-        });
-    }
-    fn draft_file(&self) -> Option<PathBuf> {
-        Some(self.root.as_ref()?.join(format!(
-            "draft-{}-{}-{}.json",
-            self.user,
-            self.team,
-            self.chat["sessionId"].as_str()?
-        )))
-    }
-    fn save(&self) {
-        if let Some(path) = self.draft_file()
-            && let Err(e) = save_draft(&path, &self.edit)
-        {
-            eprintln!("Draft save failed: {}", e.kind())
-        }
-    }
-    fn open(&mut self, sid: String) {
-        if self.busy || self.queue_busy {
-            return;
-        }
-        self.save();
-        let team = self.team.clone();
-        self.run(move |api, _| {
-            let chat = api.thread(&team, &sid)?;
-            Ok(Box::new(move |s| {
-                s.chat = chat;
-                s.approval = None;
-                s.attachment = None;
-                s.upload = None;
-                s.edit = s
-                    .draft_file()
-                    .and_then(|p| std::fs::read(p).ok())
-                    .and_then(|b| serde_json::from_slice::<Draft>(&b).ok())
-                    .unwrap_or_default()
-                    .restore();
-                if let Some(root) = &s.root
-                    && std::fs::write(
-                        root.join(format!("rune-{}", s.user)),
-                        format!("{team}/{sid}"),
-                    )
-                    .is_err()
-                {
-                    s.notice = "Could not save the active conversation.".into()
-                }
-            }))
-        });
-    }
     fn close_code(&mut self) {
         #[cfg(target_os = "macos")]
         {
@@ -378,6 +155,8 @@ impl State {
         self.terminal = None;
         self.media = None;
         self.editor = None;
+        self.original = NOTES.into();
+        self.diff = changes(NOTES);
     }
     fn show_code(&mut self) {
         self.terminal = None;
@@ -417,6 +196,7 @@ impl State {
     }
     fn attach(&mut self, path: PathBuf) {
         if self.sample_team.as_ref() != Some(&self.team)
+            || self.unconfirmed.is_some()
             || self.queue_busy
             || self.busy
             || self.chat.is_null()
@@ -438,11 +218,16 @@ impl State {
     }
     fn submit(&mut self) {
         if self.queue_busy
+            || self.stop_intent.is_some()
             || self.api.is_none()
             || self.edit.is_composing()
             || self.chat["readOnly"] == true
             || self.approval.is_some()
         {
+            return;
+        }
+        if self.unconfirmed.is_some() {
+            self.reconcile();
             return;
         }
         if self.busy {
@@ -471,6 +256,7 @@ impl State {
         }
         self.pending = Some(msg.clone());
         if self.chat["kind"] == "channel" {
+            let saved = self.track(&msg);
             let mut payload = channel_payload(&self.edit, &msg["id"]);
             if let Some(upload) = &self.upload {
                 payload["upload"] = upload["groupId"].clone()
@@ -482,6 +268,7 @@ impl State {
                 .and_then(Value::as_str)
                 .map(str::to_owned);
             self.run(move |api, handle| {
+                saved.before_send()?;
                 let reader = bot.and_then(|bot| api.previews(&team, &sid, bot).ok());
                 api.post(
                     &format!("/agent/conversations/{sid}/channel-messages?teamId={team}"),
@@ -503,7 +290,10 @@ impl State {
                     {
                         break;
                     }
-                    std::thread::sleep(Duration::from_millis(250));
+                    api.delay(Duration::from_millis(250))?;
+                    if !api.visible() {
+                        break;
+                    }
                     chat = api.thread(&team, &sid)?;
                 }
                 Ok(Box::new(move |s| s.settle(chat)))
@@ -512,13 +302,50 @@ impl State {
             self.task(msg, false)
         }
     }
+    fn reconcile(&mut self) {
+        let Some(message) = self.unconfirmed.clone() else {
+            return;
+        };
+        let Some(sid) = self.chat["sessionId"].as_str().map(str::to_owned) else {
+            return;
+        };
+        let team = self.team.clone();
+        self.run(move |api, _| {
+            let (chat, delivered) = api.delivery(&team, &sid, &message)?;
+            Ok(Box::new(move |s| {
+                s.settle(chat);
+                if delivered {
+                    s.accept();
+                    s.notice = "Message already received.".into();
+                } else {
+                    s.unconfirmed = None;
+                    s.save();
+                    s.notice =
+                        "Message absent from history and queue. Review before sending again."
+                            .into();
+                }
+            }))
+        });
+    }
     fn accept(&mut self) {
+        self.unconfirmed = None;
         self.edit = TextEdit::default();
         self.attachment = None;
         self.upload = None;
-        self.save()
+        self.save();
     }
     fn settle(&mut self, chat: Value) {
+        if self
+            .stop_intent
+            .as_ref()
+            .is_some_and(|intent| intent.ended(&chat))
+        {
+            self.stop_intent = None;
+            self.stream.clear();
+            self.partial.clear();
+            self.approval = None;
+            self.notice = "Run ended.".into();
+        }
         if let Some(row) = self
             .rows
             .iter_mut()
@@ -547,12 +374,19 @@ impl State {
             return;
         };
         let body = self.turn(message(&self.edit.text));
+        let saved = self.track(&body["messages"][0]);
+        let generation = self.generation;
         self.queue_busy = true;
         std::thread::spawn(move || {
             let mut queued = false;
-            let result = api.stream(&body, |frame| queued |= frame["type"] == "queued");
+            let result = saved
+                .before_send()
+                .and_then(|()| api.stream(&body, |frame| queued |= frame["type"] == "queued"));
             handle.update(move |s, _| {
-                if s.chat["sessionId"] != body["id"] || s.team != body["teamId"] {
+                if s.generation != generation
+                    || s.chat["sessionId"] != body["id"]
+                    || s.team != body["teamId"]
+                {
                     return;
                 }
                 s.queue_busy = false;
@@ -566,14 +400,20 @@ impl State {
                         }
                         .into()
                     }
-                    Err(e) => s.notice = e.to_string(),
+                    Err(e) => s.failed(e),
+                }
+                if s.refresh_pending && !s.busy {
+                    s.refresh_pending = false;
+                    s.foreground(false);
                 }
             })
         });
     }
     fn task(&mut self, msg: Value, decision: bool) {
+        let saved = (!decision).then(|| self.track(&msg));
         let mut body = self.turn(msg);
-        self.stream = body["streamId"].as_str().unwrap().to_owned();
+        // A local ID is not yet a stoppable server run.
+        self.stream.clear();
         if decision {
             body["resumeReason"] = json!("approval-decision");
             body["continueAfterInterruption"] = json!(true)
@@ -581,15 +421,21 @@ impl State {
         self.reconnect = Default::default();
         let reconnect = self.reconnect.clone();
         self.run(move |api, handle| {
+            if let Some(saved) = saved {
+                saved.before_send()?;
+            }
             let mut tools = std::collections::HashMap::new();
             let mut admitted = decision;
-            api.stream_with_reconnect(&body, &reconnect, |frame| {
+            let stream = id(&body["streamId"])?.to_owned();
+            let opened = || handle.update(move |s, _| s.stream = stream);
+            api.stream_with_reconnect(&body, &reconnect, opened, |frame| {
                 let kind = frame["type"].as_str();
                 if !admitted
                     && matches!(
                         kind,
                         Some(
                             "queued"
+                                | "accepted"
                                 | "text-delta"
                                 | "tool-input-available"
                                 | "atlas-turn-complete"
@@ -598,6 +444,10 @@ impl State {
                 {
                     admitted = true;
                     handle.update(|s, _| s.accept());
+                }
+                if kind == Some("queued") {
+                    handle.update(|s, _| s.notice = "Queued".into());
+                    return;
                 }
                 if kind == Some("tool-input-available") {
                     if let Some(call) = frame["toolCallId"].as_str() {
@@ -621,7 +471,6 @@ impl State {
                                 .or(frame["textDelta"].as_str())
                                 .unwrap_or_default(),
                         ),
-                        Some("queued") => s.notice = "Queued".into(),
                         Some("fixture-resumed") => s.notice = "Stream resumed".into(),
                         Some("tool-approval-request") => {
                             if let Some(tool) =
@@ -640,31 +489,10 @@ impl State {
             Ok(Box::new(move |s| s.settle(chat)))
         })
     }
-    fn stop(&mut self) {
-        if self.stream.is_empty() {
+    fn answer(&mut self, approved: bool) {
+        if self.stop_intent.is_some() {
             return;
         }
-        let stream = self.stream.clone();
-        let Some(api) = self.api.clone() else { return };
-        let handle = self.handle.clone().unwrap();
-        self.notice = "Stopping…".into();
-        std::thread::spawn(move || {
-            let result = api.post(&format!("/agent/chat/{stream}/abort"), json!({}));
-            handle.update(move |s, _| {
-                if s.stream == stream {
-                    s.notice = if result
-                        .is_ok_and(|r| matches!(r["status"].as_str(), Some("local" | "forwarded")))
-                    {
-                        "Stop requested"
-                    } else {
-                        "Stop unconfirmed"
-                    }
-                    .into()
-                }
-            });
-        });
-    }
-    fn answer(&mut self, approved: bool) {
         let Some(a) = self.approval.take() else {
             return;
         };
@@ -683,7 +511,11 @@ fn read_notes(path: &std::path::Path) -> Result<String> {
         path.canonicalize()? == path && path.is_file() && path.metadata()?.len() <= 1024 * 1024,
         "Invalid fixture file"
     );
-    Ok(std::fs::read_to_string(path)?)
+    Ok(String::from_utf8(desktop_core::files::read_beneath(
+        path.parent().context("Missing project directory")?,
+        std::path::Path::new("notes.txt"),
+        1024 * 1024,
+    )?)?)
 }
 fn channel_payload(edit: &TextEdit, id: &Value) -> Value {
     let mut mentions = Vec::new();
@@ -720,20 +552,6 @@ fn approval_message(tool: &Value, request: &Value, approved: bool) -> Result<Val
             "toolCallId":request["toolCallId"],"approval":{"id":request["approvalId"],"approved":approved}
         }]}),
     )
-}
-
-fn save_draft(path: &std::path::Path, edit: &TextEdit) -> std::io::Result<()> {
-    let temp = path.with_extension(Uuid::new_v4().to_string());
-    let mut options = std::fs::OpenOptions::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let file = options.create_new(true).write(true).open(&temp)?;
-    serde_json::to_writer(&file, &Draft::capture(edit))?;
-    file.sync_all()?;
-    std::fs::rename(temp, path)
 }
 
 fn scene(s: &mut State) {
@@ -775,8 +593,29 @@ fn main() {
             dark: true,
             ..Default::default()
         })
-        .on_close(|s, _| s.save())
-        .on_quit(|s, _| s.save());
+        .on_focus(|s, focused, _| {
+            if focused {
+                s.foreground(false);
+            }
+        })
+        .on_visibility(|s, visible, _| {
+            s.visible = visible;
+            if let Some(api) = &s.api {
+                api.set_visible(visible);
+            }
+            if visible {
+                s.foreground(false);
+            }
+        })
+        .on_close(|s, _| {
+            s.save();
+        })
+        .on_quit(|s, _| {
+            if let Some(api) = &s.api {
+                api.cancel();
+            }
+            let _ = s.save().wait();
+        });
     let ui = app.handle();
     app = app.on_ready(move |_| ui.update(|s, _| s.start()));
     #[cfg(target_os = "macos")]

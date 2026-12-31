@@ -2,7 +2,6 @@
 //! take from the signed-in gateway before allowing an audio-only request.
 use axum::{
     Json,
-    http::StatusCode,
     response::{IntoResponse, Response},
 };
 use std::{
@@ -50,12 +49,9 @@ pub(crate) fn consume(app: &tauri::AppHandle) -> bool {
 
 pub(crate) async fn request(
     app: &tauri::AppHandle,
-    body: &[u8],
+    language: bool,
     session: CancellationToken,
 ) -> Response {
-    let Ok(language) = serde_json::from_slice::<bool>(body) else {
-        return StatusCode::BAD_REQUEST.into_response();
-    };
     let Some(window) = app.get_webview_window("main") else {
         return Json(false).into_response();
     };

@@ -4,6 +4,10 @@ version = "0.2.0"
 edition = "2024"
 rust-version = "1.90"
 
+[workspace]
+members = ["../../../packages/desktop-core"]
+default-members = [".", "../../../packages/desktop-core"]
+
 [lib]
 name = "ngertiin_desktop_lib"
 
@@ -12,40 +16,28 @@ name = "ngertiin-desktop"
 path = "src/main.rs"
 
 [build-dependencies]
-cc = "1"
-pkg-config = "0.3"
 tauri-build = { version = "=2.7.4", features = [] }
 
 [dependencies]
+desktop-core = { package = "ngertiin-desktop-core", path = "../../../packages/desktop-core" }
 anyhow = "1"
-base64 = "=0.22.1"
-getrandom = "=0.3.4"
-sha2 = "=0.10.9"
 axum = { version = "0.8", features = ["ws"] }
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
 dirs = "6"
-fs2 = "0.4"
 tempfile = "3"
 futures-util = "0.3"
 libc = "0.2"
-mime_guess = "2"
 open = "5"
-percent-encoding = "2"
-regex = "1"
 reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "=2.12.5", features = ["tray-icon", "image-png", "image-ico", "devtools"] }
 tauri-plugin-dialog = "2"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "net", "time", "sync", "io-util", "fs", "signal"] }
-tokio-tungstenite = "0.28"
 tokio-util = { version = "0.7", features = ["io", "rt"] }
 url = "2"
 uuid = { version = "1", features = ["v4", "serde"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
-security-framework = "=3.7.0"
-zeroize = "1.9"
 block2 = "0.6.2"
 objc2 = "0.6.3"
 objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSImage", "NSWindow", "NSWorkspace"] }
@@ -55,6 +47,9 @@ objc2-user-notifications = { version = "0.3.2", default-features = false, featur
     "UNNotification", "UNNotificationContent", "UNNotificationRequest",
     "UNNotificationResponse", "UNNotificationTrigger",
 ] }
+
+[dev-dependencies]
+sha2 = "=0.10.9"
 
 [profile.dev]
 debug = 0
@@ -70,26 +65,15 @@ codegen-units = 8
 strip = true
 panic = "abort"
 
-[target.'cfg(any(target_os = "linux", windows))'.dev-dependencies]
-zeroize = "1.9"
-
-[target.'cfg(any(target_os = "linux", windows))'.dependencies]
-keyring-core = "1"
-
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
 zbus = "5"
 gtk = "0.18"
 ashpd = { version = "0.12.3", default-features = false, features = ["async-std"] }
 x11rb = { version = "0.13", features = ["xtest", "randr", "xkb", "xfixes", "extra-traits"] }
-jpeg-encoder = { version = "0.7", features = ["simd"] }
 webkit2gtk = { version = "2", features = ["v2_40"] }
 
 [target.'cfg(windows)'.dependencies]
-dunce = "1.0.5"
-windows-native-keyring-store = "1"
 windows-future = "0.3"
-jpeg-encoder = { version = "0.7", features = ["simd"] }
 windows = { version = "0.62", features = ["UI_Notifications", "Data_Xml_Dom", "Foundation", "Security_Credentials_UI", "Win32_Foundation", "Win32_System_WinRT", "Win32_System_Com", "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging",
     "Graphics_Capture", "Graphics_DirectX_Direct3D11", "Win32_Graphics_Direct3D11",
     "Win32_Graphics_Direct3D", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi",

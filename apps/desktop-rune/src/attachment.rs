@@ -17,12 +17,11 @@ pub fn pack(root: &Path, path: &Path) -> Result<(String, Vec<u8>)> {
         .context("Invalid attachment name")?
         .to_owned();
     let read = |file: &Path| -> Result<Vec<u8>> {
-        let info = file.symlink_metadata()?;
-        ensure!(
-            info.is_file() && info.len() <= 4 * 1024 * 1024,
-            "Expected a small test file"
-        );
-        Ok(fs::read(file)?)
+        Ok(desktop_core::files::read_beneath(
+            &samples,
+            file.strip_prefix(&samples)?,
+            4 * 1024 * 1024,
+        )?)
     };
     if !path.is_dir() {
         return Ok((name, read(path)?));

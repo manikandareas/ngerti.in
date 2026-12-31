@@ -368,7 +368,7 @@ fn conversation(s: &State, p: &Palette, width: f32) -> El {
         .child(avatar(name, 20.))
         .child(label(name, 14., 600., p.ink))
         .child(spacer())
-        .child(p.button("Refresh", |s| s.select_team(s.team.clone())));
+        .child(p.button("Refresh", |s| s.foreground(true)));
     let mut surface = col()
         .grow(1.)
         .min_w(0.)
@@ -588,7 +588,11 @@ fn conversation(s: &State, p: &Palette, width: f32) -> El {
             }
         }));
     }
-    if !s.stream.is_empty() && !s.partial.is_empty() && s.approval.is_none() {
+    if !s.stream.is_empty()
+        && !s.partial.is_empty()
+        && s.approval.is_none()
+        && s.stop_intent.is_none()
+    {
         actions = actions
             .child(p.button("Queue", State::submit))
             .child(p.button("Reconnect stream", |s| {
@@ -597,11 +601,30 @@ fn conversation(s: &State, p: &Palette, width: f32) -> El {
                 s.notice = "Reconnecting…".into();
             }))
     }
-    actions = actions.child(spacer()).child(if !s.stream.is_empty() {
-        p.button("Stop", State::stop)
-    } else {
-        p.button("Send", State::submit).fill(p.selected)
-    });
+    actions = actions.child(spacer());
+    if s.stop_target().is_some() || s.stop_intent.is_some() {
+        actions = actions.child(
+            p.button(
+                s.stop_intent
+                    .as_ref()
+                    .map_or("Stop", |intent| intent.label()),
+                State::stop,
+            ),
+        );
+    }
+    if s.stream.is_empty() && s.stop_intent.is_none() {
+        actions = actions.child(
+            p.button(
+                if s.unconfirmed.is_some() {
+                    "Check delivery"
+                } else {
+                    "Send"
+                },
+                State::submit,
+            )
+            .fill(p.selected),
+        );
+    }
     let input = text_input(&s.edit, TextStyle::new(15., 400.))
         .key("composer")
         .label("Message")
@@ -611,6 +634,7 @@ fn conversation(s: &State, p: &Palette, width: f32) -> El {
         .color(p.ink)
         .on_edit_opt(|s: &mut State| {
             (!s.queue_busy
+                && s.unconfirmed.is_none()
                 && (!s.busy
                     || (!s.stream.is_empty() && !s.partial.is_empty() && s.approval.is_none())))
             .then_some(&mut s.edit)

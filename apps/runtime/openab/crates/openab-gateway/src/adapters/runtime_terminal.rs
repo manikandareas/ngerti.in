@@ -282,6 +282,11 @@ mod unix {
             ("NGERTIIN_SESSION_HOME".into(), home.clone()),
             ("NGERTIIN_SESSION_ID".into(), session.into()),
             ("TERM".into(), "xterm-256color".into()),
+            // Interactive shells need a multibyte locale before they read the first keystroke.
+            #[cfg(target_os = "macos")]
+            ("LANG".into(), "en_US.UTF-8".into()),
+            #[cfg(target_os = "linux")]
+            ("LANG".into(), "C.UTF-8".into()),
             (
                 "PATH".into(),
                 format!(

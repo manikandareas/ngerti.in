@@ -1,6 +1,8 @@
 # Ngertiin Desktop rebuild with Rune
 
-**Master plan · 31 December 2026 · Planning complete · R0–R9 open**
+**Master plan · updated 1 January 2027 · R0 and R1 in progress · R2–R9 open**
+
+[Reference build, observed results and reproduction steps](ngertiin-desktop-rune-baseline.md) · [Runnable Rune prototype](../apps/desktop-rune)
 
 The first demonstration is two desktop windows showing the same conversation. In Rune, sign in to the existing server, select the same team and Bot, send a message once, watch the reply stream, restart and reopen the thread. Compare the interaction and result with Tauri using separate client profiles.
 
@@ -78,18 +80,18 @@ Check a task only after observing its outcome. Use the gap register below for pa
 
 ### R0 — Capture the reference
 
-- [ ] Run the installed Tauri app against the test API with disposable verified accounts, two teams and a disposable project. Record build, OS, display scale, fonts, locale, zoom, mode and capabilities.
+- [x] Run the installed Tauri app against the test API with disposable verified accounts, two teams and a disposable project. Record build, OS, display scale, fonts, locale, zoom, mode and capabilities. Scope is the rebuilt macOS ARM64 development bundle.
 - [ ] Walk every reachable page, tab, dialog, menu, shortcut and permission branch. Include loading, empty, success, denied, error, offline, reconnect and restart where applicable. Map actions to the current client call, route, event and persisted state.
-- [ ] Capture Paper and Ink screenshots and short interaction recordings with repeatable data. Inventory assets, local CSS overrides, accessibility behavior and platform differences. Keep sensitive material out of captures and Git.
+- [x] Capture Paper and Ink screenshots and short interaction recordings with repeatable data. Inventory assets, local CSS overrides, accessibility behavior and platform differences. Keep sensitive material out of captures and Git. The initial inventory covers the Mac walkthrough and source differences. The clips sample states only.
 - [ ] Measure cold launch to usable workspace, idle CPU and memory, scroll frame times, input latency during streaming, tab switching, large diffs and remote viewing. Separate UI processes from the complete process tree including local workers.
 
 ### R1 — Prove the first working flow and major risks
 
-- [ ] Launch an independent Rune window with native chrome, sidebar, conversation list, history, composer and both themes. Use an isolated desktop home and test identity. Never run two supervisors against one live device profile.
+- [x] Launch an independent Rune window with native chrome, sidebar, conversation list, history, composer and both themes. Use an isolated desktop home and test identity. Never run two supervisors against one live device profile.
 - [ ] Complete the first demonstration above with the real API. Verify immediate Bot feedback, partial replies, manual scroll during streaming, resize, queue, approval, stop, network interruption, restart, draft restoration and account switching. Confirm one user action creates one message.
 - [ ] Exercise mention chips, selection, IME composition, undo, paste, folder drop and attachment retry. Compare serialized messages and cursor restoration with Tauri.
 - [ ] Render an interactive artifact and project preview. Verify [sandbox behavior](../apps/web/src/components/agent/artifacts/artifactSandbox.ts), navigation, keyboard focus, popup clipping and resize. Give untrusted content no desktop bridge, app cookies, credentials or filesystem authority. Test WKWebView, WebView2 and Linux embedding separately. Wayland requires compatible compositor connections.
-- [ ] Edit a Unicode file, inspect a split diff and operate a real PTY with keyboard, mouse, colors, scrollback, resize, Ctrl+C, exit and replay. Reuse the scenarios in [terminal.mjs](../apps/desktop/tests/native/terminal.mjs) with a native Rune driver.
+- [x] Edit a Unicode file, inspect a split diff and operate a real PTY with keyboard, mouse, colors, scrollback, resize, Ctrl+C, exit and replay. Reuse the scenarios in [terminal.mjs](../apps/desktop/tests/native/terminal.mjs) with a native Rune driver. Verified on macOS ARM64 using the [window](../apps/desktop-rune/src/terminal.rs) and the [project probe](../apps/desktop-rune/src/fixture_test.rs).
 - [ ] Decode real Box and personal display streams, take control, release it and reconnect view-only. Check latency and stale input after disconnect using [viewer.mjs](../apps/desktop/tests/native/viewer.mjs) as a reference.
 - [ ] Verify microphone recording and discard, audio/video playback and interactive PDF behavior on each target. Verify session transfer using an isolated upgrade fixture. Record a chosen implementation or an open blocker for each risk.
 
@@ -158,8 +160,13 @@ Maintain one row per observed difference and target. Include build revisions, re
 
 | ID | Scope | Tauri expectation | Rune status | Next check |
 | --- | --- | --- | --- | --- |
-| R0-01 | All targets | Installed reference and current feature inventory | Unmeasured | Capture matched fixtures and platform baselines |
-| R1-01 | macOS ARM64 | Sign in, send once, stream and restore | Unverified | Run the first demonstration |
-| R1-02 | Each OS and Linux session | Interactive content remains isolated and usable | Unverified | Test embedding, overlays, PDF and focus |
-| R1-03 | Code and Computer | Interactive PTY, viewer and immediate local stop | Unverified | Exercise real transports and input release |
+| R0-01 | macOS ARM64 | Current reference and feature inventory | Fresh Tauri host and workspace, both themes, partial walkthrough | Complete menu, error, permission and accessibility branches |
+| R0-02 | All targets | Comparable baseline | Mac relaunch, idle samples, frame intervals, input during streaming, mode switches and a 2,000-line diff | Attribute WebKit processes and measure cold start, workspace tabs and real viewer latency |
+| R0-03 | Windows and Linux | Installed Tauri behavior | Source inventory only | Repeat on Windows x64, GNOME Xorg and Wayland |
+| R1-01 | macOS ARM64 | Sign in, send once, stream and restore | Matched OpenCode DM, private tool input excluded. Interrupted a 180-line task in Rune and restored all lines, one message and the draft after restart | Verify public DM deltas with an eligible Pi Bot and test extended outages |
+| R1-02 | Embedded content | Interactive previews | Isolated bundled WKWebView form with escaped project text | Exercise actual artifacts, project URLs, clipping, focus, WebView2 and Linux embedding |
+| R1-03 | Code | Unicode and PTY | Native editor and split diff. Fixed default UTF-8 shell. Rune grid passed paste, pointer, scroll, resize, replay, interrupt and exit on Mac | Repeat with the other target shells |
+| R1-04 | Computer | View, control, release and reconnect | Rust decoded a synthetic Box frame over the real tunnel. Control released on disconnect. Reconnect was view-only | Verify real Box and personal pixels, stale input, visible rendering and latency |
+| R1-05 | Composer | Preserve inputs and attachments | Mention, Unicode undo, internal folder drop, interrupted PUT retry and cross-client attachment history | Check system IME, Finder drop and Tauri caret behavior |
+| R1-06 | Media and upgrade | Record, play, read and transfer sessions | Physical Mac mic discarded in memory. Audio, video and PDF exercised. Ad hoc re-signing interrupted Keychain restore | Rehearse a signed Tauri upgrade and rollback. Repeat media on Windows and Linux |
 | R8-01 | Each installer | Existing user can upgrade and recover safely | Unverified | Rehearse both directions with private test profiles |

@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; font: 15px system-ui }
+  body { margin: 36px auto; max-width: 620px; padding: 0 28px }
+  h1 { font-size: 22px }
+  pre { white-space: pre-wrap; overflow-wrap: anywhere; padding: 18px; background: #8882; border-radius: 12px }
+  button, input { font: inherit; padding: 8px 12px; border: 1px solid #8886; border-radius: 9px }
+  output { display: block; margin-top: 16px }
+</style>
+<h1>Project notes</h1>
+<pre>{{notes}}</pre>
+<label>Review <input id="note" placeholder="Add a comment"></label>
+<button id="apply">Preview comment</button>
+<output id="comment"></output>
+<p id="scope"></p>
+<script>
+  const byId = id => document.getElementById(id)
+  byId("apply").onclick = () => { byId("comment").textContent = byId("note").value }
+  const exposed = []
+  if (window.ipc || window.webkit?.messageHandlers?.ipc || window.ngertiinDesktop || window.__TAURI_INTERNALS__) exposed.push("desktop bridge")
+  if (window.origin !== "null") exposed.push("origin")
+  try { if (parent.document) exposed.push("parent") } catch {}
+  try {
+    localStorage.setItem("fixture", "test")
+    if (localStorage.getItem("fixture")) exposed.push("storage")
+  } catch {}
+  try {
+    document.cookie = "preview_test=1"
+    if (document.cookie) exposed.push("cookies")
+  } catch {}
+  byId("scope").textContent = exposed.length ? "Isolation check failed · " + exposed.join(", ") : "Isolated preview"
+</script>

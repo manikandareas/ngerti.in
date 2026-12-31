@@ -201,7 +201,9 @@ for await (const line of createInterface({ input: process.stdin })) {
         .map((part) => part.text)
         .join("\n") ?? "";
     const action = [
-      ...payload.matchAll(/\bdesktop-test-(pause|permission|resume|normal|file|goal)\b/g),
+      ...payload.matchAll(
+        /\bdesktop-test-(pause|permission|resume|normal|file|goal|scroll|preview)\b/g,
+      ),
     ].at(-1)?.[1];
     const prompt = { id, permission: ++request };
     prompts.set(sessionId, prompt);
@@ -212,13 +214,57 @@ for await (const line of createInterface({ input: process.stdin })) {
         sessionId,
         attachmentMatches(params.prompt) ? "verified attachment." : "missing attachment.",
       );
+    } else if (action === "scroll") {
+      let row = 0;
+      const tick = () => {
+        if (prompts.get(sessionId) !== prompt) return;
+        text(sessionId, `\n\nReview line ${++row} · Project notes and decisions.`);
+        if (row < 180) prompt.timer = setTimeout(tick, 140);
+        else complete(sessionId, "\n\nReview complete.");
+      };
+      tick();
     } else if (chat && action !== "resume") {
-      const result = await callWorkspaceTool(sessionId, "channel_post", {
-        channelId: chat[2],
-        label: "Reply",
-        text: chat[1] === "group" ? "Installed fixture completed." : "Installed private reply.",
-      }).catch(() => "error");
-      complete(sessionId, result === "ok" ? "posted." : "could not post.");
+      const toolCallId = randomUUID();
+      const preview = action === "preview" && chat[1] === "direct";
+      const update = (sessionUpdate, status, value) =>
+        send({
+          method: "session/update",
+          params: {
+            sessionId,
+            update: {
+              sessionUpdate,
+              toolCallId,
+              title: "channel_post",
+              kind: "other",
+              status,
+              rawInput: { text: value },
+            },
+          },
+        });
+      const post = async () => {
+        if (prompts.get(sessionId) !== prompt) return;
+        const result = await callWorkspaceTool(sessionId, "channel_post", {
+          channelId: chat[2],
+          label: "Reply",
+          text: chat[1] === "group" ? "Installed fixture completed." : "Installed private reply.",
+        }).catch(() => "error");
+        if (prompts.get(sessionId) !== prompt) return;
+        if (preview)
+          update(
+            "tool_call_update",
+            result === "ok" ? "completed" : "failed",
+            "Installed private reply.",
+          );
+        complete(sessionId, result === "ok" ? "posted." : "could not post.");
+      };
+      if (preview) {
+        update("tool_call", "pending", "Installed");
+        prompt.timer = setTimeout(() => {
+          if (prompts.get(sessionId) !== prompt) return;
+          update("tool_call_update", "pending", "Installed private");
+          prompt.timer = setTimeout(post, 1100);
+        }, 850);
+      } else await post();
     } else if (action === "goal") {
       const result = await callWorkspaceTool(sessionId, "capture_goal", {
         label: "Track the review",

@@ -1,0 +1,406 @@
+use super::*;
+use std::{env, path::PathBuf, thread, time::Instant};
+
+fn wait<T>(mut read: impl FnMut() -> Result<Option<T>>) -> Result<T> {
+    let deadline = Instant::now() + Duration::from_secs(25);
+    loop {
+        if let Some(v) = read()? {
+            return Ok(v);
+        }
+        ensure!(
+            Instant::now() < deadline,
+            "Timed out waiting for the fixture"
+        );
+        thread::sleep(Duration::from_millis(150))
+    }
+}
+
+#[test]
+#[ignore = "Requires the disposable API and installed offline runtime"]
+fn workspace_flow() -> Result<()> {
+    let root = PathBuf::from(
+        env::var_os("NGERTIIN_RUNE_FIXTURE").context("Start scripts/fixture.ts first")?,
+    );
+    let api = Workspace::open(&root)?;
+    let email = "rune@example.test";
+    api.post("/auth/email/request-code", json!({"email":email}))?;
+    eprintln!("Waiting for the disposable inbox");
+    let mut code = String::new();
+    std::io::stdin().read_line(&mut code)?;
+    let owner = api.login(email, code.trim())?;
+    assert_eq!(api.get("/auth/me")?["id"], owner["id"]);
+    let teams = api.get("/teams")?;
+    let team = id(&teams["teams"]
+        .as_array()
+        .context("Teams")?
+        .iter()
+        .find(|v| v["name"] == "Orbit Lab")
+        .context("Sign in to Orbit Lab in the reference app")?["id"])?;
+    let runtimes = api.get(&format!("/teams/{team}/agent-runtimes"))?;
+    let runtime = id(&runtimes["runtimes"]
+        .as_array()
+        .context("Runtimes")?
+        .iter()
+        .find(|v| {
+            v["online"] != false && v["id"].as_str().is_some_and(|s| s.ends_with("_opencode"))
+        })
+        .context("Start the offline runtime")?["id"])?;
+    let chats = api.chats(team)?;
+    let dm = chats
+        .iter()
+        .find(|c| c["kind"] == "channel" && c["title"] == "Dara" && c["group"] != true)
+        .context("Run seed before check")?;
+    {
+        let channel = id(&dm["sessionId"])?;
+        let thread = api.thread(team, channel)?;
+        let bot = id(&thread["agentSessionIds"][0])?;
+        ensure!(
+            thread["faces"][0]["id"] == bot && thread["faces"][0]["agent"].is_object(),
+            "Wrong DM identity"
+        );
+        let preview = api.previews(team, channel, bot.to_owned())?;
+        let msg_id = Uuid::new_v4().to_string();
+        let mut edit = rune::TextEdit::default();
+        edit.insert_pill(bot, "@Dara");
+        edit.paste(&format!(
+            " desktop-test-preview desktop-test-direct-{channel}"
+        ));
+        api.post(
+            &format!("/agent/conversations/{channel}/channel-messages?teamId={team}"),
+            crate::channel_payload(&edit, &json!(msg_id)),
+        )?;
+        wait(|| {
+            let c = api.thread(team, channel)?;
+            let messages = c["messages"].as_array().context("DM history")?;
+            let mut matching = messages
+                .iter()
+                .enumerate()
+                .filter(|(_, v)| v["id"] == msg_id);
+            let Some((i, m)) = matching.next() else {
+                return Ok(None);
+            };
+            ensure!(
+                matching.next().is_none() && m["parts"][0]["text"] == edit.text,
+                "Unexpected DM admission"
+            );
+            Ok(messages[i + 1..]
+                .iter()
+                .any(|v| {
+                    v["metadata"]["sender"]["id"] == bot
+                        && v["parts"][0]["text"] == "Installed private reply."
+                })
+                .then_some(()))
+        })?;
+        // Public DM deltas are Pi-only. OpenCode tool inputs must stay private.
+        ensure!(
+            preview.try_iter().next().is_none(),
+            "Private OpenCode tool input leaked into the DM"
+        );
+        eprintln!("Verified single DM admission, Bot identity, final reply and private tool input");
+    }
+    let sid = Uuid::new_v4().to_string();
+    let body = |msg: Value| json!({"streamId":Uuid::new_v4().to_string(),"teamId":team,"id":sid,"messages":[msg],"agentRuntime":"opencode","runtimeId":runtime,"clientCapabilities":{"serverQueue":true}});
+    let saved = |expected: &str| {
+        wait(|| {
+            let c = api.thread(team, &sid)?;
+            let last = c["messages"].as_array().context("Transcript")?.last();
+            Ok((c["activeRun"].is_null()
+                && last.is_some_and(|m| {
+                    m["role"] == "assistant"
+                        && m["parts"]
+                            .as_array()
+                            .is_some_and(|parts| parts.iter().any(|p| p["text"] == expected))
+                }))
+            .then_some(c))
+        })
+    };
+    let turn = body(message("desktop-test-normal"));
+    let mut offset = 0;
+    let mut text = String::new();
+    {
+        let mut reader = BufReader::new(api.request("/agent/chat", Some(&turn))?);
+        while let Some(frame) = read_frame(&mut reader)? {
+            offset += 1;
+            if frame["type"] == "text-delta" {
+                text.push_str(frame["delta"].as_str().unwrap_or_default());
+                break;
+            }
+            ensure!(frame["type"] != "error", "Stream failed");
+        }
+    }
+    ensure!(text == "Installed fixture ", "Missing first delta");
+    let resume = json!({"streamId":turn["streamId"],"id":sid,"teamId":team,"messages":[],"resume":true,"resumeFrom":offset});
+    api.stream(&resume, |f| {
+        if f["type"] == "text-delta" {
+            text.push_str(f["delta"].as_str().unwrap_or_default())
+        }
+    })?;
+    assert_eq!(text, "Installed fixture completed.");
+    let history = saved(&text)?;
+    assert_eq!(
+        history["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["id"] == turn["messages"][0]["id"])
+            .count(),
+        1
+    );
+    eprintln!("Verified partial reply, reconnect, single admission and saved transcript");
+    let start = |body: &Value| -> Result<BufReader<Response>> {
+        let r = api.request("/agent/chat", Some(body))?;
+        if r.status() != 202 {
+            return Ok(BufReader::new(r));
+        }
+        wait(|| {
+            Ok(
+                (api.thread(team, &sid)?["activeRun"]["streamId"] == body["streamId"])
+                    .then_some(()),
+            )
+        })?;
+        let resume = json!({"streamId":body["streamId"],"id":sid,"teamId":team,"messages":[],"resume":true,"resumeFrom":0});
+        Ok(BufReader::new(api.request("/agent/chat", Some(&resume))?))
+    };
+    let held = body(message("desktop-test-pause"));
+    let mut reader = start(&held)?;
+    let mut partial = String::new();
+    while let Some(f) = read_frame(&mut reader)? {
+        partial.push_str(f["delta"].as_str().unwrap_or_default());
+        if partial.ends_with("waiting for stop.") {
+            break;
+        }
+    }
+    ensure!(partial.ends_with("waiting for stop."), "Missing held reply");
+    let queued = body(message("desktop-test-normal"));
+    let mut admitted = false;
+    api.stream(&queued, |f| admitted = f["type"] == "queued")?;
+    assert!(admitted);
+    let path = format!("/agent/conversations/{sid}/queue");
+    let queue = api.get(&format!("{path}?teamId={team}"))?;
+    assert_eq!(queue["messages"].as_array().unwrap().len(), 1);
+    let queued_id = id(&queue["messages"][0]["id"])?;
+    api.client
+        .delete(format!("{}{path}/{queued_id}?teamId={team}", api.base))
+        .header("x-ngertiin-client", "workspace")
+        .send()?
+        .error_for_status()?;
+    assert_eq!(
+        api.get(&format!("{path}?teamId={team}"))?["messages"],
+        json!([])
+    );
+    let status = api.post(
+        &format!("/agent/chat/{}/abort", id(&held["streamId"])?),
+        json!({}),
+    )?;
+    assert!(matches!(
+        status["status"].as_str(),
+        Some("forwarded" | "local")
+    ));
+    wait(|| Ok(api.thread(team, &sid)?["activeRun"].is_null().then_some(())))?;
+    eprintln!("Verified queue, withdrawal, abort and stopped run");
+    for approved in [false, true] {
+        let bypass: Value = api
+            .client
+            .put(format!("{}/agent/auto-mode/bypass", api.base))
+            .header("x-ngertiin-client", "workspace")
+            .json(&json!({"sessionId":sid,"bypass":false}))
+            .send()?
+            .error_for_status()?
+            .json()?;
+        assert_eq!(bypass["bypass"], false);
+        let request = body(message("desktop-test-permission"));
+        let mut reader = start(&request)?;
+        let mut tool = Value::Null;
+        let approval = loop {
+            let f = read_frame(&mut reader)?.context("No permission request")?;
+            if f["type"] == "tool-input-available" {
+                tool = f;
+                continue;
+            }
+            if f["type"] == "tool-approval-request" {
+                break f;
+            }
+        };
+        assert_eq!(tool["toolName"], "Read the fixture");
+        ensure!(
+            tool["toolCallId"] == approval["toolCallId"] && tool["input"]["path"] == "fixture.txt",
+            "Unexpected approval scope"
+        );
+        let mut decision = body(crate::approval_message(&tool, &approval, approved)?);
+        decision["resumeReason"] = json!("approval-decision");
+        decision["continueAfterInterruption"] = json!(true);
+        api.stream(&decision, |_| {})?;
+        saved(if approved {
+            "Action allowed."
+        } else {
+            "Action denied."
+        })?;
+    }
+    eprintln!("Verified deny and allow");
+    let samples = root.join("Samples");
+    let (name, data) = crate::attachment::pack(&root, &samples.join("Sample 雪.txt"))?;
+    // End the PUT body early. Retry from a new transfer only after an explicit failure.
+    let partial =
+        reqwest::blocking::Body::sized(std::io::Cursor::new(data[..2].to_vec()), data.len() as u64);
+    let failure = api
+        .upload_body(team, &name, data.len(), partial)
+        .unwrap_err();
+    ensure!(
+        failure.to_string().starts_with("Upload failed."),
+        "Unexpected upload error"
+    );
+    let upload = api.upload(team, &name, data)?;
+    let mut attachment = message("desktop-test-file");
+    attachment["parts"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"type":"data-attachment","data":upload}));
+    api.stream(&body(attachment), |_| {})?;
+    saved("Installed fixture verified attachment.")?;
+    let (name, bytes) = crate::attachment::pack(&root, &samples)?;
+    api.upload(team, &name, bytes)?;
+    eprintln!("Verified interrupted upload, explicit retry, attachment delivery and folder upload");
+    project(&api, &root, team, id(&owner["id"])?, runtime)?;
+    api.sign_out()?;
+    Ok(())
+}
+
+fn project(api: &Workspace, root: &Path, team: &str, owner: &str, runtime: &str) -> Result<()> {
+    let devices = api.get("/agent/devices")?;
+    let device = id(&devices["devices"][0]["deviceId"])?;
+    ensure!(
+        runtime == format!("local_{owner}_{device}_opencode"),
+        "Wrong execution host"
+    );
+    let folder = root.join("Project");
+    let before = std::fs::read_to_string(folder.join("notes.txt"))?;
+    let project = api.post(
+        &format!("/agent/projects?teamId={team}"),
+        json!({"deviceId":device,"rootPath":folder,"name":"Disposable project"}),
+    )?;
+    let sid = Uuid::new_v4().to_string();
+    let body = json!({"streamId":Uuid::new_v4().to_string(),"teamId":team,"id":sid,"messages":[message("desktop-test-normal")],"agentRuntime":"opencode","runtimeId":runtime,"workspace":{"kind":"folder","projectId":project["id"],"path":folder,"selection":{"mode":"worktree"}}});
+    api.stream(&body, |_| {})?;
+    let ws = wait(|| {
+        let c = api.thread(team, &sid)?;
+        Ok(
+            (c["workspace"]["state"] == "ready" && c["activeRun"].is_null())
+                .then(|| c["workspace"].clone()),
+        )
+    })?;
+    ensure!(
+        ws["projectId"] == project["id"] && ws["path"] != json!(folder),
+        "Checkout mismatch"
+    );
+    let binding = json!({"workspaceId":ws["workspaceId"],"path":ws["path"],"computer":{"deviceId":device,"ownerId":owner}});
+    let base = format!("/agent/conversations/{sid}/project-workspace");
+    let read = || api.get(&format!("{base}/file?path=notes.txt&teamId={team}"));
+    let original = read()?;
+    assert_eq!(original["text"], crate::NOTES);
+    let write = || {
+        api.post(&format!("{base}/file?teamId={team}"),json!({"operationId":Uuid::new_v4().to_string(),"path":"notes.txt","expectedWorkspace":binding,"expectedRevision":original["revision"],"text":"Paper · Ink · 雪景 ☃\n"}))
+    };
+    write()?;
+    assert!(write().unwrap_err().to_string().contains("409"));
+    assert_eq!(read()?["text"], "Paper · Ink · 雪景 ☃\n");
+    assert_eq!(std::fs::read_to_string(folder.join("notes.txt"))?, before);
+    eprintln!("Verified checkout, Unicode save and stale write rejection");
+    terminal(api, root, team, &sid, &binding)?;
+    std::fs::write(root.join(format!("checkout-{team}")), &sid)?;
+    Ok(())
+}
+
+fn terminal(api: &Workspace, root: &Path, team: &str, sid: &str, binding: &Value) -> Result<()> {
+    use super::Socket;
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let terminal = Uuid::new_v4().to_string();
+    let connect = |attach| api.terminal(root, team, sid, binding, &terminal, attach);
+    let send = |socket: &mut Socket, v: Value| socket.send(v.to_string().into());
+    let until = |socket: &mut Socket, key: &str| -> Result<()> {
+        let mut output = vec![];
+        // Replay can split each line into many frames. Bound elapsed time and bytes instead.
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut ready = key != "first_DONE";
+        while Instant::now() < deadline && output.len() < 1024 * 1024 {
+            let event = socket
+                .read()
+                .with_context(|| format!("Terminal closed before {key}"))?;
+            if event.is_close() {
+                bail!("Closed before {key}")
+            }
+            if !event.is_text() {
+                continue;
+            }
+            let f: Value = serde_json::from_str(event.to_text()?)?;
+            match f["type"].as_str() {
+                Some("ready") if key == "ready" => return Ok(()),
+                Some("ready") => ready = true,
+                Some("exit") if key == "exit" && f["code"] == 7 => return Ok(()),
+                Some("data") => {
+                    output.extend(
+                        STANDARD.decode(f["data"].as_str().context("Missing terminal data")?)?,
+                    );
+                    send(socket, json!({"type":"ack","sequence":f["sequence"]}))?;
+                }
+                Some("expired" | "busy" | "error" | "exit") => bail!("Terminal failed at {key}"),
+                _ => (),
+            }
+            let text = String::from_utf8_lossy(&output);
+            if ready
+                && text.contains(key)
+                && (key != "first_DONE" || text.contains("\x1b[<0;44;12M"))
+            {
+                return Ok(());
+            }
+        }
+        bail!("Terminal timeout at {key}")
+    };
+    let input = |socket: &mut Socket, data: &str| send(socket, json!({"type":"input","data":data}));
+    let mut socket = connect(false)?;
+    until(&mut socket, "ready")?;
+    input(
+        &mut socket,
+        "printf 'Hello 世界' > terminal.txt; printf '\\033[32mfirst%s\\033[0m\\n' _DONE\r",
+    )?;
+    until(&mut socket, "\x1b[32mfirst_DONE\x1b[0m")?;
+    send(&mut socket, json!({"type":"resize","cols":101,"rows":37}))?;
+    thread::sleep(Duration::from_millis(350));
+    input(&mut socket, "stty size\r")?;
+    until(&mut socket, "37 101")?;
+    input(
+        &mut socket,
+        "i=0; while [ $i -lt 65 ]; do echo line_$i; i=$((i+1)); done\r",
+    )?;
+    until(&mut socket, "line_64")?;
+    // Exercise SGR pointer bytes through the PTY, without controlling the host mouse.
+    input(
+        &mut socket,
+        "stty -echo; printf 'mouse%s\\n' _READY; IFS= read -r m; stty echo; printf '%s\\n' \"$m\"\r",
+    )?;
+    until(&mut socket, "mouse_READY")?;
+    input(&mut socket, "\x1b[<0;44;12M\r")?;
+    until(&mut socket, "\x1b[<0;44;12M")?;
+    send(&mut socket, json!({"type":"detach"}))?;
+    socket.close(None)?;
+    thread::sleep(Duration::from_millis(500));
+    let mut socket = connect(true)?;
+    until(&mut socket, "first_DONE")?;
+    input(&mut socket, "printf 'started%s\\n' _WAIT; sleep 45\r")?;
+    until(&mut socket, "started_WAIT")?;
+    thread::sleep(Duration::from_millis(300));
+    input(&mut socket, "\x03")?;
+    thread::sleep(Duration::from_millis(500));
+    input(&mut socket, "printf 'interrupted%s\\n' _OK\r")?;
+    until(&mut socket, "interrupted_OK")?;
+    input(&mut socket, "exit 7\r")?;
+    until(&mut socket, "exit")?;
+    ensure!(
+        api.get(&format!(
+            "/agent/conversations/{sid}/project-workspace/file?path=terminal.txt&teamId={team}"
+        ))?["text"]
+            == "Hello 世界",
+        "Terminal output did not preserve Unicode in the checkout"
+    );
+    eprintln!("Verified project PTY, color, resize, replay, Ctrl+C and exit");
+    Ok(())
+}

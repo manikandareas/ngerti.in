@@ -76,6 +76,14 @@ export function serializeTimelineEvents(
         turns: event.turns,
         text: `Agents paused after ${String(event.turns)} replies to each other. They pick up again when someone posts.`,
       }
+    if (event.kind === 'agent_reply_failed' && event.reason?.includes('managed_context_limit'))
+      return {
+        kind: event.kind,
+        at,
+        agentId: event.agentId,
+        contextLimit: true,
+        text: `${event.agentName} couldn’t process that much information at once. Try a smaller request or a shorter excerpt.`,
+      }
     if (event.kind === 'agent_reply_failed')
       return {
         kind: event.kind,

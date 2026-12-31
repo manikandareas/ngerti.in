@@ -17,6 +17,7 @@ export type WindowChannelsApi = {
     teamId: string,
     bot?: {
       onboarding?: boolean
+      managedOffer?: import('./cloud').CloudSelection
       locale?: string
       title?: string
       avatar?: string

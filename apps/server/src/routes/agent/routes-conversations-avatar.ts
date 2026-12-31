@@ -29,6 +29,7 @@ import {
 } from '@/lib/claude-code-preview/runtime-routing'
 import { AppError } from '@/lib/errors'
 import { pruneAvatars, storeAvatar } from '@/lib/identity/avatar-upload'
+import { offerSelection, selectManagedOffer } from '@/lib/managed-ai/first-chat'
 import { logError } from '@/lib/observability'
 import { avatarBodyLimit } from '@/routes/auth'
 
@@ -104,6 +105,7 @@ const createBotBody = z
   .object({
     teamId: z.string().optional(),
     onboarding: z.boolean().optional(),
+    managedOffer: offerSelection.optional(),
     locale: z.string().min(2).max(35).optional(),
     title: z.string().trim().min(1).max(120).optional(),
     avatar: botAvatarSchema.optional(),
@@ -151,6 +153,15 @@ agent.post('/bots', async (c) => {
   const userId = c.get('userId')
   const id = body.data.providerConnectionId
 
+  if (
+    body.data.managedOffer &&
+    (!c.get('sessionId') || id || runtimeId || agentRuntime || runtimeLabel || body.data.onboarding)
+  )
+    throw new AppError(400, 'invalid_request', 'Choose only Ngertiin AI for this Bot.')
+  const managedOffer = body.data.managedOffer
+    ? await selectManagedOffer({ ownerId: userId, teamId }, body.data.managedOffer)
+    : undefined
+
   if (id && !runtimeId)
     throw new AppError(400, 'invalid_request', 'Choose a computer for this account.')
   const placement =
@@ -168,6 +179,7 @@ agent.post('/bots', async (c) => {
       {
         source: { via: 'new_bot' },
         onboarding: body.data.onboarding,
+        managedOffer,
         locale: body.data.locale,
         title: body.data.title,
         avatar: body.data.avatar,

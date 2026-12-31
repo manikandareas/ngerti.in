@@ -1,5 +1,6 @@
 import { AppError } from '@/lib/errors'
 
+import { isPrivateDestination } from './chief-store'
 import { canReply, conversationAccess } from './db/access'
 import { markChannelNotice } from './db/channel-cursor'
 import { newestPost } from './channel-newest-post'
@@ -70,7 +71,8 @@ export async function withChannelPosts<
         'chat_changed',
         'This chat is no longer available to the selected Bot.',
       )
-    const page = await readChannelMessages(channel, agentSessionId, ownerId, true)
+    const privateWake = !!teamId && isPrivateDestination(channel, { teamId, ownerId }, agentSessionId)
+    const page = await readChannelMessages(channel, agentSessionId, ownerId, true, privateWake)
 
     const last = page.messages.at(-1)
 

@@ -25,6 +25,15 @@ mock.module('../agent/panel/useNewConversationRuntime', () => ({
     runtimeInstancesError: null,
   }),
 }))
+let cloudOffer = false
+mock.module('../../api/cloud', () => ({
+  useCloud: () => ({
+    data: cloudOffer ? { offer: { accepted: true } } : undefined,
+    isLoading: false,
+  }),
+  cloudSelection: () => ({ connectionId: 'managed', revision: 1, version: 'v1' }),
+  useCloudAction: () => ({}),
+}))
 mock.module('../../api', () => ({
   api: {
     agentStartBotOnboarding: (botId: string) => {
@@ -166,7 +175,10 @@ test('connect before creating, preserving the name and avatar when returning to 
 
   try {
     await render()
-    assert.deepEqual([...container.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent?.trim()), ['New Bot', 'New Group Chat'])
+    assert.deepEqual(
+      [...container.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent?.trim()),
+      ['New Bot', 'New Group Chat'],
+    )
     await pick('New Bot')
     const input = container.querySelector('input')!
     const form = container.querySelector('form')!
@@ -181,7 +193,7 @@ test('connect before creating, preserving the name and avatar when returning to 
     await click('[role="radio"]')
     await submit()
     assert.equal(created.length, 0, 'no Bot shell is created before an agent exists')
-    assert.ok(container.querySelector('[data-modal="Connect account"]'))
+    assert.ok(container.querySelector('[data-modal="Use your own AI"]'))
     assert.ok(form.closest('[hidden]'))
     const back = [...container.querySelectorAll('button')].find(
       (button) => button.textContent === 'Back',
@@ -241,6 +253,35 @@ test('connect before creating, preserving the name and avatar when returning to 
     assert.equal((created[1] as { runtimeId: string }).runtimeId, 'local-pi')
     assert.equal((created[1] as { providerConnectionId: string }).providerConnectionId, 'team')
   } finally {
+    await close()
+  }
+})
+
+test('a Cloud-only user can create a Bot without a paid introduction or a computer setup', async () => {
+  const { dom, container, render, pick, submit, opened, close } = await mountNewChatButton()
+  cloudOffer = true
+  try {
+    await render()
+    await pick('New Bot')
+    assert.ok(container.textContent.includes('Ngertiin AI'))
+    const input = container.querySelector('input')!
+    await act(() => {
+      Object.getOwnPropertyDescriptor(dom.HTMLInputElement.prototype, 'value')!.set!.call(
+        input,
+        'Research',
+      )
+      input.dispatchEvent(new dom.Event('input', { bubbles: true }))
+    })
+    await submit()
+    assert.deepEqual(opened, ['made-chat'])
+    assert.deepEqual(introductions, [])
+    assert.deepEqual((created[0] as { managedOffer: unknown }).managedOffer, {
+      connectionId: 'managed',
+      revision: 1,
+      version: 'v1',
+    })
+  } finally {
+    cloudOffer = false
     await close()
   }
 })

@@ -236,6 +236,11 @@ agent.get('/conversations/:sessionId', async (c) => {
 
   return c.json({
     ...conversationForViewer,
+    ...(conversationForViewer.isOwner &&
+    result.conversation.managedOffer &&
+    !result.conversation.isChiefOfStaff
+      ? { managedOffer: result.conversation.managedOffer }
+      : {}),
     ...(await pendingChannelPosts(
       result.conversation,
       userId,

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { cloudSelection, useCloud } from '../../api/cloud'
 import { usable } from '../../lib/agentName'
 import { useNewConversationRuntime } from '../agent/panel/useNewConversationRuntime'
 
@@ -9,9 +10,12 @@ export function useBotDestination(teamId: string, allowKeys = false) {
     newConversationRuntime,
     newConversationAgent,
     newConversationOptions,
-    runtimeInstancesLoading: loading,
+    runtimeInstancesLoading,
     runtimeInstancesError: error,
   } = useNewConversationRuntime(teamId)
+  const cloud = useCloud(allowKeys ? teamId : undefined)
+  const offer = cloud.data && cloudSelection(cloud.data)
+  const loading = runtimeInstancesLoading || cloud.isLoading
   const [choice, select] = useState<string>()
   const options = newConversationOptions ?? (newConversationRuntime ? [newConversationRuntime] : [])
   const accounts = options.filter(
@@ -22,11 +26,16 @@ export function useBotDestination(teamId: string, allowKeys = false) {
       !account.starting &&
       usable(account),
   )
-  const initial = (newConversationAgent ?? newConversationRuntime)?.id
+  const previous = newConversationAgent ?? newConversationRuntime
+  const initial =
+    accounts.find((item) => item.id === previous?.id)?.id ??
+    (!accounts.length || previous?.apiKeyOf?.managed ? offer?.connectionId : undefined)
 
   // Pin the displayed destination even if the last-used Task account changes.
   if (choice === undefined && initial && !loading && !error) select(initial)
   const selected = accounts.find((account) => account.id === (choice ?? initial))
 
-  return { accounts, selected, select, loading, error }
+  const managed = offer && offer.connectionId === (choice ?? initial) ? offer : undefined
+
+  return { accounts, selected, select, loading, error, cloud, offer, managed }
 }

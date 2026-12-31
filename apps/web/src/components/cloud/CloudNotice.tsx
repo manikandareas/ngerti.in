@@ -27,12 +27,14 @@ export function CloudNotice({
   summary,
   close,
   onAccepted,
+  acceptLabel,
   teamName,
 }: {
   teamId: string
   summary: CloudSummary
   close: () => void
   onAccepted?: () => void
+  acceptLabel?: string
   teamName?: string
 }) {
   const decision = useCloudAction(teamId)
@@ -50,7 +52,7 @@ export function CloudNotice({
     if (decision.isPending) return t('Saving…')
     if (revoke) return t('Withdraw consent')
 
-    return onAccepted ? t('Agree & send') : t('I agree')
+    return onAccepted ? (acceptLabel ?? t('Agree & send')) : t('I agree')
   }
 
   function confirm() {

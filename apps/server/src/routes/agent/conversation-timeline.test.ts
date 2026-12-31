@@ -188,3 +188,27 @@ test('a delegation line carries both faces for the chat to draw', () => {
     delegation: { via: 'assign_bot_task', from, to },
   })
 })
+
+test('old and new managed context failures show a safe recovery action', () => {
+  for (const reason of [
+    'managed_context_limit',
+    'The model provider refused the request: 413: {"code":"managed_context_limit","requestId":"private"}',
+  ]) {
+    const [line] = serializeTimelineEvents(
+      [
+        {
+          kind: 'agent_reply_failed',
+          at,
+          actorId: 'system',
+          agentName: 'Bily',
+          agentId: 'bot',
+          reason,
+        },
+      ],
+      people,
+    )
+    expect(line).toMatchObject({ contextLimit: true })
+    expect(line!.text).toContain('smaller request')
+    expect(line!.text).not.toContain('requestId')
+  }
+})

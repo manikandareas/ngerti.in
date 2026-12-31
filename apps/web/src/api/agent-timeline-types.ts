@@ -21,6 +21,7 @@ export type AgentTimelineSetting = {
 /** Who joined, left or moved the session; `text` is the whole line, plain. */
 export type AgentTimelineEvent = {
   kind: string
+  contextLimit?: boolean
   at: string
   text: string
   /** agents_paused: the turn budget the channel's agents used up. */

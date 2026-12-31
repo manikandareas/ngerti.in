@@ -129,7 +129,7 @@ export function BotIdentityFields({
           </Tooltip>
         </div>
       )}
-      <div className="px-5 pt-3">
+      <div className="px-5 pt-3 pb-1">
         <div className={compact ? 'flex items-center gap-3' : undefined}>
           {compact && (
             <button
@@ -231,7 +231,7 @@ export function BotIdentityFields({
         </div>
         {accountPicker && (
           <div className="mt-4 space-y-1.5">
-            <span className="text-xs font-medium text-secondary">{t('Account')}</span>
+            <span className="text-xs font-medium text-secondary">{t('AI')}</span>
             {accountPicker}
           </div>
         )}

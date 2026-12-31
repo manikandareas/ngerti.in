@@ -16,6 +16,7 @@ export type NewBot = {
   /** What is making it, for the record kept with its face. */
   source: BotChangeSource
   onboarding?: boolean
+  managedOffer?: AgentConversation['managedOffer']
   instructions?: string
   botCreation?: { requestId: string; payloadHash: string }
   locale?: string
@@ -66,6 +67,7 @@ export async function createBot(
       },
       ...(bot.botCreation ? { botCreation: bot.botCreation } : {}),
       ...(instructions !== undefined ? { instructions } : {}),
+      ...(bot.managedOffer ? { managedOffer: bot.managedOffer } : {}),
       ...(bot.onboarding ? { botOnboarding: 'pending' as const } : {}),
       ...(bot.locale ? { locale: bot.locale } : {}),
       ...(bot.providerConnectionId ? { providerConnectionId: bot.providerConnectionId } : {}),

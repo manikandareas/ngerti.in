@@ -68,6 +68,7 @@ export async function notifyAgent(
   // An archived agent stays archived: a channel post does not wake it back.
   if (!agent?.teamId || agent.teamId !== channel.teamId || isChannel(agent) || agent.archivedAt)
     return
+  if (agent.managedOffer && !agent.runtimeId) return
   if (agent.isChiefOfStaff && agent.botOnboarding === 'pending' && !agent.runtimeId) return
   // An agent runs as its owner, so it goes quiet once its owner leaves the team.
   if (!(await getTeamMembership(agent.userId, channel.teamId))) return

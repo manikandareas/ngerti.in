@@ -51,6 +51,7 @@ export async function upsertConversationShell(
         }
       : {}),
     ...(data.instructions ? { instructions: data.instructions } : {}),
+    ...(data.managedOffer ? { managedOffer: data.managedOffer } : {}),
     ...(data.botOnboarding ? { botOnboarding: data.botOnboarding } : {}),
     ...(data.workspace ? { workspace: data.workspace } : {}),
     ...(data.runtimeBinding ? { runtimeBinding: data.runtimeBinding } : {}),

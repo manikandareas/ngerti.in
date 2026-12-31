@@ -12,6 +12,8 @@ import { createBotChannel } from '../channels/botChannel'
 import { BotImportDialog } from '../channels/BotImportDialog'
 import { markChannel } from '../channels/channelKind'
 import { inviteAfterCreation } from '../channels/newGroup'
+import { CloudNotice } from '../cloud/CloudNotice'
+import { recovery } from '../cloud/format'
 import { useBotDestination } from '../runtime/useBotDestination'
 import { Button } from '../ui/button'
 import { Menu, MenuContent, MenuItem, MenuTrigger } from '../ui/menu'
@@ -92,7 +94,7 @@ export function NewChatButton({
         <NewBotModal
           scene={connecting ? 'computer' : 'hello'}
           open
-          title={connecting ? t('Connect account') : t('New Bot')}
+          title={connecting ? t('Use your own AI') : t('New Bot')}
           width={connecting ? 600 : 460}
           onClose={() => (connecting ? setConnecting(false) : setOpen(false))}
         >
@@ -148,6 +150,8 @@ export function NewBotForm({
   const [background, setBackground] = useState<BotAvatarBackground>('none')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
+  const [notice, setNotice] = useState(false)
+  const managedBot = useRef(false)
   const [createdBot, setCreatedBot] = useState<{
     sessionId: string
     title: string
@@ -157,23 +161,36 @@ export function NewBotForm({
   const creating = useRef(false)
   const {
     accounts,
+    cloud,
+    offer,
+    managed,
     selected: runtime,
     select,
     loading,
     error: runtimeError,
   } = useBotDestination(teamId, true)
 
-  async function create() {
+  const cloudIssue = cloud.isError
+    ? t('Could not check your AI credits. Try again.')
+    : cloud.data && !offer
+      ? (recovery(cloud.data) ?? t('Ngertiin AI is unavailable.'))
+      : undefined
+
+  async function create(accepted = false) {
     const title = name.trim()
 
     if (!title || creating.current || loading) return
-    if (runtimeError && !createdBot) {
+    if (runtimeError && !managed && !createdBot) {
       toast.apiError(t('Could not load runtimes'), runtimeError)
 
       return
     }
-    if (!runtime && !createdBot) {
-      if (accounts.length) toast.error(t('Choose account'))
+    if (managed && !createdBot && !accepted && !cloud.data?.offer?.accepted) {
+      setNotice(true)
+      return
+    }
+    if (!runtime && !managed && !createdBot) {
+      if (accounts.length || offer) toast.error(t('Choose account'))
       else onNeedRuntime()
 
       return
@@ -185,7 +202,7 @@ export function NewBotForm({
       const bot =
         createdBot ??
         (await api.agentCreateBot(teamId, {
-          onboarding: true,
+          ...(managed ? { managedOffer: managed } : { onboarding: true }),
           locale,
           title,
           avatar: botAvatarName(avatar),
@@ -198,11 +215,13 @@ export function NewBotForm({
           }),
         }))
 
+      if (!createdBot) managedBot.current = Boolean(managed)
       setCreatedBot(bot)
       receiveAgentAvatars([bot], startedAt)
       // A Bot is talked to in its own chat: a channel with the Bot in it.
       channel.current ??= await createBotChannel(teamId, bot.sessionId)
-      await api.agentStartBotOnboarding(bot.sessionId, teamId, channel.current)
+      if (!managedBot.current)
+        await api.agentStartBotOnboarding(bot.sessionId, teamId, channel.current)
       onCreated(channel.current)
     } catch (error) {
       toast.apiError(t('Could not finish setting up the Bot. Retry to continue.'), error)
@@ -213,44 +232,86 @@ export function NewBotForm({
   }
 
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault()
-        void create()
-      }}
-    >
-      <BotIdentityFields
-        name={name}
-        onNameChange={setName}
-        avatar={avatar}
-        onAvatarChange={setAvatar}
-        background={background}
-        onBackgroundChange={setBackground}
-        busy={busy}
-        onClose={onClose}
-        onImport={onImport}
-        identityLocked={Boolean(createdBot)}
-        compact
-        accountPicker={
-          !createdBot &&
-          accounts.length > 0 && (
-            <FirstChatRuntimeSelect
-              runtimes={accounts}
-              active={runtime}
-              onValueChange={select}
-              disabled={busy || loading}
-            />
-          )
-        }
-        disabled={loading || Boolean(!createdBot && accounts.length && !runtime)}
-        submitLabel={
-          createdBot
-            ? t('Retry setup')
-            : !runtime && !accounts.length && !runtimeError && !loading
-              ? t('Connect account')
-              : t('Create')
-        }
-      />
-    </form>
+    <>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault()
+          void create()
+        }}
+      >
+        <BotIdentityFields
+          name={name}
+          onNameChange={setName}
+          avatar={avatar}
+          onAvatarChange={setAvatar}
+          background={background}
+          onBackgroundChange={setBackground}
+          busy={busy}
+          onClose={onClose}
+          onImport={onImport}
+          identityLocked={Boolean(createdBot)}
+          compact
+          accountPicker={
+            !createdBot &&
+            (accounts.length > 0 || offer || cloudIssue) && (
+              <>
+                {cloudIssue && (
+                  <p role="status" className="text-xs text-secondary">
+                    {cloudIssue}
+                  </p>
+                )}
+                {(accounts.length > 0 || offer) && (
+                  <FirstChatRuntimeSelect
+                    offerId={offer?.connectionId}
+                    managed={Boolean(managed)}
+                    runtimes={accounts}
+                    active={runtime}
+                    onValueChange={select}
+                    disabled={busy || loading}
+                  />
+                )}
+                {managed && (
+                  <p className="text-xs text-secondary">
+                    {t(
+                      'Sending uses AI credits. Computer time counts while awake, even when idle.',
+                    )}
+                  </p>
+                )}
+                {offer && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={onNeedRuntime}
+                  >
+                    {t('Use your own AI')}
+                  </Button>
+                )}
+              </>
+            )
+          }
+          disabled={
+            loading || Boolean(!createdBot && (accounts.length || offer) && !runtime && !managed)
+          }
+          submitLabel={
+            createdBot
+              ? t('Retry setup')
+              : !runtime && !offer && !accounts.length && !runtimeError && !loading
+                ? t('Use your own AI')
+                : t('Create Bot')
+          }
+        />
+      </form>
+      {notice && cloud.data && (
+        <CloudNotice
+          teamId={teamId}
+          summary={cloud.data}
+          close={() => setNotice(false)}
+          acceptLabel={t('Agree & create Bot')}
+          onAccepted={() => void create(true)}
+        />
+      )}
+    </>
   )
 }

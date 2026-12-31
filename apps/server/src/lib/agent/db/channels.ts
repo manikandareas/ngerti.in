@@ -151,6 +151,7 @@ export async function readChannelMessages(
   /** The reading agent's owner, whose posts carry `fromOwner`. */
   ownerId: string,
   peek = false,
+  privateWake = false,
 ) {
   if (
     channel.chiefPrivate &&
@@ -210,7 +211,7 @@ export async function readChannelMessages(
         ...(fromOwner(metadata, ownerId) && metadata?.references?.length
           ? { references: metadata.references } : {}),
         // Only the wake path needs private owner post identities. Never serialize routing guidance.
-        ...(peek && channel.chiefDestination && fromOwner(metadata, ownerId)
+        ...(peek && (channel.chiefDestination || privateWake) && fromOwner(metadata, ownerId)
           ? { ownerPostId: doc.messageId }
           : {}),
         // Members' words, fenced so nothing in them can pose as an instruction.

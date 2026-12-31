@@ -19,6 +19,7 @@ export type AgentConversation = {
     changedAt: string
   }
   isChiefOfStaff?: boolean
+  managedOffer?: import('./proactive').ProactiveSettings['managedOffer']
   /** Answered questions whose agent has not run the answer yet, with the line their card shows. */
   waitingAnswers?: { requestId: string; note: string }[]
   /** A channel: a place where people and agents talk. It runs no agent of its own. */

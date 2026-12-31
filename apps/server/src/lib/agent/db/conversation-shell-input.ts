@@ -37,6 +37,7 @@ export type ConversationShellInput = {
   kind?: 'channel'
   /** Created as a Bot: its face, and a name the title generator leaves alone. */
   instructions?: string
+  managedOffer?: AgentConversation['managedOffer']
   botOnboarding?: 'pending'
   privateChiefChatFor?: string
   botCreation?: { requestId: string; payloadHash: string }

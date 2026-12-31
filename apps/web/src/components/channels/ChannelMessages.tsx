@@ -208,10 +208,14 @@ export const ChannelMessages = memo(function ChannelMessages({
         }
       }),
       ...events
-        .filter((event) => LINE_KINDS.has(event.kind))
+        .filter(
+          (event) =>
+            LINE_KINDS.has(event.kind) &&
+            (!event.contextLimit || (event === lastEvent && stamp(event.at) >= lastPostAt)),
+        )
         .map((event) => {
           const at = stamp(event.at)
-          const actionable = event === lastEvent && at >= lastPostAt
+          const actionable = !event.contextLimit && event === lastEvent && at >= lastPostAt
 
           return {
             at,

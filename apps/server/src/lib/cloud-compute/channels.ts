@@ -25,7 +25,7 @@ function checkDeferred(
   if (
     bot.runtimeId ||
     bot.providerConnectionId ||
-    bot.botOnboarding !== 'pending' ||
+    (bot.isChiefOfStaff && bot.botOnboarding !== 'pending') ||
     selected.selectionId !== op.selectionId ||
     selected.connectionId !== op.connectionId ||
     selected.version !== op.version ||
@@ -33,30 +33,54 @@ function checkDeferred(
   )
     throw stale()
 }
-export async function pendingChief(tx: Transaction, op: Operation) {
-  const current = await liveChief({ teamId: op.teamId, ownerId: op.userId }, tx.session)
-  const bot = current?.bot
-  const selected = bot?.managedOffer
 
+async function pendingTarget(tx: Transaction, op: Operation) {
+  const { teamId, userId, targetId, channelId } = op
+  if (!targetId || !channelId) throw stale()
+  const scope = { teamId, ownerId: userId }
+  if (op.chiefRevision !== undefined) {
+    const current = await liveChief(scope, tx.session)
+    if (
+      !current ||
+      current.bot.sessionId !== targetId ||
+      current.dm.sessionId !== channelId ||
+      current.owner.chiefRevision !== op.chiefRevision
+    )
+      throw stale()
+    return current.bot
+  }
+
+  const find = (sessionId: string) =>
+    agentConversations().findOne(
+      { teamId, userId, sessionId, archivedAt: { $exists: false } },
+      { session: tx.session },
+    )
+  const bot = await find(targetId)
   if (
-    !current ||
-    !bot ||
-    bot.sessionId !== op.targetId ||
-    current.dm.sessionId !== op.channelId ||
-    current.owner.chiefRevision !== op.chiefRevision
+    !bot?.avatar ||
+    bot.isChiefOfStaff ||
+    bot.chiefPrivate ||
+    bot.parentSessionId ||
+    bot.generalAccess !== 'none' ||
+    bot.participantIds?.length ||
+    !isPrivateDestination(await find(channelId), scope, targetId)
   )
     throw stale()
-  if (!selected) {
-    if (
-      bot.managedFirstPost?.selectionId === op.selectionId &&
-      bot.providerConnectionId === op.connectionId
-    )
-      return
-    throw stale()
-  }
-  checkDeferred(bot, selected, op)
+  return bot
+}
 
-  return current
+export async function pendingBot(tx: Transaction, op: Operation) {
+  const bot = await pendingTarget(tx, op)
+  if (bot.managedOffer) {
+    checkDeferred(bot, bot.managedOffer, op)
+    return true
+  }
+  if (
+    bot.managedFirstPost?.selectionId !== op.selectionId ||
+    bot.providerConnectionId !== op.connectionId
+  )
+    throw stale()
+  return false
 }
 
 function isManagedBot(connectionId?: string) {
@@ -77,7 +101,7 @@ function acceptsQueue() {
 
 export async function queueManagedChannel(input: Send) {
   if (!acceptsQueue()) return
-  const { teamId, userId, channel, post, selectionId, signedIn } = input
+  const { teamId, userId, channel, post, signedIn } = input
   const targetId = channel.agentSessionIds?.[0]
 
   if (!targetId || channel.group || channel.external) return
@@ -85,10 +109,12 @@ export async function queueManagedChannel(input: Send) {
   const bot = await agentConversations().findOne(
     { teamId, sessionId: targetId },
     {
-      projection: { providerConnectionId: 1, managedOffer: 1, chiefRevision: 1 },
+      projection: { providerConnectionId: 1, managedOffer: 1, chiefRevision: 1, isChiefOfStaff: 1 },
     },
   )
 
+  const selectionId =
+    input.selectionId ?? (!bot?.isChiefOfStaff ? bot?.managedOffer?.selectionId : undefined)
   if (!selectionId && !isManagedBot(bot?.providerConnectionId)) return
   if (!signedIn || !bot || !isPrivateDestination(channel, owner, targetId)) throw unavailable()
   const key = authoredKey(channel.sessionId, post.id)
@@ -102,7 +128,7 @@ export async function queueManagedChannel(input: Send) {
     { teamId, userId },
     key,
     intent,
-    [selectionId, input.fingerprint],
+    [input.selectionId, input.fingerprint],
     async ({ tx, machine, operation }) => {
       const { session } = tx
 
@@ -116,8 +142,11 @@ export async function queueManagedChannel(input: Send) {
       operation.messageId = post.id
       if (selectionId) {
         operation.selectionId = selectionId
-        operation.chiefRevision = bot.chiefRevision
-        await pendingChief(tx, operation)
+        if (bot.isChiefOfStaff) {
+          if (bot.chiefRevision === undefined) throw stale()
+          operation.chiefRevision = bot.chiefRevision
+        }
+        await pendingBot(tx, operation)
       } else {
         operation.bindingRevision = digest(await binding(tx, machine, targetId, channel.sessionId))
       }

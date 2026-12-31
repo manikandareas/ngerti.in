@@ -444,3 +444,32 @@ integration(
     expect(actions.filter((a) => a === 'resume')).toHaveLength(1)
   },
 )
+
+integration('a second private Bot starts Ngertiin AI only on the first owner message', async () => {
+  const { member, managedOffer } = await account()
+  const caller = await client(member.userId, member.teamId)
+  const { received, errors } = wire(member, fleet)
+  const query = `?teamId=${member.teamId}`
+  const create = (data: object) => caller('/agent/bots' + query, data)
+  expect((await create({ managedOffer, runtimeId: 'other' })).status).toBe(400)
+  expect((await create({ managedOffer: { ...managedOffer, revision: -1 } })).status).toBe(400)
+  const made = await create({ title: 'Research', managedOffer })
+  expect(made.status).toBe(201)
+  const bot = ((await made.json()) as { sessionId: string }).sessionId
+  const channel = (
+    (await (await caller('/agent/channels' + query, {})).json()) as { sessionId: string }
+  ).sessionId
+  const path = '/agent/conversations/' + channel
+  const added = await caller(path + '/agents' + query, { sessionId: bot })
+  expect(added.ok).toBe(true)
+  expect(await operations().countDocuments(member)).toBe(0)
+  const post = { text: 'Research this topic.', id: randomUUID() }
+  const send = () => caller(path + '/channel-messages' + query, post)
+  const first = await send()
+  expect(first.status).toBe(202)
+  await step(5)
+  expect(errors).toEqual([])
+  expect(received).toEqual([bot])
+  expect(await (await send()).json()).toEqual(await first.json())
+  expect(await operations().countDocuments(member)).toBe(1)
+})

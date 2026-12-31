@@ -70,7 +70,7 @@ export function useBotRuntimeControl(
     return planAccount(cloud)
   }, [cloud, current?.runtimeId])
 
-  return useSessionRuntimeControl({
+  const control = useSessionRuntimeControl({
     teamId,
     plan,
     currentUser: user,
@@ -105,4 +105,6 @@ export function useBotRuntimeControl(
       await client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) })
     },
   })
+
+  return { control, managedOffer: current?.managedOffer }
 }

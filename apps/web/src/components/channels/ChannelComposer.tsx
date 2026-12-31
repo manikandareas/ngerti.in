@@ -139,7 +139,8 @@ export function ChannelComposer({
           {replying && <ReplyingBanner reply={replying} onCancel={() => setReplying(null)} />}
           <Composer
             variant={bot ? 'bot' : 'compact'}
-            managedOffer={offer}
+            {...controls}
+            managedOffer={offer ?? controls.managedOffer}
             onChangeAccount={offer ? () => setSwitching(offer.selectionId) : undefined}
             onSend={send}
             onStop={noStop}
@@ -163,7 +164,6 @@ export function ChannelComposer({
             }}
             placeholder={t('Message {name}', { name: title })}
             setupAction={bot && botOwned ? <BotToolsButton /> : undefined}
-            {...controls}
           />
         </>
       )}

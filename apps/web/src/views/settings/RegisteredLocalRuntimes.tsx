@@ -52,7 +52,7 @@ export function RegisteredLocalRuntimes({
   let message: string | undefined
 
   if (!teamId) message = t('Select a workspace to see its runtimes.')
-  else if (!desktop) message = t('Connect a computer to use its runtimes.')
+  else if (!desktop) message = t('Add your computer to use an AI account you already have.')
   else if (!userId || device.isLoading || (computer && runtimes.isLoading))
     message = t('Checking runtimes…')
   else if (!computer) message = t('Could not identify this computer.')

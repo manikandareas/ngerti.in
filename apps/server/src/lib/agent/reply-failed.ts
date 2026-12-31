@@ -44,6 +44,11 @@ function replyFailedReason(
   // Claude Code's own notice names the window and its reset in UTC: kept when no reading says when.
   const notice = resetsAt ? undefined : claudeNotice(error)
 
+  if (
+    notice?.includes('managed_context_limit') ||
+    (error instanceof AppError && error.code === 'managed_context_limit')
+  )
+    return 'managed_context_limit'
   if (cause === 'usage_limit' && verifyUrlFor(error))
     return `its ${label}account must be verified with Anthropic.`
   if (cause === 'usage_limit')

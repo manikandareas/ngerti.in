@@ -10,7 +10,7 @@ import { useBotRuntimeControl } from './useBotRuntimeControl'
  */
 export function useBotComposerControls(...args: Parameters<typeof useBotRuntimeControl>) {
   const [teamId, bot, owned, , , , chat] = args
-  const ownRuntime = useBotRuntimeControl(...args)
+  const { control: ownRuntime, managedOffer } = useBotRuntimeControl(...args)
   // A group chat has no runtime: its strip names a member Bot whose computer is offline.
   const offlineAgent = bot ? undefined : offlineMember(chat?.agents ?? [])
   const runtimeControl = ownRuntime ?? (offlineAgent ? { value: null, offlineAgent } : undefined)
@@ -23,5 +23,5 @@ export function useBotComposerControls(...args: Parameters<typeof useBotRuntimeC
       }
     : undefined
 
-  return { runtimeControl, modelSession }
+  return { runtimeControl: managedOffer ? undefined : runtimeControl, modelSession, managedOffer }
 }

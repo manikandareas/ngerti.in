@@ -80,7 +80,8 @@ async function boundedJson(request: Request, signal: AbortSignal) {
     !request.body
   )
     throw invalid()
-  const maxBytes = 256 * 1024
+  // Allow bounded history for compaction. The forwarded input budget stays unchanged.
+  const maxBytes = 1024 * 1024
 
   if (Number(request.headers.get('content-length')) > maxBytes) throw tooLarge()
   const reader = (request.body as ReadableStream<Uint8Array>).getReader()
@@ -91,7 +92,7 @@ async function boundedJson(request: Request, signal: AbortSignal) {
   }
 
   signal.addEventListener('abort', abort, { once: true })
-  const data = new Uint8Array(maxBytes)
+  const chunks: Uint8Array[] = []
   let size = 0
 
   try {
@@ -104,7 +105,7 @@ async function boundedJson(request: Request, signal: AbortSignal) {
         abort()
         throw tooLarge()
       }
-      data.set(value, size)
+      chunks.push(value)
       size += value.byteLength
     }
   } finally {
@@ -113,7 +114,7 @@ async function boundedJson(request: Request, signal: AbortSignal) {
   }
   try {
     return JSON.parse(
-      new TextDecoder('utf-8', { fatal: true }).decode(data.subarray(0, size)),
+      new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks, size)),
     ) as unknown
   } catch {
     throw invalid()
@@ -133,6 +134,43 @@ function canonical(value: unknown, depth = 0): unknown {
     )
 
   return value
+}
+
+type Messages = z.infer<typeof schema>['messages']
+
+// Only shorten the outgoing copy. Never split a turn or remove system instructions.
+function fitHistory(messages: Messages, budget: number) {
+  const cost = (m: Messages[number]) =>
+    Buffer.byteLength(JSON.stringify(m)) +
+    65 +
+    (m.role === 'assistant' ? (m.tool_calls?.length ?? 0) * 128 : 0)
+  const sizes = messages.map(cost)
+  let excess = sizes.reduce((a, b) => a + b, 0) - 1 - budget
+  if (excess <= 0) return { messages, size: budget + excess }
+
+  const latest = messages.findLastIndex((m) => m.role === 'user')
+  let start = 0
+  for (let i = 1; i <= latest && excess > 0; i++) {
+    if (messages[i]!.role !== 'user') continue
+    for (; start < i; start++) {
+      if (messages[start]!.role !== 'system') excess -= sizes[start]!
+    }
+  }
+  const kept = messages.filter((m, i) => i >= start || m.role === 'system')
+  // A single web page can overflow even an otherwise empty turn.
+  for (const limit of [8192, 1024, 128]) {
+    for (const [i, m] of kept.entries()) {
+      if (excess <= 0) break
+      if (m.role !== 'tool' || m.content.length <= limit + 64) continue
+      const content =
+        m.content.slice(0, limit / 2) + '\n[Tool output shortened]\n' + m.content.slice(-limit / 2)
+      const shortened = { ...m, content }
+      excess -= cost(m) - cost(shortened)
+      kept[i] = shortened
+    }
+  }
+  if (excess > 0) throw tooLarge()
+  return { messages: kept, size: budget + excess }
 }
 
 export async function managedRequest(
@@ -162,24 +200,19 @@ export async function managedRequest(
   }
   // Charge no estimate: reserve an upper bound for a byte-fallback text
   // tokenizer, including framing for each message, tool definition and call.
-  const toolCalls = data.messages.reduce(
-    (n, m) => n + (m.role === 'assistant' ? (m.tool_calls?.length ?? 0) : 0),
-    0,
-  )
-  const input =
-    Buffer.byteLength(JSON.stringify(canonical(body))) +
+  const overhead =
+    Buffer.byteLength(JSON.stringify(canonical({ ...body, messages: [] }))) +
     512 +
-    64 * data.messages.length +
-    256 * (data.tools?.length ?? 0) +
-    128 * toolCalls
-
-  if (input > managedLimits.input) throw tooLarge()
+    256 * (data.tools?.length ?? 0)
+  const history = fitHistory(data.messages, managedLimits.input - overhead)
+  body.messages = history.messages
+  const input = overhead + history.size
 
   return {
     body,
     input,
     output,
-    callId: digest(canonical(body.messages)),
+    callId: digest(canonical(data.messages)),
     fingerprint: digest(canonical(body), output),
   }
 }

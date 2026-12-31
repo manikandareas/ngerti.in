@@ -10,7 +10,7 @@ import { managedCatalog, managedRuntime } from '@/lib/managed-ai/catalog'
 import { binding, checkRoutine } from '@/lib/metering/binding'
 import { requireManagedCredit } from '@/lib/metering/holds'
 
-import { pendingChief } from './channels'
+import { pendingBot } from './channels'
 import { generationOf } from './progress'
 import { operations, parked, waiting } from './store'
 
@@ -27,10 +27,14 @@ async function activate(tx: Transaction, row: Operation, machine: Allocation) {
       sessionId: targetId,
       teamId,
       userId,
-      isChiefOfStaff: true,
-      chiefPrivate: true,
-      chiefRevision,
-      botOnboarding: 'pending',
+      ...(chiefRevision === undefined
+        ? { isChiefOfStaff: { $ne: true } }
+        : {
+            isChiefOfStaff: true,
+            chiefPrivate: true,
+            chiefRevision,
+            botOnboarding: 'pending' as const,
+          }),
       'managedOffer.selectionId': selectionId,
       runtimeId: { $exists: false },
       providerConnectionId: { $exists: false },
@@ -60,7 +64,7 @@ async function validateBinding(
   commit: boolean,
 ) {
   if (!row.targetId) throw stale()
-  if (row.selectionId && (await pendingChief(tx, row))) {
+  if (row.selectionId && (await pendingBot(tx, row))) {
     if (!commit) return
     await activate(tx, row, machine)
   }

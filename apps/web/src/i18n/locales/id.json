@@ -1,4 +1,9 @@
 {
+  "Could not check your AI credits. Try again.": "Kredit AI belum bisa diperiksa. Coba lagi.",
+  "Ngertiin AI is unavailable.": "Ngertiin AI belum tersedia.",
+  "Add your computer to use an AI account you already have.": "Tambahkan komputermu untuk memakai akun AI yang sudah kamu miliki.",
+  "Use your own AI": "Gunakan AI sendiri",
+  "Agree & create Bot": "Setuju & buat Bot",
   "\"{domain}\" will stop serving this Pages project.": "\"{domain}\" akan berhenti melayani proyek Pages ini.",
   "\"{key}\" will be permanently deleted.": "\"{key}\" akan dihapus secara permanen.",
   "\"{name}\" and all of its panels, snapshots, and alerts will be permanently deleted.": "\"{name}\" beserta semua panel, snapshot, dan peringatannya akan dihapus secara permanen.",

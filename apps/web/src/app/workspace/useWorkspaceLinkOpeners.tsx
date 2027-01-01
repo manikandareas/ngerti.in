@@ -17,9 +17,10 @@ import {
 import { isConnectorsPage } from '../../lib/connectorScopeCrumb'
 import { requestArtifactOpen } from '../../lib/sessionArtifacts'
 import { isTeamId } from '../../lib/teamId'
-import { ATLAS_WEB_BASE_URL, toAbsoluteAtlasUrl } from '../../lib/webBaseUrl'
+import { isAppWebUrl, toAbsoluteAtlasUrl } from '../../lib/webBaseUrl'
 import { settingsLinkTarget, settingsSectionForPage } from '../../views/settings/settingsNav'
 
+import { workMode } from './code/workMode'
 import { navigationForLink } from './linkNavigation'
 import { messageBot } from './messageBot'
 import { selectActiveTab, selectCurrentBucket, selectScope } from './store/workspaceState'
@@ -91,20 +92,9 @@ export function useWorkspaceLinkOpeners(a: Args) {
 
   const openNgertiinLinkInNewTab = useCallback(
     (href: string, beside = false): boolean => {
-      const trimmed = href.trim()
-      let url: URL
+      const url = isAppWebUrl(href.trim())
 
-      try {
-        url = new URL(trimmed, ATLAS_WEB_BASE_URL)
-      } catch {
-        return false
-      }
-
-      const isRelativeNgertiinLink = trimmed.startsWith('/teams/')
-      const isCanonicalNgertiinLink = url.origin === ATLAS_WEB_BASE_URL
-
-      if (!isRelativeNgertiinLink && !isCanonicalNgertiinLink) return false
-      if (!url.pathname.startsWith('/teams/')) return false
+      if (!url?.pathname.startsWith('/teams/')) return false
 
       if (openProjectLink(url)) return true
       const navigation = navigationForLink(url)
@@ -130,9 +120,14 @@ export function useWorkspaceLinkOpeners(a: Args) {
       setSettingsOpen(false)
 
       const chats = navigation.active === 'team.chats'
+      const teamId = navigation.scope.teamId
 
-      if (chats || isConnectorsPage(navigation.scope, navigation.active)) {
-        const { teamId } = navigation.scope
+      // Code has a task panel of its own. A personal display or Box opened from
+      // Computers must not be mounted in an invisible conversation dock.
+      const desktopFromCode =
+        navigation.active === 'team.desktop' && paneId && workMode(teamId, paneId).mode === 'code'
+
+      if (chats || desktopFromCode || isConnectorsPage(navigation.scope, navigation.active)) {
         const current = selectScope(workspaceStore.getState())?.teamId
 
         if (!teams.some((team) => team.id === teamId)) return false
@@ -144,6 +139,7 @@ export function useWorkspaceLinkOpeners(a: Args) {
           workspaceActions.openMainPage(teamId, (tab) =>
             retargetWorkspaceTabToNavigation(tab, navigation),
           )
+          if (desktopFromCode) workspaceActions.setDockOpen(false)
         }
 
         return true

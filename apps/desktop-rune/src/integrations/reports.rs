@@ -72,9 +72,6 @@ fn export(s: &State, p: &Palette, q: &Journal) -> El {
                     ..Default::default()
                 },
                 move |s: &mut State, answer, _| {
-                    let Ok(Some(path)) = answer else {
-                        return;
-                    };
                     if s.user != user
                         || s.team != team
                         || !s.viewing_integrations()
@@ -82,6 +79,9 @@ fn export(s: &State, p: &Palette, q: &Journal) -> El {
                     {
                         return;
                     }
+                    let Some(path) = s.dialog_selection(answer) else {
+                        return;
+                    };
                     s.run(move |api, _| {
                         api::export_journal(&api, &team, &query, &path)?;
                         Ok(Box::new(|s| s.notice = tr("File saved").into()))

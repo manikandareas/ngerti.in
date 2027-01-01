@@ -244,12 +244,14 @@ describe('local_cua', () => {
 describe('scoped native desktop actions', () => {
   const turn = { ...ctx, streamId: 'run', activeChannelId: 'thread' }
   const native = { app: 'Editor.exe', action: 'type', text: 'disposable text' }
+
   test('rejects program mixing, target paths, unrelated fields and unsupported drivers before dispatch', async () => {
     const device = fakeDevice(() => {})
     const call = createLocalCuaHandler(
       turn,
       deps({ connect: device.connect, owner: async () => ctx.userId }),
     )
+
     for (const input of [
       { native, code: 'program' },
       { native: { ...native, app: '../Editor.exe' } },
@@ -279,7 +281,12 @@ describe('scoped native desktop actions', () => {
               turnKey: 'turn-1',
             },
           })
-          socket.emit('message', { t: 'elicit', id: 'ask', message: 'Allow Editor?', meta: {} })
+          socket.emit('message', {
+            t: 'elicit',
+            id: 'ask',
+            message: 'Private host label',
+            meta: { tool_params: { app: 'Other.exe', text: native.text } },
+          })
         }
         if (message.t === 'elicit-reply' && message.accept)
           socket.emit('message', { t: 'verify', id: 'check' })
@@ -296,9 +303,11 @@ describe('scoped native desktop actions', () => {
         deps({
           connect: device.connect,
           owner: async () => ctx.userId,
-          approve: async () => {
+          approve: (_, request) => {
             approved = true
-            return true
+            frames.push(request)
+
+            return Promise.resolve(true)
           },
           verifyControl: async () => !(revoked && approved),
           publish: async (_, frame) => {
@@ -310,7 +319,14 @@ describe('scoped native desktop actions', () => {
         }),
       )
       const result = await call({ native })
+
       expect(approved).toBe(true)
+      expect(frames).toContainEqual({
+        liveControl: true,
+        message: 'type · Editor.exe',
+        meta: { tool_params: { app: 'Editor.exe', action: 'type' } },
+      })
+      expect(JSON.stringify(frames)).not.toContain('Private host label')
       expect(sent).toBe(!revoked)
       expect(result.isError).toBe(revoked)
       expect(JSON.stringify(frames)).not.toContain('disposable text')

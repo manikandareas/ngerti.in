@@ -1,20 +1,16 @@
 // Dispatch local browser and computer tools through the owner's device tunnel.
 import { randomUUID } from 'node:crypto'
 
-import { TUNNEL_STREAM_USER_LOCAL_STOP } from '@/lib/agent/devices/local-runtime/protocol'
-import { describeDevices, pickDevice } from '@/lib/agent/tools-skilled/local-tools'
 import { toolError } from '@/lib/mcp/protocol'
-import { logError } from '@/lib/observability'
-import { assertConversationSendable } from '@/routes/agent/team-scope'
 
 import { nativeBinding, nativeAction } from './native-control'
+import { dispatch, resolveDevice } from './device-dispatch'
 import { defaultDeviceToolDeps } from './device-tool-deps'
 import { deliverReplay } from './replay-transfer'
 import { clearDevicePreview, observeDevice } from './live-preview'
 
 import type { PreviewToolContext } from '../preview-tool-context'
-import type { DeviceToolDeps, DeviceMessage, DeviceTool } from './device-tool-deps'
-import type { DeviceExecOutcome as DeviceOutcome } from '@/lib/agent/devices/audit'
+import type { DeviceToolDeps, DeviceTool } from './device-tool-deps'
 import type { ToolResult } from '@/lib/mcp/protocol'
 
 /** Screenshots go to the model, not into the conversation's stored frames. */
@@ -22,136 +18,6 @@ function framesOutput(result: ToolResult): unknown {
   return result.content.map((part) =>
     part.type === 'image' ? { type: 'image', mimeType: part.mimeType } : part,
   )
-}
-
-export function dispatch(
-  ctx: PreviewToolContext,
-  socket: ReturnType<DeviceToolDeps['connect']>,
-  call: Record<string, unknown>,
-  deps: DeviceToolDeps,
-  verify?: () => Promise<boolean>,
-): Promise<{ status: DeviceOutcome; result?: ToolResult; userLocalStop?: boolean }> {
-  return new Promise((resolve) => {
-    let settled = false
-    let approval: boolean | undefined
-    let checking = false
-    const finish = (status: DeviceOutcome, result?: ToolResult, userLocalStop?: boolean) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      socket.close()
-      resolve({
-        status,
-        ...(result ? { result } : {}),
-        ...(userLocalStop ? { userLocalStop: true } : {}),
-      })
-    }
-    const timer = setTimeout(() => {
-      finish('timeout')
-    }, deps.timeoutMs)
-
-    socket.addEventListener('open', () => {
-      socket.send(
-        JSON.stringify({
-          t: 'call',
-          session: ctx.sessionId,
-          // Background turns have no key; the App only needs it stable within one.
-          turn: ctx.turnKey ?? ctx.sessionId,
-          ...call,
-        }),
-      )
-    })
-    socket.addEventListener('close', (event) => {
-      if (event.code === TUNNEL_STREAM_USER_LOCAL_STOP || event.reason === 'user_local_stop') {
-        finish('rejected', undefined, true)
-
-        return
-      }
-      finish('device_offline')
-    })
-    socket.addEventListener('message', (event) => {
-      let message: DeviceMessage
-
-      try {
-        message = JSON.parse(String(event.data)) as DeviceMessage
-      } catch {
-        finish('error')
-
-        return
-      }
-      if (message.t === 'result') {
-        finish('ok', message.result)
-
-        return
-      }
-      if (message.t === 'verify') {
-        if (!verify || approval !== true || checking) {
-          finish('rejected')
-          return
-        }
-        checking = true
-        void verify()
-          .catch(() => false)
-          .then((accept) => {
-            if (!settled) socket.send(JSON.stringify({ t: 'verified', id: message.id, accept }))
-          })
-        return
-      }
-      if (message.t !== 'elicit' || (verify && approval !== undefined)) {
-        finish('rejected')
-        return
-      }
-      approval = false
-      void deps
-        .approve(ctx, message)
-        .catch((error: unknown) => {
-          logError('agent.local_cua.approval_failed', error, { session_id: ctx.sessionId })
-
-          return false
-        })
-        .then((accept) => {
-          approval = accept
-          if (!settled) socket.send(JSON.stringify({ t: 'elicit-reply', id: message.id, accept }))
-        })
-    })
-    void socket.connect()
-  })
-}
-
-/** The device this call may drive, or the error that explains why none. */
-export async function resolveDevice(
-  ctx: PreviewToolContext,
-  tool: DeviceTool,
-  requested: string | undefined,
-  deps: DeviceToolDeps,
-): Promise<string | ToolResult> {
-  if (!(await assertConversationSendable(ctx.sessionId, ctx.userId, ctx.teamId)))
-    return toolError('This conversation is no longer available.')
-  const devices = await deps.devices(ctx, tool.purpose)
-
-  if (devices.length === 0) return toolError(tool.noDevice)
-  // Prefer the user's own screen / Device Bridge when no specific device was requested.
-  const bridges = !requested ? devices.filter((device) => device.bridge) : []
-  const screens = !requested ? devices.filter((device) => !device.box) : []
-  const preferred =
-    bridges.length > 0
-      ? bridges
-      : tool.purpose === 'browser' && screens.length > 0
-        ? screens
-        : devices
-  const deviceId = pickDevice(preferred, requested)
-
-  if (!deviceId) {
-    const problem = requested
-      ? `Device ${requested} is not available`
-      : 'Multiple devices are available'
-
-    return toolError(`${problem}; pass device=<deviceId>, one of: ${describeDevices(devices)}.`)
-  }
-  if (!(await deps.isMember(ctx.userId, ctx.teamId)))
-    return toolError('You are no longer a member of this team.')
-
-  return deviceId
 }
 
 // Older hosts route unknown browser actions to their screen-only fallback.
@@ -231,6 +97,7 @@ export function createDeviceToolHandler(
     const native =
       computerUse && args.native !== undefined ? nativeAction.parse(args.native) : undefined
     const binding = native && nativeBinding(ctx, deviceId, deps)
+
     if (native && (ownerUserId !== ctx.userId || !binding || !(await binding.current())))
       return toolError(
         'This native operation requires your active run and an authorized personal desktop with a working stop shortcut.',
@@ -243,6 +110,7 @@ export function createDeviceToolHandler(
       (ctx.conversationOwnerUserId ?? ctx.userId) === ctx.userId
 
     const download = browser && args.action === 'download'
+
     if (download && !ownRun)
       return toolError('Downloading requires a private run on your own computer.')
     if (
@@ -400,3 +268,4 @@ export function createDeviceToolHandler(
 
 export { DEVICE_TOOL_TIMEOUT_MS, defaultDeviceToolDeps } from './device-tool-deps'
 export type { DeviceToolDeps, DeviceTool } from './device-tool-deps'
+export { dispatch, resolveDevice } from './device-dispatch'

@@ -1,6 +1,7 @@
 export type RuntimeRequest = {
   waitId: string
   kind: string
+  liveControl?: true
   label?: string
   ref?: string
   clientTool?: { toolName: string; input?: unknown; streamId?: string }

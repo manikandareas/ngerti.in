@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { api } from '../../../api'
 import { useStableCallback } from '../../../hooks/useStableCallback'
 import { t } from '../../../i18n/index.ts'
+import { workspaceDesktopBridge } from '../../../workspace-oauth'
 import { toast } from '../../ui/toast'
 import { insertImageRefs, insertMentionIntoEditor, insertTextIntoEditor } from './composerSerialize'
 import {
@@ -145,13 +146,29 @@ export function useComposerActions(
     const native = e.nativeEvent as globalThis.KeyboardEvent & {
       keyCode?: number
     }
+    const editable =
+      !readOnly && !state.composingRef.current && !native.isComposing && native.keyCode !== 229
 
+    // WebKitGTK's Edit menu can reach the native undo stack even when
+    // Ctrl+Z has no binding. Keep the shortcut local to the focused editor.
+    if (
+      editable &&
+      !e.defaultPrevented &&
+      e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      e.key.toLowerCase() === 'z' &&
+      workspaceDesktopBridge()?.platform === 'linux' &&
+      e.currentTarget.ownerDocument.execCommand?.(e.shiftKey ? 'redo' : 'undo')
+    ) {
+      e.preventDefault()
+      e.stopPropagation()
+
+      return
+    }
     if (
       code &&
-      !readOnly &&
-      !state.composingRef.current &&
-      !native.isComposing &&
-      native.keyCode !== 229 &&
+      editable &&
       e.key === 'ArrowUp' &&
       (preferences.editQueue === 'alt-up'
         ? e.altKey && !e.metaKey && !e.ctrlKey && !e.shiftKey
@@ -188,14 +205,7 @@ export function useComposerActions(
 
       return
     }
-    if (
-      e.key === 'Enter' &&
-      !e.shiftKey &&
-      !readOnly &&
-      !state.composingRef.current &&
-      !native.isComposing &&
-      native.keyCode !== 229
-    ) {
+    if (e.key === 'Enter' && !e.shiftKey && editable) {
       e.preventDefault()
       const opposite = Boolean(
         code && (preferences.send === 'enter' ? e.metaKey || e.ctrlKey : !(e.metaKey || e.ctrlKey)),

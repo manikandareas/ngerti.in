@@ -7,7 +7,7 @@ publish = false
 
 [dependencies]
 desktop-core = { package = "ngertiin-desktop-core", path = "../../packages/desktop-core", default-features = false }
-rune = { git = "https://github.com/anomalyco/rune", rev = "0923d43a23f5d0b846db416328bfa67d36d8c8de" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "0923d43a23f5d0b846db416328bfa67d36d8c8de", features = ["native-file-dialog"] }
 rune-jpeg = { git = "https://github.com/anomalyco/rune", rev = "0923d43a23f5d0b846db416328bfa67d36d8c8de" }
 rune-notify = { git = "https://github.com/anomalyco/rune", rev = "0923d43a23f5d0b846db416328bfa67d36d8c8de" }
 ring = "0.17"
@@ -17,6 +17,7 @@ anyhow = "1"
 zip = { version = "4", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "cookies", "multipart", "stream"] }
 futures-util = "0.3"
+mio = { version = "1", features = ["net", "os-poll"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "fs", "io-util"] }
 tokio-util = { version = "0.7", features = ["io-util", "rt"] }
 serde_json = "1"
@@ -28,10 +29,23 @@ tungstenite = { version = "0.28", features = ["__rustls-tls"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 webpki-roots = "1"
 vt100 = "0.18"
+wry = { version = "=0.57.1", default-features = false }
+
+[target.'cfg(any(windows, target_os = "linux"))'.dependencies]
+keyring-core = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-native-keyring-store = "1"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus-secret-service-keyring-store = { version = "1", features = ["rt-async-io-crypto-rust"] }
+gtk = "0.18"
+raw-window-handle = "0.6"
+webkit2gtk = { version = "2", features = ["v2_40"] }
+wry = { version = "=0.57.1", default-features = false, features = ["os-webview"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3.7"
-wry = { version = "=0.57.1", default-features = false }
 
 [profile.dev]
 debug = 0

@@ -58,7 +58,7 @@ fn disposable_box() -> Result<()> {
     let connect = || -> Result<Stream> {
         let start = Instant::now();
         let mut stream = Stream::connect(&api, team, &target)?;
-        while !stream.read()? {
+        while stream.read()? != Some(true) {
             ensure!(start.elapsed() < Duration::from_secs(12));
         }
         assert_eq!(

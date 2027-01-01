@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { backend, stopChild } from '../../desktop/scripts/installed-fixture'
 import { offlineProvider } from '../../desktop/scripts/installed-offline'
+import { piAnswer, piProvider } from './pi'
 
 const root = await mkdtemp(join(await realpath(tmpdir()), 'ngertiin-parity-'))
 const children: Bun.Subprocess[] = []
+let pi: Awaited<ReturnType<typeof piProvider>> | undefined
 let stop!: () => void
 const shutdown = new Promise<void>((resolve) => {
   stop = resolve
@@ -28,7 +30,18 @@ try {
   git('config', 'user.name', 'Fixture')
   git('config', 'user.email', 'fixture@example.test')
   await Bun.write(join(project, 'notes.txt'), 'Paper · Ink · 雪\n')
-  git('add', 'notes.txt')
+  await Bun.write(
+    join(project, 'index.html'),
+    `<!doctype html><meta charset="utf-8"><title>Project</title>
+    <style>body{font:18px system-ui;padding:24px}input,button{font:inherit}</style>
+    <h1>Project · 雪</h1><input id="note"><button id="apply">Apply</button>
+    <p id="result"></p><a href="#end">Last note</a>
+    <p style="margin-top:100vh" id="end">Last note</p>
+    <script>document.getElementById('apply').onclick = () => {
+      document.getElementById('result').textContent = document.getElementById('note').value
+    }</script>`,
+  )
+  git('add', 'notes.txt', 'index.html')
   git('-c', 'commit.gpgsign=false', 'commit', '-qm', 'Seed test project')
   git('branch', 'terminal-test')
   await mkdir(join(root, 'Samples'))
@@ -40,6 +53,9 @@ try {
     NGERTIIN_DESKTOP_HOME: fixture.home,
   }
   await offlineProvider(root, env)
+  if (process.env.NGERTIIN_TEST_PI_CLI) {
+    pi = await piProvider(root, fixture.home, process.env.NGERTIIN_TEST_PI_CLI)
+  }
   const email = 'rune@example.test'
   let cookie = ''
   async function request(path: string, body?: object) {
@@ -63,6 +79,7 @@ try {
   let tauri: Bun.Subprocess | undefined
   console.log('Fixture ready', root)
   console.log('Commands: tauri, code <name>@example.test, sessions, seed, check, quit')
+  if (pi) console.log('Pi: pi-login, restart Full Local, seed-pi, check')
   if (process.env.NGERTIIN_TEST_BOX === 'synthetic')
     console.log('Synthetic display: box-start, box-close')
   const commands = console[Symbol.asyncIterator]()
@@ -105,12 +122,18 @@ try {
           if (!current) console.log('Client session', lastUsedAt, expiresAt)
         }
       }
-      if (action === 'seed') {
+      if (action === 'pi-login' && pi) {
+        await pi.configure((await request('/auth/me')).id)
+      }
+      if (action === 'seed' || (action === 'seed-pi' && pi)) {
+        const provider = action === 'seed' ? 'opencode' : 'pi'
+        const title = provider === 'pi' ? 'Pia' : 'Dara'
         const { teams } = await request('/teams')
         const teamId = teams.find((t: { name: string }) => t.name === 'Orbit Lab').id
         const { runtimes } = await request(`/teams/${teamId}/agent-runtimes`)
         const runtime = runtimes.find(
-          (r: { id: string; online: boolean }) => r.id.endsWith('_opencode') && r.online !== false,
+          (r: { id: string; online: boolean }) =>
+            r.id.endsWith('_' + provider) && r.online !== false,
         )
         if (!runtime)
           throw Error('Sign into Orbit Lab in the installed reference and enable Full Local first.')
@@ -120,22 +143,25 @@ try {
               `/agent/conversations?teamId=${teamId}&scope=mine&archived=exclude&sort=activity&limit=100${kind}`,
             )
           ).conversations
-        const findDara = (c: { title: string }) => c.title === 'Dara'
-        const bot =
-          (await list()).find(findDara) ??
-          (await request(`/agent/bots?teamId=${teamId}`, {
-            title: 'Dara',
-            agentRuntime: 'opencode',
-            runtimeId: runtime.id,
-          }))
-        let channel = (await list('&kind=channel')).find(findDara)
+        const named = (c: { title: string }) => c.title === title
+        let channel = (await list('&kind=channel')).find(named)
         if (!channel) {
+          const bot =
+            (await list()).find(named) ??
+            (await request(`/agent/bots?teamId=${teamId}`, {
+              title,
+              agentRuntime: provider,
+              runtimeId: runtime.id,
+            }))
           channel = await request(`/agent/channels?teamId=${teamId}`, {})
           await request(`/agent/conversations/${channel.sessionId}/agents?teamId=${teamId}`, {
             sessionId: bot.sessionId,
           })
         }
-        console.log('Dara test message', 'desktop-test-direct-' + channel.sessionId)
+        if (provider === 'pi') {
+          await Bun.write(join(root, 'pi-answer.txt'), piAnswer)
+          console.log('Pia ready for a public DM stream')
+        } else console.log('Dara test message', 'desktop-test-direct-' + channel.sessionId)
       }
       if (action === 'check') {
         // A cold Cargo build can outlast the inbox timeout.
@@ -179,6 +205,7 @@ try {
     }
   }
 } finally {
+  pi?.stop()
   for (const child of children.reverse()) await stopChild(child)
   await rm(root, { recursive: true, force: true })
 }

@@ -36,6 +36,22 @@ impl Default for Review {
     }
 }
 
+impl Review {
+    fn update_git(&mut self, repo: String, repositories: Value, status: Value) {
+        // Keep the patch, mode and scroll position only for the same verified
+        // checkout revision. Each CodeWorkspace is bound to a single task.
+        if self.repo != repo {
+            *self = Self::default();
+        } else if !status["revision"].is_string() || self.status["revision"] != status["revision"] {
+            self.diff = DiffState::new(vec![]);
+            self.patch = None;
+        }
+        self.repo = repo;
+        self.repositories = repositories;
+        self.status = status;
+    }
+}
+
 fn add_repo(body: &mut Value, repo: &str) {
     if !repo.is_empty() {
         body["repository"] = json!(repo);
@@ -43,8 +59,17 @@ fn add_repo(body: &mut Value, repo: &str) {
 }
 
 impl State {
-    pub(super) fn show_git(&mut self, repository: &str) {
-        let mut repo = repository.to_owned();
+    pub(super) fn open_git(&mut self) {
+        let c = &mut self.code_workspace;
+        if c.review.status.is_object() {
+            c.panel = Panel::Git;
+        }
+        let repo = c.review.repo.clone();
+        self.show_git(repo)
+    }
+
+    fn show_git(&mut self, mut repo: String) {
+        let panel = self.code_workspace.panel;
         self.project_job(move |api, t| {
             t.verify(&api)?;
             let repositories = t.get(&api, "repositories", &[])?;
@@ -58,13 +83,11 @@ impl State {
             let status = t.get(&api, "git", &args)?;
             Ok(Box::new(move |s| {
                 let c = &mut s.code_workspace;
-                c.review = Review {
-                    repo,
-                    repositories,
-                    status,
-                    ..Default::default()
-                };
-                c.panel = Panel::Git;
+                c.review.update_git(repo, repositories, status);
+                // A late refresh must not pull the user back from Files.
+                if c.panel == panel {
+                    c.panel = Panel::Git;
+                }
             }))
         })
     }
@@ -97,12 +120,19 @@ impl State {
     fn git_change(&mut self, mut action: Value) {
         let r = &self.code_workspace.review;
         let repo = r.repo.clone();
+        let commit = action["message"].as_str().map(str::to_owned);
         add_repo(&mut action, &repo);
         action["expectedRevision"] = r.status["revision"].clone();
         self.project_job(move |api, t| {
             ensure!(action["expectedRevision"].is_string(), "Refresh Git first");
             t.post(&api, "git", action)?;
-            Ok(Box::new(move |s| s.show_git(&repo)))
+            Ok(Box::new(move |s| {
+                let r = &mut s.code_workspace.review;
+                if r.repo == repo && commit.as_deref() == Some(r.commit.text.trim()) {
+                    r.commit = TextEdit::default();
+                }
+                s.show_git(repo)
+            }))
         })
     }
 
@@ -440,10 +470,10 @@ pub(super) fn render(s: &State, p: &Palette) -> El {
     if c.panel == Panel::History {
         return history(s, p, r);
     }
-    let mut repos = controls();
+    let mut repos = controls().child(p.button("Refresh", State::open_git));
     for repo in list(&r.repositories["repositories"]) {
         let path = string(&repo["relativePath"]).to_owned();
-        repos = repos.child(p.button_raw(string(&repo["path"]), move |s| s.show_git(&path)));
+        repos = repos.child(p.button_raw(string(&repo["path"]), move |s| s.show_git(path.clone())));
     }
     let mut root = stack().child(repos);
     if r.status["available"] != true {
@@ -531,4 +561,22 @@ pub(super) fn render(s: &State, p: &Palette) -> El {
         root = root.child(changes)
     }
     root
+}
+
+#[test]
+fn git_tab_reuses_only_the_same_repository_and_revision() {
+    let mut review = Review::default();
+    for (repo, revision, keep) in [
+        ("", "a", false),
+        ("", "a", true),
+        ("", "b", false),
+        ("sub", "b", false),
+        ("sub", "b", true),
+    ] {
+        review.update_git(repo.into(), Value::Null, json!({"revision":revision}));
+        assert_eq!(review.patch.is_some(), keep);
+        review.patch = Some(Arc::from(&b"patch"[..]));
+    }
+    review.update_git("sub".into(), Value::Null, json!({"available":false}));
+    assert!(review.patch.is_none());
 }

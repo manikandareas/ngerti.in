@@ -8,7 +8,7 @@ mod avatars;
 mod defaults;
 mod portraits;
 pub(crate) use avatars::{chat_avatar, office};
-pub(crate) use portraits::{Portraits, profile_avatar, team_avatar};
+pub(crate) use portraits::{Portraits, profile_avatar, team_avatar, workspace_icon};
 include!(concat!(env!("OUT_DIR"), "/design.rs"));
 
 #[cfg(target_os = "macos")]

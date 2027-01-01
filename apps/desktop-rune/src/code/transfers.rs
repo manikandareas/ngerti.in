@@ -21,7 +21,9 @@ pub(super) fn upload(s: &State, p: &Palette) -> El {
                     if lifetime.upgrade().is_none() {
                         return;
                     }
-                    let Ok(Some(files)) = result else { return };
+                    let Some(files) = s.dialog_selection(result) else {
+                        return;
+                    };
                     if files.len() != 1 {
                         s.notice = "Choose one text file.".into();
                         return;
@@ -108,10 +110,12 @@ pub(super) fn destination(
                     ..Default::default()
                 },
                 move |s: &mut State, result, _| {
-                    let Ok(Some(path)) = result else { return };
                     if lifetime.upgrade().is_none() {
                         return;
                     }
+                    let Some(path) = s.dialog_selection(result) else {
+                        return;
+                    };
                     s.run(move |api, _| {
                         ensure!(
                             !zip || path

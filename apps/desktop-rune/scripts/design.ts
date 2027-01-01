@@ -160,7 +160,7 @@ const iconNames = `search settings panel-left panel-right arrow-left arrow-right
   chevron-left info keyboard monitor clock menu command hash brain archive chart-no-axes-combined key-round
   users sliders-horizontal user-lock circle-user-round globe external-link rotate-cw folder-open sun moon
   mic square at-sign message-square-plus user-plus users-round copy arrow-down download file-image
-  play pause chart-column chart-line chart-pie expand image`.split(/\s+/)
+  play pause trash-2 chart-column chart-line chart-pie expand image`.split(/\s+/)
 source.push(`fn glyph(name: &str) -> &'static Icon { match name {`)
 for (const name of iconNames) {
   const key = name

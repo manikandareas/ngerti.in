@@ -376,6 +376,7 @@ pub(super) fn render(s: &State, p: &Palette, w: f32, h: f32) -> El {
                 500.,
                 p.ink,
             ))
+            .child(crate::preview::local_form(s, p))
             .child(
                 controls()
                     .child(p.button("Private browser", |s| s.start_browser(false)))

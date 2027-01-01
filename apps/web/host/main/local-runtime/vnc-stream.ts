@@ -11,6 +11,9 @@ type Listener = (event: SocketEvent) => void
 
 /** Xvnc for display :N listens on this port plus N (desktop-session.mjs). */
 const VNC_BASE_PORT = 5900
+// runtime-desktop-events caps each base64 message at 256 KiB. A single
+// Unix socket read can contain an entire raw framebuffer update.
+const FRAME_BYTES = 192 * 1024
 /** The computer-use proxy forgets a human owner 30 s after the last renewal. */
 const CONTROL_RENEW_MS = 20_000
 /** Well inside the reaper's grace for a desktop opened by hand (desktop-session.mjs). */
@@ -146,7 +149,10 @@ export class VncStream implements SocketLike {
       this.watching = setInterval(touch, WATCHING_MS)
     })
     socket.on('data', (chunk: Buffer) => {
-      if (this.stillHeld()) this.emit('message', { data: chunk.toString('base64') })
+      if (!this.stillHeld()) return
+      for (let i = 0; i < chunk.length && this.readyState === 1; i += FRAME_BYTES) {
+        this.emit('message', { data: chunk.toString('base64', i, i + FRAME_BYTES) })
+      }
     })
     socket.on('close', () => this.close())
     socket.on('error', () => this.close())

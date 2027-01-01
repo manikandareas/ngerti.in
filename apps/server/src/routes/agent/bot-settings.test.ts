@@ -25,6 +25,7 @@ let bot: AgentConversation
 const requests = useFakeRuntimeRequests()
 let proposedChannel: string
 const dmId = crypto.randomUUID()
+const controlId = `ngertiin-${crypto.randomUUID()}`
 
 useLiveTurn({
   getLiveTurn: async () => ({
@@ -32,6 +33,12 @@ useLiveTurn({
     updatedAt: null,
     parts: [
       { type: 'text', text: 'Private turn' },
+      {
+        type: 'tool',
+        id: controlId,
+        name: 'local_cua',
+        input: { title: 'Private window', app: { app: 'Editor', action: 'type' } },
+      },
       {
         type: 'tool',
         id: 'post',
@@ -115,6 +122,7 @@ test('a pending Chief cannot change its billing source by retrying an introducti
       headers: { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' },
       body: JSON.stringify({ runtimeId: 'mini', expectedChiefRevision: 2, providerConnectionId: requested }),
     })
+
     expect(response.status).toBe(409)
     expect(await response.text()).toContain('runtime_changed')
     expect(bot.providerConnectionId).toBe(saved)
@@ -214,6 +222,64 @@ test('only the owner can decide a live runtime request in the original chat, onc
   expect(requests.records.get(key)?.decision?.payload).toEqual({ decision: 'rejected' })
   expect((await decide()).status).toBe(409)
   expect(await read(dmId)).toBeNull()
+})
+
+test('a Bot control decision belongs to its owner and live channel and requires explicit consent', async () => {
+  bot.claudeCodePreviewContext = {
+    activeTurnKey: 'turn',
+    activeTurnStreamId: 'stream',
+    activeTurnOrigin: 'user',
+    activeTurnKind: 'ordinary',
+    activeChannelId: dmId,
+  }
+  const key = `bot:${controlId}`
+  const wait = {
+    userId,
+    sessionId: 'bot',
+    waitId: controlId,
+    kind: 'authorization-rule' as const,
+    createdAt: Date.now(),
+    expiresAt: Date.now() + 120_000,
+  }
+  const url = `/conversations/${dmId}/agents/bot/permissions/${controlId}?teamId=${teamId}`
+  const headers = { Authorization: 'Bearer test-token', 'Content-Type': 'application/json' }
+  const read = async () => (await agent.request(url, { headers })).json()
+  const decide = (liveControl?: true) =>
+    agent.request(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ decision: 'approved', liveControl }),
+    })
+
+  requests.records.set(key, { wait, decision: null })
+  expect(await read()).toBeNull()
+  expect((await decide(true)).status).toBe(409)
+  requests.records.set(key, { wait: { ...wait, liveControl: true }, decision: null })
+  const preview = { kind: 'computer', waitId: controlId, app: 'Editor', action: 'type' }
+  const lookup = url.replace(controlId, 'live-control')
+
+  expect(await read()).toEqual(preview)
+  expect(await (await agent.request(lookup, { headers })).json()).toEqual(preview)
+  expect(
+    (
+      await agent.request(lookup, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ decision: 'approved', liveControl: true }),
+      })
+    ).status,
+  ).toBe(409)
+  expect((await decide()).status).toBe(409)
+  bot.userId = 'other'
+  expect(await read()).toBeNull()
+  expect((await decide(true)).status).toBe(409)
+  bot.userId = userId
+  bot.claudeCodePreviewContext.activeChannelId = 'elsewhere'
+  expect((await decide(true)).status).toBe(409)
+  bot.claudeCodePreviewContext.activeChannelId = dmId
+  expect((await decide(true)).status).toBe(200)
+  expect(requests.records.get(key)?.decision?.payload).toEqual({ decision: 'approved' })
+  expect((await decide(true)).status).toBe(409)
 })
 
 test('Start chat is one greeting and one preference, later turns allow same-chat replies and questions', async () => {

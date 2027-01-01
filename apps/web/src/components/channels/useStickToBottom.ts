@@ -52,30 +52,60 @@ export function useStickToBottom(
 
     if (!scroller || !content) return
     let lastTop = scroller.scrollTop
-    let lastAnchor = stuck.current ? 'none' : ''
-    const setAnchor = (next: string) => {
-      if (next === lastAnchor) return
-      lastAnchor = next
-      scroller.style.overflowAnchor = next
+    const bottom = () => scroller.scrollHeight - scroller.clientHeight
+    let lastBottom = bottom()
+    let movementFrame = 0
+    const moving = () => {
+      if (movementFrame) return
+      // A wheel event against an edge may never produce a scroll event.
+      movementFrame = requestAnimationFrame(() => {
+        movementFrame = 0
+      })
+    }
+    const syncAnchor = () => {
+      const anchor = stuck.current ? 'none' : ''
+
+      if (scroller.style.overflowAnchor !== anchor) scroller.style.overflowAnchor = anchor
     }
     const onScroll = () => {
       const top = scroller.scrollTop
-      const distance = scroller.scrollHeight - top - scroller.clientHeight
+      const end = bottom()
 
-      stuck.current = stillStuck(stuck.current, distance, top, lastTop, AUTO_SCROLL_BOTTOM_THRESHOLD)
-      setAnchor(stuck.current ? 'none' : '')
+      // WebKit can clamp the viewport when a permission or typing row leaves,
+      // then lay out the reply before dispatching that earlier scroll event.
+      stuck.current = stillStuck(
+        stuck.current,
+        end - top,
+        top,
+        lastTop,
+        AUTO_SCROLL_BOTTOM_THRESHOLD,
+        end !== lastBottom && !movementFrame,
+      )
+      syncAnchor()
       lastTop = top
+      lastBottom = end
     }
     const follow = new ResizeObserver(() => {
-      if (stuck.current) scroller.scrollTop = scroller.scrollHeight
+      if (stuck.current) {
+        scroller.scrollTop = scroller.scrollHeight
+        lastTop = scroller.scrollTop
+        lastBottom = bottom()
+      }
     })
 
-    scroller.style.overflowAnchor = lastAnchor
+    syncAnchor()
+    scroller.addEventListener('wheel', moving, { passive: true })
+    scroller.addEventListener('touchmove', moving, { passive: true })
+    scroller.addEventListener('keydown', moving)
     scroller.addEventListener('scroll', onScroll, { passive: true })
     follow.observe(content)
     follow.observe(scroller)
 
     return () => {
+      cancelAnimationFrame(movementFrame)
+      scroller.removeEventListener('wheel', moving)
+      scroller.removeEventListener('touchmove', moving)
+      scroller.removeEventListener('keydown', moving)
       scroller.removeEventListener('scroll', onScroll)
       follow.disconnect()
     }

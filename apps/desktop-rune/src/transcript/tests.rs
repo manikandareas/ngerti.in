@@ -180,6 +180,26 @@ fn public_chart_and_artifact_cards_render_while_raw_tool_data_stays_hidden() {
 }
 
 #[test]
+fn only_a_completed_public_html_card_can_open_a_preview() {
+    let mut s = state();
+    let mut part = json!({"type":"tool","toolName":"render_artifact","state":"input-available",
+        "toolCallId":"review","input":{"artifactId":"review","kind":"html","title":"Review","content":"<button>Run</button>"}});
+    s.chat["messages"] = json!([{"role":"assistant","id":"a","parts":[part]}]);
+    let mut rt = runtime(s);
+    let button = "message-a-card-0-preview";
+    assert!(rt.find(button).is_none());
+    part["state"] = json!("output-available");
+    rt.update(move |s, _| s.chat["messages"][0]["parts"][0] = part);
+    rt.frame(0.016);
+    assert!(rt.state.preview.is_none());
+    let (x, y) = rt.find(button).unwrap();
+    rt.pointer_down(x, y);
+    rt.pointer_up(x, y);
+    rt.frame(0.016);
+    assert!(rt.state.preview.is_some());
+}
+
+#[test]
 fn addressed_group_bot_is_projected_for_display_find_and_copy_only() {
     let mut s = state();
     s.api = Some(crate::client::transcript::test_workspace());

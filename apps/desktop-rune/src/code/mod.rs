@@ -10,6 +10,9 @@ use rune_kit::{CodeEditor, Kit, diff::DiffView};
 use std::sync::Arc;
 
 mod browser;
+mod commands;
+mod tools;
+pub(crate) use commands::{Bindings, Command, bindings, record, shortcut};
 mod files;
 #[cfg(test)]
 #[path = "probe.rs"]
@@ -27,6 +30,8 @@ enum Panel {
     Attachments,
     Browser,
     Tasks,
+    Launcher,
+    Tool(Command),
 }
 
 #[derive(Default)]
@@ -38,6 +43,9 @@ pub(crate) struct CodeWorkspace {
     listing: Value,
     query: TextEdit,
     searching: bool,
+    content_search: bool,
+    tool: Value,
+    pending: Option<Command>,
     file: Option<files::File>,
     playback: Option<media::Media>,
     editors: Value,
@@ -127,12 +135,15 @@ impl State {
         self.stop_code_streams();
         let team = self.team.clone();
         let lifetime = Arc::downgrade(&self.code_workspace.lifetime);
-        let preferred = self
-            .code_workspace
-            .project
-            .as_ref()
-            .map(|t| t.sid.clone())
-            .or_else(|| self.chat["sessionId"].as_str().map(String::from));
+        let preferred = if self.code_workspace.pending.is_some() {
+            self.chat["sessionId"].as_str().map(String::from)
+        } else {
+            self.code_workspace
+                .project
+                .as_ref()
+                .map(|t| t.sid.clone())
+                .or_else(|| self.chat["sessionId"].as_str().map(String::from))
+        };
         self.run(move |api, _| {
             let rows = api.chats(&team)?;
             let projects = api.get(&format!("/agent/projects?teamId={team}"))?;
@@ -147,6 +158,9 @@ impl State {
             Ok(Box::new(move |s| {
                 if lifetime.upgrade().is_none() || s.team != team {
                     return;
+                }
+                if selected != preferred {
+                    s.code_workspace.pending = None;
                 }
                 s.rows = rows;
                 s.code_workspace.tasks = tasks;
@@ -212,6 +226,7 @@ impl State {
                     let runtimes = c.runtimes.take();
                     s.terminal = None;
                     *c = CodeWorkspace {
+                        pending: c.pending,
                         project: Some(project),
                         tasks,
                         projects,
@@ -234,6 +249,9 @@ impl State {
                     }
                 };
                 c.panel = Panel::Files;
+                if let Some(command) = c.pending.take() {
+                    s.execute_code(command);
+                }
             }))
         })
     }
@@ -296,7 +314,25 @@ fn tasks(s: &State, p: &Palette) -> El {
     } else {
         body = body.child(p.button("Archived tasks", State::show_archived_tasks));
     }
-    for t in c.archived_tasks.as_ref().unwrap_or(&c.tasks) {
+    let mut tasks = c
+        .archived_tasks
+        .as_ref()
+        .unwrap_or(&c.tasks)
+        .iter()
+        .collect::<Vec<_>>();
+    let separate = s.nav.tasks.separate
+        && c.archived_tasks.is_none()
+        && tasks.iter().any(|t| t["activeRun"].is_object());
+    if separate {
+        tasks.sort_by_key(|task| task["activeRun"].is_null());
+        body = body.child(label(tr("Working"), 13., 600., p.secondary));
+    }
+    let mut active = false;
+    for t in tasks {
+        if separate && !active && t["activeRun"].is_null() {
+            active = true;
+            body = body.child(label(tr("Active"), 13., 600., p.secondary));
+        }
         let sid = string(&t["sessionId"]).to_owned();
         let name = string(&t["title"]);
         let path = string(&t["workspace"]["path"]);
@@ -372,12 +408,34 @@ pub(crate) fn render(s: &State, p: &Palette, _w: f32, _h: f32) -> El {
     }
     let mut bar = controls();
     if let Some(t) = &c.project {
+        // Switching tools replaces the panel. Interpolating the old controls
+        // into unrelated rows also moves click targets under the pointer.
+        let tab = |name: &'static str, panel: Option<Panel>, action: fn(&mut State)| {
+            let active = if s.terminal.is_some() {
+                panel.is_none()
+            } else {
+                panel == Some(c.panel)
+            };
+            let item = p
+                .button_base(tr(name))
+                .role("tab")
+                .a11y_selected(active)
+                .on_press(move |s: &mut State, tx: &mut rune::Tx| {
+                    tx.instant();
+                    action(s);
+                });
+            if active { item.fill(p.selected) } else { item }
+        };
         bar = bar
-            .child(p.button("Tasks", |s| {
+            .role("tablist")
+            .child(tab("Tools", Some(Panel::Launcher), |s| {
+                s.execute_code(Command::Launcher)
+            }))
+            .child(tab("Tasks", Some(Panel::Tasks), |s| {
                 s.stop_code_streams();
                 s.code_workspace.panel = Panel::Tasks
             }))
-            .child(p.button("Files", |s| {
+            .child(tab("Files", Some(Panel::Files), |s| {
                 s.stop_code_streams();
                 if s.code_workspace.listing.is_null() {
                     s.browse_code(String::new());
@@ -385,21 +443,21 @@ pub(crate) fn render(s: &State, p: &Palette, _w: f32, _h: f32) -> El {
                     s.code_workspace.panel = Panel::Files;
                 }
             }))
-            .child(p.button("Git", |s| {
+            .child(tab("Git", Some(Panel::Git), |s| {
                 s.stop_code_streams();
-                s.show_git("")
+                s.open_git()
             }))
-            .child(p.button("History", |s| {
+            .child(tab("History", Some(Panel::History), |s| {
                 s.stop_code_streams();
                 s.show_history()
             }))
-            .child(p.button("Terminal", |s| {
+            .child(tab("Terminal", None, |s| {
                 if s.terminal.is_none() {
                     s.stop_code_streams();
                     s.start_terminal(s.code_workspace.project.clone())
                 }
             }))
-            .child(p.button("Browser", |s| {
+            .child(tab("Browser", Some(Panel::Browser), |s| {
                 if s.code_workspace.browser.is_none() {
                     s.stop_code_streams()
                 }
@@ -430,6 +488,8 @@ pub(crate) fn render(s: &State, p: &Palette, _w: f32, _h: f32) -> El {
     surface.child(match c.panel {
         _ if c.project.is_none() => tasks(s, p),
         Panel::Tasks => tasks(s, p),
+        Panel::Launcher => commands::launcher(s, p),
+        Panel::Tool(id) => tools::render(s, p, id),
         Panel::Files => files::render(s, p),
         Panel::Attachments => transfers::attachments(s, p),
         Panel::Git | Panel::History => review::render(s, p),
@@ -543,7 +603,8 @@ fn new_task(s: &State, p: &Palette, project: &Value) -> El {
                         }
                     });
                     s.run(move |api, _| {
-                        api.admit(&body)?;
+                        let queued = api.admit(&body)?;
+                        let stream = (!queued).then(|| string(&body["streamId"]).to_owned());
                         let rows = api.chats(&team)?;
                         Ok(Box::new(move |s| {
                             s.rows = rows;
@@ -551,7 +612,7 @@ fn new_task(s: &State, p: &Palette, project: &Value) -> El {
                                 s.code_workspace.prompt = TextEdit::default()
                             }
                             if s.rows.iter().any(|v| v["sessionId"] == sid) {
-                                s.open(sid)
+                                s.open_after_admission(sid, stream)
                             } else {
                                 s.open_code_workspace()
                             }

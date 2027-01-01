@@ -22,6 +22,7 @@ export function useComposerDraft(
   autoFocus = false,
 ) {
   const {
+    composingRef,
     editListenerRef,
     filePaths,
     folderPaths,
@@ -36,7 +37,7 @@ export function useComposerDraft(
   const restoredFiles = useRef<string[] | null>(null)
   const activeKey = useRef<string | undefined>(undefined)
   const selection = useRef<ComposerDraft['selection']>(undefined)
-  const selectionDirty = useRef(false)
+  const selectionText = useRef<string | undefined>(undefined)
   const loadedOnce = useRef(false)
 
   function flush() {
@@ -44,9 +45,11 @@ export function useComposerDraft(
     if (pending.current) {
       saveComposerDraft(pending.current.key, pending.current.draft)
       pending.current = null
-      selectionDirty.current = false
-    } else if (selectionDirty.current) {
-      selectionDirty.current = false
+      selectionText.current = undefined
+    } else if (selectionText.current !== undefined) {
+      const text = selectionText.current
+
+      selectionText.current = undefined
       const key = activeKey.current
 
       if (key && ref.current) {
@@ -54,8 +57,7 @@ export function useComposerDraft(
         // A selection change must never restore that render's empty file list.
         const saved = loadComposerDraft(key)
 
-        if (saved?.text === readText())
-          saveComposerDraft(key, { ...saved, selection: selection.current })
+        if (saved?.text === text) saveComposerDraft(key, { ...saved, selection: selection.current })
       }
     }
   }
@@ -63,8 +65,8 @@ export function useComposerDraft(
   function record() {
     const key = activeKey.current
 
-    if (!key || !ref.current) return
-    selectionDirty.current = false
+    if (!key || !ref.current || composingRef.current) return
+    selectionText.current = undefined
     pending.current = {
       key,
       draft: {
@@ -106,7 +108,8 @@ export function useComposerDraft(
       syncEmpty()
     }
     const rememberSelection = () => {
-      if (!activeKey.current || el.ownerDocument.activeElement !== el) return
+      if (!activeKey.current || composingRef.current || el.ownerDocument.activeElement !== el)
+        return
       const current = draftSelection(el)
 
       if (
@@ -116,7 +119,13 @@ export function useComposerDraft(
         return
       selection.current = current
       if (pending.current) pending.current.draft.selection = current
-      else selectionDirty.current = true
+      else {
+        // A new IME preedit can already be in the DOM when the timer fires.
+        // Capture the committed text once for this series of cursor moves.
+        selectionText.current ??= readText()
+        window.clearTimeout(timer.current)
+        timer.current = window.setTimeout(flush, SAVE_DELAY_MS)
+      }
     }
 
     el.ownerDocument?.addEventListener('selectionchange', rememberSelection)
@@ -130,7 +139,7 @@ export function useComposerDraft(
       window.removeEventListener('pagehide', flush)
       flush()
       selection.current = undefined
-      selectionDirty.current = false
+      selectionText.current = undefined
       activeKey.current = undefined
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

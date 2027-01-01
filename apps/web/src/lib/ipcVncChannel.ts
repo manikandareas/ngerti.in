@@ -32,6 +32,9 @@ function toBase64(data: ArrayBuffer | ArrayBufferView): string {
  * expects here. Taking the desktop over is a control frame on the same stream.
  */
 export class IpcVncChannel {
+  // A successful upgrade can already have prompted the owner, even if the
+  // RFB handshake never completes. A missing, newly published display cannot.
+  accepted = false
   readyState: number = WebSocket.CONNECTING
   binaryType = 'arraybuffer'
   protocol = ''
@@ -50,6 +53,7 @@ export class IpcVncChannel {
     this.stop = api.onRuntimeDesktopEvent((event) => {
       if (event.id !== id) return
       if (event.type === 'open') {
+        this.accepted = true
         this.readyState = WebSocket.OPEN
         this.onopen?.(new Event('open'))
       } else if (event.type === 'data') {

@@ -60,10 +60,13 @@ impl Pipe {
             match ng_pw_read(self.handle.as_ptr(), &mut pixels, &mut w, &mut h) {
                 0 => Ok(None),
                 1 if !pixels.is_null() => {
-                    let size = Size::new(w.try_into()?, h.try_into()?)?;
-                    let frame = std::slice::from_raw_parts(pixels, size.bytes()).to_vec();
+                    let frame = (|| -> Result<_> {
+                        let size = Size::new(w.try_into()?, h.try_into()?)?;
+                        let data = std::slice::from_raw_parts(pixels, size.bytes()).to_vec();
+                        Ok((size, data))
+                    })();
                     ng_pw_free(pixels);
-                    Ok(Some((size, frame)))
+                    frame.map(Some)
                 }
                 _ => bail!("Screen sharing ended"),
             }
@@ -112,15 +115,29 @@ pub(super) fn select() -> Result<Box<dyn Surface>> {
 
 impl Source {
     fn current(&mut self) -> Result<()> {
-        ensure!(self.closed.next().now_or_never().is_none() && self.pipe.current());
+        ensure!(
+            self.closed.next().now_or_never().is_none() && self.pipe.current(),
+            "Screen sharing ended"
+        );
         Ok(())
+    }
+    fn capture(&mut self) -> Result<Option<Vec<u8>>> {
+        self.current()?;
+        if let Some(data) = self.initial.take() {
+            return Ok(Some(data));
+        }
+        let Some((size, data)) = self.pipe.next()? else {
+            return Ok(None);
+        };
+        self.current()?;
+        ensure!(size == self.size);
+        Ok(Some(data))
     }
     async fn send(&mut self, event: Event) -> Result<()> {
         self.current()?;
         let Grant::Interactive(desktop, session) = &self.grant else {
             bail!("View only")
         };
-        ensure!(self.interactive);
         let state = |down| {
             if down {
                 KeyState::Pressed
@@ -272,36 +289,39 @@ impl Surface for Portal {
         "Wayland · ScreenCast / RemoteDesktop"
     }
     fn start(&mut self, input: bool) -> Result<(Size, bool)> {
+        ensure!(self.source.is_none());
         let source = self
             .source
             .insert(self.rt.block_on(begin(&self.cast, input))?);
-        source.current()?;
-        Ok((source.size, source.interactive))
+        let result = source.current().map(|()| (source.size, source.interactive));
+        self.finish(result)
     }
     fn capture(&mut self) -> Result<Option<Vec<u8>>> {
         let source = self.source.as_mut().context("No portal session")?;
-        source.current()?;
-        if let Some(data) = source.initial.take() {
-            return Ok(Some(data));
-        }
-        let Some((size, data)) = source.pipe.next()? else {
-            return Ok(None);
-        };
-        source.current()?;
-        ensure!(size == source.size);
-        Ok(Some(data))
+        let result = source.capture();
+        self.finish(result)
     }
     fn dispatch(&mut self, event: Event) -> Result<()> {
         let source = self.source.as_mut().context("No portal session")?;
-        self.rt.block_on(source.send(event))
+        ensure!(source.interactive, "View only");
+        let result = self.rt.block_on(source.send(event));
+        self.finish(result)
     }
     fn release(&mut self, event: Event) {
         let _ = self.dispatch(event);
     }
 }
-impl Drop for Portal {
-    fn drop(&mut self) {
-        if let Some(s) = &self.source {
+impl Portal {
+    // Both the portal Closed signal and PipeWire errors are consumed on read.
+    // Retire the session on the first failure, including for later key releases.
+    fn finish<T>(&mut self, result: Result<T>) -> Result<T> {
+        if result.is_err() {
+            self.close();
+        }
+        result
+    }
+    fn close(&mut self) {
+        if let Some(s) = self.source.take() {
             let _ = self.rt.block_on(async {
                 match &s.grant {
                     Grant::View(session) => session.close().await,
@@ -309,5 +329,10 @@ impl Drop for Portal {
                 }
             });
         }
+    }
+}
+impl Drop for Portal {
+    fn drop(&mut self) {
+        self.close();
     }
 }

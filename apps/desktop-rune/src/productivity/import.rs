@@ -45,14 +45,13 @@ fn choose(s: &mut State) {
             {
                 return;
             }
-            let paths = match result {
-                Ok(None) => return,
-                Ok(Some(v)) if v.len() == 1 => v,
-                _ => {
-                    s.notice = "Choose one ZIP archive".into();
-                    return;
-                }
+            let Some(paths) = s.dialog_selection(result) else {
+                return;
             };
+            if paths.len() != 1 {
+                s.notice = "Choose one ZIP archive".into();
+                return;
+            }
             s.run(move |api, _| {
                 let data = api.preview_bots(&team, &target, &paths[0])?;
                 Ok(Box::new(move |s| s.productivity.set_import(data)))

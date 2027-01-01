@@ -89,7 +89,11 @@ export async function resolvePreviewWaitFromChat(args: {
   snapshot?: SessionExecutionState
 }): Promise<PreviewWait | null> {
   if (args.snapshot?.schemaVersion === 2 && !args.snapshot.requests?.length) return null
-  const pending = await listPendingPreviewWaits(args.userId, args.sessionId)
+  // A new stream cannot take over a native input lease. Only the signed-in
+  // owner's explicit permission response can resolve that request.
+  const pending = (await listPendingPreviewWaits(args.userId, args.sessionId)).filter(
+    (wait) => !wait.liveControl,
+  )
 
   if (pending.length === 0) return null
   const approval = args.body.resumeReason === 'approval-decision'

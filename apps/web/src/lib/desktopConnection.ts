@@ -8,7 +8,7 @@ import { t } from '../i18n/index.ts'
 // cannot be reached at all after a few tries, so a refusal the transport
 // cannot name still ends rather than spins.
 
-export type DesktopStop = 'denied' | 'offline' | 'unreachable'
+export type DesktopStop = 'denied' | 'offline' | 'unreachable' | 'closed'
 
 export type DesktopPhase =
   | { kind: 'connecting' }
@@ -16,7 +16,7 @@ export type DesktopPhase =
   | { kind: 'reconnecting' }
   | { kind: 'stopped'; reason: DesktopStop; message: string }
 
-/** Thrown by `mint` when the backend refuses the desktop: retrying would not help. */
+/** Admission can stop before minting a link or after the host receives a request. */
 export class DesktopRefusal extends Error {
   readonly reason: Exclude<DesktopStop, 'unreachable'>
   constructor(reason: Exclude<DesktopStop, 'unreachable'>, message: string) {
@@ -28,8 +28,46 @@ export class DesktopRefusal extends Error {
 /** Connects with a fresh link; reports the connection opening and closing, and returns how to drop it. */
 export type DesktopAttach<L> = (
   link: L,
-  events: { opened: () => void; closed: () => void },
+  events: { opened: () => void; closed: (stop?: DesktopRefusal) => void },
 ) => () => void
+
+/** The host already opened the session. Only a user retry can ask it to
+ * start a new personal screen and present the OS permission prompt again. */
+export function connectSessionDesktop({
+  display,
+  reopen,
+  attach,
+  onPhase,
+}: {
+  display: number
+  reopen: () => Promise<{ display: number }>
+  attach: DesktopAttach<null>
+  onPhase: (phase: DesktopPhase) => void
+}) {
+  let requested = false
+  const connection = keepDesktopConnected({
+    mint: async () => {
+      if (!requested) return null
+      requested = false
+      const target = await reopen().catch(() => null)
+
+      if (target?.display !== display)
+        throw new DesktopRefusal('offline', t('Could not reach the desktop.'))
+
+      return null
+    },
+    attach,
+    onPhase,
+  })
+
+  return {
+    stop: connection.stop,
+    restart: () => {
+      requested = display === 0
+      connection.restart()
+    },
+  }
+}
 
 type Timers = {
   set: (run: () => void, ms: number) => unknown
@@ -117,11 +155,16 @@ export function keepDesktopConnected<L>({
         openedAt = timers.now()
         onPhase({ kind: 'connected' })
       },
-      closed: () => {
+      closed: (stop) => {
         if (run !== generation || closed) return
         closed = true
         // Torn down off this call stack: the view may still be dispatching the close.
         queueMicrotask(drop)
+        if (stop) {
+          onPhase({ kind: 'stopped', reason: stop.reason, message: stop.message })
+
+          return
+        }
         if (openedAt !== undefined && timers.now() - openedAt >= STABLE_MS) failures = 0
         retry(run)
       },

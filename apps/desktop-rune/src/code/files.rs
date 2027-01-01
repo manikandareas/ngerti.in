@@ -87,9 +87,7 @@ fn preview_bytes(data: &Value) -> Result<Option<Arc<[u8]>>> {
 
 pub(super) fn decode(bytes: Arc<[u8]>) -> Result<Pixels> {
     if bytes.starts_with(b"%PDF-") {
-        let pdf = rune::PdfPreview::open(bytes)?;
-        let page = pdf.rasterize(0, 1024)?;
-        return Ok(Pixels::from_rgba(page.width, page.height, page.rgba));
+        return crate::media::pdf::Document::open(bytes)?.rasterize(0, 1024);
     }
     let limits = ImageLimits::new()
         .with_max_pixels(16_777_216)
@@ -122,6 +120,7 @@ impl State {
     }
 
     fn search_code(&mut self, content: bool) {
+        self.code_workspace.content_search = content;
         let query = self.code_workspace.query.text.trim().to_owned();
         if query.is_empty() {
             return self.browse_code(self.code_workspace.folder.clone());
@@ -211,6 +210,7 @@ impl State {
                         s.notice =
                             "The file changed on disk. Compare your edits before saving again."
                                 .into();
+                        s.code_workspace.review = review::Review::default();
                         s.code_workspace.review.diff = DiffState::new(vec![FileDiff::from_texts(
                             &f.path,
                             &pair.1,
@@ -304,10 +304,15 @@ fn explorer(s: &State, p: &Palette) -> El {
                 s,
                 p,
                 "file-query",
-                "Search project",
+                if c.content_search {
+                    "Search project contents"
+                } else {
+                    "Find file in project"
+                },
                 |c| &c.query,
                 |c| &mut c.query,
             )
+            .on_submit(|s: &mut State, _| s.search_code(s.code_workspace.content_search))
             .max_h(32.),
         )
         .child(
@@ -364,6 +369,14 @@ pub(super) fn render(s: &State, p: &Palette) -> El {
             move |api| download(&project, api, &path, &revision),
             false,
         ));
+    }
+    if f.path
+        .rsplit_once('.')
+        .is_some_and(|(_, ext)| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+        && !f.draft.text.is_empty()
+    {
+        actions = actions
+            .child(crate::preview::button(p, &f.path, &f.draft.text).key("project-html-preview"));
     }
     if f.editable && f.conflict.is_none() {
         actions = actions.child(p.primary("Save", !s.busy && f.dirty(), State::write_code));

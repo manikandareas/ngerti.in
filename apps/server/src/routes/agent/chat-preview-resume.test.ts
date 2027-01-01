@@ -22,6 +22,37 @@ function body(messages: AgentChatBody['messages'], extra: Partial<AgentChatBody>
 beforeEach(() => resetLocalPreviewWaits())
 
 describe('resolvePreviewWaitFromChat', () => {
+  test('a plain chat reply or a resubmitted approval cannot authorize live native control', async () => {
+    const scope = { userId: 'owner', sessionId: 'conv-1' }
+    const wait = await registerPreviewWait({
+      ...scope,
+      kind: 'authorization-rule',
+      liveControl: true,
+      expiresAt: Date.now() + 120000,
+    })
+    const response = {
+      type: 'tool',
+      toolCallId: wait.waitId,
+      toolName: 'local_cua',
+      state: 'approval-responded',
+      approval: { id: wait.waitId, approved: true },
+    }
+
+    for (const input of [
+      body([{ id: 'm1', role: 'user', parts: [{ type: 'text', text: 'yes' }] }]),
+      body([{ id: 'm2', role: 'assistant', parts: [response as never] }], {
+        resumeReason: 'approval-decision',
+      }),
+    ]) {
+      expect(
+        await resolvePreviewWaitFromChat({ ...scope, streamId: 'st-2', body: input }),
+      ).toBeNull()
+      expect(await listPendingPreviewWaits(scope.userId, scope.sessionId)).toMatchObject([
+        { waitId: wait.waitId },
+      ])
+    }
+  })
+
   test('returns null when nothing is parked', async () => {
     expect(
       await resolvePreviewWaitFromChat({

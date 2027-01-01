@@ -9,6 +9,11 @@ export function stillStuck(
   top: number,
   lastTop: number,
   threshold: number,
+  layoutChanged = false,
 ): boolean {
-  return distance <= 1 || (stuck && top >= lastTop) || (top > lastTop && distance <= threshold)
+  return (
+    distance <= 1 ||
+    (stuck && (top >= lastTop || layoutChanged)) ||
+    (top > lastTop && distance <= threshold)
+  )
 }

@@ -17,7 +17,10 @@ import type { AuthVariables } from '@/middleware/auth'
 import type { Context, Hono } from 'hono'
 
 const COMMAND_MAX = 4_000
-const body = z.strictObject({ decision: z.enum(['approved', 'rejected']) })
+const body = z.strictObject({
+  decision: z.enum(['approved', 'rejected']),
+  liveControl: z.literal(true).optional(),
+})
 const deadline = (wait: PreviewWait) =>
   wait.expiresAt ?? wait.createdAt + OPENAB_PERMISSION_DECISION_TIMEOUT_MS
 
@@ -81,13 +84,19 @@ export async function answerPermission(args: {
   sessionId: string
   waitId: string
   decision: 'approved' | 'rejected'
-  via: 'mobile' | 'notification'
+  via: 'mobile' | 'notification' | 'desktop'
 }): Promise<boolean> {
   const { userId, sessionId, waitId, decision, via } = args
   const pending = await listPendingPreviewWaits(userId, sessionId)
 
-  // Only a command. Other waits carry choices this answer cannot express.
-  const wait = pending.find((item) => item.waitId === waitId && item.kind === 'agent-permission')
+  // Neither a command notification nor a generic approval may grant control.
+  const wait = pending.find(
+    (item) =>
+      item.waitId === waitId &&
+      (via === 'desktop'
+        ? item.kind === 'authorization-rule' && item.liveControl === true
+        : item.kind === 'agent-permission'),
+  )
 
   if (!wait) return false
   const resolved = await resolvePreviewDecision({
@@ -137,7 +146,11 @@ export function registerPermissions(router: Hono<{ Variables: AuthVariables }>) 
     const { userId, sessionId } = await ownConversation(c)
     const waitId = c.req.param('waitId')
 
-    if (!(await answerPermission({ userId, sessionId, waitId, via: 'mobile', ...input.data })))
+    const via = input.data.liveControl ? 'desktop' : 'mobile'
+
+    if (
+      !(await answerPermission({ userId, sessionId, waitId, via, decision: input.data.decision }))
+    )
       throw new AppError(409, 'expired', 'This request is no longer pending.')
 
     return c.json({ ok: true })

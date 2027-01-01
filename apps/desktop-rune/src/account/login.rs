@@ -333,6 +333,9 @@ pub fn login(s: &State, p: &Palette) -> El {
                     .child(design::icon("monitor", 16., p.muted))
                     .child(label(api.server_label(), 13., 400., p.secondary)),
             );
+            if api.memory_only() {
+                form = form.child(label(tr("System credential storage is unavailable. Sign in again after restarting."), 13., 400., p.secondary).wrap());
+            }
         }
         if a.adding {
             form = form.child(p.button("Cancel", State::restore));

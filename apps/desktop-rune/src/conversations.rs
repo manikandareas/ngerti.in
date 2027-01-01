@@ -1,4 +1,5 @@
 use super::*;
+pub(crate) mod compose;
 use crate::i18n::tr;
 use std::time::Instant;
 
@@ -78,6 +79,23 @@ pub(crate) struct Conversations {
     pub pasted: Option<std::sync::Arc<[u8]>>,
     pub voice: Option<media::Voice>,
     pub draft_due: Option<Instant>,
+    editing: compose::Editing,
+    pub ime_commit: Option<Instant>,
+}
+
+// XIM can deliver a committed preedit followed by the physical Return that
+// confirmed it. Consume that one press before the text field or shortcuts
+// handle it. Some IMEs consume the release too, so bound the lifetime.
+pub(crate) fn confirm_ime(s: &mut State, event: &rune::KeyEvent, tx: &mut rune::Tx) -> bool {
+    let commit = s.conversations.ime_commit.take();
+    tx.focused() == Some("composer")
+        && event.key == rune::Key::Enter
+        && commit.is_some_and(|at| at.elapsed() < Duration::from_millis(60))
+}
+
+pub(crate) fn release_ime(s: &mut State, _: &rune::KeyEvent, _: &mut rune::Tx) -> bool {
+    s.conversations.ime_commit = None;
+    false
 }
 
 impl State {
@@ -158,7 +176,9 @@ impl State {
             format!("person:{}", choice.id)
         };
         self.edit.insert_pill(key, &format!("@{}", choice.name));
-        self.edit.insert(" ");
+        if !self.edit.text[self.edit.focus..].starts_with(char::is_whitespace) {
+            self.edit.insert(" ");
+        }
         self.save();
         if let Some(handle) = &self.handle {
             handle.update(|_, tx| tx.focus("composer", false));
@@ -254,7 +274,19 @@ impl State {
                 text = format!("{link} {text}");
             } else {
                 for range in ranges.into_iter().rev() {
-                    text.replace_range(range, &format!(" {link} "));
+                    // Preserve the spaces that already surround the chip.
+                    // A boundary is only needed where adjoining text would
+                    // become part of the permalink.
+                    let mut replacement = String::new();
+                    if range.start > 0 && !text[..range.start].ends_with(char::is_whitespace) {
+                        replacement.push(' ');
+                    }
+                    replacement.push_str(&link);
+                    if range.end < text.len() && !text[range.end..].starts_with(char::is_whitespace)
+                    {
+                        replacement.push(' ');
+                    }
+                    text.replace_range(range, &replacement);
                 }
             }
             payload["text"] = text.trim().into();
@@ -281,6 +313,41 @@ fn group_reply_selection_uses_member_identity_and_survives_draft_restore() {
     s.chat["group"] = false.into();
     s.edit = TextEdit::default();
     assert_eq!(s.addressed_bot().unwrap().as_deref(), Some("a"));
+}
+
+#[test]
+fn ime_confirmation_and_selection_moves_preserve_the_draft() {
+    let mut s = State::default();
+    scene(&mut s);
+    let mut rt = rune::Runtime::new(s, view::render, (900., 620.), rune::Env::default());
+    rt.frame(0.);
+    rt.ime(rune::Ime::Preedit("한".into(), None, vec![]));
+    rt.frame(0.01);
+    assert!(rt.state.edit.is_composing());
+    assert!(Draft::capture(&rt.state.edit).text.is_empty());
+    rt.ime(rune::Ime::Commit("한글".into()));
+    rt.frame(0.02);
+    rt.update(|s, tx| {
+        assert!(s.conversations.ime_commit.is_some());
+        // Keep frame rendering time out of the key-event interval.
+        s.conversations.ime_commit = Some(Instant::now());
+        let enter = rune::KeyEvent {
+            key: rune::Key::Enter,
+            mods: Default::default(),
+        };
+        assert!(confirm_ime(s, &enter, tx));
+        assert!(!confirm_ime(s, &enter, tx));
+        assert_eq!(s.edit.text, "한글");
+        s.conversations.draft_due = None;
+    });
+    rt.key(rune::KeyEvent {
+        key: rune::Key::Left,
+        mods: rune::Mods::SHIFT,
+    });
+    rt.frame(0.03);
+    assert!(rt.state.conversations.draft_due.is_some());
+    let restored = Draft::capture(&rt.state.edit).restore();
+    assert_eq!((restored.anchor, restored.focus), (6, 3));
 }
 
 #[test]

@@ -994,6 +994,7 @@ test('native account security uses the workspace cookie and never accepts browse
     workspaceClient((request) => {
       expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
       seen.push(new URL(request.url).pathname)
+
       return Response.json({ ok: true })
     }),
   )
@@ -1010,15 +1011,18 @@ test('native account security uses the workspace cookie and never accepts browse
     ['POST', '/auth/mfa/passkeys'],
     ['DELETE', '/auth/mfa/passkeys/test-key_1'],
   ] as const
+
   for (const [method, path] of routes) {
     const url = '/_workspace' + path
     const call = (h: Record<string, string>) => app.request(url, { method, headers: h })
+
     expect((await call(native)).status).toBe(401)
     expect((await call({ ...headers, origin: 'https://localhost' })).status).toBe(403)
     expect((await call({ ...headers, 'sec-fetch-site': 'same-origin' })).status).toBe(403)
     if (method !== 'GET')
       expect((await call({ ...headers, 'content-type': 'text/plain' })).status).toBe(403)
     const result = await call(headers)
+
     expect(result.status).toBe(200)
     expect(result.headers.get('cache-control')).toBe('no-store')
   }
@@ -1026,4 +1030,30 @@ test('native account security uses the workspace cookie and never accepts browse
     expect((await app.request('/_workspace' + path, { method: 'POST', headers })).status).toBe(404)
   }
   expect(seen).toEqual(routes.map(([, path]) => path))
+})
+
+test('the workspace forwards only a native approval POST with the complete ID', async () => {
+  const headers = { 'x-ngertiin-client': 'workspace', cookie: 'ngertiin_session=fixture-session' }
+  const app = new Hono().route(
+    '/_workspace',
+    workspaceClient(() => Response.json({ ok: true })),
+  )
+  const root = '/_workspace/agent/conversations/task/permissions/'
+  const id = crypto.randomUUID()
+  const path = `${root}ngertiin-${id}`
+
+  expect((await app.request(path, { method: 'POST', headers })).status).toBe(200)
+  expect((await app.request(path, { headers })).status).toBe(404)
+  const scoped = `/_workspace/agent/conversations/chat/agents/bot/permissions/ngertiin-${id}`
+
+  expect((await app.request(scoped, { headers })).status).toBe(200)
+  expect((await app.request(scoped, { method: 'POST', headers })).status).toBe(200)
+  expect((await app.request(`${scoped}0`, { headers })).status).toBe(404)
+  const lookup = '/_workspace/agent/conversations/chat/agents/bot/permissions/live-control'
+
+  expect((await app.request(lookup, { headers })).status).toBe(200)
+  expect((await app.request(lookup, { method: 'POST', headers })).status).toBe(404)
+  for (const rejected of [`${root}${id}`, `${path}0`, `${root}ngertiin-incomplete`]) {
+    expect((await app.request(rejected, { method: 'POST', headers })).status).toBe(404)
+  }
 })

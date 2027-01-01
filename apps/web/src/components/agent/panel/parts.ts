@@ -138,6 +138,7 @@ export type ToolPart = {
     reason?: string
     /** OpenAB permission relays are one-shot provider decisions, not Ngertiin rules. */
     source?: 'openab'
+    liveControl?: true
   }
   // Auto Mode: which policy authorized (or required auth for) this call.
   authorization?: ToolAuthorization

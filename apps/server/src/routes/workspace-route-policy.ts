@@ -19,7 +19,10 @@ export function desktopSecurityRoute(method: string, path: string) {
 const team = '/teams/[a-f0-9]{24}'
 const id = '[A-Za-z0-9_-]{1,200}'
 const conversation = `/agent/conversations/${id}`
-const chatPermission = new RegExp(`^${conversation}/agents/${id}/permissions/[a-f0-9-]{36}$`)
+const uuid = '[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}'
+const chatPermission = new RegExp(
+  `^${conversation}/agents/${id}/permissions/(?:ngertiin-)?${uuid}$`,
+)
 const project = `/agent/projects/${id}`
 const trigger = '/agent/triggers/[a-f0-9]{24}'
 const watches = `${trigger}/proactive/watches`
@@ -54,6 +57,7 @@ export const routes: Record<string, RegExp[]> = {
     /^\/agent\/auto-mode\/bypass$/,
     /^\/agent\/proactive$/,
     chatPermission,
+    new RegExp(`^${conversation}/agents/${id}/permissions/live-control$`),
     briefing,
     new RegExp(`^${providers}(?:/[A-Za-z0-9_-]{1,128}(?:/audit)?)?$`),
     new RegExp(
@@ -147,6 +151,8 @@ export const routes: Record<string, RegExp[]> = {
       `^${conversation}/(?:agents(?:/${id}/wake)?|participants|channel-messages|channel-prepare|bot-onboarding|bot|read|runtime|forks|edit-forks|cancel-runtime|steer)$`,
     ),
     new RegExp(`^${conversation}/(?:queue/control|work/[a-f0-9]{64}/(?:review|stop))$`),
+    // Only live, single-use desktop approvals pass through the workspace.
+    new RegExp(`^${conversation}/permissions/ngertiin-${uuid}$`),
     new RegExp(`^${conversation}/decisions/${id}/(?:answer|snooze|resolve)$`),
     new RegExp(`^${conversation}/messages/${id}/(?:retract|feedback)$`),
     new RegExp(`^${runtimes}/(?:probe-provider|external|pair)$`),

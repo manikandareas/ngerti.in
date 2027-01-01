@@ -15,13 +15,11 @@ fn wait<T>(mut read: impl FnMut() -> Result<Option<T>>) -> Result<T> {
     }
 }
 
-#[test]
-#[ignore = "Requires the disposable API and installed offline runtime"]
-fn workspace_flow() -> Result<()> {
+fn sign_in() -> Result<(PathBuf, Workspace, Value, String)> {
     let root = PathBuf::from(
         env::var_os("NGERTIIN_RUNE_FIXTURE").context("Start scripts/fixture.ts first")?,
     );
-    let mut api = Workspace::open(&root)?;
+    let api = Workspace::open(&root)?;
     let email = "rune@example.test";
     api.post("/auth/email/request-code", json!({"email":email}))?;
     eprintln!("Waiting for the disposable inbox");
@@ -36,6 +34,27 @@ fn workspace_flow() -> Result<()> {
         .iter()
         .find(|v| v["name"] == "Orbit Lab")
         .context("Sign in to Orbit Lab in the reference app")?["id"])?;
+    Ok((root, api, owner, team.to_owned()))
+}
+
+fn opencode(api: &Workspace, team: &str) -> Result<String> {
+    let runtimes = api.get(&format!("/teams/{team}/agent-runtimes"))?;
+    let runtime = id(&runtimes["runtimes"]
+        .as_array()
+        .context("Runtimes")?
+        .iter()
+        .find(|v| {
+            v["online"] != false && v["id"].as_str().is_some_and(|s| s.ends_with("_opencode"))
+        })
+        .context("Start the offline runtime")?["id"])?;
+    Ok(runtime.to_owned())
+}
+
+#[test]
+#[ignore = "Requires the disposable API and installed offline runtime"]
+fn workspace_flow() -> Result<()> {
+    let (root, mut api, owner, team) = sign_in()?;
+    let team = team.as_str();
     // Verify the server denial independently, before the selected team blocks dispatch.
     let unrelated = "/teams/000000000000000000000000/composio-connectors";
     let denied = api.send(Method::GET, unrelated, None)?;
@@ -57,16 +76,13 @@ fn workspace_flow() -> Result<()> {
         ensure!(text.starts_with("Desktop sample ") && text.ends_with(" accepted"));
         eprintln!("Verified generated WAV through the voice route and synthetic upstream");
     }
-    let runtimes = api.get(&format!("/teams/{team}/agent-runtimes"))?;
-    let runtime = id(&runtimes["runtimes"]
-        .as_array()
-        .context("Runtimes")?
-        .iter()
-        .find(|v| {
-            v["online"] != false && v["id"].as_str().is_some_and(|s| s.ends_with("_opencode"))
-        })
-        .context("Start the offline runtime")?["id"])?;
+    let runtime = opencode(&api, team)?;
+    let runtime = runtime.as_str();
     let chats = api.chats(team)?;
+    if root.join("pi-answer.txt").exists() {
+        let expected = std::fs::read_to_string(root.join("pi-answer.txt"))?;
+        pi_stream(&api, team, &chats, &expected)?;
+    }
     let dm = chats
         .iter()
         .find(|c| c["kind"] == "channel" && c["title"] == "Dara" && c["group"] != true)
@@ -114,7 +130,7 @@ fn workspace_flow() -> Result<()> {
         })?;
         // Public DM deltas are Pi-only. OpenCode tool inputs must stay private.
         ensure!(
-            preview.try_iter().next().is_none(),
+            preview.take().is_none(),
             "Private OpenCode tool input leaked into the DM"
         );
         eprintln!("Verified single DM admission, Bot identity, final reply and private tool input");
@@ -160,7 +176,14 @@ fn workspace_flow() -> Result<()> {
         wait(|| {
             let chat = api.thread(team, &group)?;
             let rows = chat["messages"].as_array().context("No group timeline")?;
-            let answers: Vec<_> = rows
+            let Some(pos) = rows.iter().position(|m| m["id"] == msg) else {
+                return Ok(None);
+            };
+            ensure!(
+                rows.iter().filter(|m| m["id"] == msg).count() == 1,
+                "Duplicate group admission"
+            );
+            let answers: Vec<_> = rows[pos + 1..]
                 .iter()
                 .filter(|m| m["metadata"]["sender"]["type"] == "agent")
                 .collect();
@@ -227,9 +250,7 @@ fn workspace_flow() -> Result<()> {
         offline.base = format!("https://{}/_workspace", stalled.local_addr()?);
         let start = Instant::now();
         while start.elapsed() < Duration::from_secs(45) {
-            let error = offline
-                .stream(&resume, |_| panic!("Unexpected offline frame"))
-                .unwrap_err();
+            let error = offline.request("/agent/chat", Some(&resume)).unwrap_err();
             ensure!(
                 error
                     .downcast_ref::<reqwest::Error>()
@@ -350,6 +371,30 @@ fn workspace_flow() -> Result<()> {
         })?;
     }
     eprintln!("Verified deny and allow");
+    api.stream(&body(message("desktop-test-artifact")), |_| {})?;
+    wait(|| {
+        let chat = api.thread(team, &sid)?;
+        let Some(parts) = chat["messages"]
+            .as_array()
+            .and_then(|messages| messages.last())
+            .and_then(|message| message["parts"].as_array())
+        else {
+            return Ok(None);
+        };
+        let cards = parts
+            .iter()
+            .filter(|p| p["type"] == "tool" && p["toolName"] == "render_artifact")
+            .collect::<Vec<_>>();
+        Ok((chat["activeRun"].is_null()
+            && cards.len() == 1
+            && cards[0]["state"] == "output-available"
+            && cards[0]["input"]["kind"] == "html"
+            && cards[0]["input"]["content"]
+                .as_str()
+                .is_some_and(|s| s.contains("Review · 雪")))
+        .then_some(()))
+    })?;
+    eprintln!("Verified one saved HTML artifact from the ACP tool call");
     let samples = root.join("Samples");
     let (name, data) = crate::attachment::pack(&root, &samples.join("Sample 雪.txt"))?;
     // End the PUT body early. Retry from a new transfer only after an explicit failure.
@@ -602,4 +647,152 @@ fn terminal(api: &Workspace, team: &str, sid: &str, binding: &Value) -> Result<(
     );
     eprintln!("Verified project PTY, color, resize, replay, Ctrl+C and exit");
     Ok(())
+}
+
+fn pi_stream(api: &Workspace, team: &str, chats: &[Value], expected: &str) -> Result<()> {
+    let dm = chats
+        .iter()
+        .find(|c| c["kind"] == "channel" && c["title"] == "Pia" && c["group"] != true)
+        .context("Run seed-pi before check")?;
+    let channel = id(&dm["sessionId"])?;
+    let before = api.thread(team, channel)?;
+    let bot = id(&before["agentSessionIds"][0])?;
+    let preview = api.previews(team, channel, bot.to_owned())?;
+    let message_id = Uuid::new_v4().to_string();
+    api.post(
+        &format!("/agent/conversations/{channel}/channel-messages?teamId={team}"),
+        json!({"id":message_id,"text":"Review this project in a public reply."}),
+    )?;
+    let mut last = String::new();
+    let mut partials = 0;
+    wait(|| {
+        if let Some(Preview::Text(text)) = preview.take()
+            && !text.is_empty()
+        {
+            ensure!(
+                expected.starts_with(&text) && text.starts_with(&last),
+                "Unexpected public Pi preview"
+            );
+            if last != text && text != expected {
+                partials += 1;
+            }
+            last = text;
+        }
+        let chat = api.thread(team, channel)?;
+        let rows = chat["messages"].as_array().context("Missing Pi history")?;
+        let Some(start) = rows.iter().position(|m| m["id"] == message_id) else {
+            return Ok(None);
+        };
+        let tail = &rows[start..];
+        if tail.len() == 1 {
+            return Ok(None);
+        }
+        ensure!(
+            tail.len() == 2
+                && tail[1]["metadata"]["sender"]["id"] == bot
+                && tail[1]["parts"][0]["text"] == expected
+                && !serde_json::to_string(tail)?.contains("Private fixture marker"),
+            "Unexpected Pi delivery"
+        );
+        Ok(Some(()))
+    })?;
+    ensure!(partials >= 3, "Expected a growing public reply");
+    eprintln!("Verified {partials} public Pi snapshots, one send and the exact saved reply");
+    Ok(())
+}
+
+// The operator controls the network in a disposable guest. This test cannot
+// change a route or interface on the computer that runs it.
+#[test]
+#[ignore = "Run inside an isolated machine with a controlled link to scripts/fixture.ts"]
+fn network_interruption() -> Result<()> {
+    let (_, mut api, user, team) = sign_in()?;
+    api.select_scope(id(&user["id"])?, &team);
+    let runtime = opencode(&api, &team)?;
+    let sid = Uuid::new_v4().to_string();
+    let stream = Uuid::new_v4().to_string();
+    let msg = message("desktop-test-scroll");
+    let request = json!({
+        "teamId":team, "streamId":stream, "id":sid, "messages":[msg],
+        "agentRuntime":"opencode", "runtimeId":runtime,
+        "clientCapabilities":{"serverQueue":true}
+    });
+    let mut text = String::new();
+    let mut outage = None;
+    let mut recovered = None;
+    let mut accepted = false;
+    api.stream(&request, |frame| match frame["type"].as_str() {
+        Some("accepted") => accepted = true,
+        _ => observe_interruption(&frame, &mut text, &mut outage, &mut recovered),
+    })?;
+    if accepted {
+        wait(|| Ok((api.thread(&team, &sid)?["activeRun"]["streamId"] == stream).then_some(())))?;
+        let resume = json!({
+            "teamId":team, "streamId":stream, "id":sid,
+            "messages":[], "resume":true, "resumeFrom":0
+        });
+        api.stream(&resume, |frame| {
+            observe_interruption(&frame, &mut text, &mut outage, &mut recovered)
+        })?;
+    }
+    let elapsed = recovered.context("No stream recovery observed")?;
+    ensure!(elapsed >= Duration::from_secs(40), "Interruption too short");
+    let mut expected = String::from("Installed fixture ");
+    for line in 1..=180 {
+        expected.push_str(&format!(
+            "\n\nReview line {line} · Project notes and decisions."
+        ));
+    }
+    expected.push_str("\n\nReview complete.");
+    ensure!(
+        text == expected,
+        "Incorrect resumed text ({} bytes, expected {})",
+        text.len(),
+        expected.len()
+    );
+    wait(|| {
+        let chat = api.thread(&team, &sid)?;
+        if !chat["activeRun"].is_null() {
+            return Ok(None);
+        }
+        let saved = chat["messages"].as_array().context("Missing history")?;
+        ensure!(
+            saved.len() == 2
+                && saved[0]["id"] == msg["id"]
+                && saved[1]["role"] == "assistant"
+                && saved[1]["parts"]
+                    .as_array()
+                    .is_some_and(|v| v.iter().any(|p| p["text"] == expected)),
+            "Expected exactly one send and one complete reply"
+        );
+        Ok(Some(()))
+    })?;
+    api.sign_out()?;
+    eprintln!(
+        "Verified stream recovery after {} s, 180 lines and single admission",
+        elapsed.as_secs()
+    );
+    Ok(())
+}
+
+fn observe_interruption(
+    frame: &Value,
+    text: &mut String,
+    outage: &mut Option<Instant>,
+    recovered: &mut Option<Duration>,
+) {
+    match frame["type"].as_str() {
+        Some("text-delta") => {
+            if text.is_empty() {
+                eprintln!("First public delta. Interrupt the fixture network now.");
+            }
+            text.push_str(frame["delta"].as_str().unwrap_or_default());
+        }
+        Some("reconnecting") => {
+            eprintln!("Waiting for the fixture network");
+            *outage = Some(Instant::now());
+        }
+        Some("resumed") => *recovered = outage.map(|t| t.elapsed()),
+        _ => (),
+    }
 }

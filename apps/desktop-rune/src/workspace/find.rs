@@ -176,7 +176,7 @@ impl<'a> Transcript<'a> {
 
     fn document(&mut self, text: &str, doc: Markdown) -> El {
         // Markdown links are styled only. Never resolve URLs or mount external content.
-        let doc = doc.link_menu(false);
+        let doc = doc.link_menu(false).selectable(true);
         if self.query.is_empty() || self.count == LIMIT {
             return doc.build_str(self.kit, text);
         }

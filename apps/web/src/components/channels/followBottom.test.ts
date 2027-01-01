@@ -24,3 +24,9 @@ test('coming back near the bottom follows again', () => {
 test('a shorter transcript clamped to the bottom stays attached', () => {
   assert.equal(stillStuck(true, 0, 800, 1000, 48), true)
 })
+
+test('a disappearing typing row can clamp the view before the reply grows it again', () => {
+  assert.equal(stillStuck(true, 120, 540, 582, 48, true), true)
+  assert.equal(stillStuck(false, 120, 540, 582, 48, true), false)
+  assert.equal(stillStuck(true, 120, 540, 582, 48, false), false)
+})

@@ -3,6 +3,7 @@ import { useState } from 'react'
 
 import { t } from '../../i18n'
 import { showBotAccess } from '../../lib/botDetailsPanel'
+import { workspaceDesktopBridge } from '../../workspace-oauth'
 import { Composer } from '../agent/panel/Composer'
 import { composerDraftKey, newChatDraftKey } from '../agent/panel/composerDrafts'
 import { Button } from '../ui/button'
@@ -50,6 +51,7 @@ export function ChannelComposer({
     channelId,
     user,
     visible,
+    pane,
     detail,
     agents,
     restore,
@@ -75,6 +77,12 @@ export function ChannelComposer({
   const eligible =
     bot && visible && detail && !detail.readOnly && !replying && !workReply && !restore
   const seed = eligible && accepted === botPrompt ? botPrompt : undefined
+  const focusOnOpen =
+    visible &&
+    (pane?.active ?? true) &&
+    !needsRuntime &&
+    !botPrompt &&
+    Boolean(workspaceDesktopBridge())
 
   return (
     // Inset past the faces on both sides, so the reply bar and the composer
@@ -140,6 +148,7 @@ export function ChannelComposer({
           <Composer
             variant={bot ? 'bot' : 'compact'}
             {...controls}
+            autoFocus={focusOnOpen}
             managedOffer={offer ?? controls.managedOffer}
             onChangeAccount={offer ? () => setSwitching(offer.selectionId) : undefined}
             onSend={send}

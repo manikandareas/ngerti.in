@@ -21,6 +21,8 @@ pub(super) struct Decoder {
     mac: Option<openh264::decoder::Decoder>,
     pub size: (u16, u16),
     pub pixels: Vec<u8>,
+    pub image: image::Image,
+    dirty: Vec<[u32; 4]>,
 }
 fn word(v: &[u8]) -> u16 {
     u16::from_be_bytes([v[0], v[1]])
@@ -77,6 +79,8 @@ impl Decoder {
             mac: None,
             size: (0, 0),
             pixels: vec![],
+            image: image::Image::new((0, 0), false),
+            dirty: vec![],
         }
     }
     pub fn push(
@@ -154,6 +158,7 @@ impl Decoder {
                         } else {
                             (16, 0, 0)
                         };
+                    self.image = image::Image::new(self.size, encoding == 7);
                     send(&[
                         0, 0, 0, 0, 32, 24, 0, 1, 0, 255, 0, 255, 0, 255, red, 8, blue, 0, 0, 0,
                     ])?;
@@ -237,6 +242,8 @@ impl Decoder {
                                 .context("Missing display keyframe")?;
                             ensure!(frame.dimensions() == (w, h), "Display changed");
                             frame.write_rgba8(&mut self.pixels);
+                            self.image
+                                .publish(&self.pixels, &[[0, 0, w as u32, h as u32]]);
                             changed = true;
                             self.step = Step::Message;
                             send(&self.refresh(true))?;
@@ -252,9 +259,14 @@ impl Decoder {
                         }
                         _ => bail!("Unexpected display encoding"),
                     };
+                    let mut dirty = false;
                     for (i, row) in data.chunks_exact(w * 4).enumerate() {
                         let start = ((y + i) * stride + x) * 4;
                         let dest = &mut self.pixels[start..start + w * 4];
+                        if self.personal && dest == row {
+                            continue;
+                        }
+                        dirty = true;
                         dest.copy_from_slice(row);
                         if !self.personal {
                             for pixel in dest.as_chunks_mut::<4>().0 {
@@ -263,7 +275,14 @@ impl Decoder {
                             }
                         }
                     }
+                    if dirty {
+                        self.dirty.push([x, y, w, h].map(|v| v as u32));
+                    }
                     if remaining == 1 {
+                        // RFB can split an update over several WebSocket messages.
+                        // Wake Rune once, after the final rectangle of this update.
+                        self.image.publish(&self.pixels, &self.dirty);
+                        self.dirty.clear();
                         changed = true;
                         self.step = Step::Message;
                         send(&self.refresh(true))?;
@@ -356,9 +375,16 @@ mod tests {
         for x in [0, 1] {
             frame.extend([0, x, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 2, 3 + x, 0]);
         }
-        assert!(!d.push(&frame[..18], |_| Ok(())).unwrap());
-        assert!(d.push(&frame[18..], |_| Ok(())).unwrap());
+        assert!(!d.push(&frame[..20], |_| Ok(())).unwrap());
+        assert_eq!(d.image.first().size(), (0, 0));
+        assert!(d.push(&frame[20..], |_| Ok(())).unwrap());
         assert_eq!(d.pixels, [3, 2, 1, 255, 4, 2, 1, 255]);
+        let image = d.image.first().clone();
+        frame[18] = 9;
+        assert!(!d.push(&frame[..20], |_| Ok(())).unwrap());
+        assert_eq!(image.rgba(), [3, 2, 1, 255, 4, 2, 1, 255]);
+        assert!(d.push(&frame[20..], |_| Ok(())).unwrap());
+        assert_eq!(image.rgba(), [9, 2, 1, 255, 4, 2, 1, 255]);
         frame[5] = 2;
         assert!(d.push(&frame, |_| Ok(())).is_err());
         assert!(

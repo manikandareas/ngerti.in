@@ -47,6 +47,7 @@ test('a reload right after an edit keeps that edit, not the draft saved before i
   let text = ''
   const editListenerRef: { current: (() => void) | null } = { current: null }
   const state = {
+    composingRef: { current: false },
     editListenerRef,
     filePaths: [],
     folderPaths: new Set<string>(),
@@ -70,4 +71,47 @@ test('a reload right after an edit keeps that edit, not the draft saved before i
   editListenerRef.current!()
   window.dispatchEvent(new Event('pagehide'))
   assert.equal(loadComposerDraft('team:session'), null)
+})
+
+test('a selection-only checkpoint retains direction, committed text and files', async () => {
+  const doc = new EventTarget()
+  const text = 'Ready 🙂日本'
+  const composingRef = { current: false }
+  const editListenerRef = { current: null as null | (() => void) }
+  const el = { ownerDocument: doc, contains: (n: unknown) => n === node }
+  const node = { nodeType: 3, nodeName: '#text', parentNode: el }
+
+  Object.defineProperty(globalThis, 'Node', { configurable: true, value: { TEXT_NODE: 3 } })
+  Object.assign(doc, {
+    activeElement: el,
+    getSelection: () => ({
+      anchorNode: node,
+      focusNode: node,
+      anchorOffset: text.length,
+      focusOffset: text.length - 2,
+      isCollapsed: false,
+    }),
+  })
+  const state = {
+    composingRef,
+    editListenerRef,
+    filePaths: ['file.txt'],
+    folderPaths: new Set<string>(),
+    readText: () => text + (composingRef.current ? 'preedit' : ''),
+    ref: { current: el },
+  } as unknown as ComposerState
+
+  useComposerDraft(state, 'team:cursor')
+  window.dispatchEvent(new Event('pagehide'))
+  doc.dispatchEvent(new Event('selectionchange'))
+  composingRef.current = true
+  assert.ok(editListenerRef.current)
+  editListenerRef.current()
+  await new Promise((resolve) => setTimeout(resolve, 300))
+  const draft = loadComposerDraft('team:cursor')
+
+  assert.deepEqual(draft?.selection, { anchor: text.length, focus: text.length - 2 })
+  assert.deepEqual(draft?.filePaths, ['file.txt'])
+  window.dispatchEvent(new Event('pagehide'))
+  assert.equal(loadComposerDraft('team:cursor')?.text, text)
 })

@@ -162,7 +162,16 @@ export function applyEvent(parts: Part[], event: Record<string, unknown>): Part[
         ? {
             ...p,
             state: 'approval-requested',
-            approval: { id: approvalId, signature, ...(source ? { source } : {}) },
+            approval: {
+              id: approvalId,
+              signature,
+              ...(source ? { source } : {}),
+              ...(event.liveControl === true &&
+              p.toolName === 'local_cua' &&
+              toolCallId === approvalId
+                ? { liveControl: true as const }
+                : {}),
+            },
           }
         : p,
     )

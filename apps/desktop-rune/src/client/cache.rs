@@ -84,7 +84,7 @@ fn payload(value: &Value) -> usize {
 }
 
 pub(super) struct Scope {
-    owner: String,
+    pub(super) owner: String,
     pub(super) team: String,
     entries: Mutex<Entries>,
     pub(super) stop: CancellationToken,
@@ -165,6 +165,15 @@ impl Scope {
 }
 
 impl Workspace {
+    pub(crate) fn for_window(&self) -> Self {
+        // Keep authentication and the transport pool. The child selects and retires
+        // its own cache and stream cancellation domain.
+        Self {
+            scope: None,
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn same_scope(&self, other: &Self) -> bool {
         matches!((&self.scope,&other.scope), (Some(a),Some(b)) if Arc::ptr_eq(a,b) && a.current())
     }

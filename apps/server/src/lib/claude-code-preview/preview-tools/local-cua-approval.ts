@@ -1,7 +1,6 @@
 // Computer Use asks before it controls each app. The question becomes its own
-// approval card that parks the turn like any other decision, so the answer
-// resumes the turn on the decider's stream. OpenAB knows this wait kind as
-// `authorization-rule`.
+// approval card. A native worker must finish on the same live stream that
+// opened it. The Mac plug-in can still hand off its parked turn.
 import { randomUUID } from 'node:crypto'
 
 import { getSessionBypass } from '@/lib/agent/auto-mode/store'
@@ -32,7 +31,7 @@ const defaultDeps: AppApprovalDeps = {
 
 export async function approveAppForComputerUse(
   ctx: PreviewToolContext,
-  request: { message: string; meta: Record<string, unknown> },
+  request: { message: string; meta: Record<string, unknown>; liveControl?: true },
   deps: AppApprovalDeps = defaultDeps,
 ): Promise<boolean> {
   // Its own card: one call can ask for several apps, and each answer resumes the turn.
@@ -58,13 +57,18 @@ export async function approveAppForComputerUse(
 
     return true
   }
+  const live = request.liveControl
+    ? { liveControl: true as const, expiresAt: Date.now() + deps.timeoutMs }
+    : {}
+
   await deps.register({
+    ...live,
     userId: ctx.userId,
     sessionId: ctx.sessionId,
     waitId: toolCallId,
     kind: 'authorization-rule',
   })
-  await publish({ type: 'tool-approval-request', approvalId: toolCallId })
+  await publish({ type: 'tool-approval-request', approvalId: toolCallId, ...live })
   const outcome = await deps.await({
     userId: ctx.userId,
     sessionId: ctx.sessionId,

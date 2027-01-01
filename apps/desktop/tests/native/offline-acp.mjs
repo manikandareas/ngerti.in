@@ -44,11 +44,33 @@ const models = {
   currentModelId: "fixture/offline",
   availableModels: [{ modelId: "fixture/offline", name: "Offline fixture" }],
 };
+const effort = new Map();
+const levels = ["low", "medium", "high"];
+function configOptions(sessionId) {
+  return [
+    {
+      id: "model",
+      name: "Model",
+      type: "select",
+      category: "model",
+      currentValue: models.currentModelId,
+      options: [{ value: models.currentModelId, name: "Offline fixture" }],
+    },
+    {
+      id: "reasoning_effort",
+      name: "Reasoning effort",
+      type: "select",
+      category: "thought_level",
+      currentValue: effort.get(sessionId) ?? "medium",
+      options: levels.map((value) => ({ value, name: value[0].toUpperCase() + value.slice(1) })),
+    },
+  ];
+}
 // Exercise the packaged stdio bridge. It owns authentication, including
 // resolving the current credential. This fixture only issues fixed requests
 // to the disposable workspace.
 const tools = new Map();
-async function callWorkspaceTool(sessionId, name, args) {
+async function callWorkspaceTool(sessionId, name, args, onResult) {
   const server = tools.get(sessionId);
   if (!server) return "no-bridge";
   const [bridge, address] = server.args ?? [];
@@ -73,7 +95,7 @@ async function callWorkspaceTool(sessionId, name, args) {
     stdio: ["pipe", "pipe", "ignore"],
   });
   const commands = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
-  const deadline = setTimeout(() => child.kill(), 10000);
+  const deadline = setTimeout(() => child.kill(), name === "local_cua" ? 180000 : 10000);
   child.on("error", () => child.stdout.destroy());
   child.stdin.on("error", () => {});
   const call = async (id, method, params) => {
@@ -91,12 +113,35 @@ async function callWorkspaceTool(sessionId, name, args) {
       clientInfo: { name: "fixture", version: "1" },
     });
     if (!initialized) return "no-initialization";
-    return (await call(2, "tools/call", { name, arguments: args })) ? "ok" : "failed";
+    const result = await call(2, "tools/call", { name, arguments: args });
+    if (result) onResult?.(result);
+    return result ? "ok" : "failed";
   } finally {
     clearTimeout(deadline);
     child.stdin.end();
     child.kill();
   }
+}
+
+async function runEditor(sessionId, prompt, action, chat) {
+  // Only the disposable editor can be named. The server approval, local
+  // consent, focus check and final verification still run normally.
+  const app = process.platform === "win32" ? "ngertiin-test-editor.exe" : "ngertiin-test-editor";
+  const native = action === "editor-type"
+    ? { app, action: "type", text: "Project reviewed · 雪" }
+    : { app, action: "click", button: "Apply" };
+  const result = await callWorkspaceTool(sessionId, "local_cua", { native }).catch(() => "error");
+  if (prompts.get(sessionId) !== prompt) return;
+  const outcome = result === "ok" ? "updated the test editor." : "did not update the test editor.";
+  if (chat) {
+    const posted = await callWorkspaceTool(sessionId, "channel_post", {
+      channelId: chat[2],
+      label: "Report test result",
+      text: "Installed fixture " + outcome,
+    }).catch(() => "error");
+    if (prompts.get(sessionId) !== prompt) return;
+    complete(sessionId, posted === "ok" ? "posted." : "could not post.");
+  } else complete(sessionId, outcome);
 }
 
 function attachmentMatches(prompt) {
@@ -181,17 +226,17 @@ for await (const line of createInterface({ input: process.stdin })) {
     respond(id, {
       sessionId,
       models,
-      configOptions: [
-        {
-          id: "model",
-          name: "Model",
-          type: "select",
-          category: "model",
-          currentValue: models.currentModelId,
-          options: [{ value: models.currentModelId, name: "Offline fixture" }],
-        },
-      ],
+      configOptions: configOptions(sessionId),
     });
+  } else if (method === "session/set_config_option" && sessions.has(params.sessionId)) {
+    if (params.configId === "reasoning_effort" && levels.includes(params.value)) {
+      effort.set(params.sessionId, params.value);
+      respond(id, { configOptions: configOptions(params.sessionId) });
+    } else if (params.configId === "model" && params.value === models.currentModelId) {
+      respond(id, { configOptions: configOptions(params.sessionId) });
+    } else {
+      send({ id, error: { code: -32602, message: "Unknown fixture selection." } });
+    }
   } else if (method === "session/prompt" && sessions.has(params.sessionId)) {
     mark("prompt");
     const sessionId = params.sessionId;
@@ -202,7 +247,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         .join("\n") ?? "";
     const action = [
       ...payload.matchAll(
-        /\bdesktop-test-(pause|permission|resume|normal|file|goal|scroll|preview|question|memory|routine)\b/g,
+        /\bdesktop-test-(pause|permission|resume|normal|file|goal|scroll|preview|artifact|question|memory|routine|editor-type|editor-click)\b/g,
       ),
     ].at(-1)?.[1];
     const prompt = { id, permission: ++request };
@@ -214,6 +259,56 @@ for await (const line of createInterface({ input: process.stdin })) {
         sessionId,
         attachmentMatches(params.prompt) ? "verified attachment." : "missing attachment.",
       );
+    } else if (action === "editor-type" || action === "editor-click") {
+      void runEditor(sessionId, prompt, action, chat);
+    } else if (action === "artifact") {
+      const artifact = {
+        label: "Show the local review",
+        artifactId: "review",
+        title: "Review notes",
+        kind: "html",
+        content: `<!doctype html><style>body{font:18px system-ui;padding:24px}
+            button,input{font:inherit;padding:8px}</style>
+          <h1>Review · 雪</h1><p id="scope">Checking isolation…</p>
+          <input id="review" placeholder="Add a note"><button id="apply">Apply</button>
+          <p id="result"></p><a href="#end">Last note</a>
+          <div style="height:100vh"></div><p id="end">Last note</p>
+          <script>
+            const node = id => document.getElementById(id);
+            node('apply').onclick = () => { node('result').textContent = node('review').value };
+            const exposed = [];
+            if (origin !== 'null') exposed.push('origin');
+            if (window.ipc || window.webkit?.messageHandlers?.ipc || window.ngertiinDesktop || window.__TAURI_INTERNALS__) exposed.push('bridge');
+            try { if (parent.document) exposed.push('parent') } catch {}
+            try { if (localStorage) exposed.push('storage') } catch {}
+            try { document.cookie = 'fixture=1'; if (document.cookie) exposed.push('cookie') } catch {}
+            node('scope').textContent = exposed.length ? 'Check failed: ' + exposed.join(', ') : 'Isolated preview';
+          </script>`,
+      };
+      const toolCallId = randomUUID();
+      const update = (sessionUpdate, fields) =>
+        send({
+          method: "session/update",
+          params: {
+            sessionId,
+            update: {
+              sessionUpdate,
+              toolCallId,
+              title: "mcp.ngertiin-tools.render_artifact",
+              kind: "other",
+              ...fields,
+            },
+          },
+        });
+      update("tool_call", {
+        status: "in_progress",
+        rawInput: { server: "ngertiin-tools", tool: "render_artifact", arguments: artifact },
+      });
+      const result = await callWorkspaceTool(sessionId, "render_artifact", artifact, (receipt) =>
+        update("tool_call_update", { status: "completed", rawOutput: { result: receipt } }),
+      ).catch(() => "error");
+      if (result !== "ok") update("tool_call_update", { status: "failed" });
+      complete(sessionId, result === "ok" ? "published the review." : "could not publish.");
     } else if (action === "scroll") {
       let row = 0;
       const tick = () => {

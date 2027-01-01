@@ -121,10 +121,23 @@ impl State {
         self.save_draft();
     }
 
-    fn save_draft(&self) -> Saved {
+    pub(super) fn current_draft(&self) -> Draft {
+        let mut draft = Draft::capture(&self.edit);
+        draft.unconfirmed = self.unconfirmed.clone();
+        draft.waiting = self.turn.waiting.clone();
+        draft
+    }
+
+    pub(super) fn save_draft(&self) -> Saved {
         if let (Some(root), Ok(sid)) = (&self.root, id(&self.chat["sessionId"])) {
-            let mut draft = Draft::capture(&self.edit);
-            draft.unconfirmed = self.unconfirmed.clone();
+            let draft = self.current_draft();
+            if !self.publish_draft(sid, &draft) {
+                // A background window can close after another editor took over.
+                // Skip its stale write and fail any send waiting on that write.
+                let (done, result) = mpsc::channel();
+                let _ = done.send(false);
+                return Saved(result);
+            }
             self.save_later(root.join(draft_name(&self.user, &self.team, sid)), draft)
         } else {
             WRITER.flush()
@@ -133,6 +146,7 @@ impl State {
 
     pub(super) fn submission_failed(&mut self, error: anyhow::Error) {
         self.unconfirmed = None;
+        self.turn.waiting = None;
         self.notice = error.to_string();
     }
 

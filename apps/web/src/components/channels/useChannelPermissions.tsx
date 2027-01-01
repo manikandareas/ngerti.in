@@ -43,7 +43,11 @@ export function useChannelPermissions({
 
       if (!state?.channelIds?.includes(channelId)) continue
       for (const wait of state.requests ?? []) {
-        if (wait.kind !== 'agent-permission') continue
+        if (
+          wait.kind !== 'agent-permission' &&
+          !(wait.kind === 'authorization-rule' && wait.liveControl === true)
+        )
+          continue
         rows.push({
           at: wait.createdAt,
           key: `permission-${agent.sessionId}-${wait.waitId}`,

@@ -1,8 +1,10 @@
-# Rune desktop R0 and R1 observations
+# Rune desktop measurements and verification
 
-31 December 2026 – 1 January 2027 · macOS ARM64 · [Master plan and open checks](ngertiin-desktop-rune.md#acceptance-and-gap-register)
+31 December 2026 – 1 January 2027 · macOS ARM64 and Linux x64 · [Master plan and open checks](ngertiin-desktop-rune.md#acceptance-and-gap-register)
 
 The two clients displayed the same private conversation on the test API. Rune used both a disposable fixture and its normal server selection flow with an isolated debug profile. Tauri still owns the local runtime and remains the default desktop. Neither milestone has passed full acceptance.
+
+The [paired Linux benchmark](#paired-linux-benchmark) compares visible release clients with the same workloads. The [Linux walkthrough](#linux-workspace-verification) covers the preview, composer, settings, recovery and Computer checks. The earlier Mac observations below retain their original scope.
 
 ## Current Mac builds
 
@@ -15,7 +17,7 @@ The initial **1 January** pair is in the ignored `.dev/desktop-rune-build/` dire
 | Tauri workspace module | `dd6a3092c6ed7626fa75871b3b520121db17c710a3561eb368a4a1e6198236dc` |
 | OpenAB executable | `d290c46602dcb1486e564b6a733da69864b8cff77e2b2ec09ad4d4a955fb13c4` |
 
-From [apps/desktop-rune](../apps/desktop-rune), [mac-lab.sh](../apps/desktop-rune/scripts/mac-lab.sh) stages a separate pair from a supplied, freshly rebuilt and signed development app. The script verifies the runtime layout and adds the observer only to the copy. Supply a bundle containing the current OpenAB build. Staging alone cannot update an old runtime. The local desktop installation is untouched.
+From [apps/desktop-rune](../apps/desktop-rune), [mac-lab.sh](../apps/desktop-rune/scripts/mac-lab.sh) stages a separate pair from a supplied, freshly rebuilt and signed development app. The default run verifies the runtime layout, builds a debug Rune app and adds the observer only to the Tauri copy. For release comparisons, supply the rebuilt Tauri release bundle and append `--matched-release` to the first command. This uses the [paired release profile](../apps/desktop-rune/scripts/benchmark/release.toml) for Rune and keeps the signed Tauri copy unchanged. Record the source build separately because the script cannot determine its optimization flags from the signature. Supply a bundle containing the current OpenAB build. Staging alone cannot update an old runtime. The local desktop installation is untouched.
 
 ```sh
 bash scripts/mac-lab.sh "/absolute/path/to/development.app"
@@ -203,3 +205,130 @@ Four independent `scripts/box.ts --xvnc` runs used a 420 × 300 Xtigervnc displa
 | Pointer send to observation | 82, 117, 64, 66 | 74 ms |
 
 These timings cover local transport and decoding. Box provisioning was simulated. The Mac screen helper reported Accessibility granted and Screen Recording unavailable. The personal display was left unopened and no Bot input was sent to it. A second display, installed Windows x64 and GNOME Xorg or Wayland clients were unavailable. Both disposable clients were signed out, input was released and the temporary profiles, services and containers were removed.
+
+## Paired Linux benchmark
+
+On 1 January 2027 the two release clients used the same verified account, team, HTTPS API, foreground window size, Paper theme, input method and local worker tree. Rune reached an editable workspace sooner and used 72% less idle UI RSS. Tauri updated more frequently while scrolling. Neither client reached zero idle CPU. The server had no physical display or GPU, so these numbers describe the Linux software-rendering path.
+
+### Build and measurement scope
+
+- Working tree based on `5746e7d4`. Rust 1.99.0, Rune `0923d43a`, Tauri 2.12.5, Wry 0.57.1, WebKitGTK 2.52.6. Both used Cargo release with size optimization `s`, thin LTO, 8 codegen units, stripping and panic abort. The reference used the production Vite workspace with no timing script injected.
+- SHA-256 prefixes for this full series were `45dc2568b44b` (Rune), `208d446df394` (Tauri), `a57e592f6da0` (sorted Vite asset manifest), `34a94134a374` (OpenAB) and `2d06a8dd49bb` (local host module). Numeric samples are local under `.dev/closure/benchmark/round4/`. The [report script](../apps/desktop-rune/scripts/benchmark/report.py) checks the paired sample counts and cache conditions.
+- Ubuntu 24.04.4 x86-64, kernel 6.8.0-155-generic, eight virtual CPUs on AMD EPYC 9355P, 31 GiB memory. Xvfb 1600 × 1100, 24-bit, Openbox, 1280 × 900 client area, 1× display scale, 100% zoom, DejaVu Sans, `C.UTF-8`, IBus US English. The GTK host used `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
+- One Tauri Full Local host served both clients from a second private 1280 × 900 Xvnc display. Only that host started a supervisor. Both measured UIs ran as clients with separate sign-ins. Rune connected with the fixture CA and Tauri used its Client Only gateway. Each measured window was active and unobstructed. The database, API, display servers, editor and measurement tools are outside the client totals.
+
+### Measured delays
+
+All times are in milliseconds. Each result gives median / nearest-rank p95. The p95 equals the maximum for 12 launches. The clock starts before spawning a new process or sending the input. Pixel sampling includes observer overhead. A visible update here means a change in the X server image, before any physical display scanout.
+
+| Workload | Samples per client | Rune | Tauri |
+| --- | ---: | ---: | ---: |
+| Application files cold, history and composer visible | 12 | 288.94 / 1,187.38 | 1,308.62 / 1,570.62 |
+| Application files cold, typed letter visible | 12 | 376.81 / 1,285.71 | 1,428.42 / 1,690.38 |
+| Application files warm, history and composer visible | 12 | 162.83 / 209.66 | 1,241.51 / 2,218.22 |
+| Application files warm, typed letter visible | 12 | 250.56 / 304.95 | 1,366.39 / 2,359.37 |
+| Insert during a streaming reply | 60 | 7.69 / 12.53 | 65.26 / 97.24 |
+| Wheel event to first visible change | 18 | 22.74 / 25.45 | 21.09 / 29.93 |
+| Time between visible scroll updates | 738 Rune, 987 Tauri | 21.25 / 23.95 | 16.69 / 18.88 |
+| Files ↔ Diff with 1 added line | 24 | 25.68 / 29.69 | 116.19 / 140.18 |
+| Files ↔ Diff with 2,000 added lines | 24 | 30.09 / 33.40 | 136.32 / 172.68 |
+| Viewer key to selection on the source | 120 | 3.96 / 7.16 | 4.99 / 15.24 |
+| Viewer key to selection on the viewer | 120 | 15.08 / 31.20 | 16.95 / 36.55 |
+
+The slowest viewer sample was 81.85 ms on Rune and 701.28 ms on Tauri. The latter included 252.25 ms before the source changed. Both remain in the sample set. All 48 clients accepted the key, cleared it and exited successfully. WebKit logged one child-process shutdown error during rapid teardown. That child exited. A calibration run that missed the first glyph in Tauri's task composer yielded no input series. Both tasks received the same initial warm-up reply before the measured insertions.
+
+A second series of 48 launches checked the production web changes for composer focus, undo and display retries. Both clients now restored the same two Pi replies. The native releases were unchanged. The new Vite manifest starts with `1a5e681bce80`. With 12 pairs per cache condition, median launch to a visible letter was 338.67 ms (Rune) and 1,415.86 ms (Tauri) cold, then 257.68 ms and 1,402.04 ms warm. Median idle UI RSS was 142.42 and 516.62 MiB respectively. One WebKit child again logged an error on shutdown and exited. These samples are separate in `recheck/launch.jsonl`. Use `python3 -B scripts/benchmark/report.py --launch-only recheck` from the extracted evidence bundle to recompute the second series. The measurements predate subsequent Rune fixes to cross-window focus and the timing of native preview attachment.
+
+The third series used the final paired release flags, Rune `691a9d443e54`, the same Tauri shell and Vite manifest `bd7f7c24cc67`. Recompiling the Rune crate with the [benchmark configuration](../apps/desktop-rune/scripts/benchmark/release.toml) reproduced its SHA-256. Both foreground clients restored the four Pi replies from the crash test. Each saw the same ten idle workers after the Full Local host restarted. All 48 launches exited cleanly, leaving the same eight message IDs. The figures below are independent of the earlier series. The complete workload tables refer to the first series.
+
+| Final release measurement | Rune | Tauri |
+| --- | ---: | ---: |
+| Cold launch to visible letter, median / p95 ms | 370.46 / 447.41 | 1,456.44 / 1,582.35 |
+| Warm launch to visible letter, median / p95 ms | 256.28 / 341.77 | 1,428.95 / 1,963.34 |
+| Idle UI, CPU % / RSS MiB / PSS MiB | 3.44 / 145.13 / 87.12 | 13.06 / 530.64 / 289.66 |
+| Idle UI plus workers, CPU % / RSS MiB / PSS MiB | 4.42 / 748.07 / 350.20 | 15.04 / 1,133.42 / 552.54 |
+
+The private evidence bundle `.dev/closure/benchmark/rune-vs-tauri.zip` includes all three series, the measurement scripts, checksums and a standalone interactive report. Run `python3 scripts/benchmark/report.py --launch-only final-release` for the final 12 cold pairs, 12 warm pairs and 30 idle samples per client.
+
+### Process costs
+
+Each cell gives median CPU as a percentage of one core, RSS in MiB and PSS in MiB. The [sampler](../apps/desktop-rune/scripts/benchmark/metrics.py) reads process CPU ticks and `smaps_rollup` once per second. RSS includes shared mappings in each process. PSS apportions them. The totals group processes before computing the median. The sender is separate and its worker descendants are counted only in the worker row.
+
+| Scope | Seconds each | Rune CPU / RSS / PSS | Tauri CPU / RSS / PSS |
+| --- | ---: | ---: | ---: |
+| Idle native client host | 30 | 2.99 / 142.33 / 84.47 | 2.01 / 154.02 / 60.63 |
+| Idle WebKit children | 30 | No active web view | 9.11 / 352.62 / 206.05 |
+| Idle UI tree | 30 | 2.99 / 142.33 / 84.47 | 11.81 / 506.69 / 266.73 |
+| Same idle local worker tree | 30 | 1.00 / 1,041.49 / 394.62 | 1.00 / 1,041.49 / 394.55 |
+| Idle UI plus workers | 30 | 3.99 / 1,183.82 / 479.07 | 13.09 / 1,548.22 / 661.33 |
+| UI watching a stationary editor | 12 | 4.00 / 163.49 / 104.77 | 5.03 / 849.36 / 602.61 |
+| UI during selection changes | 12 | 7.08 / 161.24 / 102.52 | 7.06 / 871.87 / 625.11 |
+| UI plus workers during selection changes | 12 | 8.49 / 842.01 / 378.06 | 8.92 / 1,551.62 / 899.83 |
+| Source host during selection changes | 12 | 7.53 / 749.00 / 521.29 | 8.06 / 750.58 / 473.70 |
+
+The idle worker tree contained 19 processes after opening Pi. It contained 14 during the earlier viewer measurements for both clients. These totals model the cost of the same shared runtime. A deployment with a Rune-owned Full Local host remains a separate comparison.
+
+### Repeating the paired run
+
+Use a private X11 test display with XTEST, Python 3.12, python-xlib 0.33 and Pillow 10.2. Start the [fixture](../apps/desktop-rune/scripts/fixture.ts) with `NGERTIIN_TEST_PI_CLI` set to the installed Pi CLI. Start the sole Full Local host on a second private display. Keep it and the verified test account online between samples. Build Rune from `apps/desktop-rune` with `cargo build --locked --release --config scripts/benchmark/release.toml`. Check that the profile matches `[profile.release]` in [the Tauri manifest](../apps/desktop/src-tauri/Cargo.toml). Set `FIX` to the temporary directory printed by the fixture. Use a fresh private staging directory `STAGE` containing independent release copies in `usr/bin` and the Tauri resources in `usr/lib/Ngertiin`. The two test home directories are `$FIX/rune-home` and `$FIX/c-home`. The Tauri client uses `$FIX/Client` with a distinct manager ID, UI port and project root, the same loopback origin and CA, and Client Only mode. Avoid copying any session or runtime data.
+
+The [driver](../apps/desktop-rune/scripts/benchmark/run.py) requires `NGERTIIN_TEST_SESSION=1`. Set `WORKER` to the local runtime process and `SENDER` to the host that owns it. Start each interaction with the chosen test window in front. Use window-relative coordinates, with the exception of the independent source editor. Use the [pixel checks](../apps/desktop-rune/scripts/benchmark/screen.py) to realign the regions for another scale or font.
+
+```sh
+export NGERTIIN_TEST_SESSION=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 GTK_IM_MODULE=ibus
+measure_desktop() {
+  python3 -B scripts/benchmark/run.py --root "$FIX" --stage "$STAGE" \
+    --worker "$WORKER" --sender "$SENDER" "$@"
+}
+# Run with both clients closed after confirming the same restored chat.
+measure_desktop launch --pairs 12 --idle 30 > "$RESULTS/launch.jsonl"
+python3 -B scripts/benchmark/report.py "$RESULTS"
+```
+
+1. Use two new worktrees at the same `main` commit. Start each task with `desktop-test-normal` on the same device using OpenCode, Offline fixture, Medium and Auto Mode. Send `desktop-test-scroll` once to each for warm-up, then twice for timing. The [offline ACP fixture](../apps/desktop/tests/native/offline-acp.mjs) emits one line every 140 ms for 180 lines. Check the exact 8,568-character response and one saved post per send. The final task histories each contained eight messages.
+2. Start `measure_desktop stream "$APP" "$PID" --composer X Y --area 400 365 460 242` about 2.4 seconds after the measured send. Use `451 784` in Rune and `411 770` in Tauri with the right task panel closed and the left sidebar visible. Each batch inserts and removes `m` 30 times at 500 ms intervals. Run `scroll "$APP" "$PID" --area 400 365 460 242` after each completed 180-line reply from the bottom, including warm-up. Three up/down cycles at 48 steps each way give 864 wheel events across all three histories. The [workloads](../apps/desktop-rune/scripts/benchmark/workloads.py) sample visible changes within the same rectangle.
+3. On one shared worktree, mark `bulk-review.txt` for addition with `git add --intent-to-add`. Write numbered lines such as `Review line 0001 · Project notes and decisions.` with a final newline. Refresh the split review. Run `tabs "$APP" "$PID"` with `--files 443 80 --diff 492 80 --area 300 292 454 146` for Rune or `--files 328 55 --diff 390 55 --area 300 116 454 84` for Tauri. Use four batches of six round trips with 2,000, 1, 1 and 2,000 added lines. Confirm each destination stays painted after refresh.
+4. Open the personal screen, approve sharing, then take control of the disposable GTK editor with 18 capital M characters. Run `viewer "$APP" "$PID" --source "$SOURCE_DISPLAY" --authority "$SOURCE_AUTHORITY" --editor 77 328 184 13 --area X Y 132 10` with `360 401` (Rune) or `360 345` (Tauri). Five batches of 12 Ctrl+A / End pairs must change both the source and viewer pixels. Run `usage "$APP" "$PID" --seconds 12` once after batch one with the editor stationary, then during the last two batches. End each session at the source.
+5. Before measuring launch, restore the same Pia DM with one 1,508-unit UTF-16 Pi reply, an empty composer and no dialog. Alternate first client and cache condition every pair. The driver verifies zero or full file page residency with `mincore` after advising eviction or reading the private copies. This covers the Rune executable and Tauri's executable and 899 UI files. OS libraries and browser caches remain available. After detecting history and placeholder, the driver clicks the field, waits 80 ms, types `m`, verifies a visible glyph, removes it and checks that the placeholder returns. The idle samples begin three seconds after the final warm launch.
+
+Keep each output in a fresh results directory as `<workload>-<app><batch>.jsonl`. Use prefixes `stream`, `scroll`, `tabs-small`, `tabs-large`, `viewer`, `viewer-usage` (stationary) and `viewer-active` (during input). Use matching batch suffixes on both sides. The report reads numeric samples and binary hashes. Do not publish logs, profiles, local paths or captures with credentials.
+
+## Linux workspace verification
+
+These checks used disposable accounts, a local HTTPS API and real input to foreground desktop clients. The granted display, editor, uploads, credentials and messages were test data. The private side-by-side captures are under `.dev/closure/pair/`.
+
+### Interactive previews
+
+- Open the HTML artifact in an offline Code reply, the project's HTML file and the user-entered URL of its development server. In the [native preview](../apps/desktop-rune/src/preview.rs), type `Review · 雪 123`, press Apply, follow a local anchor, resize, reload and return to the composer with Escape. On X11 the embedded WebKitGTK child stayed within its bounds. With the interactive benchmark report, toggling percentiles, reloading and resizing to 720 × 500 retained usable controls. The native child now waits for the parent window before mounting. Escape returns focus to the source field. Closing the workspace panel or its last tab returned typing to the active composer. On nested Wayland a separate GTK window accepted `Wayland 123`, resized to 760 × 480 and closed with the window manager. The two toolkits have separate Wayland connections.
+- The [outer document](../apps/desktop-rune/src/preview.html) carries the HTML as encoded data. The child has an opaque origin and only the scripts sandbox flag. The [inner policy](../apps/desktop-rune/src/preview/head.html) permits inline code and embedded assets. The ephemeral view has no workspace bridge, workspace cookies or filesystem grant. External navigation, popups, downloads and permission requests are refused. The host receives only fixed close, blocked-link and error signals.
+- [Local project preview](../apps/desktop-rune/src/preview/local.rs) reads one UTF-8 HTML document of up to 1 MiB on an explicit loopback HTTP port of 1024 or higher. It builds a fresh request without credentials, redirects or a proxy. Query strings and user information are rejected. Sites needing external scripts, styles, routing or live connections use the separate project browser. The new embedded flow still needs direct WKWebView and WebView2 checks.
+
+### Input and draft restoration
+
+Both desktop clients used IBus Hangul. Typing `gksrmf` produced `한글`. The first Return committed the composition without sending. The next deliberate Return delivered one post. With `A · 雪🙂日本 end`, move the caret left four places and extend left twice. Switching conversations and restarting preserved the backward selection of `日本`. Shift+Left included the whole emoji. Replacing that range and undoing the edit restored it. The Rust offsets were 18 → 12 UTF-8 bytes. WebKit records positions in UTF-16 units against serialized text, including mention chips.
+
+Both processes were also terminated separately with a new IBus preedit over the selection. Reopening preserved the last committed text, selection direction and attachment state in the draft checks. The active desktop DM now requests focus like a task. A hidden pane cannot claim it. Linux Ctrl+Z and Ctrl+Shift+Z use WebKit's own editor history. Dragging `Sample 雪.txt` and the Samples folder from PCManFM, dropping on the composer, retrying an interrupted PUT and sending a group mention produced the expected attachment and recipient. A Mac Finder drag and macOS system IME remain device checks.
+
+### Settings, windows and notifications
+
+- Use Settings search with `/`, Enter and Escape. Open task preferences and change queue defaults, edit and send keys, reading speed, tool activity, suggestions, desktop links, voice, discard confirmation and the automatic project panels. The [preference model](../apps/desktop-rune/src/workspace/preferences.rs) keeps the account's automatic-title choice on the API and the device choices local. The [17 Code bindings](../apps/desktop-rune/src/code/commands.rs) support reassignment, conflicts and reset. Ctrl+Shift+G opened the assigned Git review. Verified Changes, Links, Subagents, project search, a 120 × 39 terminal, queued edit, withdrawal, stop and resume.
+- With the GTK chooser and PCManFM, select and drop a 900 × 450 PNG with a Unicode name. Crop to 150%, save and remove distinct 256 × 256 WebP portraits for the account and workspace. Export a private workspace ZIP with 18 files, reject a changed staged copy, then import the original. Check the returned team ID before removing the imported copy. Both ZIP and activity exports were created with mode 0600.
+- Filter saved website credentials, disable at revision 2, restore at revision 3 and remove at revision 4. The audit view displayed 20 events. Cancel and then save the activity export. Only event ID, action, credential ID and time appeared. Exercise Paper and Ink, switch accounts and verify sign-out cancellation.
+- Additional Rune windows kept independent navigation in one process. The same conversation shared its draft. Alternating between two windows before the 250 ms save timer expired preserved the selection and the ordered insertion `XYZ123456789` without clicking the field again. Ctrl+W closed one window. Alt+F4 hid the workspace and the native tray reopened Board and Settings. Opt-in desktop notifications reached Dunst from Rune and Tauri. Clicking one returned to the correct chat. The Linux run does not establish VoiceOver, hardware-backed passkeys, external identity providers, physical suspend/wake or native Mac and Windows delivery.
+
+An isolated D-Bus service sent the logind signals `LockedHint` and `PrepareForSleep` to the release client. Both windows hid their content. Wake while locked kept the workspace covered. Unlock restored the committed draft and caret. Lock dismissed a live preview and cleared its local URL. The machine itself stayed awake throughout this test.
+
+### Pi, interrupted delivery and recovery
+
+- Start the fixture with `NGERTIIN_TEST_PI_CLI` pointing to an installed Pi executable. Run `pi-login`, restart the single Full Local host, then run `seed-pi` and `check`. [The provider](../apps/desktop-rune/scripts/pi.ts) emits deterministic responses on loopback. Pi 1.8.0, pi-acp, OpenAB, the channel tool and the authenticated API ran normally. The [probe](../apps/desktop-rune/src/fixture_test.rs) observed 41 growing public snapshots, one admitted message, an exact 1,508-unit UTF-16 reply and no private marker.
+- Open the same Pia DM in the two foreground clients using independent profiles. Send once and terminate Rune during the stream. Tauri kept receiving the reply. Rune restored the conversation at line 24, the partly edited Unicode draft and its insertion point. Both reached all 40 lines. After two runs the server had exactly two sends and two replies. A later API check and the final side-by-side crash test brought that count to four sends and four exact replies with eight distinct IDs. The final run used Rune `691a9d443e54` and Vite manifest `bd7f7c24cc67`. An insertion after restarting produced `Keep 雪🙂 drXaft` without a click. Scrolling up held the reading position. At the bottom the next reply stayed visible even when a permission card closed.
+- Run the ignored `network_interruption` test in a disposable VM with its own interface and access to the fixture. After the first delta, disconnect only the guest NIC. On Linux 6.8.0-163 under QEMU the link stayed down for 47 seconds. The reader recovered after 53 seconds with one admission and all 180 lines. The [retry window](../apps/desktop-rune/src/client/recovery.rs) is bounded at 120 seconds.
+- For the native window use `bun scripts/link.ts "$FIX"` and the temporary profile it prints. The relay forwards opaque TLS bytes. Use `down` during the reply and `up` after 51 seconds. Rune caught up. With `lag`, interrupt the connection after the server commits but before the receipt arrives and terminate the client. Relaunching reconciled the existing post without resending. Disconnecting before delivery left zero posts and kept the draft. Starting offline then reconnecting restored the signed-in workspace. Use `quit` to discard the relay profile.
+
+### Computer access and revocation
+
+- The Linux Full Local host shared a private Xvnc desktop with a real GTK editor. The [Rune viewer](../apps/desktop-rune/src/computer) and Tauri opened view-only, refused input before takeover and controlled the editor after approval. A display mode change closed the old session. Delayed input had no effect. A refusal left the viewer disconnected until an explicit retry. The new approval opened view-only. The Box probe also verified a complete image across a multi-part transport read.
+- Grant one Bot access through Settings or the group details. The grant followed that Bot between its DM and group. The second member retained no grant. In Auto Mode an owner decision was required for each [live control request](../apps/server/src/routes/agent/channel-permissions.ts). Restarting either client restored its pending card. The card named the selected Bot, application and operation. Only the addressed Bot replied. Full Access still required confirmation at the host. The approved click changed the editor and a separate approved type entered the expected Unicode text. The public record excluded the typed argument and technical results.
+- Denial, expiry, removing the grant during host confirmation, a different process reusing a window ID and a password field all prevented input. The [dispatch check](../apps/server/src/lib/claude-code-preview/preview-tools/device-dispatch.ts) rechecks the live conversation and grant before release. No decision is replayed on restart. With the API paused, a real XFCE tray click ended viewer control in 4.62 ms and cancelled a pending Bot request in 3.62 ms. Ctrl+Shift+F9 and the [host stop button](../apps/desktop/src-tauri/src/cua_guard/indicator.rs) also worked with the consent dialog open. These are single observations.
+- In an isolated GNOME Shell 46 Wayland session with PipeWire and the GNOME portal, the [nested portal test](../packages/desktop-core/src/native_control/screen/driver.rs) exercised cancel, view only, interactive control and release. Use `NGERTIIN_TEST_SESSION=1` with a disposable focused editor. Set `NGERTIIN_TEST_PORTAL_INPUT=1` and `NGERTIIN_TEST_PORTAL_REVOKE=1` for the interactive case. Turning off remote control in the prompt prevented input. Accepting it permitted a key. Stop sharing in the GNOME panel closed both types of session within 106 ms of the test click. After revocation or loss of the portal service, capture and input failed closed.
+- The X11 and nested Wayland results cover OS controls on virtual displays. Physical monitors, Mac Screen Recording and Accessibility changes, a physical menu bar click and Windows screen sharing still need those devices. The Windows GNU target compiled. The environment had no Mac SDK or directly attached display.

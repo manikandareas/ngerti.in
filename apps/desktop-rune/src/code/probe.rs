@@ -28,12 +28,12 @@ pub(super) fn second_checkout(
     let project_id = id(&source["workspace"]["projectId"])?;
     let project = api.get(&format!("/agent/projects/{project_id}?teamId={team}"))?;
     let runtime = id(&source["runtimeId"])?;
+    let root = std::path::PathBuf::from(
+        std::env::var_os("NGERTIIN_RUNE_FIXTURE").context("Missing fixture")?,
+    );
     ensure!(
-        project["name"] == "Disposable project"
-            && project["id"] == project_id
-            && project["rootPath"]
-                .as_str()
-                .is_some_and(|v| v.ends_with("/Project"))
+        project["id"] == project_id
+            && project["rootPath"] == json!(root.join("Project"))
             && project["rootPath"] != first.binding["path"]
             && first.get(api, "retention", &[])?["managed"] == true
             && runtime
@@ -49,13 +49,6 @@ pub(super) fn second_checkout(
     let mut request = message("desktop-test-normal");
     let content = "Attachment import · 雪\n";
     let mut samples = vec![("tile.jpg", include_bytes!("../computer/red.jpg").to_vec())];
-    let root = std::path::PathBuf::from(
-        std::env::var_os("NGERTIIN_RUNE_FIXTURE").context("Missing fixture")?,
-    );
-    ensure!(
-        project["rootPath"] == json!(root.join("Project")),
-        "Unexpected fixture root"
-    );
     for name in ["review.pdf", "tone.wav", "motion.mp4"] {
         let path = root.join(name);
         if let Ok(metadata) = path.symlink_metadata()

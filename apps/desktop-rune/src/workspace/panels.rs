@@ -27,6 +27,8 @@ impl Page {
 impl State {
     pub(super) fn load_dock(&mut self) {
         self.nav.dock_request = None;
+        self.nav.dock_listing = None;
+        self.nav.follow = None;
         let Some(page) = self
             .nav
             .dock()
@@ -36,6 +38,10 @@ impl State {
         else {
             return;
         };
+        if page.project() {
+            self.load_project_tab(page);
+            return;
+        }
         let url = if page == Page::Desktop {
             "/agent/devices".to_owned()
         } else if let Some(surface) = page.listing() {
@@ -91,7 +97,7 @@ fn content(s: &State, p: &Palette, page: Page) -> El {
     match page {
         Page::New | Page::Unknown => {
             list = list.child(label(tr("New tab"), 18., 600., p.ink));
-            for (page, glyph) in [
+            let mut pages = vec![
                 (Page::Files, "folder"),
                 (Page::Desktop, "monitor"),
                 (Page::Details, "info"),
@@ -99,12 +105,17 @@ fn content(s: &State, p: &Palette, page: Page) -> El {
                 (Page::Board, "columns-3"),
                 (Page::Marketplace, "store"),
                 (Page::Browser, "layout-grid"),
-            ] {
-                if page == Page::Browser
-                    && (s.sample_team.as_ref() != Some(&s.team) || !cfg!(target_os = "macos"))
-                {
-                    continue;
-                }
+            ];
+            if matches!(s.nav.surface.current(), Surface::Chat(_))
+                && s.chat["workspace"]["projectId"].is_string()
+            {
+                pages.extend([
+                    (Page::Changes, "code"),
+                    (Page::Links, "external-link"),
+                    (Page::Subagents, "bot"),
+                ]);
+            }
+            for (page, glyph) in pages {
                 list = list.child(
                     row()
                         .key(format!("open-{page:?}"))
@@ -163,6 +174,7 @@ fn content(s: &State, p: &Palette, page: Page) -> El {
                         );
                     }
                 }
+                list = devices::section(s, p, list);
                 if s.chat["readOnly"] == true {
                     list = list.child(label(tr("Read only"), 13., 500., p.muted))
                 }
@@ -271,22 +283,10 @@ fn content(s: &State, p: &Palette, page: Page) -> El {
                 State::load_dock,
             ));
         }
-        Page::Browser =>
-        {
-            #[cfg(target_os = "macos")]
-            if s.sample_team.as_ref() == Some(&s.team) {
-                list = list.child(
-                    p.button("Project preview", |s| {
-                        s.show_code();
-                        if s.editor.is_some() {
-                            s.preview = Some(Default::default());
-                            s.toggle_dock();
-                        }
-                    })
-                    .border(1., p.line),
-                );
-            }
+        Page::Subagents | Page::Links | Page::Changes => {
+            list = project::content(s, p, page, list, data)
         }
+        Page::Browser => list = list.child(crate::preview::local_form(s, p)),
     }
     p.scrollbar(list)
 }

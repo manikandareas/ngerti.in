@@ -150,3 +150,39 @@ test('a call with no input has no command', async () => {
   expect(permissions[0]!).toMatchObject({ kind: 'other' })
   expect(permissions[0]!.command).toBeUndefined()
 })
+
+const answerControl = (waitId: string) =>
+  app.request(`${base}/${waitId}?teamId=${teamId}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ liveControl: true, decision: 'approved' }),
+  })
+
+test('live computer control is a single owner response distinct from command or parked waits', async () => {
+  const { waitId } = await registerPreviewWait({
+    userId,
+    sessionId: 'chat',
+    kind: 'authorization-rule',
+    liveControl: true,
+    waitId: `ngertiin-${crypto.randomUUID()}`,
+    expiresAt: Date.now() + 30_000,
+  })
+  const command = await ask()
+  const parked = await registerPreviewWait({
+    userId,
+    sessionId: 'chat',
+    kind: 'authorization-rule',
+  })
+
+  expect((await answer(waitId, 'approved')).status).toBe(409)
+  expect((await answerControl(command.waitId)).status).toBe(409)
+  expect((await answerControl(parked.waitId)).status).toBe(409)
+  viewer = 'other'
+  expect((await answerControl(waitId)).status).toBe(404)
+  viewer = userId
+  signedIn = undefined
+  expect((await answerControl(waitId)).status).toBe(403)
+  signedIn = 'session'
+  expect((await answerControl(waitId)).status).toBe(200)
+  expect((await answerControl(waitId)).status).toBe(409)
+})

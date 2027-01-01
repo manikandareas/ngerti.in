@@ -2,6 +2,7 @@ import { getActiveDiagramId } from '../../../architecture/activeDiagram'
 import { t } from '../../../i18n/index.ts'
 import { trackError } from '../../../lib/analytics'
 import { CLIENT_SIDE_LOCAL_TOOLS } from '../../../lib/clientToolPhase'
+import { request, withQuery } from '../../../workspace-request'
 import { toast } from '../../ui/toast'
 
 import { trackAuthorizationDecision } from './authorizationTelemetry'
@@ -49,6 +50,18 @@ export function runDecideAuthorization(
   const tab = tabsRef.current.find((t) => t.id === activeId)
 
   if (!tab?.sessionId || tab.readOnly) return
+  const control = tab.messages
+    .flatMap((m) => m.parts)
+    .find(
+      (p): p is ToolPart =>
+        p.type === 'tool' &&
+        p.toolName === 'local_cua' &&
+        p.toolCallId === toolCallId &&
+        p.approval?.liveControl === true,
+    )
+
+  if (control && (control.approval?.id !== toolCallId || control.state !== 'approval-requested'))
+    return
   const approved = decision !== 'deny'
   const stampResponse = (messages: typeof tab.messages) =>
     messages.map((m) => ({
@@ -80,6 +93,19 @@ export function runDecideAuthorization(
         approved,
       })
 
+      if (control) {
+        // The host rechecks this exact stream immediately before applying input.
+        const session = encodeURIComponent(tab.sessionId)
+        const permission = encodeURIComponent(toolCallId)
+
+        await request(
+          withQuery(`/agent/conversations/${session}/permissions/${permission}`, { teamId }),
+          'POST',
+          { liveControl: true, decision: approved ? 'approved' : 'rejected' },
+        )
+
+        return
+      }
       // Client tools (port-forwards, attachment upload) have no server execute:
       // on approve, run them here and attach the real output, so the
       // resubmitted transcript carries a plain executed tool call.
@@ -199,17 +225,20 @@ export function runDecideAuthorization(
           )
         })
     } catch (err) {
-      // Revert to approval-requested so the buttons reappear.
+      // A late network failure must not reopen an already completed card.
       setTabs((prev) =>
         prev.map((t) =>
-          t.id !== tab.id
+          t.id !== tab.id || t.sessionId !== tab.sessionId
             ? t
             : {
                 ...t,
                 messages: t.messages.map((m) => ({
                   ...m,
                   parts: m.parts.map((p) =>
-                    p.type === 'tool' && p.toolCallId === toolCallId && p.approval
+                    p.type === 'tool' &&
+                    p.toolCallId === toolCallId &&
+                    p.state === 'approval-responded' &&
+                    p.approval?.approved === approved
                       ? {
                           ...p,
                           state: 'approval-requested' as const,

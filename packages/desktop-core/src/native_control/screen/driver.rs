@@ -211,13 +211,14 @@ mod tests {
         ensure!(std::env::var("WAYLAND_DISPLAY").as_deref() == Ok("ngertiin-wayland"));
         let mut surface = portal::select()?;
         let control = std::env::var("NGERTIIN_TEST_PORTAL_INPUT").as_deref() == Ok("1");
+        let view_only = std::env::var("NGERTIIN_TEST_PORTAL_VIEW_ONLY").as_deref() == Ok("1");
         let (size, input) = surface.start(control)?;
-        ensure!(size == Size::new(1180, 820)? && input == control);
+        ensure!(size == Size::new(1180, 820)? && input == (control && !view_only));
         let first = surface.capture()?.unwrap();
         let mut picture = Picture::new(size);
         let initial = picture.encode(first, true)?;
         ensure!(initial.len() > 1000);
-        if control {
+        if input {
             surface.dispatch(Event::Move(156, 149))?;
             surface.dispatch(Event::Button(0, true))?;
             surface.dispatch(Event::Button(0, false))?;
@@ -236,6 +237,17 @@ mod tests {
             ensure!(changed);
         } else {
             ensure!(surface.dispatch(Event::Key(0x78, true)).is_err());
+        }
+        if std::env::var("NGERTIIN_TEST_PORTAL_REVOKE").as_deref() == Ok("1") {
+            eprintln!("Revoke the active portal session now");
+            let start = std::time::Instant::now();
+            while surface.capture().is_ok() {
+                ensure!(start.elapsed() < std::time::Duration::from_secs(60));
+                std::thread::sleep(std::time::Duration::from_millis(30));
+            }
+            ensure!(surface.dispatch(Event::Key(0x78, true)).is_err());
+            ensure!(surface.dispatch(Event::Move(156, 149)).is_err());
+            ensure!(surface.capture().is_err());
         }
         Ok(())
     }

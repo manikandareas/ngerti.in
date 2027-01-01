@@ -5,6 +5,21 @@ use rune_kit::{CodeEditor, Kit, diff::DiffView};
 use crate::design::{Palette, chat_avatar, label};
 use crate::i18n::tr;
 
+fn draft_changed(s: &mut State, tx: &mut rune::Tx) {
+    // Rune keeps preedit outside TextEdit.text. A selection-only change
+    // needs the same durable checkpoint as a committed text edit.
+    if let Some(cause) = tx.input_cause() {
+        s.conversations.ime_commit =
+            (cause == rune::InputCause::ImeCommit).then(std::time::Instant::now);
+    }
+    if !s.edit.is_composing() && s.chat["readOnly"] != true {
+        s.share_edit();
+        let delay = Duration::from_millis(250);
+        s.conversations.draft_due = Some(std::time::Instant::now() + delay);
+        tx.wake_after(delay);
+    }
+}
+
 pub fn title(chat: &Value) -> &str {
     chat["faces"][0]["name"]
         .as_str()
@@ -156,22 +171,8 @@ pub fn conversation(s: &State, p: &Palette, width: f32, scale: f32, mut bar: El)
             .center_y()
             .gap(12.)
             .child(label("notes.txt", 14., 600., p.ink))
-            .child(p.button("Save", State::save_code));
-        #[cfg(target_os = "macos")]
-        let controls = controls.child(p.button(
-            if s.preview.is_some() {
-                "Back to diff"
-            } else {
-                "Preview"
-            },
-            |s| {
-                if s.preview.is_some() {
-                    s.preview = None
-                } else {
-                    s.preview = Some(Default::default())
-                }
-            },
-        ));
+            .child(p.button("Save", State::save_code))
+            .child(crate::preview::notes_button(p, &edit.text));
         let controls = controls
             .child(p.button("Terminal", State::open_terminal))
             .child(p.button("PDF", |s| s.document(0, 0)))
@@ -179,10 +180,6 @@ pub fn conversation(s: &State, p: &Palette, width: f32, scale: f32, mut bar: El)
             .child(p.button("Video", |s| s.playback(true)))
             .child(p.button("Record 3 s", State::microphone));
         surface = surface.child(controls);
-        #[cfg(target_os = "macos")]
-        if let Some(preview) = &s.preview {
-            return surface.child(preview.view());
-        }
         return surface
             .child(
                 CodeEditor::new(edit)
@@ -402,11 +399,35 @@ pub fn conversation(s: &State, p: &Palette, width: f32, scale: f32, mut bar: El)
                     .disabled(s.busy),
             ),
         );
-    } else {
+    } else if s.nav.tasks.voice {
         actions = actions.child(
             p.icon_button("mic", "Record voice", State::voice_start)
                 .key("voice-start")
                 .disabled(s.busy || !writable || (s.turn_active() && !s.turn.can_queue(s))),
+        );
+    }
+    if s.chat["kind"] != "channel" && s.chat["isOwner"] == true && width >= 340. {
+        actions = actions.child(
+            p.icon_button(
+                "sliders-horizontal",
+                "Model settings",
+                State::model_settings,
+            )
+            .key("model-settings")
+            .disabled(s.busy || s.queue_busy),
+        );
+    }
+    if let Some(bar) = crate::conversations::compose::controls(s, p) {
+        form = form.child(bar);
+    } else if writable
+        && !s.edit.text.is_empty()
+        && !s.busy
+        && !s.edit.is_composing()
+        && width >= 340.
+    {
+        actions = actions.child(
+            p.icon_button("trash-2", "Discard draft", State::discard_draft)
+                .key("discard-draft"),
         );
     }
     let can_send = writable
@@ -422,7 +443,7 @@ pub fn conversation(s: &State, p: &Palette, width: f32, scale: f32, mut bar: El)
                 .center_y()
                 .gap(6.)
                 .child(
-                    p.button("Queue", State::submit)
+                    p.button("Queue", |s| s.send_follow_up(false))
                         .key("queue-message")
                         .disabled(!can_send),
                 )
@@ -454,7 +475,9 @@ pub fn conversation(s: &State, p: &Palette, width: f32, scale: f32, mut bar: El)
                 .fill(if enabled { p.selected } else { p.hover })
                 .opacity(if enabled { 1. } else { 0.45 })
         });
-    let hint = if s.chat["group"] == true
+    let hint = if let Some(suggestion) = s.suggestion() {
+        format!("{suggestion}   ⇥")
+    } else if s.chat["group"] == true
         && s.chat["agentSessionIds"]
             .as_array()
             .is_some_and(|a| a.len() > 1)
@@ -478,28 +501,27 @@ pub fn conversation(s: &State, p: &Palette, width: f32, scale: f32, mut bar: El)
                     || s.conversations.voice.is_some()))
             .then_some(&mut s.edit)
         })
-        .on_input_change(|s: &mut State, tx| {
-            if !s.edit.is_composing() {
-                let delay = Duration::from_millis(350);
-                s.conversations.draft_due = Some(std::time::Instant::now() + delay);
-                tx.wake_after(delay);
-            }
-        })
-        .on_input_paste(|s: &mut State, clip, _| {
+        .on_input_change(draft_changed)
+        .on_input_selection(draft_changed)
+        .on_input_paste(|s: &mut State, clip, tx| {
             if !clip.files().is_empty() {
                 s.attach_paths(clip.files().to_vec());
                 true
             } else if let Some(image) = clip.image() {
                 s.paste_image(image.png());
                 true
+            } else if s.paste_links(clip.text()) {
+                draft_changed(s, tx);
+                true
             } else {
                 false
             }
         })
-        .on_submit(|s: &mut State, _| {
+        .on_submit(|s: &mut State, tx| {
             if s.nav.mod_send {
                 if !s.edit.is_composing() {
                     s.edit.insert("\n");
+                    draft_changed(s, tx);
                 }
             } else {
                 s.submit();
@@ -551,7 +573,9 @@ pub fn render(s: &State, cx: &mut Cx<State>) -> El {
             }
         });
     }
-    root = root.child(if s.connection.home.is_some() && s.api.is_none() {
+    root = root.child(if s.connection.retry.is_some() && s.user.is_empty() {
+        crate::client::server::reconnect(s, &p)
+    } else if s.connection.home.is_some() && s.api.is_none() {
         crate::client::server::chooser(s, &p)
     } else if s.user.is_empty() {
         account::login(s, &p)
@@ -588,7 +612,30 @@ pub fn render(s: &State, cx: &mut Cx<State>) -> El {
                 ),
         );
     }
-    workspace::overlay(s, &p, w, h, root)
+    if let Some(preview) = &s.preview
+        && preview.belongs_to(cx.window_key())
+        && !s.user.is_empty()
+        && !s.nav.settings
+    {
+        root = root.child(preview.view(&p, w, h));
+    }
+    let mut root = workspace::overlay(s, &p, w, h, root);
+    if let Some(request) = &s.popup {
+        let mut layers = vec![];
+        let _ = rune_kit::Menu::from_popup_menu(
+            "context-menu",
+            request,
+            |s: &mut State, picked, tx| {
+                s.popup = None;
+                tx.resolve_popup_menu(picked);
+            },
+        )
+        .build(&Kit::neutral(p.dark), &mut layers);
+        for layer in layers {
+            root = root.child(layer);
+        }
+    }
+    root
 }
 
 #[cfg(test)]

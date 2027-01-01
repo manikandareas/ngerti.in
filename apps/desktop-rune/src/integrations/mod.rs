@@ -168,6 +168,18 @@ fn error_message(error: &anyhow::Error) -> &'static str {
 }
 
 impl State {
+    pub(crate) fn open_team_audit(&mut self) {
+        if self.busy || self.queue_busy || !admin(self) {
+            return;
+        }
+        self.close_settings();
+        self.integrations.start(Query::Journal(Journal {
+            team_wide: true,
+            ..Default::default()
+        }));
+        self.page(crate::workspace::Surface::Marketplace);
+    }
+
     pub(crate) fn clear_integration_key(&mut self) {
         if let Some(form) = self.integrations.form.as_mut() {
             form.key.clear_and_hide();

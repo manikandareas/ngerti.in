@@ -30,13 +30,32 @@ impl Page {
 
     pub(super) fn keywords(self) -> &'static [&'static str] {
         match self {
-            Self::Profile => &["Name", "Username", "Email", "Log out"],
+            Self::Profile => &["Profile picture", "Name", "Username", "Email", "Log out"],
             Self::Preferences => &[
+                "Appearance",
                 "Theme",
                 "Language",
                 "App icon",
                 "Notifications",
-                "Zoom",
+                "Tasks and messages",
+                "System notifications",
+                "Message previews",
+                "While working",
+                "Text suggestions",
+                "Prompt link previews",
+                "Confirm before discarding a draft",
+                "Open automatically",
+                "Changes after a turn",
+                "Newly linked pull requests",
+                "New subagents",
+                "Send message",
+                "Automatic task titles",
+                "Code shortcuts",
+                "Read selection aloud",
+                "Working tasks",
+                "Activity",
+                "Voice input",
+                "Edit last queued message",
                 "Keyboard shortcuts",
             ],
             Self::Devices => &[
@@ -44,6 +63,12 @@ impl Page {
                 "Signed-in devices",
                 "Two-factor authentication",
                 "Passkeys",
+            ],
+            Self::Credentials => &[
+                "Website logins",
+                "Add credential",
+                "My credential activity",
+                "Revoke",
             ],
             Self::Instructions => &["Personal instructions", "Team instructions"],
             Self::Computers => &[
@@ -55,7 +80,15 @@ impl Page {
             Self::Usage => &["Cost", "Tokens", "Limits", "Token usage"],
             Self::Providers => &["API keys"],
             Self::General => &[
+                "Name",
+                "Workspace icon",
                 "Team ID",
+                "Share new connections with everyone in the team",
+                "Data migration",
+                "Import ZIP into a new team",
+                "Export ZIP",
+                "Delete workspace",
+                "Audit log",
                 "Allowed email domains",
                 "New connections",
                 "Leave workspace",
@@ -101,6 +134,11 @@ pub(super) struct Sections {
 }
 
 impl Sections {
+    pub(super) fn instruction_scope(&mut self, workspace: bool) {
+        self.navigate(Page::Instructions);
+        self.query.workspace = workspace;
+        self.filter = TextEdit::default();
+    }
     pub(super) fn navigate(&mut self, page: Page) {
         if self.page != Some(page) {
             *self = Self {

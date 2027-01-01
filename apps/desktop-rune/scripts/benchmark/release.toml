@@ -1,0 +1,8 @@
+# Apply only to paired measurements. Keep these flags in sync with
+# apps/desktop/src-tauri/Cargo.toml. Normal development builds are unchanged.
+[profile.release]
+opt-level = "s"
+lto = "thin"
+codegen-units = 8
+strip = true
+panic = "abort"

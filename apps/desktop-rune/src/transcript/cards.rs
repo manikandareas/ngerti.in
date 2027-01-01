@@ -37,6 +37,15 @@ fn artifact(
     {
         return None;
     }
+    let mut controls = row()
+        .w_full()
+        .center_y()
+        .child(label(&kind.to_uppercase(), 11., 500., p.muted))
+        .child(spacer());
+    if kind == "html" {
+        controls =
+            controls.child(crate::preview::button(p, title, content).key(format!("{key}-preview")));
+    }
     let mut card = col()
         .key(key.to_owned())
         .w(width)
@@ -61,17 +70,19 @@ fn artifact(
                 )
                 .child(copy(p, "Copy artifact", content.to_owned())),
         )
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .child(label(&kind.to_uppercase(), 11., 500., p.muted))
-                .child(spacer())
-                .child(toggle(s, p, key, "Collapse", "View artifact")),
-        );
+        .child(controls.child(toggle(
+            s,
+            p,
+            key,
+            "Collapse",
+            if kind == "html" {
+                "View source"
+            } else {
+                "View artifact"
+            },
+        )));
     if s.transcript.expanded.as_deref() == Some(key) {
-        // HTML and scriptable SVG are inspectable as inert source. They do not
-        // receive a web view, a network loader, native API access or file grants.
+        // Source stays inert even when a separate preview is open.
         let rendered = if kind == "markdown" && content.len() <= 256 * 1024 {
             find.markdown(content)
         } else {
@@ -340,7 +351,9 @@ pub(super) fn card(
         "render_chart" => Chart::parse(&part["output"])
             .or_else(|| Chart::parse(&part["input"]))
             .map(|chart| chart.build(s, p, key, width, find)),
-        "render_artifact" => artifact(s, p, &part["input"], key, width, find),
+        "render_artifact" if part["state"] == "output-available" => {
+            artifact(s, p, &part["input"], key, width, find)
+        }
         _ => None,
     }
 }

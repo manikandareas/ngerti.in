@@ -69,6 +69,55 @@ impl Workspace {
     }
 }
 
+pub(crate) const PHOTO_LIMITS: rune::ImageLimits = rune::ImageLimits::new()
+    .with_max_encoded_bytes(25 * 1024 * 1024)
+    .with_first_frame_only(true)
+    .with_max_pixels(8192 * 8192)
+    .with_max_alloc(256 * 1024 * 1024)
+    .with_max_source_side(8192);
+
+impl Workspace {
+    // Use the very same bytes the user reviewed. No filename, EXIF metadata
+    // or pixels outside the crop are part of the upload.
+    pub(crate) fn upload_picture(
+        &self,
+        team: Option<&str>,
+        bytes: Arc<[u8]>,
+        crop: rune::CropRect,
+    ) -> anyhow::Result<serde_json::Value> {
+        let route = match team {
+            Some(id) => {
+                self.check_team(id)?;
+                format!("/teams/{id}/avatar")
+            }
+            None => "/auth/me/avatar".to_owned(),
+        };
+        let data = self.wait(async {
+            rune::crop_and_encode(
+                bytes,
+                Some(crop),
+                512,
+                rune::EncodeFormat::Webp,
+                PHOTO_LIMITS,
+            )
+            .await
+            .map_err(|_| anyhow::anyhow!("Could not prepare the photo"))
+        })?;
+        anyhow::ensure!(data.len() <= 2 * 1024 * 1024, "Photo is too large");
+        let url = desktop_core::transport::workspace_url(self.conversation_origin(), &route)?;
+        let request = self
+            .client
+            .put(url)
+            .header("x-ngertiin-client", "workspace")
+            .header("Content-Type", "application/octet-stream")
+            .body(data);
+        self.invalidate_reads();
+        let response = self.execute(request);
+        self.invalidate_reads();
+        self.json(self.checked(response?)?)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -18,6 +18,8 @@ export type PreviewWait = {
   userId: string
   sessionId: string
   kind: PreviewWaitKind
+  /** The native host is bound to the current stream until its final permission check. */
+  liveControl?: true
   /** Entity the decision is about (proposalId, ruleId, tool name). */
   ref?: string
   /** A client tool's full call, so the desktop can run it from the runtime snapshot alone. */
@@ -46,7 +48,7 @@ export type PreviewDecision = {
 }
 
 const permissionDeadline = (wait: PreviewWait | null) =>
-  wait?.kind === 'agent-permission' ? wait.expiresAt : undefined
+  wait?.kind === 'agent-permission' || wait?.liveControl ? wait.expiresAt : undefined
 
 const expired = (wait: PreviewWait | null, at: number) =>
   at >= (permissionDeadline(wait) ?? Infinity)
@@ -61,6 +63,7 @@ export async function registerPreviewWait(args: {
   kind: PreviewWaitKind
   ref?: string
   waitId?: string
+  liveControl?: true
   clientTool?: PreviewClientToolCall
   expiresAt?: number
 }): Promise<PreviewWait> {

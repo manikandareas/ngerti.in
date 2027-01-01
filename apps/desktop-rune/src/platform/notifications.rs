@@ -1,16 +1,21 @@
 use super::*;
 use rune_notify::{Identity, Notification, Permission};
+use serde_json::Value;
 use std::collections::VecDeque;
 use uuid::Uuid;
+mod activity;
 
 #[derive(Default)]
 pub(super) struct Alerts {
+    watch: Option<tokio_util::sync::DropGuard>,
+    read: Option<tokio_util::sync::DropGuard>,
     user: String,
     team: String,
     permission_request: Option<Uuid>,
     permission: Option<Permission>,
     // Keep routing data local. Native click events carry only a one-use opaque ID.
     live: VecDeque<(String, String)>,
+    pending: Option<String>,
 }
 
 impl Platform {
@@ -62,11 +67,23 @@ pub(super) fn sync(s: &mut State) {
         s.platform.alerts.user = user;
         s.platform.alerts.team.clone_from(&s.team);
     }
+    activity::listen(s);
+    activity::read_visible(s);
+    if !s.busy
+        && !s.queue_busy
+        && !s.platform.suspended()
+        && let Some(sid) = s.platform.alerts.pending.take()
+    {
+        reveal(s, sid);
+    }
 }
 
 pub fn clear_notifications(s: &mut State) {
     let alerts = &mut s.platform.alerts;
+    alerts.watch = None;
+    alerts.read = None;
     alerts.permission_request = None;
+    alerts.pending = None;
     if !alerts.live.is_empty() {
         rune_notify::remove(
             &alerts
@@ -121,26 +138,18 @@ pub fn enable_notifications(s: &mut State) {
     });
 }
 
-fn preview(s: &State) -> Option<(String, String)> {
+fn preview(s: &State, chat: &Value) -> Option<(String, String)> {
     if !s.nav.previews || s.approval.is_some() || s.platform.suspended() {
         return None;
     }
-    let message = s.chat["messages"].as_array()?.last()?;
-    if message["role"] != "assistant" {
-        return None;
-    }
-    let text: String = message["parts"]
-        .as_array()?
-        .iter()
-        .filter(|p| p["type"] == "text")
-        .filter_map(|p| p["text"].as_str())
-        .flat_map(str::chars)
+    let text = crate::transcript::reply_text(chat)?
+        .chars()
         .filter(|c| !c.is_control())
         .take(160)
-        .collect();
+        .collect::<String>();
     (!text.trim().is_empty()).then(|| {
         (
-            crate::view::title(&s.chat)
+            crate::view::title(chat)
                 .chars()
                 .filter(|c| !c.is_control())
                 .take(64)
@@ -151,26 +160,59 @@ fn preview(s: &State) -> Option<(String, String)> {
 }
 
 pub fn notify(s: &mut State) {
-    sync(s);
-    if !s.platform.notifications_enabled()
-        || s.platform.focused
-        || s.platform.suspended()
-        || s.team.is_empty()
-        || s.user.is_empty()
+    let Some(sid) = s.chat["sessionId"].as_str().map(str::to_owned) else {
+        return;
+    };
+    if s.approval.is_none()
+        && s.rows
+            .iter()
+            .find(|row| row["sessionId"] == sid)
+            .is_some_and(|row| !activity::replies_allowed(row))
     {
         return;
     }
-    let Some(sid) = s.chat["sessionId"].as_str() else {
+    let Some((event, body, detail)) = notice(s, &s.chat, s.approval.as_ref()) else {
         return;
     };
-    let id = Uuid::new_v4().to_string();
-    let body = if s.approval.is_some() {
-        tr("A Bot needs your approval.")
+    post(s, &sid, &event, body, detail);
+}
+
+type Notice = (String, &'static str, Option<(String, String)>);
+
+fn notice(s: &State, chat: &Value, approval: Option<&Value>) -> Option<Notice> {
+    if let Some(approval) = approval {
+        let key = approval["request"]["approvalId"]
+            .as_str()
+            .or(approval["tool"]["toolCallId"].as_str())?;
+        return Some((
+            format!("approval-{key}"),
+            tr("A Bot needs your approval."),
+            None,
+        ));
+    }
+    let message = chat["messages"].as_array()?.last()?;
+    let key = message["id"].as_str()?;
+    crate::transcript::reply_text(chat)?;
+    let body = if chat["workspace"]["projectId"].is_string() {
+        tr("A Code task has an update.")
     } else {
         tr("A Bot replied.")
     };
-    let preview = preview(s);
-    let (title, body) = preview.as_ref().map_or(("Ngertiin", body), |(name, text)| {
+    Some((key.to_string(), body, preview(s, chat)))
+}
+
+fn post(s: &mut State, sid: &str, event: &str, body: &str, detail: Option<(String, String)>) {
+    if !s.platform.notifications_enabled()
+        || s.platform.suspended()
+        || s.team.is_empty()
+        || s.user.is_empty()
+        || !s.claim_notice(sid, event)
+        || s.platform.focused
+    {
+        return;
+    }
+    let id = Uuid::new_v4().to_string();
+    let (title, body) = detail.as_ref().map_or(("Ngertiin", body), |(name, text)| {
         (name.as_str(), text.as_str())
     });
     if rune_notify::post(&Notification::new(&id, title).body(body)) {
@@ -206,24 +248,55 @@ pub(super) fn install(handle: AppHandle<State>) {
     }
     rune_notify::on_click(move |click| {
         handle.update(move |s, _| {
-            let Some(sid) = target(s, &click.id) else {
-                return;
-            };
-            if let Some(handle) = &s.handle {
-                if let Some(token) = click.activation_token() {
-                    handle.activate(token);
-                } else {
-                    handle.open();
+            if let Some(sid) = target(s, &click.id) {
+                activate(s, sid, click.activation_token().map(str::to_owned));
+            } else {
+                for peer in s.peers() {
+                    let id = click.id.clone();
+                    let token = click.activation_token().map(str::to_owned);
+                    peer.update(move |s, _| {
+                        if let Some(sid) = target(s, &id) {
+                            activate(s, sid, token);
+                        }
+                    });
                 }
-            }
-            if s.nav.settings {
-                s.close_settings();
-            }
-            if s.chat["sessionId"] != sid && !s.busy && !s.queue_busy {
-                s.open(sid)
             }
         });
     });
+}
+
+fn activate(s: &mut State, sid: String, token: Option<String>) {
+    if let Some(handle) = &s.handle {
+        if let Some(token) = token {
+            handle.activate(token)
+        } else {
+            handle.open()
+        }
+    }
+    if s.busy || s.queue_busy {
+        s.platform.alerts.pending = Some(sid);
+    } else {
+        reveal(s, sid);
+    }
+}
+
+fn reveal(s: &mut State, sid: String) {
+    if s.platform.suspended() || s.user.is_empty() || !s.rows.iter().any(|r| r["sessionId"] == sid)
+    {
+        return;
+    }
+    if s.nav.settings {
+        s.close_settings();
+    }
+    s.preview = None;
+    if s.chat["sessionId"] == sid && s.turn_active() {
+        s.go_flow();
+    } else {
+        if let Some(api) = &s.api {
+            api.invalidate_reads();
+        }
+        s.open(sid);
+    }
 }
 
 #[test]
@@ -269,13 +342,15 @@ fn a_notification_routes_once_and_only_inside_the_live_scope() {
 
 #[test]
 fn notification_previews_require_opt_in_and_only_show_public_replies() {
-    let mut s = State::default();
-    s.chat = serde_json::json!({"title":"Dara","messages":[{"role":"assistant","parts":[
-        {"type":"reasoning","text":"internal"},{"type":"text","text":"Ready."},{"type":"tool","input":"private"}
-    ]}]});
-    assert_eq!(preview(&s), None);
+    let mut s = State {
+        chat: serde_json::json!({"title":"Dara","messages":[{"role":"assistant","parts":[
+            {"type":"reasoning","text":"internal"},{"type":"text","text":"Ready."},{"type":"tool","input":"private"}
+        ]}]}),
+        ..Default::default()
+    };
+    assert_eq!(preview(&s, &s.chat), None);
     s.nav.previews = true;
-    assert_eq!(preview(&s), Some(("Dara".into(), "Ready.".into())));
+    assert_eq!(preview(&s, &s.chat), Some(("Dara".into(), "Ready.".into())));
     s.chat["messages"][0]["role"] = "user".into();
-    assert!(preview(&s).is_none());
+    assert!(preview(&s, &s.chat).is_none());
 }

@@ -39,6 +39,18 @@ test('bridges base64 frames to the display’s VNC port and holds the lock while
   stream.send(JSON.stringify({ t: 'open', sessionId: 's1', display: 2, viewer: 'u 1' }))
   await tick()
   assert.deepEqual(messages, [Buffer.from('RFB 003.008\n').toString('base64')])
+  // Make the read size deterministic across Node TCP and Bun Unix sockets.
+  const pixels = Buffer.alloc(420 * 300 * 4 + 28).fill(Buffer.from([3, 7, 11, 13, 17]))
+
+  const socket = stream['socket']
+
+  assert.ok(socket)
+  socket.emit('data', pixels)
+  const frames = messages.slice(1)
+
+  assert.equal(frames.length, 3)
+  assert.ok(frames.every((frame) => frame.length <= 256 * 1024))
+  assert.deepEqual(Buffer.concat(frames.map((frame) => Buffer.from(frame, 'base64'))), pixels)
   stream.send(Buffer.from('hello').toString('base64'))
   await tick()
   assert.equal(Buffer.concat(received).toString(), 'hello')

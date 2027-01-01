@@ -27,6 +27,10 @@ fn pending(record: &Value) -> bool {
             .is_none_or(|deadline| now_ms() < deadline)
 }
 
+fn live_control(wait: &Value) -> bool {
+    wait["kind"] == "authorization-rule" && wait["liveControl"] == true
+}
+
 impl SessionRequests {
     pub fn open(&self, session: &str) {
         let _records = self.0.lock().unwrap_or_else(|e| e.into_inner());
@@ -112,6 +116,10 @@ impl SessionRequests {
                 let wait = &params["wait"];
                 if wait["userId"] != user
                     || wait["waitId"] != id
+                    || (wait["liveControl"] == true
+                        && (!live_control(wait)
+                            || !wait["createdAt"].is_u64()
+                            || !wait["expiresAt"].is_u64()))
                     || !matches!(
                         wait["kind"].as_str(),
                         Some(
@@ -126,7 +134,7 @@ impl SessionRequests {
                     return Err("Invalid blocking request".into());
                 }
                 if let Some(existing) = requests.get(id) {
-                    if ["userId", "sessionId", "kind", "ref"]
+                    if ["userId", "sessionId", "kind", "ref", "liveControl"]
                         .iter()
                         .any(|key| existing["wait"][key] != wait[key])
                     {
@@ -141,13 +149,13 @@ impl SessionRequests {
                 let mut record = json!({"wait":wait,"decision":null,"expiresAt":now+6*60*60*1000});
                 // Both timestamps come from the server. Only the duration can
                 // be applied to this computer's clock.
-                if let (Some("agent-permission"), Some(start), Some(end)) = (
-                    wait["kind"].as_str(),
-                    wait["createdAt"].as_u64(),
-                    wait["expiresAt"].as_u64(),
-                ) {
-                    record["permissionDeadlineMs"] =
-                        json!(now.saturating_add(end.saturating_sub(start)));
+                if wait["kind"] == "agent-permission" || live_control(wait) {
+                    if let (Some(start), Some(end)) =
+                        (wait["createdAt"].as_u64(), wait["expiresAt"].as_u64())
+                    {
+                        record["permissionDeadlineMs"] =
+                            json!(now.saturating_add(end.saturating_sub(start)));
+                    }
                 }
                 requests.insert(id.into(), record);
                 Ok(json!({"wait":wait}))
@@ -173,7 +181,10 @@ impl SessionRequests {
                 let mut decision = params["decision"].clone();
                 // Registration may have been delayed in transit. Check the
                 // server's own deadline as well, atomically with first-wins.
-                if record["wait"]["kind"] == "agent-permission"
+                if live_control(&record["wait"]) && !decision["submittedAt"].is_u64() {
+                    return Err("Missing control decision time".into());
+                }
+                if record["permissionDeadlineMs"].is_u64()
                     && decision["submittedAt"]
                         .as_u64()
                         .zip(record["wait"]["expiresAt"].as_u64())
@@ -230,6 +241,39 @@ mod tests {
         assert!(read("expired")["wait"].is_object());
         assert!(read("expired")["decision"].is_null());
         assert_eq!(read("early")["decision"]["payload"]["decision"], "approved");
+    }
+
+    #[test]
+    fn native_control_expires_without_extending_the_original_permission() {
+        let store = SessionRequests::default();
+        let register = |id: &str, end: u64| {
+            let wait = json!({"waitId":id, "userId":"u", "sessionId":"c",
+                "kind":"authorization-rule", "liveControl":true,
+                "createdAt":1000, "expiresAt":end});
+            store
+                .handle(
+                    "s",
+                    &json!({"operation":"register","userId":"u","waitId":id,"wait":wait}),
+                )
+                .unwrap()
+        };
+        let decide = |id: &str, at: Value| {
+            let decision = json!({"submittedAt":at,"payload":{"decision":"approved"}});
+            store.handle(
+                "s",
+                &json!({"operation":"resolve","userId":"u","waitId":id,"decision":decision}),
+            )
+        };
+        register("early", 121_000);
+        assert!(decide("early", Value::Null).is_err());
+        assert_eq!(decide("early", json!(120_999)).unwrap()["resolved"], true);
+        assert_eq!(decide("early", json!(120_999)).unwrap()["resolved"], false);
+        register("late", 121_000);
+        register("late", 241_000);
+        assert_eq!(decide("late", json!(121_000)).unwrap()["resolved"], false);
+        register("expired", 1000);
+        assert_eq!(decide("expired", json!(999)).unwrap()["resolved"], false);
+        assert!(store.pending("s").is_empty());
     }
 
     #[test]

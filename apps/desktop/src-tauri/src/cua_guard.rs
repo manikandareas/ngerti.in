@@ -3,6 +3,9 @@ use serde_json::json;
 use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 
+#[cfg(target_os = "linux")]
+mod indicator;
+
 const HUD_LABEL: &str = "cua-hud";
 
 #[derive(Default)]
@@ -25,6 +28,8 @@ pub fn install(app: &tauri::App) {
 }
 
 pub fn clear(app: &AppHandle) {
+    #[cfg(target_os = "linux")]
+    let _ = app.run_on_main_thread(indicator::hide);
     if let Some(window) = app.get_webview_window(HUD_LABEL) {
         let _ = window.close();
     }
@@ -37,6 +42,19 @@ pub fn clear(app: &AppHandle) {
 pub fn is_active(app: &AppHandle) -> bool {
     app.try_state::<CuaGuardState>()
         .is_some_and(|state| state.is_active())
+}
+
+#[cfg(target_os = "linux")]
+pub(crate) fn modal_stop(app: &AppHandle) -> Option<&'static str> {
+    if !crate::linux_portal::wayland() || !is_active(app) {
+        return None;
+    }
+    let host = app.try_state::<Host>()?;
+    Some(if host.gateway.cua.indonesian.load(Ordering::Acquire) {
+        "Hentikan"
+    } else {
+        "Stop now"
+    })
 }
 
 pub fn set_lease(app: &AppHandle, active: bool, session_id: Option<String>, title: Option<String>) {
@@ -185,7 +203,10 @@ fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {
         }
         if !active {
             #[cfg(target_os = "linux")]
-            workspace_indicator(&handle, None);
+            {
+                workspace_indicator(&handle, None);
+                indicator::hide();
+            }
             hide_floating_indicator(&handle);
             return;
         }
@@ -194,6 +215,11 @@ fn update_hud(app: &AppHandle, active: bool, title: Option<String>) {
         };
         let indonesian=host.gateway.cua.indonesian.load(Ordering::Acquire);
         let label_text = label(title.as_deref(),host.gateway.cua.shortcut().as_deref(),host.gateway.cua.pending(),indonesian);
+        #[cfg(target_os = "linux")]
+        if !crate::linux_portal::wayland() {
+            indicator::show(&handle, &label_text, indonesian);
+            return;
+        }
         #[cfg(target_os = "linux")]
         if workspace_indicator(&handle, Some((&label_text, indonesian))) {
             hide_floating_indicator(&handle);

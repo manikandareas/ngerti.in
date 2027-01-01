@@ -219,16 +219,19 @@ pub(crate) fn profile_avatar(s: &State, profile: &Value, diameter: f32) -> El {
         )
 }
 
-pub(crate) fn team_avatar(s: &State, name: &str, diameter: f32) -> El {
-    let profile = &s.account.profile;
-    let badge = if profile.is_object() { 16. } else { diameter };
-    let team = s
-        .teams
+pub(crate) fn workspace_icon(s: &State, name: &str, diameter: f32) -> El {
+    s.teams
         .iter()
         .find(|team| team["id"] == s.team)
         .and_then(|team| s.portraits.get(s, &team["avatarUrl"]))
         .or_else(|| s.portraits.generated(Kind::Team, &s.team))
-        .map_or_else(|| avatar(name, badge), |image| photo(&image, badge));
+        .map_or_else(|| avatar(name, diameter), |image| photo(&image, diameter))
+}
+
+pub(crate) fn team_avatar(s: &State, name: &str, diameter: f32) -> El {
+    let profile = &s.account.profile;
+    let badge = if profile.is_object() { 16. } else { diameter };
+    let team = workspace_icon(s, name, badge);
     if !profile.is_object() {
         return team;
     }

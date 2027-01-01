@@ -32,8 +32,8 @@ export async function watchPreviewTurnPauses(watcher: PreviewPauseWatcher): Prom
       const pending = await listPendingPreviewWaits(watcher.userId, watcher.sessionId)
 
       for (const wait of pending) {
-        // The permission bridge owns these: the turn stays live while it waits.
-        if (wait.kind === 'agent-permission' || seen.has(wait.waitId)) continue
+        // Both permissions keep the original stream and its cancellation binding.
+        if (wait.kind === 'agent-permission' || wait.liveControl || seen.has(wait.waitId)) continue
         seen.set(wait.waitId, wait)
         await watcher.onPause(wait)
       }

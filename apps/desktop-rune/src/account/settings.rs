@@ -1,6 +1,7 @@
 use super::*;
 
 pub(super) struct Confirmation {
+    action: &'static str,
     title: String,
     method: Method,
     path: String,
@@ -40,8 +41,10 @@ impl State {
         a.members.clear();
         a.sent.clear();
         a.role = None;
-        if a.page.is_section() || matches!(a.page, Page::General | Page::Members) {
-            a.confirm = None;
+        if a.page.is_section()
+            || matches!(a.page, Page::General | Page::Members | Page::Credentials)
+        {
+            a.clear_dialogs();
             if !a
                 .page
                 .visible(self.teams.iter().find(|t| t["id"] == self.team))
@@ -56,10 +59,10 @@ impl State {
 
     pub fn clear_team_settings(&mut self) {
         let a = &mut self.account;
-        a.confirm = None;
+        a.clear_dialogs();
         a.security = Default::default();
         a.sections = Default::default();
-        if a.page == Page::Providers {
+        if matches!(a.page, Page::Providers | Page::Credentials) {
             a.page = Page::Profile;
         }
         a.onboarding = false;
@@ -116,16 +119,34 @@ impl State {
     }
 
     pub(super) fn settings_page(&mut self, page: Page) {
+        self.settings_target(page, None);
+    }
+
+    pub(super) fn settings_target(&mut self, page: Page, row: Option<&'static str>) {
         if self.busy || self.queue_busy {
             return;
+        }
+        if self.account.page == Page::Credentials || page == Page::Credentials {
+            self.clear_website_access();
         }
         self.account.security = Default::default();
         self.account.sessions.clear();
         self.account.sections.navigate(page);
         self.account.page = page;
-        self.account.confirm = None;
+        self.nav.recording = None;
+        self.account.clear_dialogs();
         self.notice.clear();
+        if page == Page::Credentials {
+            if row == Some("My credential activity") {
+                self.open_login_history()
+            } else {
+                self.refresh_logins(None);
+            }
+            return;
+        }
         if page == Page::Preferences {
+            self.nav.automatic_titles = None;
+            self.task_titles(None);
             return;
         }
         if page.is_section() {
@@ -205,10 +226,13 @@ impl State {
             return;
         }
         self.account.confirm = None;
+        let leaving = path == "/auth/accounts"
+            || path.ends_with("/leave")
+            || (method == Method::DELETE && path == format!("/teams/{}", self.team));
         self.run(move |api, _| {
             let reply = api.change(method, &path, body)?;
             Ok(Box::new(move |s| {
-                if path == "/auth/accounts" || path.ends_with("/leave") {
+                if leaving {
                     s.reset_account();
                     s.restore();
                     return;
@@ -351,6 +375,7 @@ pub(super) fn confirm(
     p.button(action, move |s| {
         if !s.busy {
             s.account.confirm = Some(Confirmation {
+                action,
                 title: title.clone(),
                 method: method.clone(),
                 path: path.clone(),
@@ -365,18 +390,8 @@ fn profile(s: &State, p: &Palette) -> El {
     let dirty = a.name.text.trim() != string(&a.profile["name"])
         || a.username.text.trim() != string(&a.profile["username"]);
     let pane = panel()
-        .child(
-            row()
-                .w_full()
-                .center_y()
-                .gap(12.)
-                .child(design::profile_avatar(s, &a.profile, 42.))
-                .child(
-                    item(string(&a.profile["name"]), string(&a.profile["email"]), p)
-                        .grow(1.)
-                        .min_w(0.),
-                ),
-        )
+        .child(picture::picker(s, p, None))
+        .child(item(tr("Email"), string(&a.profile["email"]), p))
         .child(label(tr("Display name"), 13., 500., p.secondary))
         .child(
             field(p, &a.name, "display-name", "Display name", |s| {
@@ -401,14 +416,8 @@ fn profile(s: &State, p: &Palette) -> El {
         ))
         .child(heading("Signed in on this computer", p).key("account-heading"));
     let mut pane = account_choices(pane, s, p).child(
-        p.button("Add an account", |s| {
-            if s.busy || s.queue_busy {
-                return;
-            }
-            s.reset_account();
-            s.run(|api, _| State::sign_in_options(&api, true))
-        })
-        .key("add-account"),
+        p.button("Add an account", State::add_account)
+            .key("add-account"),
     );
     if a.accounts.len() > 1 {
         pane = pane.child(
@@ -516,7 +525,7 @@ fn teams(s: &State, p: &Palette) -> El {
     let mut pane = panel();
     for team in &s.teams {
         let key = string(&team["id"]).to_owned();
-        let mut line = item(string(&team["name"]), role_label(&team["role"]), p);
+        let mut line = item(&s.team_label(team), role_label(&team["role"]), p);
         if key == s.team {
             line = line.child(label(tr("Selected"), 13., 500., p.muted));
         } else {
@@ -583,6 +592,7 @@ fn teams(s: &State, p: &Palette) -> El {
 fn general(s: &State, p: &Palette, team: &Value) -> El {
     let a = &s.account;
     let mut pane = panel()
+        .child(picture::picker(s, p, Some(team)))
         .child(item(string(&team["name"]), role_label(&team["role"]), p))
         .child(
             item(tr("Team ID"), &s.team, p).child(p.button_base(tr("Copy")).on_press(
@@ -618,6 +628,12 @@ fn general(s: &State, p: &Palette, team: &Value) -> El {
         );
     }
     if team["role"] == "ADMINISTRATOR" {
+        pane = pane.child(
+            row().child(
+                p.button("Audit log", State::open_team_audit)
+                    .border(1., p.line),
+            ),
+        );
         let shared = team["bindingShareDefault"] == "team";
         let action = if shared { "Disable" } else { "Enable" };
         pane = pane.child(
@@ -672,7 +688,31 @@ fn general(s: &State, p: &Palette, team: &Value) -> El {
             }
         }
     }
-    if team["isOwner"] == false {
+    pane = pane
+        .child(migration::controls(p, team))
+        .child(heading("Danger zone", p));
+    if team["isOwner"] == true {
+        let question = tr("Delete {name}? Every member will lose access to the workspace.")
+            .replace("{name}", &format!("{} ({})", string(&team["name"]), s.team));
+        pane = pane.child(
+            item(
+                tr("Delete workspace"),
+                tr("Deletes this workspace for every member."),
+                p,
+            )
+            .child(
+                confirm(
+                    p,
+                    "Delete workspace",
+                    question,
+                    Method::DELETE,
+                    format!("/teams/{}", s.team),
+                    None,
+                )
+                .border(1., p.danger),
+            ),
+        );
+    } else if team["isOwner"] == false {
         let question = tr("Leave {name}? You'll lose access to this workspace until someone invites you back. Computers you share here stop being shared, so teammates' chats on them stop working, and the computers you added from Ngertiin here go to the team owner.").replace("{name}", string(&team["name"]));
         pane = pane.child(confirm(
             p,
@@ -956,7 +996,8 @@ pub fn settings(s: &State, p: &Palette, width: f32) -> El {
         .min_w(0.)
         .h(26.)
         .py(4.)
-        .on_edit(|s: &mut State| &mut s.account.filter);
+        .on_edit(|s: &mut State| &mut s.account.filter)
+        .on_submit(|s: &mut State, _| search::first(s));
     let mut rail = col()
         .w(254.)
         .max_w_frac(if compact { 0.9 } else { 0.31 })
@@ -984,7 +1025,14 @@ pub fn settings(s: &State, p: &Palette, width: f32) -> El {
                 .border(1., p.line)
                 .focus_within_ring(1., 0., p.focus)
                 .child(design::icon("search", 14., p.muted))
-                .child(filter),
+                .child(filter)
+                .child(if a.filter.text.is_empty() {
+                    label("/", 12., 400., p.muted)
+                } else {
+                    p.icon_button("x", "Clear search", |s| {
+                        s.account.filter = TextEdit::default()
+                    })
+                }),
         );
     let mut title = "Settings";
     let team = s.teams.iter().find(|t| t["id"] == s.team);
@@ -998,25 +1046,7 @@ pub fn settings(s: &State, p: &Palette, width: f32) -> El {
         });
     let mut last = "";
     let query = a.filter.text.trim().to_lowercase();
-    for (section, page, name, glyph) in [
-        ("Personal", Page::Profile, "Profile", "circle-user-round"),
-        (
-            "Personal",
-            Page::Preferences,
-            "Preferences",
-            "sliders-horizontal",
-        ),
-        ("Personal", Page::Devices, "Security", "user-lock"),
-        ("Bots", Page::Instructions, "Instructions", "file-text"),
-        ("Bots", Page::Memories, "Memories", "brain"),
-        ("Bots", Page::Computers, "Computers", "monitor"),
-        ("Bots", Page::Usage, "Usage", "chart-no-axes-combined"),
-        ("Bots", Page::Providers, "AI Providers", "key-round"),
-        ("Workspace", Page::General, "General", "settings"),
-        ("Workspace", Page::Members, "Members", "users"),
-        ("Workspace", Page::Archived, "Archived", "archive"),
-        ("Workspace", Page::Teams, "Teams", "layout-grid"),
-    ] {
+    for &(section, page, name, glyph) in search::LINKS {
         if !page.visible(team) {
             continue;
         }
@@ -1024,28 +1054,25 @@ pub fn settings(s: &State, p: &Palette, width: f32) -> El {
         if active {
             title = name;
         }
-        if !tr(name).to_lowercase().contains(&query)
-            && !tr(section).to_lowercase().contains(&query)
-            && !page
-                .keywords()
-                .iter()
-                .any(|name| tr(name).to_lowercase().contains(&query))
-        {
+        let Some(matches) = search::matches(page, name, &query, team) else {
             continue;
-        }
+        };
         if section != last {
             list = list
                 .child(rune::el().key(format!("spacing-{section}")).h(14.))
                 .child(label(tr(section), 12., 500., p.muted).key(section).px(8.));
             last = section;
         }
+        let first = matches.first().copied();
         list = list.child(
             navigation(p, name, glyph, active, move |s| {
-                s.nav.drawer = false;
-                s.settings_page(page)
+                search::select(s, page, first)
             })
             .key(format!("settings-link-{name}")),
         );
+        for row in matches {
+            list = list.child(search::hit(p, page, row));
+        }
     }
     if last.is_empty() {
         list = list.child(label(tr("No matches"), 13., 400., p.muted).padding(8.));
@@ -1057,14 +1084,18 @@ pub fn settings(s: &State, p: &Palette, width: f32) -> El {
         false,
         State::sign_out,
     ));
-    let body = if let Some(confirm) = &a.confirm {
+    let body = if let Some(crop) = &a.picture {
+        picture::editor(p, crop, s.busy)
+    } else if let Some(dialog) = &a.migration {
+        migration::review(s, p, dialog)
+    } else if let Some(confirm) = &a.confirm {
         panel()
             .child(label(&confirm.title, 16., 600., p.ink).wrap())
             .child(
                 row()
                     .gap(10.)
                     .child(p.button("Cancel", |s| s.account.confirm = None))
-                    .child(p.primary("Confirm", !s.busy, |s| {
+                    .child(p.primary(confirm.action, !s.busy, |s| {
                         if let Some(c) = s.account.confirm.take() {
                             s.update_settings(c.method, c.path, c.body)
                         }
@@ -1074,6 +1105,7 @@ pub fn settings(s: &State, p: &Palette, width: f32) -> El {
         match a.page {
             Page::Profile => profile(s, p),
             Page::Devices => devices(s, p),
+            Page::Credentials => crate::computer::credentials(s, p, panel()),
             Page::Teams => teams(s, p),
             Page::General => team.map_or_else(panel, |t| general(s, p, t)),
             Page::Members => team.map_or_else(panel, |t| members(s, p, t)),

@@ -4,12 +4,15 @@ use crate::{
     i18n::tr,
     workspace::Surface,
 };
-use rune::{El, Key, ScrollSpec, SurfaceFit, col, el, row, spacer};
+use rune::{El, ScrollSpec, col, row, spacer};
 use stream::{Command, Lease, Viewer};
 mod access;
+pub(crate) use access::credentials;
 #[cfg(test)]
 #[path = "../box_test.rs"]
 mod box_test;
+mod image;
+mod input;
 mod rfb;
 mod stream;
 
@@ -23,6 +26,7 @@ pub(crate) struct Computer {
     devices: Value,
     viewer: Option<Viewer>,
     access: access::Access,
+    filter: TextEdit,
 }
 impl State {
     pub(crate) fn open_computer(&mut self) {
@@ -45,7 +49,10 @@ impl State {
         if let (Some(api), Some(handle)) = (self.api.clone(), self.handle.clone()) {
             self.notice.clear();
             self.disconnect_display();
-            self.computer.viewer = Some(Viewer::open(api, self.team.clone(), target, handle));
+            match Viewer::open(api, self.team.clone(), target, handle) {
+                Ok(viewer) => self.computer.viewer = Some(viewer),
+                Err(_) => self.notice = tr("Display disconnected").into(),
+            }
         }
     }
     pub(crate) fn disconnect_display(&mut self) {
@@ -84,7 +91,7 @@ impl State {
             Command::Input(_) if v.lease == Lease::Held => {}
             _ => return,
         }
-        if v.tx.try_send((std::time::Instant::now(), command)).is_err() {
+        if !v.queue(command) {
             self.disconnect_display();
             self.notice = tr("Display disconnected").into();
         }
@@ -126,15 +133,14 @@ fn screen(p: &Palette, v: &Viewer, w: f32, h: f32) -> El {
                 .wrap(),
         ),
     );
-    if let Some((image, (width, height))) = &v.image {
-        let (width, height) = (*width, *height);
+    if let Some(image) = &v.image {
+        let (width, height) = image.size;
         let scale = ((w - 24.).max(1.) / width as f32).min((h - 110.).max(1.) / height as f32);
-        let mut panel = el()
+        let mut panel = image
+            .panel(scale)
             .key("display-frame")
             .role("img")
-            .label(tr("Live display"))
-            .size(width as f32 * scale, height as f32 * scale)
-            .pixels_fit(image, SurfaceFit::Fit);
+            .label(tr("Live display"));
         if v.lease == Lease::Held {
             panel = panel
                 .focusable(true)
@@ -157,29 +163,32 @@ fn screen(p: &Palette, v: &Viewer, w: f32, h: f32) -> El {
                         )),
                     );
                 })
-                .on_key_preview(move |s: &mut State, e, _| {
-                    if e.mods.cmd || e.mods.ctrl || e.mods.alt {
-                        return false;
+                .on_secondary_press_local(move |s: &mut State, e, tx| {
+                    tx.focus("display-frame", false);
+                    let x = ((e.x * width as f32 / e.w) as u16).min(width - 1);
+                    let y = ((e.y * height as f32 / e.h) as u16).min(height - 1);
+                    s.control(viewer, Command::Input(input::click(x, y, 4)));
+                })
+                .on_wheel(move |s: &mut State, e, _| {
+                    if e.cancelled || e.momentum || e.dx == 0. && e.dy == 0. {
+                        return true;
                     }
-                    let key = match &e.key {
-                        Key::Enter => 0xff0d,
-                        Key::Backspace => 0xff08,
-                        Key::Delete => 0xffff,
-                        Key::Left => 0xff51,
-                        Key::Up => 0xff52,
-                        Key::Right => 0xff53,
-                        Key::Down => 0xff54,
-                        Key::Text(t) if t.chars().count() == 1 => {
-                            let c = t.chars().next().unwrap() as u32;
-                            if c <= 255 { c } else { 0x1000000 | c }
-                        }
-                        _ => return false,
+                    let mask = if e.dy.abs() >= e.dx.abs() {
+                        if e.dy > 0. { 8 } else { 16 }
+                    } else if e.dx > 0. {
+                        32
+                    } else {
+                        64
                     };
-                    let mut bytes = vec![];
-                    for down in [1, 0] {
-                        bytes.extend([4, down, 0, 0]);
-                        bytes.extend(key.to_be_bytes());
-                    }
+                    let x = ((e.x / scale) as u16).min(width - 1);
+                    let y = ((e.y / scale) as u16).min(height - 1);
+                    s.control(viewer, Command::Input(input::click(x, y, mask)));
+                    true
+                })
+                .on_key_preview(move |s: &mut State, e, _| {
+                    let Some(bytes) = input::chord(e) else {
+                        return false;
+                    };
                     s.control(viewer, Command::Input(bytes));
                     true
                 });

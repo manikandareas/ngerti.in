@@ -3,6 +3,88 @@ use crate::conversations::Recipient;
 use std::collections::HashSet;
 
 impl Workspace {
+    fn changes(
+        &self,
+        team: String,
+        mut initial: Option<Response>,
+        mut event: impl FnMut(Option<Value>) + Send + 'static,
+    ) -> CancellationToken {
+        let token = self.stop_token().child_token();
+        let stop = token.clone();
+        let api = self.clone();
+        std::thread::spawn(move || {
+            let mut pause = 1;
+            while !stop.is_cancelled() {
+                let result = initial.take().map_or_else(
+                    || api.request(&format!("/teams/{team}/agent-changes"), None),
+                    Ok,
+                );
+                if let Ok(response) = result {
+                    let mut reader = api.reader(response, stop.clone());
+                    // Recover activity missed between subscriptions.
+                    event(None);
+                    while let Ok(Some(change)) = read_frame(&mut reader) {
+                        if stop.is_cancelled() {
+                            return;
+                        }
+                        pause = 1;
+                        event(Some(change));
+                    }
+                } else if result.as_ref().is_err_and(session_expired) {
+                    event(None);
+                    return;
+                }
+                api.runtime.block_on(async {
+                    tokio::select! {
+                        _ = stop.cancelled() => (),
+                        _ = tokio::time::sleep(Duration::from_secs(pause)) => (),
+                    }
+                });
+                pause = (pause * 2).min(20);
+            }
+        });
+        token
+    }
+
+    /// Deliver bounded invalidations only. Neither draft text nor raw change
+    /// events leave the reader. The caller fetches a new authorized snapshot.
+    pub(crate) fn listing_changes(
+        &self,
+        team: String,
+    ) -> (CancellationToken, std::sync::mpsc::Receiver<()>) {
+        let (send, receive) = std::sync::mpsc::sync_channel(1);
+        let token = self.changes(team, None, move |event| {
+            if event.is_none_or(|event| {
+                event["sessionId"].is_string()
+                    && event["replyPreview"].is_null()
+                    && event["workOnly"] != true
+                    && (event["listingChanged"] == true || event["listingOnly"] == true)
+            }) {
+                let _ = send.try_send(());
+            }
+        });
+        (token, receive)
+    }
+
+    pub fn previews(&self, team: &str, sid: &str, bot: String) -> Result<Previews> {
+        self.check_team(team)?;
+        // Subscribe before admission. A preview is a complete, replaceable
+        // string. A slow client only needs the newest authorized snapshot.
+        let response = self.request(&format!("/teams/{team}/agent-changes"), None)?;
+        let latest = Arc::new(std::sync::Mutex::new(None));
+        let output = latest.clone();
+        let sid = sid.to_owned();
+        let stop = self.changes(team.to_owned(), Some(response), move |event| {
+            if let Some(event) = event
+                && let Some(value) = preview_change(&event, &sid, &bot)
+                && let Ok(mut slot) = output.lock()
+            {
+                *slot = Some(value);
+            }
+        });
+        Ok(Previews { latest, stop })
+    }
+
     pub fn conversation_origin(&self) -> &str {
         self.base
             .strip_suffix("/_workspace")
@@ -372,14 +454,46 @@ fn payload_keeps_human_ids_and_selects_only_the_last_bot_chip() -> Result<()> {
         });
     }
     s.edit = crate::Draft::capture(&s.edit).restore();
+    s.edit.set_caret(s.edit.text.len());
+    s.edit.paste("雪");
     let body = s.addressed_payload(&json!("message"), s.addressed_bot()?.as_deref());
     assert_eq!(body["mentions"], json!(["user-one"]));
     assert_eq!(body["expectedReplyAgentId"], "b");
     let text = body["text"].as_str().unwrap();
-    assert!(
-        text.contains("Hey @River")
-            && text.contains("https://example.test/teams/team/agent/b?mention=bot")
+    assert_eq!(
+        text,
+        "Hey @River https://example.test/teams/team/agent/b?mention=bot 雪"
     );
     assert!(!text.contains("@Tori") && !text.contains("/agent/a"));
     Ok(())
+}
+
+fn preview_change(event: &Value, sid: &str, bot: &str) -> Option<Preview> {
+    let preview = &event["replyPreview"];
+    if event["sessionId"] != sid || preview["botId"] != bot || id(&preview["id"]).is_err() {
+        return None;
+    }
+    if preview["posted"] == true {
+        // Switch directly from the last public text to the saved message.
+        // A blank placeholder here would collapse a manually scrolled viewport.
+        return Some(Preview::Posted);
+    }
+    let text = preview["text"].as_str()?;
+    (text.encode_utf16().count() <= 2000).then(|| Preview::Text(text.to_owned()))
+}
+
+#[test]
+fn public_dm_previews_are_scoped_and_a_receipt_does_not_erase_the_tail() {
+    let mut event =
+        json!({"sessionId":"dm","replyPreview":{"botId":"pia","id":"call","text":"雪"}});
+    assert!(preview_change(&event, "elsewhere", "pia").is_none());
+    assert!(preview_change(&event, "dm", "other").is_none());
+    assert!(matches!(preview_change(&event,"dm","pia"),Some(Preview::Text(t)) if t=="雪"));
+    event["replyPreview"]["text"] = "".into();
+    assert!(matches!(preview_change(&event,"dm","pia"),Some(Preview::Text(t)) if t.is_empty()));
+    event["replyPreview"]["posted"] = true.into();
+    assert!(matches!(
+        preview_change(&event, "dm", "pia"),
+        Some(Preview::Posted)
+    ));
 }

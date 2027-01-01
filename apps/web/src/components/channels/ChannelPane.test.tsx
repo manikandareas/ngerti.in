@@ -300,3 +300,42 @@ test("a teammate's Bot chat shows its model locked and its access read-only", as
   await act(() => root.unmount())
   queryClient.clear()
 })
+
+test('only the visible desktop chat asks to restore composer focus', async () => {
+  const container = dom.document.createElement('div')
+
+  dom.document.body.append(container)
+  const root = createRoot(container as unknown as HTMLElement)
+  const render = async (visible: boolean) => {
+    frames.length = 0
+    await act(() =>
+      root.render(
+        createElement(
+          QueryClientProvider,
+          { client: queryClient },
+          createElement(ChannelPane, {
+            teamId: 'team',
+            channelId: 'chat',
+            user: { id: 'me', name: 'Me' } as UserInfo,
+            onOpenSession: () => assert.fail('Restoring focus should not open a session'),
+            visible,
+          }),
+        ),
+      ),
+    )
+
+    return frames.at(-1)?.autoFocus
+  }
+
+  try {
+    assert.equal(await render(true), false)
+    Object.assign(dom, { ngertiinDesktop: { platform: 'linux' } })
+    assert.equal(await render(false), false)
+    assert.equal(await render(true), true)
+  } finally {
+    Reflect.deleteProperty(dom, 'ngertiinDesktop')
+    await act(() => root.unmount())
+    container.remove()
+    queryClient.clear()
+  }
+})

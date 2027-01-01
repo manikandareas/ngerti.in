@@ -1,7 +1,12 @@
+mod devices;
 pub(crate) mod find;
 mod navigation;
 mod overlays;
 mod panels;
+mod preferences;
+mod project;
+mod session;
+pub(crate) use session::session_shortcut;
 mod sidebar;
 use super::*;
 use crate::{
@@ -12,6 +17,7 @@ pub use navigation::Navigation;
 pub(crate) use navigation::Surface;
 use navigation::{Layout, Overlay, Page};
 pub use overlays::preferences;
+pub(crate) use preferences::{Activity, EditQueue, Reading};
 use rune::{Color, El, Key, ScrollSpec, col, el, row, spacer, text_input};
 use view::title;
 
@@ -24,6 +30,7 @@ struct Preferences {
     collapsed: bool,
     mod_send: bool,
     previews: bool,
+    tasks: preferences::Tasks,
 }
 impl State {
     pub(crate) fn on_surface(&self, surface: &Surface) -> bool {
@@ -78,6 +85,8 @@ impl State {
                 s.nav.collapsed = prefs.collapsed;
                 s.nav.mod_send = prefs.mod_send;
                 s.nav.previews = prefs.previews;
+                s.nav.tasks = prefs.tasks;
+                s.nav.tasks.bindings.validate();
                 if let Some(t) = s
                     .teams
                     .iter()
@@ -89,7 +98,37 @@ impl State {
             }))
         })
     }
-    fn save_preferences(&mut self) {
+    pub(crate) fn save_preferences(&mut self) {
+        for handle in self.peers() {
+            let (user, root) = (self.user.clone(), self.root.clone());
+            let (system, dark, mod_send, previews) = (
+                self.nav.system,
+                self.dark,
+                self.nav.mod_send,
+                self.nav.previews,
+            );
+            let tasks = self.nav.tasks.clone();
+            handle.update(move |s, _| {
+                if s.user != user || s.root != root || user.is_empty() {
+                    return;
+                }
+                if !previews && s.nav.previews {
+                    platform::clear_notifications(s);
+                }
+                s.nav.system = system;
+                s.dark = dark;
+                s.nav.mod_send = mod_send;
+                s.nav.previews = previews;
+                s.nav.tasks = tasks;
+                s.store_preferences();
+            });
+        }
+        self.store_preferences();
+    }
+    fn store_preferences(&self) {
+        if self.secondary_window() {
+            return;
+        }
         let Some(root) = self.root.as_ref().filter(|_| !self.user.is_empty()) else {
             return;
         };
@@ -107,6 +146,7 @@ impl State {
             collapsed: self.nav.collapsed,
             mod_send: self.nav.mod_send,
             previews: self.nav.previews,
+            tasks: self.nav.tasks.clone(),
         };
         self.save_later(root.join(format!("preferences-{}.json", self.user)), prefs);
     }
@@ -122,6 +162,7 @@ impl State {
             return;
         };
         let user = self.user.clone();
+        let start_at = self.nav.start_at.take();
         if self.team != team {
             self.save();
             self.leave_turn();
@@ -138,6 +179,7 @@ impl State {
                 collapsed: self.nav.collapsed,
                 mod_send: self.nav.mod_send,
                 previews: self.nav.previews,
+                tasks: self.nav.tasks.clone(),
                 ..Default::default()
             };
             self.attachment = None;
@@ -152,6 +194,7 @@ impl State {
         if let Some(api) = self.api.as_mut() {
             api.select_scope(&user, &team);
         }
+        self.window_scope_changed();
         self.run(move |api, _| {
             let rows = api.cached_chats(&team)?;
             let mut layout = Layout::load(&root, &user, &team, &rows);
@@ -162,6 +205,9 @@ impl State {
             {
                 layout.session = Some(sid.into())
             }
+            if start_at.is_some() {
+                layout.session = start_at;
+            }
             let selected = rows
                 .iter()
                 .find(|r| r["sessionId"].as_str() == layout.session.as_deref())
@@ -171,7 +217,7 @@ impl State {
             Ok(Box::new(move |s| {
                 s.rows = rows;
                 s.nav.layout = layout;
-                s.save_preferences();
+                s.store_preferences();
                 if let Some(id) = selected {
                     s.open(id)
                 } else {
@@ -183,6 +229,9 @@ impl State {
         })
     }
     pub fn open(&mut self, sid: String) {
+        self.open_after_admission(sid, None)
+    }
+    pub(crate) fn open_after_admission(&mut self, sid: String, stream: Option<String>) {
         if self.busy || self.queue_busy || !self.rows.iter().any(|r| r["sessionId"] == sid) {
             return;
         }
@@ -191,7 +240,11 @@ impl State {
         let user = self.user.clone();
         let root = self.root.clone();
         self.run(move |api, _| {
-            let chat = api.cached_thread(&team, &sid)?;
+            let chat = if stream.is_some() {
+                api.thread(&team, &sid)?
+            } else {
+                api.cached_thread(&team, &sid)?
+            };
             flush_writes();
             let mut draft = storage::load(
                 root.as_deref().context("No workspace directory")?,
@@ -207,11 +260,20 @@ impl State {
                     s.leave_turn();
                     s.attachment = None;
                     s.upload = None;
+                    if let Some(current) = s.window_draft(&sid) {
+                        draft = current;
+                    }
                     s.unconfirmed = draft.unconfirmed.take();
+                    s.turn.waiting = draft.waiting.take();
                     s.edit = draft.restore();
                 }
                 s.chat = chat;
-                s.restore_turn();
+                if s.unconfirmed.is_some() && !s.turn_active() {
+                    s.reconcile();
+                } else {
+                    s.restore_admitted_turn(stream.as_deref());
+                }
+                s.load_dock();
                 s.save_workspace();
             }))
         })
@@ -224,6 +286,23 @@ impl State {
             self.nav.visit(Surface::Empty)
         }
     }
+    fn restore_composer_focus(&self) {
+        if self.composing_here()
+            && let Some(handle) = &self.handle
+        {
+            handle.update(|s, tx| {
+                if s.composing_here()
+                    && !s.nav.has_overlay()
+                    && s.nav.find.is_none()
+                    && s.terminal.is_none()
+                    && s.preview.is_none()
+                {
+                    tx.focus("composer", false);
+                }
+            });
+        }
+    }
+
     pub fn toggle_sidebar(&mut self) {
         if !self.in_workspace() {
             return;
@@ -239,6 +318,7 @@ impl State {
         if self.nav.dock_open() {
             self.toggle_dock()
         }
+        self.nav.devices = None;
         self.nav.secondary = !self.nav.secondary;
     }
     pub fn open_settings(&mut self) {
@@ -256,7 +336,12 @@ impl State {
         self.open_account()
     }
     pub fn close_settings(&mut self) {
+        self.account.leave_settings();
+        if self.viewing_credentials() {
+            self.clear_website_access()
+        }
         self.nav.settings = false;
+        self.nav.recording = None;
         self.clear_security();
         self.clear_provider_key();
         self.nav.drawer = false;
@@ -269,6 +354,10 @@ impl State {
         self.nav.overlay = Overlay::Shortcuts;
     }
     pub fn escape(&mut self) {
+        if self.preview.is_some() {
+            crate::preview::close(self);
+            return;
+        }
         if self.viewing_display() {
             self.disconnect_display();
             return;
@@ -278,7 +367,10 @@ impl State {
         } else if self.nav.drawer {
             self.nav.drawer = false
         } else if self.nav.settings {
-            self.close_settings()
+            if !self.account.dismiss_dialog() {
+                self.close_settings()
+            }
+        } else if self.composing_here() && (self.cancel_queue_edit() || self.cancel_discard()) {
         } else if self.nav.find.is_some() {
             self.dismiss_find()
         } else if self.nav.expanded {
@@ -350,7 +442,7 @@ impl State {
     pub fn go_inbox(&mut self) {
         self.page(Surface::Inbox)
     }
-    fn page(&mut self, surface: Surface) {
+    pub(crate) fn page(&mut self, surface: Surface) {
         if !self.in_workspace() || self.busy || self.queue_busy {
             return;
         }

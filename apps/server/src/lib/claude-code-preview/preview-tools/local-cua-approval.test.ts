@@ -102,3 +102,15 @@ test('a shared turn uses the conversation Full Access mode for app approval', as
 
   expect(waits).toEqual([])
 })
+
+test('keeps native decisions on the original stream with a bounded owner wait', async () => {
+  const { deps, frames, waits } = harness({ await: decided('approved') })
+  const start = Date.now()
+
+  expect(await approveAppForComputerUse(ctx, { ...request, liveControl: true }, deps)).toBe(true)
+  const expiresAt = waits[0]?.expiresAt
+
+  expect(expiresAt).toBeGreaterThanOrEqual(start + deps.timeoutMs)
+  expect(waits[0]).toMatchObject({ liveControl: true, kind: 'authorization-rule' })
+  expect(frames[1]).toMatchObject({ liveControl: true, expiresAt, approvalId: waits[0]?.waitId })
+})

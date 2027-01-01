@@ -12,6 +12,9 @@ use std::sync::{
 };
 
 mod first_bot;
+mod migration;
+mod picture;
+mod search;
 mod sections;
 #[cfg(test)]
 pub(crate) use sections::probe::verify_sections;
@@ -26,6 +29,7 @@ enum Page {
     #[default]
     Profile,
     Devices,
+    Credentials,
     Teams,
     General,
     Members,
@@ -67,9 +71,32 @@ pub struct Account {
     members: Vec<Value>,
     sent: Vec<Value>,
     confirm: Option<settings::Confirmation>,
+    picture: Option<picture::Crop>,
+    migration: Option<migration::Dialog>,
+    dialog_epoch: u64,
     pub(crate) foreground: u64,
 }
 impl Account {
+    pub(crate) fn leave_settings(&mut self) {
+        self.filter = TextEdit::default();
+        self.clear_dialogs();
+    }
+
+    pub(crate) fn clear_dialogs(&mut self) {
+        self.dialog_epoch = self.dialog_epoch.wrapping_add(1);
+        self.confirm = None;
+        self.picture = None;
+        self.migration = None;
+    }
+
+    pub(crate) fn dismiss_dialog(&mut self) -> bool {
+        let open = self.confirm.is_some() || self.picture.is_some() || self.migration.is_some();
+        if open {
+            self.clear_dialogs();
+        }
+        open
+    }
+
     pub fn onboarding(&self) -> bool {
         self.onboarding
     }
@@ -88,7 +115,7 @@ impl Account {
             .unwrap_or_default()
     }
 
-    fn set_profile(&mut self, profile: Value) {
+    pub(crate) fn set_profile(&mut self, profile: Value) {
         self.name = TextEdit::new(string(&profile["name"]));
         self.username = TextEdit::new(string(&profile["username"]));
         self.profile = profile;
@@ -156,6 +183,7 @@ impl State {
         if let Some(api) = self.api.as_mut() {
             api.clear_scope();
         }
+        self.reset_windows();
         self.leave_code_workspace();
         self.close_code();
         platform::clear_notifications(self);
@@ -238,13 +266,27 @@ impl State {
     }
 
     pub fn restore(&mut self) {
-        self.run(|api, _| match api.get("/auth/me") {
-            Ok(profile) => Self::enter(&api, profile),
-            Err(e) if client::session_expired(&e) => {
-                api.forget_expired()?;
-                Self::sign_in_options(&api, false)
-            }
-            Err(e) => Err(e),
+        self.run(|api, _| {
+            let restored = match api.get("/auth/me") {
+                Ok(profile) => Self::enter(&api, profile),
+                Err(e) if client::session_expired(&e) => api
+                    .forget_expired()
+                    .and_then(|_| Self::sign_in_options(&api, false)),
+                Err(e) => Err(e),
+            };
+            Ok(Box::new(move |s| match restored {
+                Ok(apply) => {
+                    s.connection.retry = None;
+                    apply(s)
+                }
+                Err(e) => {
+                    if !s.user.is_empty()
+                        || !s.connection.retry_after(&e, std::time::Instant::now())
+                    {
+                        s.notice = e.to_string();
+                    }
+                }
+            }))
         });
     }
 
@@ -306,6 +348,16 @@ impl State {
         {
             return;
         }
+        let key = account_id.clone();
+        if self.on_primary(move |s| s.activate_account(key)) {
+            return;
+        }
+        self.activate_account(account_id);
+    }
+    fn activate_account(&mut self, account_id: String) {
+        if self.busy || self.queue_busy {
+            return;
+        }
         // Hide private data before a switch can change the active workspace cookie.
         self.reset_account();
         self.run(move |api, _| {
@@ -322,8 +374,16 @@ impl State {
         })
     }
 
+    pub(crate) fn add_account(&mut self) {
+        if self.on_primary(State::add_account) || self.busy || self.queue_busy {
+            return;
+        }
+        self.reset_account();
+        self.run(|api, _| State::sign_in_options(&api, true));
+    }
+
     pub fn sign_out(&mut self) {
-        if self.busy || self.queue_busy {
+        if self.on_primary(State::sign_out) || self.busy || self.queue_busy {
             return;
         }
         self.reset_account();
@@ -379,4 +439,15 @@ fn account_choices(mut pane: El, s: &State, p: &Palette) -> El {
         );
     }
     pane
+}
+
+impl State {
+    pub(crate) fn viewing_credentials(&self) -> bool {
+        self.nav.settings
+            && self.account.page == Page::Credentials
+            && !self.team.is_empty()
+            && !self.account.onboarding
+            && !self.user.is_empty()
+            && !self.platform.suspended()
+    }
 }

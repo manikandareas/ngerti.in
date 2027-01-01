@@ -72,7 +72,7 @@ impl Turn {
 }
 
 impl State {
-    pub(super) fn sync_question(&mut self) {
+    pub(crate) fn sync_question(&mut self) {
         let next = self.chat["inputRequests"]
             .as_array()
             .and_then(|qs| qs.iter().find(|q| ordinary(q)))
@@ -157,18 +157,7 @@ pub(super) fn question_panel(turn: &Turn, p: &Palette) -> El {
             choice.to_owned()
         };
         let value = choice.to_owned();
-        let multi = q["multiSelect"] == true;
-        panel = panel.child(p.button_raw(&text, move |s| {
-            let choices = &mut s.turn.answers[i].choices;
-            if let Some(pos) = choices.iter().position(|key| key == &value) {
-                choices.remove(pos);
-            } else {
-                if !multi {
-                    choices.clear();
-                }
-                choices.push(value.clone());
-            }
-        }));
+        panel = panel.child(p.button_raw(&text, move |s| s.turn.pick_choice(i, &value)));
     }
     let input = text_input(&turn.answers[i].text, design::font(14., 400.))
         .key(format!("answer-{i}"))
@@ -194,4 +183,47 @@ pub(super) fn question_panel(turn: &Turn, p: &Palette) -> El {
         controls = controls.child(p.button("Send answer", State::send_response));
     }
     panel.child(controls)
+}
+
+impl State {
+    pub(crate) fn choose_answer(&mut self, index: usize) -> bool {
+        if self.busy || self.turn_active() || !self.can_respond() || !ordinary(&self.turn.question)
+        {
+            return false;
+        }
+        let i = self.turn.index;
+        let Some(choice) = questions(&self.turn.question)
+            .get(i)
+            .and_then(|q| q["options"][index].as_str())
+            .map(str::to_owned)
+        else {
+            return false;
+        };
+        self.turn.pick_choice(i, &choice);
+        true
+    }
+}
+
+impl Turn {
+    fn pick_choice(&mut self, i: usize, choice: &str) {
+        let Some(q) = questions(&self.question).get(i) else {
+            return;
+        };
+        if self.index != i
+            || !q["options"]
+                .as_array()
+                .is_some_and(|list| list.iter().any(|v| v == choice))
+        {
+            return;
+        }
+        let choices = &mut self.answers[i].choices;
+        if let Some(pos) = choices.iter().position(|key| key == choice) {
+            choices.remove(pos);
+        } else {
+            if q["multiSelect"] != true {
+                choices.clear();
+            }
+            choices.push(choice.to_owned());
+        }
+    }
 }

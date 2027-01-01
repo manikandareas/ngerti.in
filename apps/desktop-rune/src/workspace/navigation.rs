@@ -24,6 +24,12 @@ pub(super) enum Page {
     Desktop,
     #[serde(rename = "team.details")]
     Details,
+    #[serde(rename = "code.changes")]
+    Changes,
+    #[serde(rename = "code.links")]
+    Links,
+    #[serde(rename = "code.subagents")]
+    Subagents,
     #[serde(other)]
     Unknown,
 }
@@ -38,6 +44,9 @@ impl Page {
             Self::Browser => "Browser",
             Self::Desktop => "Computers",
             Self::Details => "Details",
+            Self::Changes => "Changes",
+            Self::Links => "Linked PRs and issues",
+            Self::Subagents => "Subagents",
         })
     }
 }
@@ -173,18 +182,26 @@ pub(super) enum Overlay {
     Search,
     Account,
     Shortcuts,
+    Rename,
+    Model,
     Language,
 }
 pub struct Navigation {
     pub settings: bool,
+    pub(crate) start_at: Option<String>,
     pub system: bool,
     pub collapsed: bool,
     pub mod_send: bool,
     pub previews: bool,
+    pub(crate) tasks: preferences::Tasks,
+    pub(crate) recording: Option<crate::code::Command>,
+    pub(crate) automatic_titles: Option<bool>,
     pub secondary: bool,
     pub expanded: bool,
     pub(crate) drawer: bool,
     pub(super) overlay: Overlay,
+    pub(super) session: session::SessionPanel,
+    pub(super) devices: Option<devices::Panel>,
     pub(super) search: TextEdit,
     pub(super) find: Option<find::Find>,
     pub(super) picked: usize,
@@ -194,21 +211,29 @@ pub struct Navigation {
     pub(super) surface: History<Surface>,
     pub(super) layout: Layout,
     pub(super) listing: Value,
-    pub(super) appearance_tab: usize,
+    pub(crate) appearance_tab: usize,
     pub(super) closed: Vec<History<Page>>,
+    pub(super) follow: Option<Uuid>,
+    pub(super) since: time::OffsetDateTime,
 }
 impl Default for Navigation {
     fn default() -> Self {
         Self {
             settings: false,
+            start_at: None,
             system: true,
             collapsed: false,
             mod_send: false,
             previews: false,
+            tasks: Default::default(),
+            recording: None,
+            automatic_titles: None,
             secondary: false,
             expanded: false,
             drawer: false,
             overlay: Overlay::None,
+            session: Default::default(),
+            devices: None,
             search: Default::default(),
             find: None,
             picked: 0,
@@ -220,6 +245,8 @@ impl Default for Navigation {
             listing: Value::Null,
             appearance_tab: 0,
             closed: vec![],
+            follow: None,
+            since: time::OffsetDateTime::now_utc(),
         }
     }
 }
@@ -236,6 +263,11 @@ impl Navigation {
     }
     pub(super) fn visit(&mut self, surface: Surface) {
         self.find = None;
+        self.devices = None;
+        self.follow = None;
+        self.since = time::OffsetDateTime::now_utc();
+        self.dock_request = None;
+        self.dock_listing = None;
         if self.surface.current() == &Surface::Empty {
             self.surface = History::new(surface)
         } else {
@@ -276,6 +308,9 @@ impl Navigation {
 }
 impl State {
     pub fn save_workspace(&self) {
+        if self.secondary_window() {
+            return;
+        }
         let layout = &self.nav.layout;
         if let Some(root) = &self.root
             && !self.team.is_empty()
@@ -285,7 +320,7 @@ impl State {
             self.save_later(Layout::path(root, &self.user, &self.team), layout.clone());
         }
     }
-    fn insert_tab(&mut self, tab: History<Page>) {
+    pub(super) fn insert_tab(&mut self, tab: History<Page>) {
         if !self.in_workspace() {
             return;
         }
@@ -307,6 +342,10 @@ impl State {
         }
         if let Some(dock) = self.nav.dock().filter(|d| d.open) {
             self.close_tab_at(dock.active_index)
+        } else if self.terminal.is_some() {
+            self.terminal = None;
+        } else if let Some(handle) = &self.handle {
+            handle.update(|_, tx| tx.request_user_close());
         }
     }
     pub(super) fn close_tab_at(&mut self, index: usize) {
@@ -321,6 +360,7 @@ impl State {
         dock.open = !dock.tabs.is_empty();
         if !dock.open {
             self.nav.expanded = false;
+            self.restore_composer_focus();
         }
         if self.nav.closed.len() >= HISTORY_LIMIT {
             self.nav.closed.remove(0);
@@ -393,6 +433,9 @@ impl State {
         dock.open = !dock.open;
         self.nav.expanded = false;
         self.nav.secondary = false;
+        if !self.nav.dock_open() {
+            self.restore_composer_focus();
+        }
         self.load_dock();
     }
     pub fn toggle_expanded(&mut self) {

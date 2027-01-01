@@ -1,11 +1,13 @@
 use super::*;
-use rune::{PdfPreview, Pixels, Player};
+pub(crate) mod pdf;
+use pdf::Document;
+use rune::{Pixels, Player};
 use std::sync::Arc;
 
 pub enum Media {
     Microphone(rune::Recorder),
     Document {
-        pdf: Arc<PdfPreview>,
+        pdf: Arc<Document>,
         page: usize,
         zoom: u32,
         image: Pixels,
@@ -56,7 +58,7 @@ impl State {
         self.run(move |_, _| {
             let pdf = match pdf {
                 Some(pdf) => pdf,
-                None => Arc::new(PdfPreview::open(
+                None => Arc::new(Document::open(
                     std::fs::read(sample(&root, "review.pdf")?)?.into(),
                 )?),
             };
@@ -67,7 +69,7 @@ impl State {
                         pdf,
                         page,
                         zoom,
-                        image: Pixels::from_rgba(pixels.width, pixels.height, pixels.rgba),
+                        image: pixels,
                     });
                 }
             }))
@@ -105,14 +107,17 @@ fn sample(root: &std::path::Path, name: &str) -> Result<PathBuf> {
 }
 
 pub fn poll(s: &mut State, _: f64, tx: &mut rune::Tx) -> bool {
+    if crate::conversations::compose::poll(s, tx) {
+        return true;
+    }
     if let Some(deadline) = s.conversations.draft_due {
         if let Some(delay) = deadline.checked_duration_since(std::time::Instant::now()) {
             tx.wake_after(delay);
         } else {
             s.conversations.draft_due = None;
-            if !s.edit.is_composing() {
-                s.save();
-            }
+            // Save the last committed text even if another composition
+            // started during the debounce interval.
+            s.save_draft();
         }
     }
     let composing_here = s.composing_here();
@@ -201,6 +206,7 @@ impl Drop for Voice {
 impl State {
     pub(crate) fn voice_start(&mut self) {
         if self.busy
+            || !self.nav.tasks.voice
             || self.queue_busy
             || self.conversations.voice.is_some()
             || self.platform.suspended()

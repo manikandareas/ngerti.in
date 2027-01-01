@@ -11,7 +11,9 @@ import { toast } from '../ui/toast'
 import type { ChannelAgent } from '../../api'
 
 type Permission = {
-  kind: 'list' | 'post' | 'question' | 'profile' | 'action'
+  kind: 'list' | 'post' | 'question' | 'profile' | 'action' | 'computer'
+  app?: string
+  action?: 'click' | 'inspect' | 'read' | 'type'
   text?: string
   attachments?: number
 }
@@ -40,12 +42,23 @@ export function ChannelPermissionCard({
     gcTime: 0,
   })
   const answer = useMutation({
-    mutationFn: (decision: 'approved' | 'rejected') => request(path, 'POST', { decision }),
+    mutationFn: (decision: 'approved' | 'rejected') =>
+      request(path, 'POST', {
+        decision,
+        ...(data?.kind === 'computer' ? { liveControl: true } : {}),
+      }),
     onError: (error) => toast.apiError(t('Could not send your decision'), error),
     onSettled: () => client.invalidateQueries({ queryKey: queryKeys.agentSessions(teamId) }),
   })
 
   if ((!data && !isError) || answer.isSuccess) return null
+  const app = data?.app ?? ''
+  const operation = {
+    click: t('Allow the Bot to click a button in {app}?', { app }),
+    inspect: t('Allow the Bot to inspect visible controls in {app}?', { app }),
+    read: t('Allow the Bot to read the focused field in {app}?', { app }),
+    type: t('Allow the Bot to replace the focused text in {app}?', { app }),
+  }
   const title = {
     list: t('Allow access to the list of Bots in this workspace?'),
     post: data?.attachments
@@ -54,8 +67,10 @@ export function ChannelPermissionCard({
     question: t('Show this question in chat?'),
     profile: t('Save changes to {name}’s profile or instructions?', { name: agent.title }),
     action: t('Allow this action?'),
+    computer: data?.action ? operation[data.action] : '',
   }
-  const review = !data || data.kind === 'action'
+  const review =
+    !data || data.kind === 'action' || (data.kind === 'computer' && (!app || !title.computer))
 
   return (
     <AgentMessageRow agent={agent} className="pr-6">
@@ -67,6 +82,9 @@ export function ChannelPermissionCard({
         <DecisionTitle>
           {review ? t('Review this action before continuing') : title[data.kind]}
         </DecisionTitle>
+        {data?.kind === 'computer' && (
+          <p className="text-secondary">{t('Confirm on the computer before it runs.')}</p>
+        )}
         {data?.text && (
           <p className="whitespace-pre-wrap break-words text-secondary">{data.text}</p>
         )}

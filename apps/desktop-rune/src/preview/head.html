@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'none'; worker-src 'none'">
+<meta http-equiv="x-dns-prefetch-control" content="off">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  :where(img,video,svg,canvas,table) { max-width: 100% }
+  :where(pre) { overflow-x: auto }
+</style>
+<script>
+  (() => {
+    const signal = name => parent.postMessage(name, '*')
+    addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !event.isComposing) signal('close-preview')
+    }, true)
+    addEventListener('click', event => {
+      const target = event.target.closest?.('a,area,input[type=file]')
+      if (!target) return
+      event.preventDefault()
+      const link = target.getAttribute('href') || ''
+      if (link.startsWith('#')) {
+        try { document.getElementById(decodeURIComponent(link.slice(1)))?.scrollIntoView() } catch {}
+      } else {
+        signal('blocked-link')
+      }
+    }, true)
+    for (const type of ['contextmenu', 'drop', 'dragover']) {
+      addEventListener(type, event => event.preventDefault(), true)
+    }
+    addEventListener('error', () => signal('preview-error'), true)
+    addEventListener('unhandledrejection', () => signal('preview-error'))
+  })()
+</script>

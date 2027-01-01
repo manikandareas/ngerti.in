@@ -319,10 +319,8 @@ impl crate::State {
                 {
                     return;
                 }
-                match result {
-                    Ok(Some(paths)) => s.attach_paths(paths),
-                    Ok(None) => (),
-                    Err(_) => s.notice = "Could not open the file picker.".into(),
+                if let Some(paths) = s.dialog_selection(result) {
+                    s.attach_paths(paths);
                 }
             };
             if folder {

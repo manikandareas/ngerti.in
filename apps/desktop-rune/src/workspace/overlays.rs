@@ -520,9 +520,9 @@ fn account_menu(s: &State, p: &Palette, height: f32) -> El {
         let id = team["id"].as_str().unwrap().to_owned();
         let active = id == s.team;
         let key = format!("team-{id}");
-        let name = team["name"].as_str().unwrap_or("Workspace");
+        let name = s.team_label(team);
         pane = pane.child(
-            p.button_raw(name, move |s| {
+            p.button_raw(&name, move |s| {
                 dismiss(s);
                 if !active {
                     s.select_team(id.clone())
@@ -576,9 +576,21 @@ const SHORTCUTS: &[(&str, &str)] = &[
     ("Sidebar row menu", "⇧ F10"),
     ("Expand / restore workspace panel", "⌘ ⇧ Enter"),
     ("Scroll conversation", "PageUp / PageDown"),
+    ("Rename chat", "⌘ ⌥ R"),
+    ("Archive chat", "⇧ ⌘ A"),
+    #[cfg(target_os = "macos")]
+    ("Copy chat link", "⇧ ⌘ C"),
     ("Copy last reply", "⌘ ⌥ C"),
     ("Send message", "Enter"),
     ("New line", "⇧ Enter"),
+    ("Accept suggested prompt", "Tab"),
+    ("Select effort", "Ctrl ⇧ M"),
+    ("Recall sent message", "↑ / ↓"),
+    ("Voice input", "⇧ ⌘ U"),
+    ("Approve tool or plan", "⌘ Enter"),
+    ("Deny tool", "⌘ Backspace"),
+    ("Pick option 1–9", "⌘ ⌥ 1–9"),
+    ("Stop response", "Esc"),
     ("Close dialog or overlay", "Esc"),
     ("Zoom in / out", "⌘ + / −"),
     ("Reset zoom", "⌘ 0"),
@@ -629,6 +641,10 @@ pub(super) fn overlay(s: &State, p: &Palette, w: f32, h: f32, root: El) -> El {
     let layer = el().pin(Some(0.), Some(0.), Some(0.), Some(0.));
     let content = match s.nav.overlay {
         Overlay::None => return root,
+        Overlay::Rename | Overlay::Model => layer
+            .center()
+            .fill(Color::BLACK.alpha(0.22))
+            .child(session::dialog(s, p, w, h)),
         Overlay::Account => {
             layer.child(account_menu(s, p, h).pin(Some(16.), None, None, Some(56.)))
         }
@@ -733,7 +749,10 @@ pub fn preferences(s: &State, p: &Palette, narrow: bool) -> El {
         tabs = tabs.child(
             p.control(tr(name))
                 .role("tab")
-                .on_press(move |s: &mut State| s.nav.appearance_tab = i)
+                .on_press(move |s: &mut State| {
+                    s.nav.recording = None;
+                    s.nav.appearance_tab = i;
+                })
                 .a11y_selected(active)
                 .h(34.)
                 .child(
@@ -764,6 +783,7 @@ pub fn preferences(s: &State, p: &Palette, narrow: bool) -> El {
                 .child(info.grow(1.))
                 .child(control)
         }
+        .key(format!("preference-{name}"))
     };
     let divider = || el().h(1.).w_full().fill(p.line);
     let mut body = col()
@@ -823,67 +843,14 @@ pub fn preferences(s: &State, p: &Palette, narrow: bool) -> El {
                 .child(platform::icon_choices(s, p));
         }
         1 => {
-            let enabled = s.platform.notifications_enabled();
-            let control = if enabled {
-                p.button("Disable", platform::disable_notifications)
-            } else {
-                p.button("Allow", platform::enable_notifications)
-            };
-            let choice = |names: [&'static str; 2], current: bool, select: fn(&mut State, bool)| {
-                let mut group = row().radius(8.).fill(p.sunken).padding(2.).scroll_xy();
-                for (i, name) in names.into_iter().enumerate() {
-                    let active = current == (i == 1);
-                    group = group.child(
-                        p.button(name, move |s| {
-                            select(s, i == 1);
-                            s.save_preferences();
-                        })
-                        .a11y_selected(active)
-                        .fill(if active {
-                            p.sheet
-                        } else {
-                            Color::TRANSPARENT
-                        }),
-                    );
-                }
-                group
-            };
-            body = body
-                .child(pair(
-                    "System notifications",
-                    s.platform.notification_status(),
-                    control.border(1., p.line),
-                ))
-                .child(divider())
-                .child(pair(
-                    "Message previews",
-                    "Private hides task names and message text.",
-                    choice(["Private", "Show previews"], s.nav.previews, |s, on| {
-                        if !on {
-                            platform::clear_notifications(s);
-                        }
-                        s.nav.previews = on
-                    }),
-                ))
-                .child(divider())
-                .child(pair(
-                    "Send message",
-                    "",
-                    choice(
-                        [
-                            "Enter",
-                            if cfg!(target_os = "macos") {
-                                "⌘ Enter"
-                            } else {
-                                "Ctrl + Enter"
-                            },
-                        ],
-                        s.nav.mod_send,
-                        |s, on| s.nav.mod_send = on,
-                    ),
-                ));
+            body = preferences::tasks(s, p, body, &pair, &divider);
         }
-        _ => body = body.child(shortcuts(s, p)),
+        _ => {
+            body = body
+                .child(crate::code::bindings(s, p, narrow))
+                .child(divider())
+                .child(shortcuts(s, p))
+        }
     }
     col()
         .w_full()

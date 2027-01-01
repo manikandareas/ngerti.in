@@ -15,13 +15,17 @@ use std::sync::{Arc, Weak};
 
 mod cards;
 mod files;
-pub(crate) use files::poll;
+mod reading;
+pub(crate) fn poll(s: &mut State, tx: &mut Tx) -> bool {
+    files::poll(s, tx) | reading::poll(s, tx)
+}
 #[cfg(test)]
 mod tests;
 
 #[derive(Default)]
 pub(crate) struct Transcript {
     lifetime: Arc<()>,
+    speech: Option<reading::Speech>,
     cursors: Vec<u64>,
     earlier: Option<Page>,
     loading: bool,
@@ -185,6 +189,30 @@ fn transfers(msg: &Value) -> impl Iterator<Item = &Value> {
         )
         .then_some(item)
     })
+}
+
+// Notification text uses the same public sender rules as the transcript.
+pub(crate) fn reply_text(chat: &Value) -> Option<String> {
+    let message = chat["messages"].as_array()?.last()?;
+    let meta = &message["metadata"];
+    if chat["kind"] == "channel" {
+        let sender = &meta["sender"];
+        if meta["version"] != 1
+            || !meta["sentAt"].is_string()
+            || sender["type"] != "agent"
+            || !sender["id"].is_string()
+            || !(meta["source"] == "agent.thread"
+                || meta["source"] == "ngertiin" && sender["onBehalfOf"]["id"].is_string())
+        {
+            return None;
+        }
+    } else if message["role"] != "assistant"
+        || meta["source"] == "agent.resource"
+        || message["turnKind"] == "plan-approval"
+    {
+        return None;
+    }
+    Some(words(message))
 }
 
 fn words(msg: &Value) -> String {
@@ -386,7 +414,7 @@ fn author<'a>(s: &'a State, msg: &'a Value, pending: bool) -> Option<Author<'a>>
     }
 }
 
-fn agent<'a>(s: &'a State, id: &str) -> Option<&'a Value> {
+pub(crate) fn agent<'a>(s: &'a State, id: &str) -> Option<&'a Value> {
     s.chat["faces"]
         .as_array()?
         .iter()
@@ -516,6 +544,43 @@ fn message(
             bubble = bubble.child(card);
         }
     }
+    if matches!(who, Author::Bot(..)) && s.chat["workspace"]["projectId"].is_string() {
+        // Expose only aggregate states. Tool inputs, results and diagnostics stay private.
+        let mut done = 0;
+        let mut failed = 0;
+        for part in parts(msg).filter(|v| {
+            v["type"] == "dynamic-tool"
+                || v["type"].as_str().is_some_and(|k| k.starts_with("tool-"))
+        }) {
+            match part["state"].as_str() {
+                Some("output-available") => done += 1,
+                Some("output-error" | "output-denied") => failed += 1,
+                _ => {}
+            }
+        }
+        use crate::workspace::Activity;
+        if done > 0 && matches!(s.nav.tasks.activity, Activity::Normal | Activity::Compact) {
+            let status = if s.nav.tasks.activity == Activity::Compact {
+                format!("✓ {done}")
+            } else {
+                format!("{} · {done}", tr("Completed steps"))
+            };
+            bubble = bubble.child(label(&status, 12., 400., p.muted).wrap());
+            body = true;
+        }
+        if failed > 0 {
+            bubble = bubble.child(
+                label(
+                    &format!("{} · {failed}", tr("Failed or denied steps")),
+                    12.,
+                    500.,
+                    p.ink,
+                )
+                .wrap(),
+            );
+            body = true;
+        }
+    }
     if !body {
         return None;
     }
@@ -523,16 +588,32 @@ fn message(
         .as_str()
         .or(msg["metadata"]["sentAt"].as_str())
         .unwrap_or_default();
-    if stamp.ends_with('Z')
+    let stamp = if stamp.ends_with('Z')
         && stamp.as_bytes().get(10) == Some(&b'T')
         && let Some(time) = stamp.get(11..16)
     {
-        bubble = bubble.child(row().w_full().child(spacer()).child(label(
-            &format!("{time} UTC"),
-            10.,
-            400.,
-            p.muted,
-        )));
+        Some(format!("{time} UTC"))
+    } else if pending {
+        // Reserve the same line as the server timestamp. A late receipt
+        // should not shift the reply under a reader who has scrolled up.
+        Some(
+            tr(if s.awaiting_admission() {
+                "Sending…"
+            } else {
+                "Sent"
+            })
+            .to_owned(),
+        )
+    } else {
+        None
+    };
+    if let Some(stamp) = stamp {
+        bubble = bubble.child(
+            row()
+                .w_full()
+                .child(spacer())
+                .child(label(&stamp, 10., 400., p.muted)),
+        );
     }
     let content = with_attachments(msg, text);
     if !content.is_empty() {
@@ -555,7 +636,10 @@ fn message(
 }
 
 pub(crate) fn render(s: &State, p: &Palette, width: f32, kit: &Kit, mut surface: El) -> El {
-    let mut history = col().w(width).gap(16.).py(20.);
+    let mut history = reading::menu(col().w(width).gap(16.).py(20.));
+    if s.transcript.speech.is_some() {
+        surface = surface.child(p.button("Stop reading", |s| s.transcript.speech = None));
+    }
     let mut find = find::Transcript::new(s, kit);
     let earlier = s.transcript.earlier.as_ref();
     if let Some(controls) = page_controls(s, p) {
@@ -583,7 +667,7 @@ pub(crate) fn render(s: &State, p: &Palette, width: f32, kit: &Kit, mut surface:
         {
             history = history.child(line);
         }
-        if s.pending.is_some() || !s.partial.is_empty() {
+        if (s.pending.is_some() && !s.awaiting_admission()) || !s.partial.is_empty() {
             let id = s
                 .turn
                 .responder
@@ -608,7 +692,7 @@ pub(crate) fn render(s: &State, p: &Palette, width: f32, kit: &Kit, mut surface:
                 )
             } else {
                 col()
-                    .max_w(width - 46.)
+                    .max_w(width - 62.)
                     .min_w(0.)
                     .gap(5.)
                     .radius(16.)

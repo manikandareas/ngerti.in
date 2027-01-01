@@ -8,12 +8,42 @@ use crate::{
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use rune::{El, TextEdit, col, text_input};
-use std::{fs, path::PathBuf};
+use std::{fs, path::PathBuf, time::Instant};
 
 #[derive(Default)]
 pub struct Connection {
     pub home: Option<PathBuf>,
     pub address: TextEdit,
+    pub(crate) retry: Option<Reconnect>,
+}
+
+pub(crate) struct Reconnect {
+    started: Instant,
+    next: Instant,
+    delay: Duration,
+}
+
+impl Connection {
+    // Only an origin check or a session read may be repeated at startup.
+    // A login submission or message must always have its own explicit action.
+    pub(crate) fn retry_after(&mut self, err: &anyhow::Error, now: Instant) -> bool {
+        if !transport_failure(err) {
+            self.retry = None;
+            return false;
+        }
+        let attempt = self.retry.get_or_insert(Reconnect {
+            started: now,
+            next: now,
+            delay: Duration::from_secs(1),
+        });
+        if now.duration_since(attempt.started) >= Duration::from_secs(120) {
+            self.retry = None;
+            return false;
+        }
+        attempt.next = now + attempt.delay;
+        attempt.delay = (attempt.delay * 2).min(Duration::from_secs(6));
+        true
+    }
 }
 
 pub fn private_root(path: &Path) -> Result<()> {
@@ -68,6 +98,7 @@ impl Connection {
         Ok(Self {
             home: Some(home),
             address: TextEdit::new(selected),
+            retry: None,
         })
     }
 }
@@ -115,6 +146,32 @@ pub(crate) fn remote(home: &Path, input: &str) -> Result<(Workspace, PathBuf)> {
 }
 
 impl State {
+    fn retry_connection(&mut self) {
+        if self.busy || self.connection.retry.is_none() || !self.user.is_empty() {
+            return;
+        }
+        if self.api.is_some() {
+            self.restore();
+        } else {
+            self.start();
+        }
+    }
+
+    pub(crate) fn poll_connection(&mut self, tx: &mut rune::Tx) -> bool {
+        if self.busy || self.platform.suspended() {
+            return false;
+        }
+        if let Some(attempt) = &self.connection.retry {
+            let wait = attempt.next.saturating_duration_since(Instant::now());
+            if wait.is_zero() {
+                self.retry_connection();
+                return true;
+            }
+            tx.wake_after(wait);
+        }
+        false
+    }
+
     pub fn start(&mut self) {
         if self.busy || self.api.is_some() {
             return;
@@ -153,6 +210,7 @@ impl State {
                         s.api = Some(api);
                         s.restore();
                     }
+                    Err(e) if s.connection.retry_after(&e, Instant::now()) => (),
                     Err(e) => s.notice = e.to_string(),
                 }
             });
@@ -166,9 +224,37 @@ impl State {
         self.reset_account();
         self.api = None;
         self.root = None;
+        self.connection.retry = None;
         self.connection.address = TextEdit::default();
         self.start()
     }
+}
+
+pub fn reconnect(s: &State, p: &Palette) -> El {
+    let origin = s
+        .api
+        .as_ref()
+        .map_or_else(|| s.connection.address.text.trim(), Workspace::server_label);
+    let mut form = col()
+        .key("reconnect-workspace")
+        .role("status")
+        .w_full()
+        .max_w(384.)
+        .gap(12.)
+        .child(p.login_artwork(false, false))
+        .child(label(tr("Reconnecting…"), 26., 600., p.ink))
+        .child(label(origin, 14., 400., p.secondary).wrap())
+        .child(
+            p.primary("Retry", !s.busy, State::retry_connection)
+                .w_full(),
+        );
+    if s.connection.home.is_some() {
+        form = form.child(
+            p.button("Change server", State::change_server)
+                .disabled(s.busy),
+        );
+    }
+    col().w_full().grow(1.).window_drag().center().child(form)
 }
 
 pub fn chooser(s: &State, p: &Palette) -> El {
@@ -224,6 +310,29 @@ pub fn chooser(s: &State, p: &Palette) -> El {
             stick_bottom: false,
         })
         .child(col().w_full().grow(1.).center().padding(24.).child(form))
+}
+
+#[test]
+fn startup_retries_only_connection_failures_for_a_bounded_time() {
+    let now = Instant::now();
+    let offline = anyhow::Error::from(std::io::Error::from(std::io::ErrorKind::ConnectionRefused));
+    let mut server = Connection::default();
+    assert!(server.retry_after(&offline, now));
+    assert_eq!(
+        server.retry.as_ref().unwrap().next,
+        now + Duration::from_secs(1)
+    );
+    for offset in 1..10 {
+        assert!(server.retry_after(&offline, now + Duration::from_secs(offset)));
+    }
+    assert_eq!(
+        server.retry.as_ref().unwrap().next,
+        now + Duration::from_secs(15)
+    );
+    assert!(!server.retry_after(&offline, now + Duration::from_secs(120)));
+    assert!(server.retry.is_none());
+    assert!(!server.retry_after(&anyhow::anyhow!("Wrong account"), now));
+    assert!(server.retry.is_none());
 }
 
 #[test]

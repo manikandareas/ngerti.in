@@ -45,7 +45,7 @@ export type DeviceToolDeps = {
   ) => Pick<DeviceRuntimeSocket, 'addEventListener' | 'send' | 'close' | 'connect'>
   approve: (
     ctx: PreviewToolContext,
-    request: { message: string; meta: Record<string, unknown> },
+    request: { message: string; meta: Record<string, unknown>; liveControl?: true },
   ) => Promise<boolean>
   publish: typeof publishPreviewFrame
   audit: typeof recordDeviceExecAudit

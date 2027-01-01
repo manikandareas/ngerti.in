@@ -6,7 +6,7 @@ import { parseAtlasError } from '../api/errors'
 import { useWatchedDockTab } from '../app/workspace/watchedDockTabs'
 import { useWorkspaceTab } from '../hooks/useWorkspaceTab'
 import { t } from '../i18n'
-import { keepDesktopConnected } from '../lib/desktopConnection'
+import { connectSessionDesktop, DesktopRefusal } from '../lib/desktopConnection'
 import { IpcVncChannel } from '../lib/ipcVncChannel'
 import {
   desktopTabSession,
@@ -41,12 +41,9 @@ function controlStatus(state: ControlState) {
 }
 
 /**
- * A conversation's own desktop on its Box, watched over the Box's tunnel;
- * `display` is the X display number, or 0 for a Mac's own screen, which
- * Ngertiin serves itself with no Mac account. View-only until the owner takes it over:
- * the backend drops the viewer's input until then, and taking over also makes
- * the agent's input tools on that desktop wait. A dropped stream reconnects,
- * as the viewer again: the host hands the desktop back when a stream closes.
+ * Enter view-only. Human control pauses the agent's input tools.
+ * A Box reconnects as a viewer. A personal screen (display 0) waits for
+ * an explicit retry after a stop or denial.
  */
 export function SessionDesktopView({
   teamId,
@@ -72,6 +69,7 @@ export function SessionDesktopView({
   const tabId = compact ? previewId : dockId
   const streamWanted = Boolean(compact || isActive || watched)
   const [streamActive, setStreamActive] = useState(streamWanted)
+  const live = display === 0 ? streamWanted : streamActive
 
   if (streamWanted && !streamActive) setStreamActive(true)
 
@@ -87,7 +85,7 @@ export function SessionDesktopView({
   const host = useRef<HTMLDivElement>(null)
   const rfbRef = useRef<RFB | null>(null)
   const channelRef = useRef<IpcVncChannel | null>(null)
-  const retryRef = useRef<() => void>(() => {})
+  const retryRef = useRef<(() => void) | null>(null)
   const [phase, setPhase] = useState<DesktopPhase>({ kind: 'connecting' })
   const [control, setControl] = useState<ControlState>('agent')
   const title = useSyncExternalStore(subscribeSessionDesktops, () =>
@@ -97,7 +95,7 @@ export function SessionDesktopView({
   useEffect(() => {
     const target = host.current
 
-    if (!streamActive || !target || !conversationId || !tabId) return
+    if (!live || !target || !conversationId || !tabId) return
     setPhase({ kind: 'connecting' })
     // The main process signs each stream with the current token; nothing is held here.
     const attach: DesktopAttach<null> = (_link, { opened, closed }) => {
@@ -122,10 +120,18 @@ export function SessionDesktopView({
       // attempt, so the tab says so instead of staying blank.
       let stopWaiting: (() => void) | undefined
 
+      const disconnected = () => {
+        // Before the upgrade a just-published display may still be absent.
+        // After it, retrying could repeat an OS prompt or undo a local stop.
+        if (display === 0 && channel.accepted)
+          closed(new DesktopRefusal('closed', t('Disconnected')))
+        else closed()
+      }
+
       rfb.addEventListener('connect', () => {
-        stopWaiting = awaitDesktopPicture(target, channel, opened, closed)
+        stopWaiting = awaitDesktopPicture(target, channel, opened, disconnected)
       })
-      rfb.addEventListener('disconnect', closed)
+      rfb.addEventListener('disconnect', disconnected)
       rfbRef.current = rfb
       channelRef.current = channel
       setControl('agent')
@@ -138,7 +144,7 @@ export function SessionDesktopView({
       return () => {
         stopWaiting?.()
         target.removeEventListener('mousedown', normalizePress, true)
-        rfb.removeEventListener('disconnect', closed)
+        rfb.removeEventListener('disconnect', disconnected)
         channel.oncontrol = undefined
         channel.onframe = undefined
         rfb.disconnect()
@@ -147,8 +153,9 @@ export function SessionDesktopView({
         if (channelRef.current === channel) channelRef.current = null
       }
     }
-    const connection = keepDesktopConnected({
-      mint: () => Promise.resolve(null),
+    const connection = connectSessionDesktop({
+      display,
+      reopen: () => api.openSessionDesktop(teamId, conversationId),
       attach,
       onPhase: setPhase,
     })
@@ -156,9 +163,10 @@ export function SessionDesktopView({
     retryRef.current = connection.restart
 
     return () => {
+      retryRef.current = null
       connection.stop()
     }
-  }, [streamActive, conversationId, tabId, teamId, display])
+  }, [live, conversationId, tabId, teamId, display])
 
   const toggle = () => {
     const channel = channelRef.current
@@ -177,7 +185,7 @@ export function SessionDesktopView({
           <div className="absolute inset-0 grid place-content-center gap-2 bg-surface-sunken p-4 text-center text-xs text-secondary">
             {phase.kind === 'stopped' ? phase.message : t('Connecting to the desktop…')}
             {phase.kind === 'stopped' && (
-              <button type="button" onClick={() => retryRef.current()}>
+              <button type="button" onClick={() => retryRef.current?.()}>
                 {t('Retry')}
               </button>
             )}
@@ -232,7 +240,7 @@ export function SessionDesktopView({
         </>
       }
       switcher={switcher}
-      onRetry={() => retryRef.current()}
+      onRetry={() => retryRef.current?.()}
       host={host}
     />
   )

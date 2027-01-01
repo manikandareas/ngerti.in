@@ -255,7 +255,14 @@ fn reconnect_reads_the_same_run_from_its_cursor_without_replaying_admission() ->
     }
     assert_eq!(
         job.join().unwrap()?,
-        ["resumed", "text-delta", "resumed", "atlas-stream-done"]
+        [
+            "reconnecting",
+            "resumed",
+            "text-delta",
+            "reconnecting",
+            "resumed",
+            "atlas-stream-done"
+        ]
     );
     peer.idle();
     Ok(())
@@ -312,14 +319,14 @@ fn retiring_an_account_closes_the_terminal_and_drops_buffered_previews() -> Resu
         inner: WebSocket::from_raw_socket(MaybeTlsStream::Plain(client), Role::Client, None),
         stop: api.stop_token().clone(),
     };
-    let (tx, receiver) = mpsc::channel();
     let previews = Previews {
-        receiver,
+        latest: Arc::new(std::sync::Mutex::new(Some(Preview::Text(
+            "previous team".into(),
+        )))),
         stop: api.stop_token().child_token(),
     };
-    tx.send("previous team".into())?;
     api.scope.as_ref().unwrap().retire();
-    assert!(previews.try_iter().next().is_none());
+    assert!(previews.take().is_none());
     assert!(socket.send("stale input".into()).is_err());
     assert!(socket.read().is_err());
     closed(server)?;
@@ -336,10 +343,18 @@ fn dropping_previews_or_signing_out_interrupts_an_idle_preview_reader() -> Resul
         let (mut socket, _) = peer.request("GET", "/teams/team/agent-changes")?;
         events(
             &mut socket,
-            "data: {\"sessionId\":\"chat\",\"replyPreview\":{\"botId\":\"bot\",\"text\":\"first\"}}\n\n",
+            "data: {\"sessionId\":\"chat\",\"replyPreview\":{\"id\":\"one\",\"botId\":\"bot\",\"text\":\"first\"}}\n\n",
         )?;
         let previews = job.join().unwrap()?;
-        assert_eq!(previews.receiver.recv_timeout(WAIT)?, "first");
+        let deadline = Instant::now() + WAIT;
+        loop {
+            if let Some(frame) = previews.take() {
+                assert!(matches!(frame, Preview::Text(value) if value == "first"));
+                break;
+            }
+            ensure!(Instant::now() < deadline, "First preview timed out");
+            thread::sleep(Duration::from_millis(10));
+        }
         if logout {
             api.snapshot("team", "sidebar", cache::Kind::Workspace, false, || {
                 Ok(json!("secret"))
@@ -462,6 +477,52 @@ fn a_lost_finalize_response_checks_the_same_transfer_without_a_second_upload() -
         r#"{"groupId":"one","status":"ready","files":[{"fileName":"test.txt","size":6,"status":"ready"}]}"#,
     )?;
     assert_eq!(job.join().unwrap()?["groupId"], "one");
+    peer.idle();
+    Ok(())
+}
+
+#[test]
+fn delivery_checks_prior_pages_before_allowing_a_retry() -> Result<()> {
+    let peer = Peer::bind()?;
+    let client = peer.client(WAIT)?;
+    let job = thread::spawn(move || client.delivery("team", "chat", "sent"));
+    let (socket, _) = peer.request(
+        "GET",
+        "/agent/conversations/chat?teamId=team&tail=60&window=1",
+    )?;
+    reply(
+        socket,
+        200,
+        r#"{"sessionId":"chat","teamId":"team","messagesFirstIndex":2,"messages":[{"id":"new"}]}"#,
+    )?;
+    let (socket, _) = peer.request(
+        "GET",
+        "/agent/conversations/chat/messages?teamId=team&before=2&limit=30&window=1",
+    )?;
+    reply(
+        socket,
+        200,
+        r#"{"firstIndex":0,"messages":[{"id":"old"},{"id":"sent"}]}"#,
+    )?;
+    assert!(job.join().unwrap()?.1);
+    peer.idle();
+    Ok(())
+}
+
+#[test]
+fn cancelling_an_offline_retry_never_resubmits_the_original_prompt() -> Result<()> {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let peer = Peer::bind()?;
+    let api = peer.client(WAIT)?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    let job = thread::spawn(move || {
+        api.stream_with_reconnect(&turn(), &cancel, |event| {
+            assert_eq!(event["type"], "reconnecting");
+            cancel.store(true, Ordering::Release);
+        })
+    });
+    drop(peer.request("POST", CHAT)?.0);
+    assert!(job.join().unwrap().is_err());
     peer.idle();
     Ok(())
 }

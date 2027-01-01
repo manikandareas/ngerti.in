@@ -112,6 +112,32 @@ test('Open desktop on another computer, from Settings, shows the desktop it open
   })
 })
 
+test('Open desktop from Code keeps the task and displays the computer outside the task dock', async () => {
+  const { openComputerScreen } = await import('../../views/settings/boxDesktop')
+  const { selectMainPageTab, selectCurrentBucket } = await import('./store/workspaceState')
+  const { setWorkMode, workMode } = await import('./code/workMode')
+
+  await paneUnderSettings(({ store, state }) => {
+    const saved = workMode(TEAM, 'a')
+
+    try {
+      store.actions.selectSession('task-a', { teamId: TEAM })
+      setWorkMode(TEAM, 'a', { mode: 'code', code: 'task-a' })
+      openComputerScreen('device-1', TEAM, 'runtime/r1', 0)
+
+      const after = store.getState()
+
+      assert.equal(state.settingsOpen, false)
+      assert.equal(selectMainPageTab(after)?.active, 'team.desktop')
+      assert.equal(selectCurrentBucket(after).dockOpen, false)
+      assert.equal(after.sessionId, 'task-a')
+      assert.equal(workMode(TEAM, 'a').code, 'task-a')
+    } finally {
+      setWorkMode(TEAM, 'a', saved)
+    }
+  })
+})
+
 test('a link to a page that lives in Settings keeps Settings open on that page', async () => {
   const { openInApp } = await import('./openInApp')
 

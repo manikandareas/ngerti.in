@@ -7,12 +7,19 @@ const app = z
   .string()
   .max(100)
   .regex(/^[\p{L}\p{N}_][\p{L}\p{N} ._+-]*$/u)
+
+export const nativeOperation = z.strictObject({
+  app,
+  action: z.enum(['inspect', 'read', 'click', 'type']),
+})
+
 const plain = (max: number) =>
   z
     .string()
     .min(1)
     .max(max)
     .refine((v) => !v.includes('\0'))
+
 export const nativeAction = z.discriminatedUnion('action', [
   z.strictObject({ app, action: z.literal('inspect') }),
   z.strictObject({ app, action: z.literal('read') }),
@@ -24,8 +31,10 @@ export const nativeAction = z.discriminatedUnion('action', [
 // never a caller-supplied thread. Re-read bindings after the native dialog.
 export function nativeBinding(ctx: PreviewToolContext, deviceId: string, deps: DeviceToolDeps) {
   const { userId, teamId, sessionId, streamId, turnKey } = ctx
+
   if (!streamId || !turnKey || (ctx.conversationOwnerUserId ?? userId) !== userId) return
   const threadId = ctx.activeChannelId ?? ctx.groupRoutineChannelId ?? sessionId
+
   return {
     scope: { userId, teamId, deviceId, botId: sessionId, threadId, streamId, turnKey },
     current: async () => {
@@ -36,6 +45,7 @@ export function nativeBinding(ctx: PreviewToolContext, deviceId: string, deps: D
           deps.devices(ctx, 'cua'),
           deps.isMember(userId, teamId),
         ])
+
         return (
           allowed === true &&
           member &&
@@ -51,6 +61,7 @@ export function nativeBinding(ctx: PreviewToolContext, deviceId: string, deps: D
 
 export async function verifyControl(ctx: PreviewToolContext, deviceId: string) {
   const { userId, sessionId, teamId, streamId } = ctx
+
   if (!streamId || !ctx.turnKey) return false
   const [
     { verifiedTurn },
@@ -77,6 +88,7 @@ export async function verifyControl(ctx: PreviewToolContext, deviceId: string) {
   ])
   const run = agentRuns.get(agentRunKey(userId, streamId))
   const binding = conversation?.claudeCodePreviewContext
+
   if (
     !turn ||
     cancelled !== 0 ||
@@ -91,9 +103,12 @@ export async function verifyControl(ctx: PreviewToolContext, deviceId: string) {
   )
     return false
   const channel = ctx.activeChannelId ?? ctx.groupRoutineChannelId
+
   if (channel) {
     const { memberChannel } = await import('./channel-context')
+
     await memberChannel(ctx, channel)
   }
+
   return true
 }

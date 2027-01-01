@@ -6,6 +6,16 @@ fn row_menu(s: &mut State, id: String, point: rune::PointerPress, tx: &mut Tx) {
     let menu = PopupMenu::new()
         .item(PopupItem::new("open", tr("Open")).enabled(!s.busy && !s.queue_busy))
         .item(PopupItem::new("copy", tr("Copy name")))
+        .item(PopupItem::new("link", tr("Copy link")))
+        .item(
+            PopupItem::new("rename", tr("Rename")).enabled(
+                !s.busy
+                    && !s.queue_busy
+                    && s.rows
+                        .iter()
+                        .any(|r| r["sessionId"] == id && r["isOwner"] == true),
+            ),
+        )
         .item(PopupItem::new("archive", tr("Archive")).enabled(
             !s.busy
                 && !s.queue_busy
@@ -24,6 +34,8 @@ fn row_menu(s: &mut State, id: String, point: rune::PointerPress, tx: &mut Tx) {
         match picked {
             Some("open") => s.open(id.clone()),
             Some("copy") => tx.copy(title(chat).to_owned()),
+            Some("link") => s.copy_chat_link(&id, tx),
+            Some("rename") => s.rename_chat(id.clone()),
             Some("archive") => s.confirm_archive(id.clone(), title(chat).to_owned()),
             _ => {}
         }

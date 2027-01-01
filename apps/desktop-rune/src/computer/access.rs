@@ -1,6 +1,7 @@
 //! Only the owner-facing request projection belongs here. Protected entry and
 //! submission stay on the approved device. Nothing is stored with the chat.
 use super::*;
+mod history;
 use std::time::Instant;
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -9,6 +10,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 pub(super) struct Access {
     rows: Vec<Value>,
     saved: Option<Vec<Value>>,
+    activity: Option<history::Activity>,
     removing: Option<(Uuid, u64)>,
     ticket: Option<Uuid>,
     next: Option<Instant>,
@@ -90,6 +92,7 @@ fn answer(row: &Value, action: &str, account: Option<&Value>) -> Result<Value> {
 impl State {
     pub(crate) fn clear_website_access(&mut self) {
         self.computer.access = Access::default();
+        self.computer.filter = TextEdit::default();
     }
     fn current_website_request(&self, owner: &str, team: &str, ticket: Uuid) -> bool {
         self.user == owner
@@ -176,10 +179,13 @@ impl State {
             })
         });
     }
-    fn refresh_logins(&mut self, change: Option<(Uuid, u64, &'static str)>) {
+    pub(crate) fn open_login_history(&mut self) {
+        history::open(self, None)
+    }
+    pub(crate) fn refresh_logins(&mut self, change: Option<(Uuid, u64, &'static str)>) {
         if self.busy
             || self.queue_busy
-            || !self.on_surface(&Surface::Computer)
+            || !(self.on_surface(&Surface::Computer) || self.viewing_credentials())
             || !self.platform.foreground()
         {
             return;
@@ -214,13 +220,33 @@ impl State {
                     return;
                 }
                 s.clear_website_access();
-                if !s.on_surface(&Surface::Computer) {
+                if !(s.on_surface(&Surface::Computer) || s.viewing_credentials()) {
                     return;
                 }
                 let a = &mut s.computer.access;
                 match result {
                     Ok(mut data) if data["credentials"].is_array() => {
-                        a.saved = data["credentials"].as_array_mut().map(std::mem::take);
+                        a.saved = data["credentials"].as_array_mut().map(|rows| {
+                            let mut visible = std::mem::take(rows);
+                            for row in &mut visible {
+                                if let Some(fields) = row.as_object_mut() {
+                                    fields.retain(|key, _| {
+                                        matches!(
+                                            key.as_str(),
+                                            "id" | "revision"
+                                                | "name"
+                                                | "maskedUsername"
+                                                | "origin"
+                                                | "device"
+                                                | "status"
+                                                | "availability"
+                                                | "lastUsedAt"
+                                        )
+                                    });
+                                }
+                            }
+                            visible
+                        });
                         if !confirmed {
                             a.status =
                                 Some("Could not confirm the change. Check the latest status.")
@@ -331,29 +357,77 @@ pub(super) fn render(s: &State, p: &Palette, mut pane: El) -> El {
         }
         pane = pane.child(card.child(actions));
     }
+    login_list(s, p, pane)
+}
+
+pub(crate) fn credentials(s: &State, p: &Palette, mut pane: El) -> El {
+    let access = &s.computer.access;
+    if let Some(status) = access.status {
+        pane = pane.child(label(tr(status), 13., 500., p.secondary).wrap());
+    }
+    if let Some(activity) = &access.activity {
+        return history::render(s, p, pane, activity);
+    }
+    login_list(s, p, pane)
+}
+
+fn login_list(s: &State, p: &Palette, mut pane: El) -> El {
+    let access = &s.computer.access;
+    let settings = s.viewing_credentials();
     let Some(saved) = &access.saved else {
+        if settings && s.busy {
+            return pane;
+        }
         return pane.child(
             row().child(
-                p.button("Website logins", |s| s.refresh_logins(None))
-                    .border(1., p.line),
+                p.button(
+                    if settings {
+                        "Refresh logins"
+                    } else {
+                        "Website logins"
+                    },
+                    |s| s.refresh_logins(None),
+                )
+                .border(1., p.line),
             ),
         );
     };
-    pane = pane.child(
-        row()
-            .w_full()
-            .center_y()
-            .flex_wrap()
-            .gap(6.)
-            .child(label(tr("Website logins"), 15., 600., p.ink))
-            .child(spacer())
+    let mut head = row()
+        .w_full()
+        .center_y()
+        .flex_wrap()
+        .gap(6.)
+        .child(label(tr("Website logins"), 15., 600., p.ink))
+        .child(spacer());
+    if settings {
+        head = head.child(
+            p.button("My credential activity", State::open_login_history)
+                .border(1., p.line),
+        );
+    } else {
+        head = head
             .child(p.button("Refresh logins", |s| s.refresh_logins(None)))
-            .child(p.button("Hide", State::clear_website_access)),
-    );
-    pane=pane.child(label(tr("Saving a login requires a trusted device with protected entry. Every use needs your approval."),13.,400.,p.secondary).wrap());
-    if saved.is_empty() {
-        pane = pane.child(label(tr("No saved logins"), 13., 400., p.muted));
+            .child(p.button("Hide", State::clear_website_access));
     }
+    pane=pane.child(head).child(label(tr("You can review and revoke website logins here. Saving a login requires a trusted device with protected entry."),13.,400.,p.secondary).wrap());
+    if settings && !saved.is_empty() {
+        pane = pane.child(
+            p.field(
+                rune::text_input(&s.computer.filter, crate::design::font(14., 400.))
+                    .key("search-credentials")
+                    .w_full()
+                    .single_line()
+                    .px(10.)
+                    .py(8.)
+                    .label(tr("Search credentials"))
+                    .placeholder(tr("Search credentials"), p.muted)
+                    .on_edit(|s: &mut State| &mut s.computer.filter),
+                false,
+            ),
+        );
+    }
+    let query = s.computer.filter.text.trim().to_lowercase();
+    let mut count = 0;
     for entry in saved {
         let text = |k: &str| entry[k].as_str().unwrap_or_default();
         let (Ok(key), Some(revision)) = (
@@ -368,13 +442,41 @@ pub(super) fn render(s: &State, p: &Palette, mut pane: El) -> El {
             text("maskedUsername"),
             text("origin")
         );
+        if !title.to_lowercase().contains(&query) {
+            continue;
+        }
         let mut line = row()
+            .key(format!("credential-{key}"))
             .w_full()
             .center_y()
             .flex_wrap()
             .gap(6.)
-            .child(label(&title, 14., 500., p.ink).wrap())
-            .child(label(text("device"), 13., 400., p.secondary).wrap());
+            .py(6.)
+            .child(
+                col()
+                    .grow(1.)
+                    .min_w(0.)
+                    .gap(4.)
+                    .child(label(&title, 14., 500., p.ink).wrap())
+                    .child(
+                        label(
+                            &format!(
+                                "{} · {} · {}",
+                                text("device"),
+                                text("status"),
+                                text("availability")
+                            ),
+                            13.,
+                            400.,
+                            p.secondary,
+                        )
+                        .wrap(),
+                    ),
+            );
+        if settings {
+            line =
+                line.child(p.button("Activity", move |s| history::open(s, Some((key, revision)))));
+        }
         match text("status") {
             "enabled" | "disabled" => {
                 let enabled = text("status") == "enabled";
@@ -403,7 +505,20 @@ pub(super) fn render(s: &State, p: &Palette, mut pane: El) -> El {
             }
             _ => continue,
         }
-        pane = pane.child(line)
+        pane = pane.child(line);
+        count += 1;
+    }
+    if count == 0 {
+        pane = pane.child(label(
+            tr(if query.is_empty() {
+                "No website logins yet"
+            } else {
+                "No matching credentials"
+            }),
+            13.,
+            400.,
+            p.muted,
+        ));
     }
     pane
 }
@@ -438,6 +553,7 @@ impl State {
                 json!({"id":"website-example","available":true,"status":"pending","revision":2,"expiresAt":"2099-01-01T00:00:00Z","origin":"https://example.test","loginUrl":"https://example.test/login","accounts":[login]}),
             ],
             saved: Some(vec![login]),
+            activity: None,
             removing: Some((key, 3)),
             ticket: Some(ticket),
             next: Some(Instant::now()),

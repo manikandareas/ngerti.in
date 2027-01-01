@@ -18,7 +18,7 @@ const COMMANDS: &[Command] = &[
             s.open_team_settings()
         }
     }),
-    ("File", "Message a Bot", "mod+n", State::toggle_search),
+    ("File", "Message a Bot", "mod+n", State::new_chat),
     ("File", "New window", "mod+shift+n", new_window),
     ("File", "New tab", "mod+t", State::new_tab),
     ("File", "Close tab", "mod+w", State::close_tab),
@@ -100,14 +100,61 @@ static KEYS: LazyLock<Vec<Chord>> = LazyLock::new(|| {
         .collect()
 });
 
+pub(crate) fn reserved(key: &Chord) -> Option<&'static str> {
+    let same = |c: &Chord| key.same_keys(c, rune::KeyPlatform::current());
+    if let Some(index) = KEYS.iter().position(same) {
+        return Some(COMMANDS[index].1);
+    }
+    [
+        "mod+q",
+        "mod+h",
+        "mod+m",
+        "mod+z",
+        "mod+shift+z",
+        "mod+y",
+        "mod+v",
+        "mod+shift+v",
+        "mod+x",
+        "mod+a",
+        "mod+c",
+        "mod+s",
+        "mod+shift+s",
+        "mod+l",
+        "mod+o",
+        "mod+alt+c",
+        "mod+alt+r",
+        "mod+shift+a",
+        "mod+shift+c",
+        "mod+shift+u",
+        "ctrl+shift+m",
+        "ctrl+mod+f",
+    ]
+    .into_iter()
+    .any(|text| same(&Chord::parse(text).unwrap()))
+    .then_some("System or editing shortcut")
+}
+
+pub(super) fn capture(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
+    crate::conversations::confirm_ime(s, event, tx)
+        || crate::code::record(s, event, tx)
+        || s.settings_search_key(event, tx)
+        || crate::conversations::compose::capture(s, event, tx)
+}
+
 fn step_zoom(s: &mut State, delta: i16) {
     s.platform
-        .set_zoom(s.platform.zoom.unwrap_or(100).saturating_add_signed(delta));
+        .set_zoom(s.platform.prefs.zoom.saturating_add_signed(delta));
 }
 
 fn perform(s: &mut State, index: usize) {
     let (_, _, shortcut, action) = COMMANDS[index];
-    if s.platform.suspended() {
+    if s.platform.suspended() || s.edit.is_composing() || s.popup.is_some() {
+        return;
+    }
+    if s.preview.is_some() && !matches!(shortcut, "mod+0" | "mod+=" | "mod+-") {
+        if shortcut == "mod+w" {
+            crate::preview::close(s);
+        }
         return;
     }
     if matches!(shortcut, "mod+0" | "mod+=" | "mod+-") {
@@ -217,7 +264,15 @@ fn conversation_command(s: &State, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if s.platform.suspended() {
+    if s.popup.is_some() {
+        if event.key == Key::Escape {
+            s.popup = None;
+            tx.resolve_popup_menu(None);
+            return true;
+        }
+        return false;
+    }
+    if s.platform.suspended() || (tx.focused() == Some("composer") && s.edit.is_composing()) {
         return false;
     }
     let matches = |key: &str| Chord::parse(key).unwrap().matches_tx(event, tx);
@@ -245,6 +300,16 @@ pub fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         }
         return true;
     }
+    if s.preview
+        .as_ref()
+        .is_some_and(|v| v.belongs_to(tx.window_key()))
+    {
+        if matches("esc") {
+            crate::preview::close(s);
+            return true;
+        }
+        return false;
+    }
     if s.user.is_empty() || s.account.onboarding() || tx.key_repeat() {
         return false;
     }
@@ -252,27 +317,46 @@ pub fn on_key(s: &mut State, event: &KeyEvent, tx: &mut Tx) -> bool {
         s.escape();
         return true;
     }
+    if crate::workspace::session_shortcut(s, event, tx) {
+        return true;
+    }
     if s.nav.settings || s.nav.has_overlay() {
         return false;
     }
+    if crate::code::shortcut(s, event, tx) {
+        return true;
+    }
     if tx.focused() == Some("terminal-grid") {
         return false;
+    }
+    let matches = |key: &str| Chord::parse(key).unwrap().matches_tx(event, tx);
+    if matches("mod+shift+u") && s.nav.tasks.voice && s.composing_here() {
+        if s.conversations.voice.is_some() {
+            s.voice_stop()
+        } else {
+            s.voice_start()
+        }
+        return true;
+    }
+    if let Key::Command(c @ '1'..='9') = event.key
+        && event.mods.alt
+        && event.mods.cmd
+        && !event.mods.shift
+        && s.composing_here()
+    {
+        return s.choose_answer(c as usize - '1' as usize);
     }
     if s.nav.mod_send
         && s.approval.is_none()
         && tx.focused() == Some("composer")
         && matches("mod+enter")
     {
-        if s.edit.is_composing() {
-            return false;
-        }
         s.submit();
         return true;
     }
     if matches!(event.key, Key::PageUp | Key::PageDown)
         && event.mods == rune::Mods::default()
         && tx.focused() == Some("composer")
-        && !s.edit.is_composing()
     {
         tx.scroll_page(
             crate::workspace::find::history_key(s),

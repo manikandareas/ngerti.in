@@ -1,6 +1,7 @@
 use super::{rfb::Decoder, *};
 use crate::client::Socket;
 use base64::{Engine, engine::general_purpose::STANDARD};
+use mio::{Events, Interest, Poll, Token, Waker};
 use std::{
     io::ErrorKind,
     net::{Shutdown, TcpStream},
@@ -27,8 +28,9 @@ pub(super) enum Command {
 pub(super) struct Viewer {
     pub key: Uuid,
     pub lease: Lease,
-    pub image: Option<(rune::Pixels, (u16, u16))>,
-    pub tx: mpsc::SyncSender<(Instant, Command)>,
+    pub image: Option<image::Image>,
+    tx: mpsc::SyncSender<(Instant, Command)>,
+    wake: Waker,
     stop: Arc<Mutex<Option<TcpStream>>>,
 }
 impl Drop for Viewer {
@@ -41,6 +43,7 @@ impl Drop for Viewer {
 }
 pub(super) struct Stream {
     socket: Socket,
+    readiness: mio::net::TcpStream,
     pub decoder: Decoder,
     pub lease: Lease,
     pending: Option<Instant>,
@@ -78,7 +81,9 @@ impl Stream {
         tls.sock.set_read_timeout(Some(Duration::from_millis(35)))?;
         tls.sock.set_write_timeout(Some(Duration::from_secs(2)))?;
         tls.sock.set_nodelay(true)?;
+        let readiness = mio::net::TcpStream::from_std(tls.sock.try_clone()?);
         Ok(Self {
+            readiness,
             socket,
             decoder: Decoder::new(display == 0),
             lease: Lease::Watching,
@@ -115,7 +120,8 @@ impl Stream {
         )?;
         Ok(())
     }
-    pub fn read(&mut self) -> Result<bool> {
+    // None means that both the TLS and WebSocket receive buffers are drained.
+    pub fn read(&mut self) -> Result<Option<bool>> {
         ensure!(
             self.pending
                 .is_none_or(|t| t.elapsed() < Duration::from_secs(25)),
@@ -130,22 +136,26 @@ impl Stream {
                 .send(tungstenite::Message::Ping(Default::default()))?;
             self.pinged = true;
         }
-        let frame = match self.socket.read() {
-            Err(tungstenite::Error::Io(e))
-                if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) =>
-            {
-                return Ok(false);
+        // Tell Mio when to rearm the socket, including on Windows.
+        let frame = match self.readiness.try_io(|| match self.socket.read() {
+            Err(tungstenite::Error::Io(err)) => Err(err),
+            result => Ok(result),
+        }) {
+            Err(e) if matches!(e.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) => {
+                return Ok(None);
             }
-            result => result?,
+            result => result??,
         };
         self.last_frame = Instant::now();
         self.pinged = false;
         if frame.is_ping() || frame.is_pong() {
-            return Ok(false);
+            return Ok(Some(false));
         }
+        ensure!(frame.is_text(), "Display connection ended");
         ensure!(
-            frame.is_text() && frame.len() <= 256 * 1024,
-            "Display connection ended"
+            frame.len() <= 256 * 1024,
+            "Oversized display message ({} bytes)",
+            frame.len()
         );
         let data = frame.to_text()?;
         if data.starts_with('{') {
@@ -159,7 +169,7 @@ impl Stream {
                 _ => anyhow::bail!("Unexpected control reply"),
             };
             self.pending = None;
-            return Ok(false);
+            return Ok(Some(false));
         }
         let changed = self.decoder.push(&STANDARD.decode(data)?, |v| {
             self.socket.send(STANDARD.encode(v).into())?;
@@ -168,12 +178,22 @@ impl Stream {
         if changed && self.lease == Lease::Watching {
             self.pending = None;
         }
-        Ok(changed)
+        Ok(Some(changed))
     }
 }
 
 impl Viewer {
-    pub fn open(api: Workspace, team: String, target: Target, handle: AppHandle<State>) -> Self {
+    pub fn queue(&self, command: Command) -> bool {
+        self.tx.try_send((Instant::now(), command)).is_ok() && self.wake.wake().is_ok()
+    }
+    pub fn open(
+        api: Workspace,
+        team: String,
+        target: Target,
+        handle: AppHandle<State>,
+    ) -> Result<Self> {
+        let mut poll = Poll::new()?;
+        let wake = Waker::new(poll.registry(), Token(0))?;
         let key = Uuid::new_v4();
         let (tx, rx) = mpsc::sync_channel::<(Instant, Command)>(24);
         let stop = Arc::new(Mutex::new(None));
@@ -192,8 +212,11 @@ impl Viewer {
                 };
                 *stop.lock().unwrap() = Some(tls.sock.try_clone()?);
                 drop(stop);
-                let mut painting = None::<std::sync::Weak<()>>;
-                let mut changed = false;
+                tls.sock.set_nonblocking(true)?;
+                poll.registry()
+                    .register(&mut stream.readiness, Token(1), Interest::READABLE)?;
+                let mut events = Events::with_capacity(2);
+                let mut mounted = false;
                 while weak.strong_count() != 0 {
                     while let Ok((sent, cmd)) = rx.try_recv() {
                         ensure!(
@@ -206,28 +229,29 @@ impl Viewer {
                         stream.send(cmd)?;
                     }
                     let before = stream.lease;
-                    changed |= stream.read()?;
-                    let image =
-                        if changed && painting.as_ref().is_none_or(|p| p.strong_count() == 0) {
-                            changed = false;
-                            let marker = Arc::new(());
-                            painting = Some(Arc::downgrade(&marker));
-                            Some((marker, stream.decoder.size, stream.decoder.pixels.clone()))
-                        } else {
-                            None
-                        };
+                    let Some(changed) = stream.read()? else {
+                        // Wake on either local input or network data. The timeout
+                        // only services heartbeats on a completely static display.
+                        match poll.poll(&mut events, Some(Duration::from_secs(1))) {
+                            Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                            result => result?,
+                        }
+                        continue;
+                    };
+                    let image = (changed && !mounted).then(|| {
+                        mounted = true;
+                        stream.decoder.image.clone()
+                    });
                     let lease = stream.lease;
                     if image.is_some() || before != lease {
-                        handle.update(move |s, _| {
+                        handle.update(move |s, tx| {
                             if let Some(v) = s.computer.viewer.as_mut().filter(|v| v.key == key) {
+                                tx.instant();
                                 if before != lease && v.lease == before {
                                     v.lease = lease;
                                 }
-                                if let Some((_marker, (w, h), pixels)) = image {
-                                    v.image = Some((
-                                        rune::Pixels::from_rgba(w.into(), h.into(), pixels),
-                                        (w, h),
-                                    ));
+                                if image.is_some() {
+                                    v.image = image;
                                 }
                             }
                         })
@@ -249,13 +273,14 @@ impl Viewer {
                 })
             }
         });
-        Self {
+        Ok(Self {
             key,
+            wake,
             tx,
             lease: Lease::Watching,
             image: None,
             stop,
-        }
+        })
     }
 }
 
@@ -271,6 +296,7 @@ impl State {
             lease: Lease::Held,
             image: None,
             tx: mpsc::sync_channel(1).0,
+            wake: Waker::new(Poll::new()?.registry(), Token(0))?,
             stop: Arc::new(Mutex::new(Some(worker.try_clone()?))),
         });
         Ok((worker, peer))

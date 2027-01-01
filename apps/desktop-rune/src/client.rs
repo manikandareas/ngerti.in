@@ -29,9 +29,15 @@ pub(crate) mod code;
 pub(crate) mod conversations;
 mod cookies;
 pub(crate) mod integrations;
+pub(crate) mod migration;
 mod portraits;
+pub(crate) use portraits::PHOTO_LIMITS;
+mod recovery;
+pub(crate) use recovery::transport_failure;
 pub(crate) mod productivity;
 pub mod server;
+#[cfg(not(test))]
+mod session;
 pub(crate) mod transcript;
 pub use browser::BrowserLogin;
 
@@ -112,15 +118,19 @@ impl Socket {
 
 type Frames = BufReader<Box<dyn Read + Send>>;
 
+pub(crate) enum Preview {
+    Text(String),
+    Posted,
+}
+
 pub struct Previews {
-    receiver: std::sync::mpsc::Receiver<String>,
+    latest: Arc<std::sync::Mutex<Option<Preview>>>,
     stop: CancellationToken,
 }
 impl Previews {
-    pub fn try_iter(&self) -> impl Iterator<Item = String> + '_ {
-        self.receiver
-            .try_iter()
-            .filter(|_| !self.stop.is_cancelled())
+    pub(crate) fn take(&self) -> Option<Preview> {
+        let latest = self.latest.lock().ok()?.take();
+        latest.filter(|_| !self.stop.is_cancelled())
     }
 }
 impl Drop for Previews {
@@ -139,6 +149,8 @@ pub struct Workspace {
     jar: Arc<cookies::WorkspaceCookies>,
     scope: Option<Arc<cache::Scope>>,
     account: String,
+    #[cfg(not(test))]
+    sessions: Arc<session::Store>,
 }
 
 pub fn id(value: &Value) -> Result<&str> {
@@ -217,6 +229,7 @@ impl Workspace {
             .redirect(Policy::none())
             .cookie_provider(jar.clone())
             .connect_timeout(Duration::from_secs(5))
+            .read_timeout(Duration::from_secs(30))
             .timeout(Duration::from_secs(30));
         let local_ca = ca.map(CertificateDer::from_pem_slice).transpose()?;
         if let Some(ca) = ca {
@@ -225,6 +238,7 @@ impl Workspace {
                 .tls_built_in_root_certs(false)
                 .add_root_certificate(Certificate::from_pem(ca)?);
         }
+        let account = format!("{origin}/{profile}");
         let api = Self {
             client: client.build()?,
             runtime: Arc::new(
@@ -238,31 +252,25 @@ impl Workspace {
             local_ca,
             jar,
             scope: None,
-            account: format!("{origin}/{profile}"),
+            #[cfg(not(test))]
+            sessions: Arc::new(session::Store::open(fixture, &account)?),
+            account,
         };
-        #[cfg(all(target_os = "macos", not(test)))]
-        match security_framework::passwords::get_generic_password(
-            api.keychain_service(),
-            &api.account,
-        ) {
-            Ok(bytes) => {
-                for record in std::str::from_utf8(&bytes)?.lines() {
-                    api.jar.add_cookie_str(record, &api.base.parse()?);
-                }
+        #[cfg(not(test))]
+        if let Some(saved) = api.sessions.load()? {
+            let url = api.base.parse()?;
+            for record in saved.lines() {
+                api.jar.add_cookie_str(record, &url);
             }
-            Err(error) if error.code() == -25300 => {}
-            Err(_) => bail!("Could not open the saved session in Keychain"),
         }
         Ok(api)
     }
 
-    #[cfg(all(target_os = "macos", not(test)))]
-    fn keychain_service(&self) -> &'static str {
-        if self.fixture {
-            "in.ngertiin.rune.fixture"
-        } else {
-            "in.ngertiin.rune.workspace"
-        }
+    pub(crate) fn memory_only(&self) -> bool {
+        #[cfg(not(test))]
+        return self.sessions.memory_only();
+        #[cfg(test)]
+        false
     }
 
     pub fn server_label(&self) -> &str {
@@ -307,15 +315,15 @@ impl Workspace {
                 );
             }
         }
-        #[cfg(all(target_os = "macos", not(test)))]
+        #[cfg(not(test))]
         self.persist_session()?;
         Ok(())
     }
 
     // Store only server-issued workspace cookies, keeping parked accounts off non-auth requests.
-    #[cfg(all(target_os = "macos", not(test)))]
+    #[cfg(not(test))]
     fn persist_session(&self) -> Result<()> {
-        use security_framework::passwords::{delete_generic_password, set_generic_password};
+        let _guard = self.sessions.lock()?;
         let records: Vec<_> = self
             .workspace_cookies()?
             .into_iter()
@@ -323,15 +331,7 @@ impl Workspace {
                 format!("{name}={value}; Path={path}; Secure; HttpOnly; SameSite=Strict")
             })
             .collect();
-        let service = self.keychain_service();
-        if records.is_empty() {
-            if let Err(e) = delete_generic_password(service, &self.account) {
-                ensure!(e.code() == -25300, "Could not clear the saved session")
-            }
-        } else {
-            set_generic_password(service, &self.account, records.join("\n").as_bytes())?;
-        }
-        Ok(())
+        self.sessions.save(&records.join("\n"))
     }
 
     fn stop_token(&self) -> CancellationToken {
@@ -431,6 +431,11 @@ impl Workspace {
             if route == "/agent/chat" || route.ends_with("/agent-changes") {
                 request = request.header("Accept", "text/event-stream");
             }
+            if route.ends_with("/agent-changes") {
+                // Healthy subscriptions receive heartbeats. Limit silent reads separately
+                // so a long Pi answer is not cut off by the ordinary JSON deadline.
+                request = request.timeout(Duration::from_secs(3600));
+            }
             let client = if route == "/auth/native/session/redeem" {
                 "desktop-login"
             } else {
@@ -452,7 +457,7 @@ impl Workspace {
             self.invalidate_reads();
         }
         let response = result.context("Workspace unavailable")?;
-        #[cfg(all(target_os = "macos", not(test)))]
+        #[cfg(not(test))]
         if path.starts_with("/auth/")
             && response
                 .cookies()
@@ -629,6 +634,24 @@ impl Workspace {
         if contains(&chat)? {
             return Ok((chat, true));
         }
+        // A lost receipt can survive a long offline interval. Look behind the
+        // visible tail before declaring a message absent. A bounded search
+        // that cannot reach the beginning leaves the draft unconfirmed.
+        let mut before = chat["messagesFirstIndex"].as_u64().unwrap_or_default();
+        for _ in 0..20 {
+            if before == 0 {
+                break;
+            }
+            let page = self.earlier_messages(team, sid, before)?;
+            if page.rows.iter().any(|m| m["id"] == message) {
+                return Ok((chat, true));
+            }
+            before = page.first;
+        }
+        ensure!(
+            before == 0,
+            "Delivery is still uncertain. Check the earlier conversation history."
+        );
         if chat["kind"] != "channel" {
             let queue = self.get(&format!("/agent/conversations/{sid}/queue?teamId={team}"))?;
             ensure!(
@@ -649,38 +672,6 @@ impl Workspace {
             return Ok((chat, found));
         }
         Ok((chat, false))
-    }
-
-    pub fn previews(&self, team: &str, sid: &str, bot: String) -> Result<Previews> {
-        self.check_team(team)?;
-        let stop = self.stop_token().child_token();
-        let mut reader = self.reader(
-            self.request(&format!("/teams/{team}/agent-changes"), None)?,
-            stop.clone(),
-        );
-        let guard = stop.clone();
-        let (tx, rx) = std::sync::mpsc::sync_channel(16);
-        let sid = sid.to_owned();
-        std::thread::spawn(move || {
-            while let Ok(Some(event)) = read_frame(&mut reader) {
-                if stop.is_cancelled() {
-                    break;
-                }
-                let preview = &event["replyPreview"];
-                if event["sessionId"] != sid || preview["botId"] != bot {
-                    continue;
-                }
-                if let Some(text) = preview["text"].as_str()
-                    && tx.try_send(text.to_owned()).is_err()
-                {
-                    break;
-                }
-            }
-        });
-        Ok(Previews {
-            receiver: rx,
-            stop: guard,
-        })
     }
 
     pub fn upload(&self, team: &str, name: &str, data: Vec<u8>) -> Result<Value> {
@@ -842,78 +833,6 @@ impl Workspace {
             "Missing reply stream"
         );
         Ok(Admission::Stream(r))
-    }
-
-    pub fn stream_with_reconnect(
-        &self,
-        body: &Value,
-        cancelled: &std::sync::atomic::AtomicBool,
-        mut event: impl FnMut(Value),
-    ) -> Result<()> {
-        self.check_team(id(&body["teamId"])?)?;
-        id(&body["id"])?;
-        id(&body["streamId"])?;
-        let mut offset = body["resumeFrom"].as_u64().unwrap_or(0);
-        for attempt in 0..3 {
-            ensure!(
-                !cancelled.load(std::sync::atomic::Ordering::Relaxed),
-                "Detached"
-            );
-            let resume = json!({"teamId":body["teamId"],"streamId":body["streamId"],"id":body["id"],"messages":[],"resume":true,"resumeFrom":offset});
-            let r = match self.request(
-                "/agent/chat",
-                Some(if attempt == 0 { body } else { &resume }),
-            ) {
-                Ok(r) => r,
-                Err(e) if e.is::<reqwest::Error>() && attempt < 2 => {
-                    self.delay(Duration::from_millis(300))?;
-                    continue;
-                }
-                Err(e) => return Err(e),
-            };
-            let mut reader = match self.receipt(body, r)? {
-                Admission::Stream(r) => self.read_body(r),
-                Admission::Receipt(kind) => {
-                    event(json!({"type":kind}));
-                    return Ok(());
-                }
-            };
-            let mut resumed = attempt > 0;
-            loop {
-                ensure!(
-                    !cancelled.load(std::sync::atomic::Ordering::Relaxed),
-                    "Detached"
-                );
-                let frame = match read_frame(&mut reader) {
-                    Ok(Some(frame)) => frame,
-                    Ok(None) => break,
-                    Err(e) if e.is::<std::io::Error>() => break,
-                    Err(e) => return Err(e),
-                };
-                self.check_team(id(&body["teamId"])?)?;
-                offset += 1;
-                let kind = frame["type"].as_str().unwrap_or_default();
-                if kind == "error" {
-                    bail!("The run failed. Refresh the conversation.")
-                }
-                let done = matches!(
-                    kind,
-                    "atlas-stream-done" | "atlas-turn-complete" | "atlas-turn-paused"
-                );
-                if resumed {
-                    event(json!({"type":"resumed"}));
-                    resumed = false;
-                }
-                event(frame);
-                if done {
-                    return Ok(());
-                }
-            }
-            drop(reader);
-            // A disconnect can follow admission. Reattach with the same ID, never resend.
-            self.delay(Duration::from_millis(300))?;
-        }
-        bail!("Stream interrupted. Refresh to check the saved result.")
     }
 }
 

@@ -15,7 +15,6 @@ use turn::approval_message;
 mod i18n;
 mod media;
 mod platform;
-#[cfg(target_os = "macos")]
 mod preview;
 mod stop;
 mod storage;
@@ -33,10 +32,12 @@ use serde_json::{Value, json};
 use std::{path::PathBuf, time::Duration};
 use uuid::Uuid;
 
-#[derive(Default, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Draft {
     #[serde(default)]
     unconfirmed: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    waiting: Option<turn::Reply>,
     text: String,
     anchor: usize,
     focus: usize,
@@ -47,6 +48,7 @@ impl Draft {
         Self {
             text: edit.text.clone(),
             unconfirmed: None,
+            waiting: None,
             anchor: edit.anchor,
             focus: edit.focus,
             mentions: edit
@@ -56,14 +58,41 @@ impl Draft {
         }
     }
     fn restore(self) -> TextEdit {
-        let mut edit = TextEdit::new(&self.text);
+        let mut edit = TextEdit::default();
+        self.restore_into(&mut edit);
+        edit
+    }
+    // Keep the identity of a mounted input. Rune routes focus and IME
+    // commits to that model even when another window supplies the draft.
+    fn restore_into(self, edit: &mut TextEdit) {
+        if edit.text == self.text
+            && edit
+                .pills()
+                .eq(self.mentions.iter().map(|(a, b, id)| (*a..*b, id.as_str())))
+        {
+            if (edit.anchor, edit.focus) != (self.anchor, self.focus) {
+                edit.set_selection(self.anchor, self.focus);
+            }
+            return;
+        }
+        edit.replace_text(&self.text);
+        let mut previous = 0;
         for (start, end, id) in self.mentions {
-            if let Some(label) = self.text.get(start..end) {
-                edit.replace_with_pill(start..end, id, label)
+            if start >= previous
+                && start < end
+                && !id.is_empty()
+                && let Some(label) = self.text.get(start..end)
+                && (label.starts_with('@')
+                    || id == "prompt-link"
+                        && (label.starts_with("https://") || label.starts_with("http://")))
+                && !label.contains(['\n', '\r'])
+            {
+                edit.replace_with_pill(start..end, id, label);
+                previous = end;
             }
         }
+        edit.clear_history();
         edit.set_selection(self.anchor, self.focus);
-        edit
     }
 }
 const NOTES: &str = "Paper · Ink · 雪\n";
@@ -73,7 +102,8 @@ fn changes(value: &str) -> DiffState {
     d
 }
 struct State {
-    #[cfg(target_os = "macos")]
+    popup: Option<rune::PopupMenuRequest>,
+    preview_address: TextEdit,
     preview: Option<preview::Preview>,
     handle: Option<AppHandle<Self>>,
     root: Option<PathBuf>,
@@ -121,7 +151,8 @@ struct State {
 impl Default for State {
     fn default() -> Self {
         Self {
-            #[cfg(target_os = "macos")]
+            popup: None,
+            preview_address: TextEdit::default(),
             preview: None,
             handle: None,
             root: None,
@@ -206,10 +237,8 @@ impl State {
     }
     fn close_code(&mut self) {
         self.stop_code_streams();
-        #[cfg(target_os = "macos")]
-        {
-            self.preview = None
-        }
+        self.preview = None;
+        self.preview_address = TextEdit::default();
         self.media = None;
         self.editor = None;
     }
@@ -290,8 +319,8 @@ fn scene(s: &mut State) {
     s.nav.activate("one");
     s.chat = json!({"sessionId":"one","title":"Dara","messages":[message("Please check the launch notes.")]});
 }
-fn main() {
-    let spec = AppSpec {
+fn app_spec() -> AppSpec<State> {
+    AppSpec {
         families: (design::SANS, "ui-monospace"),
         poll: Some(platform::poll),
         on_key: Some(platform::on_key),
@@ -334,8 +363,10 @@ fn main() {
             }),
         ],
         ..AppSpec::new("Ngertiin Rune", (1280., 900.), State::default, view::render)
-    };
-    let app = App::new(spec);
+    }
+}
+fn main() {
+    let app = App::new(app_spec());
     let handle = app.handle();
     let root = std::env::var_os("NGERTIIN_RUNE_FIXTURE").map(PathBuf::from);
     let (connection, notice) = if root.is_none() && !rune::is_headless() {
@@ -357,12 +388,6 @@ fn main() {
         notice,
         dark: true,
         ..Default::default()
-    });
-    #[cfg(target_os = "macos")]
-    let app = app.titlebar(rune::Titlebar::new(48.)).chrome(rune::Chrome {
-        full_size_content: true,
-        traffic_lights: Some((19., 24.)),
-        drag_regions: true,
     });
     platform::run(app, window_root.as_deref());
 }

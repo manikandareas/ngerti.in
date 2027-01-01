@@ -166,13 +166,8 @@ fn decode(bytes: Vec<u8>, name: &str) -> anyhow::Result<Loaded> {
         return Ok(Loaded::Picture(image.pixels().clone()));
     }
     if extension == "pdf" && magic(b"%PDF-") {
-        let pdf = rune::PdfPreview::open(bytes.into())?;
-        let page = pdf.rasterize(0, 960)?;
-        return Ok(Loaded::Picture(Pixels::from_rgba(
-            page.width,
-            page.height,
-            page.rgba,
-        )));
+        let pdf = crate::media::pdf::Document::open(bytes.into())?;
+        return Ok(Loaded::Picture(pdf.rasterize(0, 960)?));
     }
     let mp4 = bytes.get(4..8) == Some(b"ftyp");
     let (mime, ext) = match extension.as_str() {
@@ -316,8 +311,8 @@ fn save(s: &State, p: &Palette, group: &str, item: &Value) -> El {
                     ..Default::default()
                 },
                 move |s: &mut State, answer, _| {
-                    if let Ok(Some(path)) = answer
-                        && scope.upgrade().is_some()
+                    if scope.upgrade().is_some()
+                        && let Some(path) = s.dialog_selection(answer)
                     {
                         begin(s, group, Some(item), Some(path));
                     }

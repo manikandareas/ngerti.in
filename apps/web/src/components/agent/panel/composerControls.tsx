@@ -1,5 +1,6 @@
 import clsx from 'clsx'
 import { ArrowUp, ChevronDown, ListOrdered, Square } from 'lucide-react'
+import { useRef } from 'react'
 
 import { t } from '../../../i18n'
 import { Button } from '../../ui/button'
@@ -44,6 +45,7 @@ export function ComposerEditor({
   onCompositionEnd: () => void
 }) {
   const pastes = usePastedTextChips()
+  const committedAt = useRef<number | null>(null)
 
   return (
     <div className="relative">
@@ -84,14 +86,33 @@ export function ComposerEditor({
         contentEditable
         suppressContentEditableWarning
         onInput={onInput}
-        onKeyDown={onKeyDown}
+        onKeyDown={(e) => {
+          // WebKitGTK may forward the same Return after compositionend.
+          // Only consume the confirming press, before shortcuts or pickers.
+          const commit = committedAt.current
+
+          committedAt.current = null
+          if (e.key === 'Enter' && commit !== null && performance.now() - commit < 60) {
+            e.preventDefault()
+            e.stopPropagation()
+
+            return
+          }
+          onKeyDown(e)
+        }}
+        onKeyUp={() => {
+          committedAt.current = null
+        }}
         onPaste={onPaste}
         onClick={pastes.onClick}
         onDrop={(e) => {
           if (isRichImageDrop(e.dataTransfer)) e.preventDefault()
         }}
         onCompositionStart={onCompositionStart}
-        onCompositionEnd={onCompositionEnd}
+        onCompositionEnd={() => {
+          committedAt.current = performance.now()
+          onCompositionEnd()
+        }}
         role="textbox"
         aria-multiline="true"
         aria-label="Message"

@@ -25,6 +25,8 @@ pub(crate) async fn ask(
     let (send, receive) = tokio::sync::oneshot::channel();
     let cancel = CancellationToken::new();
     let _dismiss = cancel.clone().drop_guard();
+    #[cfg(target_os = "linux")]
+    let handle = app.clone();
     app.run_on_main_thread(move || {
         if cancel.is_cancelled() {
             return;
@@ -43,6 +45,19 @@ pub(crate) async fn ask(
                 &message,
             );
             dialog.set_title("Ngertiin · Computer Use");
+            // Wayland confines the grab to this prompt, including while the
+            // main window's emergency control is visible behind it.
+            if let Some(stop) = crate::cua_guard::modal_stop(&handle) {
+                dialog
+                    .add_button(stop, gtk::ResponseType::Reject)
+                    .style_context()
+                    .add_class("destructive-action");
+                dialog.connect_response(move |_, action| {
+                    if action == gtk::ResponseType::Reject {
+                        crate::cua_guard::trigger_panic_stop(&handle);
+                    }
+                });
+            }
             if !yes.is_empty() {
                 dialog.add_button(yes, gtk::ResponseType::Accept);
             }

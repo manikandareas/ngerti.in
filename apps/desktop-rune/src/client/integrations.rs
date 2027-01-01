@@ -140,7 +140,6 @@ pub(crate) fn export_journal(
     journal: &Journal,
     path: &Path,
 ) -> Result<()> {
-    use std::{fs::OpenOptions, io::Write};
     let current = || {
         api.scope
             .as_ref()
@@ -184,7 +183,17 @@ pub(crate) fn export_journal(
         bytes.len() as u64 == length && bytes.starts_with(b"PK\x03\x04"),
         "Incomplete audit download"
     );
-    ensure!(current(), "Workspace changed");
+    save_export(api, team, path, &bytes)
+}
+
+pub(crate) fn save_export(api: &Workspace, team: &str, path: &Path, bytes: &[u8]) -> Result<()> {
+    use std::{fs::OpenOptions, io::Write};
+    ensure!(
+        api.scope
+            .as_ref()
+            .is_some_and(|s| s.team == team && s.current()),
+        "Workspace changed"
+    );
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -194,8 +203,8 @@ pub(crate) fn export_journal(
     }
     let mut file = options
         .open(path)
-        .context("Choose a new file for the audit export")?;
-    if let Err(e) = file.write_all(&bytes).and_then(|_| file.flush()) {
+        .context("Choose a new file for the export")?;
+    if let Err(e) = file.write_all(bytes).and_then(|_| file.flush()) {
         drop(file);
         let _ = std::fs::remove_file(path);
         return Err(e.into());

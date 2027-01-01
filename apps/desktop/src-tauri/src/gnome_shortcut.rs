@@ -2,7 +2,7 @@
 //! The fixed command can only stop this session. No display, account data
 //! or capability grant is exposed on the session bus.
 use super::Listener;
-use crate::{cua_guard, host::Host, native_control::prompt, power};
+use crate::{cua_guard, host::Host, power, prompt};
 use anyhow::{Context, Result, ensure};
 use gtk::gio::{self, Settings, SettingsSchemaSource, prelude::*};
 use std::{path::Path, sync::atomic::Ordering, time::Duration};

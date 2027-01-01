@@ -18,6 +18,9 @@ use std::sync::{
     atomic::{AtomicBool, AtomicUsize, Ordering},
 };
 
+#[path = "gateway_scope_tests.rs"]
+mod gateway_scope_tests;
+
 #[path = "workspace_login_tests.rs"]
 mod workspace_login_tests;
 
@@ -41,6 +44,8 @@ struct Server {
     logouts: AtomicUsize,
     reject_renewal: AtomicBool,
     view_deletes: AtomicUsize,
+    event: tokio::sync::watch::Sender<()>,
+    pending: tokio::sync::Notify,
 }
 async fn endpoint(
     State(state): State<Arc<Server>>,
@@ -102,6 +107,8 @@ async fn fixture() -> (Arc<Remote>, Arc<Server>, CancellationToken) {
         logouts: AtomicUsize::new(0),
         reject_renewal: AtomicBool::new(false),
         view_deletes: AtomicUsize::new(0),
+        event: tokio::sync::watch::channel(()).0,
+        pending: tokio::sync::Notify::new(),
     });
     let store = Arc::new(MemoryStore::default());
     store.write("ng_rt_fixture_initial").unwrap();
@@ -115,7 +122,19 @@ async fn fixture() -> (Arc<Remote>, Arc<Server>, CancellationToken) {
     );
     let router = Router::new()
         .route(
-            "/_workspace/streams/teams/fixture/runtime-terminal/task",
+            "/_workspace/teams/{team}/agent-changes",
+            get(gateway_scope_tests::events),
+        )
+        .route(
+            "/_workspace/agent/conversations/pending",
+            get(gateway_scope_tests::pending),
+        )
+        .route(
+            "/_workspace/file-bytes/pending",
+            get(gateway_scope_tests::pending),
+        )
+        .route(
+            "/_workspace/streams/teams/{team}/runtime-terminal/task",
             get(echo_workspace_stream),
         )
         .fallback(any(endpoint))
@@ -156,17 +175,25 @@ async fn echo_workspace_stream(
 }
 
 async fn workspace_gateway(home: &std::path::Path, remote: &Arc<Remote>) -> gateway::Gateway {
+    workspace_gateway_with_host(home, remote, None).await
+}
+
+async fn workspace_gateway_with_host(
+    home: &std::path::Path,
+    remote: &Arc<Remote>,
+    host: Option<crate::host::Host>,
+) -> gateway::Gateway {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let port = listener.local_addr().unwrap().port();
     drop(listener);
     let profile: Profile = serde_json::from_value(json!({"version":2,"managerId":uuid::Uuid::new_v4(), "serverOrigin":"https://remote.fixture.invalid", "projectRoot":home, "uiPort":port})).unwrap();
     let paths = RuntimePaths {
         assets: home.join("web"),
-        packaged: false,
+        packaged: host.is_some(),
     };
     let mut session = DesktopSession::new(profile, paths, Log::new(home, vec![])).unwrap();
     Arc::get_mut(&mut session).unwrap().remote = remote.clone();
-    gateway::start(session, None, home).await.unwrap()
+    gateway::start(session, host, home).await.unwrap()
 }
 
 #[tokio::test]
@@ -340,6 +367,7 @@ async fn workspace_linked_files_match_the_authenticated_profile_and_revoke_on_lo
             .status(),
         StatusCode::FORBIDDEN
     );
+    let mut events = gateway_scope_tests::open_events(&gateway, &remote, "fixture").await;
     let signed_out = browser
         .delete(format!(
             "{}/_workspace/auth/sessions/current",
@@ -351,6 +379,7 @@ async fn workspace_linked_files_match_the_authenticated_profile_and_revoke_on_lo
         .await
         .unwrap();
     assert!(signed_out.status().is_success());
+    gateway_scope_tests::events_closed(&mut events).await;
     assert_eq!(
         browser
             .get(&first)
@@ -369,46 +398,18 @@ async fn workspace_linked_files_match_the_authenticated_profile_and_revoke_on_lo
 #[tokio::test]
 async fn workspace_runtime_socket_stays_open_until_the_session_changes() {
     use futures_util::{SinkExt, StreamExt};
-    use tokio_tungstenite::{
-        connect_async,
-        tungstenite::{Message, client::IntoClientRequest},
-    };
+    use tokio_tungstenite::{connect_async, tungstenite::Message};
 
-    let (remote, _, stop) = fixture().await;
+    let (remote, server, stop) = fixture().await;
     let home = std::env::temp_dir().join(format!(
         "ngertiin-workspace-stream-{}",
         uuid::Uuid::new_v4()
     ));
     prepare_home(&home).unwrap();
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let port = listener.local_addr().unwrap().port();
-    drop(listener);
-    let profile: Profile = serde_json::from_value(json!({"version":2,"managerId":uuid::Uuid::new_v4(), "serverOrigin":"https://remote.fixture.invalid", "projectRoot":home, "uiPort":port})).unwrap();
-    let paths = RuntimePaths {
-        assets: home.join("web"),
-        packaged: false,
-    };
-    let mut session = DesktopSession::new(profile, paths, Log::new(&home, vec![])).unwrap();
-    Arc::get_mut(&mut session).unwrap().remote = remote.clone();
-    let gateway = gateway::start(session, None, &home).await.unwrap();
-    let ws_origin = gateway.origin.replace("http://", "ws://");
-    let mut request = format!("{ws_origin}/_workspace/streams/teams/fixture/runtime-terminal/task")
-        .into_client_request()
-        .unwrap();
-    request
-        .headers_mut()
-        .insert("origin", gateway.origin.parse().unwrap());
-    request.headers_mut().insert(
-        "cookie",
-        "ngertiin_session=fixture; unrelated=private"
-            .parse()
-            .unwrap(),
-    );
-    request
-        .headers_mut()
-        .insert("authorization", "Bearer renderer-value".parse().unwrap());
-
-    let (mut socket, _) = connect_async(request).await.unwrap();
+    let gateway = workspace_gateway(&home, &remote).await;
+    let mut events = gateway_scope_tests::open_events(&gateway, &remote, "fixture").await;
+    let request = gateway_scope_tests::socket_request(&gateway, "fixture");
+    let (mut socket, _) = connect_async(request.clone()).await.unwrap();
     let output = Message::Text("fixture terminal frame".into());
     socket.send(output.clone()).await.unwrap();
     assert_eq!(socket.next().await.unwrap().unwrap(), output);
@@ -452,6 +453,7 @@ async fn workspace_runtime_socket_stays_open_until_the_session_changes() {
             .unwrap()
             .unwrap();
         assert_eq!(echoed, output);
+        gateway_scope_tests::next_event(&server, &mut events).await;
     }
 
     let switched = remote
@@ -478,14 +480,48 @@ async fn workspace_runtime_socket_stays_open_until_the_session_changes() {
         2
     );
     assert_eq!(switched.json::<String>().await.unwrap(), "switched");
-    let closed = tokio::time::timeout(Duration::from_secs(2), socket.next())
-        .await
-        .unwrap();
-    assert!(!matches!(
-        closed,
-        Some(Ok(Message::Text(_) | Message::Binary(_)))
-    ));
+    gateway_scope_tests::events_closed(&mut events).await;
+    gateway_scope_tests::socket_closed(&mut socket).await;
 
+    // The old cookie still works at the remote fixture. Conflict prevents
+    // a stale reader from provoking the renderer's session rejection handler.
+    assert!(matches!(connect_async(request).await,
+        Err(tokio_tungstenite::tungstenite::Error::Http(reply)) if reply.status() == StatusCode::CONFLICT));
+    let current = "ngertiin_session=second";
+    let previous = "ngertiin_session=fixture";
+    for (method, path, cookie, expected) in [
+        (reqwest::Method::GET, "me", previous, StatusCode::CONFLICT),
+        (
+            reqwest::Method::DELETE,
+            "sessions/current",
+            previous,
+            StatusCode::CONFLICT,
+        ),
+        (reqwest::Method::GET, "me", current, StatusCode::OK),
+        (
+            reqwest::Method::DELETE,
+            "sessions/current",
+            current,
+            StatusCode::OK,
+        ),
+        (
+            reqwest::Method::GET,
+            "me",
+            current,
+            StatusCode::UNAUTHORIZED,
+        ),
+    ] {
+        let response = remote
+            .client
+            .request(method, format!("{}/_workspace/auth/{path}", gateway.origin))
+            .header("origin", &gateway.origin)
+            .header("x-ngertiin-client", "workspace")
+            .header("cookie", cookie)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), expected);
+    }
     gateway.shutdown.cancel();
     stop.cancel();
     std::fs::remove_dir_all(home).unwrap();

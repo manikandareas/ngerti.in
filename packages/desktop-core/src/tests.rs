@@ -1,7 +1,3 @@
-#[cfg(all(windows, target_env = "msvc"))]
-#[link(name = "ngertiin_test_manifest")]
-unsafe extern "C" {}
-
 use crate::gateway;
 use axum::{body::Body, http::StatusCode};
 

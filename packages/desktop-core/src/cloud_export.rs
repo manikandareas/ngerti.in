@@ -1,21 +1,18 @@
 // The renderer can select a prepared export, never a URL or a local path.
-use super::{GatewayState, proxy, workspace_session_cookie};
-use crate::tray_menu;
+use super::{GatewayState, proxy, team_request};
+use crate::host::Host;
 use axum::{
-    body::{Body, to_bytes},
+    body::Body,
     http::{Request, StatusCode, header},
     response::{IntoResponse, Response},
 };
 use futures_util::StreamExt;
 use serde::Deserialize;
 use std::{io::SeekFrom, path::PathBuf, time::Duration};
-use tauri::Manager;
-use tauri_plugin_dialog::DialogExt;
 use tempfile::{NamedTempFile, TempPath};
 use tokio::{
     fs::File,
     io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt, BufWriter},
-    sync::{Mutex, oneshot},
 };
 
 #[cfg(test)]
@@ -24,7 +21,6 @@ mod tests;
 
 const LIMIT: u64 = 100 * 1024 * 1024;
 const SAVE_FAILED: StatusCode = StatusCode::INSUFFICIENT_STORAGE;
-static PICKER: Mutex<()> = Mutex::const_new(());
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -43,33 +39,10 @@ impl Export {
     }
 }
 
-async fn destination(
-    app: &tauri::AppHandle,
-    indonesian: bool,
-) -> Result<Option<PathBuf>, StatusCode> {
-    let guard = PICKER.try_lock().map_err(|_| StatusCode::CONFLICT)?;
-    let window = app
-        .get_webview_window("main")
-        .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    let (send, receive) = oneshot::channel();
-    app.dialog()
-        .file()
-        .set_parent(&window)
-        .set_title(if indonesian {
-            "Simpan ekspor pribadi"
-        } else {
-            "Save private export"
-        })
-        .add_filter("ZIP", &["zip"])
-        .set_file_name("ngertiin-private-export.zip")
-        .save_file(move |picked| {
-            drop(guard);
-            let _ = send.send(picked);
-        });
-    let Some(picked) = receive.await.map_err(|_| SAVE_FAILED)? else {
+async fn destination(app: &Host, indonesian: bool) -> Result<Option<PathBuf>, StatusCode> {
+    let Some(path) = app.export(indonesian).await? else {
         return Ok(None);
     };
-    let path = picked.into_path().map_err(|_| SAVE_FAILED)?;
     if !path.is_absolute()
         || !path
             .extension()
@@ -84,14 +57,10 @@ pub(super) async fn handle(
     state: &GatewayState,
     request: Request<Body>,
 ) -> Result<Response, StatusCode> {
-    let cookie = workspace_session_cookie(request.headers()).ok_or(StatusCode::UNAUTHORIZED)?;
+    let (cookie, session, body) = team_request(state, request, 512).await?;
     let app = state.app.as_ref().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-    let body = to_bytes(request.into_body(), 512)
-        .await
-        .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
     let input = Export::parse(&body)?;
-    let session = state.workspace_streams.lock().await.clone();
-    let mut team = tray_menu::observe_scope(app).ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
+    let mut team = app.observe_scope().ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
     if !team
         .borrow()
         .as_ref()
@@ -119,7 +88,13 @@ pub(super) async fn handle(
         let Some(path) = destination(app, indonesian).await? else {
             return Ok(StatusCode::NO_CONTENT.into_response());
         };
-        let reply = proxy(state, download, &state.session.remote.origin, false).await;
+        let reply = proxy(
+            state,
+            download,
+            &state.session.remote.origin,
+            Some(session.clone()),
+        )
+        .await;
         if reply.status().is_client_error() || reply.status().is_server_error() {
             return Ok(reply);
         }

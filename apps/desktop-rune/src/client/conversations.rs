@@ -202,7 +202,7 @@ impl Workspace {
     }
 
     pub fn transcribe(&self, team: &str, wav: Vec<u8>) -> Result<String> {
-        use reqwest::blocking::multipart::{Form, Part};
+        use reqwest::multipart::{Form, Part};
         ensure!(
             (45..=25 * 1024 * 1024).contains(&wav.len()) && wav.starts_with(b"RIFF"),
             "Invalid voice recording"
@@ -215,12 +215,13 @@ impl Workspace {
             .file_name("dictation.wav")
             .mime_str("audio/wav")?;
         let reply = self
-            .client
-            .post(format!("{}/teams/{team}/voice-transcriptions", self.base))
-            .header("x-ngertiin-client", "workspace")
-            .timeout(Duration::from_secs(90))
-            .multipart(Form::new().part("file", file))
-            .send()
+            .execute(
+                self.client
+                    .post(format!("{}/teams/{team}/voice-transcriptions", self.base))
+                    .header("x-ngertiin-client", "workspace")
+                    .timeout(Duration::from_secs(90))
+                    .multipart(Form::new().part("file", file)),
+            )
             .context("Could not send this recording")?;
         match reply.status().as_u16() {
             402 => bail!("Voice input is included with a Ngertiin subscription."),
@@ -228,7 +229,7 @@ impl Workspace {
             503 => bail!("Voice input is unavailable. Try again or discard the recording."),
             _ => {}
         }
-        let reply: Value = Self::checked(reply)?.json()?;
+        let reply: Value = self.json(self.checked(reply)?)?;
         Ok(reply["text"]
             .as_str()
             .map(str::trim)
@@ -262,7 +263,7 @@ impl Workspace {
     pub(crate) fn upload_batch(
         &self,
         team: &str,
-        batch: Vec<(String, usize, reqwest::blocking::Body)>,
+        batch: Vec<(String, usize, reqwest::Body)>,
     ) -> Result<Value> {
         ensure!(
             (1..=20).contains(&batch.len())
@@ -297,7 +298,7 @@ impl Workspace {
             .retry(reqwest::retry::never())
             .timeout(Duration::from_secs(120))
             .build()?;
-        for ((name, _, data), dest) in batch.into_iter().zip(destinations) {
+        for ((name, size, data), dest) in batch.into_iter().zip(destinations) {
             ensure!(
                 self.scope.as_ref().is_none_or(|s| s.current()),
                 "Workspace changed"
@@ -307,11 +308,20 @@ impl Workspace {
                 req = req.header("Content-Type", mime);
             }
             ensure!(
-                req.body(data).send().is_ok_and(|r| r.status().is_success()),
+                self.execute(req.header("Content-Length", size).body(data))
+                    .is_ok_and(|r| r.status().is_success()),
                 "Upload failed. Retry the attachment."
             );
         }
-        let result = self.post(&format!("{path}/{group_id}/finalize"), json!({}))?;
+        let group_path = format!("{path}/{group_id}");
+        let result = match self.post(&format!("{group_path}/finalize"), json!({})) {
+            Ok(result) => result,
+            Err(e) if session_expired(&e) => return Err(e),
+            // A lost reply must not replay the upload or finalization.
+            Err(_) => self
+                .get(&group_path)
+                .context("Could not confirm attachment status")?,
+        };
         let confirmed = result["files"]
             .as_array()
             .context("No upload confirmation")?;

@@ -17,12 +17,11 @@ pub fn pack(root: &Path, path: &Path) -> Result<(String, Vec<u8>)> {
         .context("Invalid attachment name")?
         .to_owned();
     let read = |file: &Path| -> Result<Vec<u8>> {
-        let info = file.symlink_metadata()?;
-        ensure!(
-            info.is_file() && info.len() <= 4 * 1024 * 1024,
-            "Expected a small test file"
-        );
-        Ok(fs::read(file)?)
+        Ok(desktop_core::files::read_beneath(
+            &samples,
+            file.strip_prefix(&samples)?,
+            4 * 1024 * 1024,
+        )?)
     };
     if !path.is_dir() {
         return Ok((name, read(path)?));
@@ -168,10 +167,16 @@ fn selected(paths: &[std::path::PathBuf]) -> Result<(String, Vec<u8>)> {
     Ok((format!("{label}.zip"), bytes))
 }
 
+pub(crate) fn stream_body(
+    file: impl tokio::io::AsyncRead + Send + 'static,
+    len: u64,
+) -> reqwest::Body {
+    use tokio::io::AsyncReadExt;
+    reqwest::Body::wrap_stream(tokio_util::io::ReaderStream::new(file.take(len)))
+}
+
 // Hold each selected file open while streaming instead of buffering a 500 MiB batch.
-fn ordinary_files(
-    paths: &[std::path::PathBuf],
-) -> Result<Vec<(String, usize, reqwest::blocking::Body)>> {
+fn ordinary_files(paths: &[std::path::PathBuf]) -> Result<Vec<(String, usize, reqwest::Body)>> {
     let mut names = std::collections::HashSet::new();
     paths
         .iter()
@@ -194,7 +199,7 @@ fn ordinary_files(
             Ok((
                 name.into(),
                 info.len() as usize,
-                reqwest::blocking::Body::sized(file, info.len()),
+                stream_body(tokio::fs::File::from_std(file), info.len()),
             ))
         })
         .collect()

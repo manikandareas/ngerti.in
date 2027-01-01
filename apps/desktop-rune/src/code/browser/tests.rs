@@ -86,6 +86,7 @@ fn browser_socket_round_trip_records_only_visible_frames_and_releases_control() 
     s.code_workspace.browser = Some(b);
     let mut step = 0;
     let start = Instant::now();
+    let socket = client::Socket::loopback(socket)?;
     pump(socket, rx, weak, true, |event, image| {
         assert!(start.elapsed() < Duration::from_secs(6));
         s.browser_event(id, &event, image);
@@ -183,6 +184,7 @@ fn isolated_chromium_recording() -> Result<()> {
     let mut step = 0;
     let mut frames = 0;
     let mut first = None;
+    let socket = client::Socket::loopback(socket)?;
     pump(socket, rx, weak, false, |event, image| {
         assert!(
             start.elapsed() < Duration::from_secs(20),

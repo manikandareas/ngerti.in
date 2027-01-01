@@ -1,5 +1,5 @@
 use super::{
-    Guard, consent, receive, send,
+    Guard, receive, send,
     worker::{Action, Worker},
 };
 use anyhow::{Result, ensure};
@@ -94,7 +94,7 @@ pub(super) async fn execute<F: Future<Output = bool>>(
                 "Allow this Bot action once? After allowing, focus this window and the intended field within 15 seconds. Keep private fields closed."
             };
             ensure!(guard.current());
-            consent(&guard.app,format!("{prompt}\n\n{} · {app}{}\n\n{label}",action.purpose(id),action.details()),id).await?;
+            guard.app.consent(format!("{prompt}\n\n{} · {app}{}\n\n{label}",action.purpose(id),action.details()),id).await?;
             ensure!(guard.current());
             ensure!(tokio::time::timeout(Duration::from_secs(20),worker.exchange(b"focus".to_vec())).await??=="ready");
             Ok::<(),anyhow::Error>(())

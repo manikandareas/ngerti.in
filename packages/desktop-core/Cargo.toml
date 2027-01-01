@@ -1,11 +1,98 @@
 [package]
-name = "desktop-core"
-version = "0.1.0"
+name = "ngertiin-desktop-core"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.90"
 publish = false
+workspace = "../../apps/desktop/src-tauri"
+
+[features]
+# The Rune prototype is a direct account client. Only the reference host
+# links the loopback gateway, credential store, workers and device drivers.
+default = ["host"]
+host = [
+    "dep:cc",
+    "dep:pkg-config",
+    "dep:base64",
+    "dep:getrandom",
+    "dep:axum",
+    "dep:chrono",
+    "dep:futures-util",
+    "dep:mime_guess",
+    "dep:open",
+    "dep:regex",
+    "dep:tokio",
+    "dep:tokio-tungstenite",
+    "dep:tokio-util",
+    "dep:security-framework",
+    "dep:zeroize",
+    "dep:keyring-core",
+    "dep:zbus-secret-service-keyring-store",
+    "dep:ashpd",
+    "dep:x11rb",
+    "dep:jpeg-encoder",
+    "dep:dunce",
+    "dep:windows-native-keyring-store",
+    "dep:windows",
+]
+
+[build-dependencies]
+cc = { version = "1", optional = true }
+pkg-config = { version = "0.3", optional = true }
 
 [dependencies]
 anyhow = "1"
+base64 = { optional = true, version = "=0.22.1" }
+getrandom = { optional = true, version = "=0.3.4" }
+sha2 = "=0.10.9"
+axum = { optional = true, version = "0.8", features = ["ws"] }
+chrono = { optional = true, version = "0.4", default-features = false, features = ["clock"] }
+dirs = "6"
+tempfile = "3"
+futures-util = { optional = true, version = "0.3" }
+libc = "0.2"
+mime_guess = { optional = true, version = "2" }
+open = { optional = true, version = "5" }
 percent-encoding = "2"
+regex = { optional = true, version = "1" }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { optional = true, version = "1", features = ["rt-multi-thread", "macros", "process", "net", "time", "sync", "io-util", "fs", "signal"] }
+tokio-tungstenite = { optional = true, version = "0.28" }
+tokio-util = { optional = true, version = "0.7", features = ["io", "rt"] }
 url = "2"
+uuid = { version = "1", features = ["v4", "serde"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+security-framework = { version = "=3.7.0", optional = true }
+zeroize = { version = "1.9", optional = true }
+
+[target.'cfg(any(target_os = "linux", windows))'.dev-dependencies]
+zeroize = "1.9"
+
+[target.'cfg(any(target_os = "linux", windows))'.dependencies]
+keyring-core = { optional = true, version = "1" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus-secret-service-keyring-store = { optional = true, version = "1", features = ["rt-async-io-crypto-rust"] }
+ashpd = { optional = true, version = "0.12.3", default-features = false, features = ["async-std"] }
+x11rb = { optional = true, version = "0.13", features = ["xtest", "randr", "xkb", "xfixes", "extra-traits"] }
+jpeg-encoder = { optional = true, version = "0.7", features = ["simd"] }
+
+[target.'cfg(windows)'.dependencies]
+dunce = { optional = true, version = "1.0.5" }
+windows-native-keyring-store = { optional = true, version = "1" }
+jpeg-encoder = { optional = true, version = "0.7", features = ["simd"] }
+windows = { optional = true, version = "0.62", features = ["UI_Notifications", "Data_Xml_Dom", "Foundation", "Security_Credentials_UI", "Win32_Foundation", "Win32_System_WinRT", "Win32_System_Com", "Win32_UI_Accessibility", "Win32_UI_WindowsAndMessaging",
+    "Graphics_Capture", "Graphics_DirectX_Direct3D11", "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_Direct3D", "Win32_Graphics_Dxgi_Common", "Win32_Graphics_Gdi",
+    "Win32_System_WinRT_Graphics_Capture", "Win32_System_WinRT_Direct3D11",
+] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Storage_FileSystem", "Win32_Security", "Win32_Security_Authorization",
+    "Win32_System_JobObjects", "Win32_System_Threading", "Win32_System_SystemInformation",
+    "Win32_System_Diagnostics_ToolHelp", "Win32_System_ProcessStatus", "Win32_System_Memory",
+    "Win32_System_RemoteDesktop", "Win32_System_StationsAndDesktops", "Win32_UI_Shell",
+    "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_Controls", "Win32_UI_WindowsAndMessaging", "Win32_UI_Input_KeyboardAndMouse",
+] }

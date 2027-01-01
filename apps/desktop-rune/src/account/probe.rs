@@ -13,6 +13,7 @@ fn answer(prompt: &str) -> Result<String> {
 fn account_flow() -> Result<()> {
     let root = std::env::var_os("NGERTIIN_RUNE_FIXTURE").context("Missing fixture")?;
     let api = Workspace::open(Path::new(&root))?;
+    ensure!(api.same_profile(Path::new(&root))?);
     let browser = std::env::var_os("NGERTIIN_TEST_PASSKEY_BROWSER").is_some();
     if !browser {
         ensure!(api.providers()?.is_empty());
@@ -56,6 +57,7 @@ fn account_flow() -> Result<()> {
     ensure!(saved["chiefName"] == "Mochi" && saved["dmChannelId"] == channel);
     let mut live = api.clone();
     live.select_scope(owner_id, team);
+    ensure!(live.get("/teams/discoverable")?["teams"].is_array());
     ensure!(
         live.cached_chats(team)?
             .iter()

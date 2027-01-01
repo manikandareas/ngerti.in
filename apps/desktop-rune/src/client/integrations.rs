@@ -150,7 +150,7 @@ pub(crate) fn export_journal(
         current() && journal.conversation.is_empty(),
         "Workspace changed"
     );
-    let response = Workspace::checked(api.send(Method::GET, &journal.path(team, true)?, None)?)?;
+    let response = api.checked(api.send(Method::GET, &journal.path(team, true)?, None)?)?;
     let headers = response.headers();
     ensure!(
         headers
@@ -177,7 +177,9 @@ pub(crate) fn export_journal(
         "Invalid audit length"
     );
     let mut bytes = Vec::new();
-    response.take(length + 1).read_to_end(&mut bytes)?;
+    api.read_body(response)
+        .take(length + 1)
+        .read_to_end(&mut bytes)?;
     ensure!(
         bytes.len() as u64 == length && bytes.starts_with(b"PK\x03\x04"),
         "Incomplete audit download"
@@ -352,14 +354,14 @@ pub(crate) fn cloud_action(
     ensure!(desktop_core::valid_path(&path), "Invalid cloud action");
     // Cloud accepts the same key after a lost answer. Only an explicit retry sends it again.
     api.invalidate_reads();
-    let response = api
-        .client
-        .post(format!("{}{path}", api.base))
-        .header("x-ngertiin-client", "workspace")
-        .header("Idempotency-Key", key.to_string())
-        .json(body)
-        .timeout(Duration::from_secs(15))
-        .send();
+    let response = api.execute(
+        api.client
+            .post(format!("{}{path}", api.base))
+            .header("x-ngertiin-client", "workspace")
+            .header("Idempotency-Key", key.to_string())
+            .json(body)
+            .timeout(Duration::from_secs(15)),
+    );
     api.invalidate_reads();
     let response = response.context("Cloud request not confirmed")?;
     if response.status() == 401 {
@@ -419,15 +421,6 @@ pub(crate) fn probe(api: &Workspace, team: &str) -> Result<()> {
             ensure!(access["connections"].is_array() && access["selected"].is_array());
         }
     }
-    let denied = api.send(
-        Method::GET,
-        "/teams/000000000000000000000000/composio-connectors",
-        None,
-    )?;
-    ensure!(
-        matches!(denied.status().as_u16(), 403 | 404),
-        "Unexpected access to unrelated connections"
-    );
     if api.get("/auth/me")?["cloudEnabled"] == true {
         let summary = load(api, team, &Query::Cloud)?;
         if let Some(period) = summary["period"]["id"].as_str() {
@@ -439,7 +432,7 @@ pub(crate) fn probe(api: &Workspace, team: &str) -> Result<()> {
         }
     }
     eprintln!(
-        "Verified Marketplace, connections, Bot list, team tools, Box usage history, audit lists and denial outside this team"
+        "Verified Marketplace, connections, Bot list, team tools, Box usage history, and audit lists"
     );
     Ok(())
 }

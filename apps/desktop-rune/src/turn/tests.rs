@@ -45,11 +45,11 @@ fn reader_lifetime_draft_and_queue_are_independent() {
     assert_eq!(s.edit.text, "A newer draft");
     s.frame(json!({"type":"reasoning-delta","delta":"private"}), None);
     assert!(s.partial.is_empty());
-    s.turn.stopping = true;
+    s.turn.stop_intent = Some(stop::Intent::sending("stream".into()));
     assert!(!s.turn.can_queue(&s));
     s.leave_turn();
     assert!(active.load(Ordering::Acquire) && scope.load(Ordering::Acquire));
-    assert!(!s.turn_active() && !s.turn.stopping);
+    assert!(!s.turn_active() && s.turn.stop_intent.is_none());
 }
 
 #[test]

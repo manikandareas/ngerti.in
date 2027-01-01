@@ -5,7 +5,6 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use reqwest::header::HeaderValue;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     fs,
@@ -346,8 +345,7 @@ impl LocalRuntime {
     }
 
     fn account_directory(origin: &str, user_id: &str) -> PathBuf {
-        let id = Sha256::digest(format!("{origin}\0{user_id}"));
-        PathBuf::from("local-runtime").join(format!("{id:x}"))
+        PathBuf::from("local-runtime").join(crate::profile::scope_key(origin, user_id))
     }
 
     fn scoped_home(profile: &Path, session: &Session) -> PathBuf {
@@ -1287,91 +1285,84 @@ async fn processes() -> Vec<Process> {
 /// Covers the installed desktop process and its owned descendants even when
 /// the local runtime is disabled. macOS WebKit XPC services are not descendants;
 /// sustained system pressure also stops the desktop without guessing XPC ownership.
-pub fn supervise_desktop_memory(app: tauri::AppHandle, log: Log) {
-    use tauri::Manager;
-    tauri::async_runtime::spawn(async move {
-        let mut interval = tokio::time::interval(Duration::from_secs(5));
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        let root = std::process::id() as i32;
-        let mut known = Vec::new();
-        let mut unavailable = false;
-        let mut guard = MemoryGuard::default();
-        let mut previous_pressure = 1;
-        loop {
-            interval.tick().await;
-            if app
-                .try_state::<crate::host::Host>()
-                .is_none_or(|host| host.quitting.load(std::sync::atomic::Ordering::Acquire))
-            {
-                break;
+pub async fn supervise_desktop_memory(log: Log, quitting: impl Fn() -> bool, quit: impl Fn()) {
+    let mut interval = tokio::time::interval(Duration::from_secs(5));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let root = std::process::id() as i32;
+    let mut known = Vec::new();
+    let mut unavailable = false;
+    let mut guard = MemoryGuard::default();
+    let mut previous_pressure = 1;
+    loop {
+        interval.tick().await;
+        if quitting() {
+            break;
+        }
+        let Some(sample) = memory().await else {
+            guard = MemoryGuard::default();
+            if !unavailable {
+                log.event(
+                    "desktop.memory_guard.measurement_unavailable",
+                    serde_json::json!({}),
+                );
             }
-            let Some(sample) = memory().await else {
-                guard = MemoryGuard::default();
-                if !unavailable {
-                    log.event(
-                        "desktop.memory_guard.measurement_unavailable",
-                        serde_json::json!({}),
-                    );
-                }
-                unavailable = true;
-                continue;
-            };
-            let tree = owned_processes(Some(root), &known).await;
-            let rss = if let Some(tree) = tree.filter(|tree| tree.iter().any(|p| p.pid == root)) {
-                known = tree;
-                unavailable = false;
-                Some(
-                    known
-                        .iter()
-                        .map(|process: &Process| process.rss)
-                        .sum::<u64>(),
-                )
+            unavailable = true;
+            continue;
+        };
+        let tree = owned_processes(Some(root), &known).await;
+        let rss = if let Some(tree) = tree.filter(|tree| tree.iter().any(|p| p.pid == root)) {
+            known = tree;
+            unavailable = false;
+            Some(
+                known
+                    .iter()
+                    .map(|process: &Process| process.rss)
+                    .sum::<u64>(),
+            )
+        } else {
+            if !unavailable {
+                log.event(
+                    "desktop.memory_guard.measurement_unavailable",
+                    serde_json::json!({}),
+                );
+            }
+            unavailable = true;
+            None
+        };
+        if let Some(reason) = guard.observe(&sample, rss.unwrap_or(0), DESKTOP_CRITICAL_SAMPLES) {
+            log.event(
+                "desktop.memory_guard.stopped",
+                serde_json::json!({
+                    "reason": reason,
+                    "pressure": sample.pressure,
+                    "physical_ram_mib": sample.ram_kib / 1024,
+                    "owned_rss_mib": rss.map(|value| value / 1024),
+                    "critical_samples": guard.critical_samples,
+                    "owned_processes": rss.map(|_| owned_memory(&known)),
+                }),
+            );
+            quit();
+            break;
+        }
+        if sample.pressure != previous_pressure {
+            let rising = sample.pressure > previous_pressure && sample.pressure >= 2;
+            previous_pressure = sample.pressure;
+            let host = if rising {
+                Some(host_memory_snapshot().await)
             } else {
-                if !unavailable {
-                    log.event(
-                        "desktop.memory_guard.measurement_unavailable",
-                        serde_json::json!({}),
-                    );
-                }
-                unavailable = true;
                 None
             };
-            if let Some(reason) = guard.observe(&sample, rss.unwrap_or(0), DESKTOP_CRITICAL_SAMPLES)
-            {
-                log.event(
-                    "desktop.memory_guard.stopped",
-                    serde_json::json!({
-                        "reason": reason,
-                        "pressure": sample.pressure,
-                        "physical_ram_mib": sample.ram_kib / 1024,
-                        "owned_rss_mib": rss.map(|value| value / 1024),
-                        "critical_samples": guard.critical_samples,
-                        "owned_processes": rss.map(|_| owned_memory(&known)),
-                    }),
-                );
-                crate::host::quit(&app);
-                break;
-            }
-            if sample.pressure != previous_pressure {
-                let rising = sample.pressure > previous_pressure && sample.pressure >= 2;
-                previous_pressure = sample.pressure;
-                let host = if rising {
-                    Some(host_memory_snapshot().await)
-                } else {
-                    None
-                };
-                log.event(
-                    "desktop.memory_guard.pressure_changed",
-                    serde_json::json!({
-                        "pressure": sample.pressure,
-                        "owned_rss_mib": rss.map(|value| value / 1024),
-                        "owned_processes": rss.map(|_| owned_memory(&known)),
-                        "host_top_rss": host,
-                    }),
-                );
-            }
+            log.event(
+                "desktop.memory_guard.pressure_changed",
+                serde_json::json!({
+                    "pressure": sample.pressure,
+                    "owned_rss_mib": rss.map(|value| value / 1024),
+                    "owned_processes": rss.map(|_| owned_memory(&known)),
+                    "host_top_rss": host,
+                }),
+            );
         }
-    });
+    }
 }
 
 async fn revoked(session: &Session) -> bool {

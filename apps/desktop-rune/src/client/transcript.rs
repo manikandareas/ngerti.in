@@ -12,13 +12,15 @@ pub(crate) struct Page {
     pub rows: Vec<Value>,
 }
 
-fn bounded(response: Response, limit: u64) -> Result<Vec<u8>> {
+fn bounded(api: &Workspace, response: Response, limit: u64) -> Result<Vec<u8>> {
     ensure!(
         response.content_length().is_none_or(|len| len <= limit),
         "File too large"
     );
     let mut bytes = Vec::new();
-    response.take(limit + 1).read_to_end(&mut bytes)?;
+    api.read_body(response)
+        .take(limit + 1)
+        .read_to_end(&mut bytes)?;
     ensure!(bytes.len() as u64 <= limit, "File too large");
     Ok(bytes)
 }
@@ -96,6 +98,7 @@ impl Files {
 
     pub fn files(&self, api: &Workspace) -> Result<Vec<Value>> {
         let bytes = bounded(
+            api,
             api.request(&format!("{}{}", self.path, self.query), None)?,
             1024 * 1024,
         )?;
@@ -116,7 +119,7 @@ impl Files {
     pub fn bytes(&self, api: &Workspace, file: &str, limit: u64) -> Result<Vec<u8>> {
         let response = api.request(&self.file_path(file)?, None)?;
         ensure!(response.status() == 200, "File unavailable");
-        bounded(response, limit)
+        bounded(api, response, limit)
     }
 }
 
@@ -127,7 +130,7 @@ impl Workspace {
         let path = format!(
             "/agent/conversations/{session}/messages?teamId={team}&before={before}&limit=30&window=1"
         );
-        let bytes = bounded(self.request(&path, None)?, 8 * 1024 * 1024)?;
+        let bytes = bounded(self, self.request(&path, None)?, 8 * 1024 * 1024)?;
         page(serde_json::from_slice(&bytes)?, before)
     }
 }

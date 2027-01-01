@@ -17,31 +17,15 @@ pub struct Connection {
 }
 
 pub fn private_root(path: &Path) -> Result<()> {
-    let meta = path.symlink_metadata()?;
     ensure!(
-        path.is_absolute() && meta.is_dir(),
+        path.is_absolute() && path.is_dir(),
         "Expected a private Rune directory"
     );
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        ensure!(
-            meta.permissions().mode() & 0o077 == 0,
-            "The Rune directory must be private (0700)"
-        );
-    }
-    Ok(())
+    desktop_core::profile::prepare_home(path)
 }
 
 fn directory(path: PathBuf) -> Result<PathBuf> {
-    let mut dir = fs::DirBuilder::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::DirBuilderExt;
-        dir.mode(0o700);
-    }
-    dir.recursive(true).create(&path)?;
-    private_root(&path)?;
+    desktop_core::profile::prepare_home(&path)?;
     Ok(path)
 }
 
@@ -97,8 +81,8 @@ fn profile(home: &Path, address: &str, ca: Option<&[u8]>) -> Result<(String, Pat
     }
     let root = directory(home.join(URL_SAFE_NO_PAD.encode(hash.finish().as_ref())))?;
     let identity = root.join("profile.json");
-    let uuid = match fs::read(&identity) {
-        Ok(bytes) => serde_json::from_slice::<String>(&bytes)?,
+    let uuid = match identity.symlink_metadata() {
+        Ok(_) => desktop_core::profile::private_json::<String>(&identity)?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             let id = Uuid::new_v4().to_string();
             save_json(&identity, &id)?;

@@ -1,46 +1,33 @@
 mod app_icon;
-#[cfg(not(target_os = "macos"))]
-mod bridge_transfer;
-mod child_env;
-mod credential_store;
 mod cua_guard;
-mod desktop_session;
-#[cfg(target_os = "linux")]
-mod download_names;
 #[cfg(not(target_os = "macos"))]
 mod emergency_shortcut;
-mod gateway;
 mod host;
 #[cfg(target_os = "linux")]
 mod linux_microphone;
-#[cfg(target_os = "linux")]
-mod linux_portal;
-mod local_runtime;
-mod local_sessions;
-mod local_setup;
-mod log;
-mod native_auth;
-#[cfg(not(target_os = "macos"))]
-mod native_control;
+#[cfg(all(target_os = "linux", test))]
+mod linux_portal_test;
 #[cfg_attr(not(target_os = "macos"), path = "device_notifications.rs")]
 mod notifications;
 #[cfg(not(target_os = "macos"))]
 mod owner_verification;
-mod personal_credential;
 mod power;
-mod profile;
-mod project_folders;
-mod remote;
-mod ssh_join;
-#[cfg(test)]
-mod tests;
+#[cfg(not(target_os = "macos"))]
+mod prompt;
+mod shell;
 mod tray_menu;
-#[cfg(windows)]
-mod windows_files;
-mod workspace_html;
-mod workspace_local_files;
-mod workspace_login;
 
+#[cfg(all(test, windows, target_env = "msvc"))]
+#[link(name = "ngertiin_test_manifest")]
+unsafe extern "C" {}
+
+#[cfg(target_os = "linux")]
+use desktop_core::linux_portal;
+#[cfg(not(target_os = "macos"))]
+use desktop_core::native_control;
+#[cfg(windows)]
+use desktop_core::windows_files;
+use desktop_core::{desktop_session, local_runtime, log, profile, workspace_local_files};
 use std::sync::atomic::Ordering;
 use tauri::Manager;
 use tauri_plugin_dialog::DialogExt;

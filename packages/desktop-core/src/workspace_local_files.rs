@@ -1,5 +1,4 @@
-#[cfg(windows)]
-pub(crate) use crate::windows_files::{identity, open_beneath};
+pub(crate) use crate::files::{identity, open_beneath};
 use axum::{
     Json,
     body::Body,
@@ -17,17 +16,6 @@ use std::{
     path::{Path, PathBuf},
     time::Duration,
 };
-#[cfg(unix)]
-use std::{
-    ffi::CString,
-    fs::OpenOptions,
-    os::unix::{
-        ffi::OsStrExt,
-        fs::{MetadataExt, OpenOptionsExt},
-        io::{AsRawFd, FromRawFd},
-    },
-    path::Component,
-};
 use tokio::{
     io::{AsyncReadExt, AsyncSeekExt},
     sync::Mutex,
@@ -36,7 +24,7 @@ use tokio::{
 use tokio_util::{io::ReaderStream, sync::CancellationToken};
 use uuid::Uuid;
 
-pub(crate) const FILES_PATH: &str = "/_workspace/desktop-file-bytes/";
+pub const FILES_PATH: &str = "/_workspace/desktop-file-bytes/";
 const INLINE_LIMIT: u64 = 512 * 1024;
 const GRANT_TTL: Duration = Duration::from_secs(15 * 60);
 const MAX_GRANTS: usize = 48;
@@ -74,45 +62,6 @@ struct Grant {
 
 #[derive(Default)]
 pub(crate) struct LocalFiles(Mutex<VecDeque<Grant>>);
-
-// The actual open walks from the trusted profile directory by descriptor, so a
-// symlink introduced after canonicalization can never redirect the read.
-#[cfg(unix)]
-pub(crate) fn open_beneath(base: &Path, relative: &Path) -> io::Result<File> {
-    let mut fd = OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-        .open(base)?;
-    let mut components = relative.components().peekable();
-    while let Some(component) = components.next() {
-        let Component::Normal(name) = component else {
-            return Err(io::Error::from(io::ErrorKind::InvalidInput));
-        };
-        let name = CString::new(name.as_bytes())?;
-        let mut flags =
-            libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY | libc::O_CLOEXEC;
-        if components.peek().is_some() {
-            flags |= libc::O_DIRECTORY;
-        }
-        // The path is a single component and `fd` stays open through openat.
-        let next = unsafe { libc::openat(fd.as_raw_fd(), name.as_ptr(), flags) };
-        if next < 0 {
-            return Err(io::Error::last_os_error());
-        }
-        // openat returned a fresh owned descriptor.
-        fd = unsafe { File::from_raw_fd(next) };
-    }
-    Ok(fd)
-}
-
-#[cfg(unix)]
-pub(crate) fn identity(file: &File) -> io::Result<(u64, u64)> {
-    let info = file.metadata()?;
-    if !info.is_file() || info.nlink() != 1 {
-        return Err(io::ErrorKind::PermissionDenied.into());
-    }
-    Ok((info.dev(), info.ino()))
-}
 
 fn locate(profile: &Path, workspace: &Path, input: &str) -> Option<(LocalFile, File, u64)> {
     if input.is_empty() || input.len() > 4096 || input.contains('\0') {

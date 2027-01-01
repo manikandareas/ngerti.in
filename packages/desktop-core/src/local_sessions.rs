@@ -349,7 +349,7 @@ mod tests {
     #[ignore = "requires the staged session reader and the bundled Node executable"]
     async fn staged_session_reader_uses_verified_home_and_native_pipes() -> Result<()> {
         let resources = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../.dev/tauri-stage")
+            .join("../../.dev/tauri-stage")
             .canonicalize()?;
         let bundle = crate::child_env::runtime_bundle(&resources);
         #[cfg(windows)]

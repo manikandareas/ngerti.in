@@ -1,4 +1,5 @@
 //! Browser sign-in for the workspace cookie, independent of /v1 renewal.
+use crate::{LoginReturn as Return, login_callback as callback, opaque, provider_options};
 use crate::{
     native_auth::{listen_loopback, random},
     remote::Remote,
@@ -9,7 +10,6 @@ use axum::{
     http::StatusCode,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-use desktop_core::{LoginReturn as Return, login_callback as callback, opaque, provider_options};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};

@@ -18,7 +18,7 @@ pub struct Profile {
 }
 
 pub fn server_origin(value: &str) -> Result<url::Url> {
-    desktop_core::server_origin(value, desktop_core::OriginPolicy::DevelopmentLoopback)
+    crate::server_origin(value, crate::OriginPolicy::DevelopmentLoopback)
 }
 
 pub fn desktop_home() -> Result<PathBuf> {
@@ -59,6 +59,31 @@ pub fn prepare_home(home: &Path) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The file must stay open for the lifetime of the owning desktop.
+pub fn try_lock(home: &Path) -> Result<Option<fs::File>> {
+    prepare_home(home)?;
+    let mut options = fs::OpenOptions::new();
+    options.read(true).write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600).custom_flags(libc::O_NOFOLLOW);
+    }
+    let lock = options.open(home.join("desktop.lock"))?;
+    match lock.try_lock() {
+        Ok(()) => Ok(Some(lock)),
+        Err(fs::TryLockError::WouldBlock) => Ok(None),
+        Err(fs::TryLockError::Error(e)) => Err(e.into()),
+    }
+}
+
+/// Derive a private, unambiguous directory component without putting account
+/// names, server URLs or separators in filenames.
+pub fn scope_key(origin: &str, account: &str) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(format!("{origin}\0{account}")))
 }
 
 pub fn private_json<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T> {
@@ -217,7 +242,7 @@ impl Profile {
         Ok(value)
     }
 
-    pub(crate) fn with_server(&self, input: &str) -> Result<Self> {
+    pub fn with_server(&self, input: &str) -> Result<Self> {
         let url = url::Url::parse(input.trim())?;
         anyhow::ensure!(
             url.path() == "/"
@@ -267,4 +292,17 @@ impl RuntimePaths {
         };
         Ok(Self { assets, packaged })
     }
+}
+
+#[test]
+fn a_profile_has_one_host_until_it_releases_the_lock() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let home = temp.path().join("Private account with spaces");
+    let lock = try_lock(&home)?.context("First host did not acquire its profile")?;
+    assert!(try_lock(&home)?.is_none());
+    let other = temp.path().join("Other account");
+    assert!(try_lock(&other)?.is_some());
+    lock.unlock()?;
+    assert!(try_lock(&home)?.is_some());
+    Ok(())
 }

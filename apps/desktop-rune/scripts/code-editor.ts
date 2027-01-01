@@ -1,5 +1,6 @@
 // Exercise Rune's project editor contract without opening any existing editor session.
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import { writePrivate } from '../../desktop/scripts/profile'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -162,14 +163,14 @@ try {
       return Response.json({ available: [label] })
     },
   })
-  await writeFile(
-    join(home, 'profile.json'),
-    JSON.stringify({
-      managerId: crypto.randomUUID(),
-      serverOrigin: 'https://127.0.0.1:' + server.port,
-      serverCertificate: ca,
-    }),
-  )
+  writePrivate(join(home, 'profile.json'), {
+    version: 2,
+    managerId: crypto.randomUUID(),
+    serverOrigin: 'https://127.0.0.1:' + server.port,
+    serverCertificate: ca,
+    projectRoot: home,
+    uiPort: 4321,
+  })
   const test = Bun.spawn(
     [
       'cargo',

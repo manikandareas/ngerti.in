@@ -438,10 +438,11 @@ pub fn conversation(s: &State, p: &Palette, width: f32, scale: f32, mut bar: El)
             p.icon_button("layout-grid", "Toggle workspace panel", State::toggle_dock)
                 .key("toggle-dock"),
         )
-        .child(if !s.stream.is_empty() {
-            p.button("Stop", State::stop)
+        .child(if s.stop_target().is_some() {
+            let intent = s.turn.stop_intent.as_ref();
+            p.button(intent.map_or("Stop", stop::Intent::label), State::stop)
                 .key("stop-message")
-                .disabled(!s.can_respond())
+                .disabled(intent.is_some_and(stop::Intent::pending) || s.awaiting_admission())
         } else {
             let enabled = can_send && !s.turn_active();
             p.icon_button("arrow-up", "Send", State::submit)

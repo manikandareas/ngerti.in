@@ -12,13 +12,12 @@ mod store;
 #[cfg(test)]
 mod tests;
 
-use super::{
-    GatewayState, TraySession, workspace_account_id, workspace_json, workspace_session_cookie,
-};
-use crate::tray_menu;
+use super::{GatewayState, team_request, workspace_account_id, workspace_json};
+#[cfg(test)]
+use axum::body::to_bytes;
 use axum::{
     Json,
-    body::{Body, to_bytes},
+    body::Body,
     http::{HeaderValue, Method, Request, StatusCode},
     response::{IntoResponse, Response},
 };
@@ -127,11 +126,9 @@ pub(super) async fn handle(state: &GatewayState, request: Request<Body>) -> Resp
     let Some(app) = &state.app else {
         return reply("unavailable");
     };
-    let Some(cookie) = workspace_session_cookie(request.headers()) else {
-        return StatusCode::UNAUTHORIZED.into_response();
-    };
-    let Ok(body) = to_bytes(request.into_body(), 4096).await else {
-        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    let (cookie, session, body) = match team_request(state, request, 4096).await {
+        Ok(value) => value,
+        Err(status) => return status.into_response(),
     };
     let Ok(input) = serde_json::from_slice::<Command>(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
@@ -143,16 +140,7 @@ pub(super) async fn handle(state: &GatewayState, request: Request<Body>) -> Resp
     {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    let session = {
-        let streams = state.workspace_streams.lock().await;
-        match &*state.tray_session.lock().await {
-            TraySession::Unobserved => {}
-            TraySession::Current(active) if active == cookie => {}
-            _ => return StatusCode::UNAUTHORIZED.into_response(),
-        }
-        streams.clone()
-    };
-    let Some(mut team) = tray_menu::observe_scope(app) else {
+    let Some(mut team) = app.observe_scope() else {
         return reply("unavailable");
     };
     if !team
@@ -168,7 +156,7 @@ pub(super) async fn handle(state: &GatewayState, request: Request<Body>) -> Resp
     let Some(input_epoch) = state.cua.input_epoch() else {
         return reply("computer_use");
     };
-    if crate::cua_guard::is_active(app) {
+    if app.control_active() {
         return reply("computer_use");
     }
     let key = DeviceCache::key(&cookie, &input.user_id, &input.team_id);
@@ -186,7 +174,7 @@ pub(super) async fn handle(state: &GatewayState, request: Request<Body>) -> Resp
     {
         return reply("unavailable");
     }
-    if state.cua.input_epoch() != Some(input_epoch) || crate::cua_guard::is_active(app) {
+    if state.cua.input_epoch() != Some(input_epoch) || app.control_active() {
         return reply("computer_use");
     }
     let vault = if let Some(vault) = cached {
@@ -214,7 +202,7 @@ pub(super) async fn handle(state: &GatewayState, request: Request<Body>) -> Resp
         {
             return reply("unavailable");
         }
-        if state.cua.input_epoch() != Some(input_epoch) || crate::cua_guard::is_active(app) {
+        if state.cua.input_epoch() != Some(input_epoch) || app.control_active() {
             return reply("computer_use");
         }
         *cache = Some((key, vault.clone()));
@@ -461,7 +449,7 @@ impl Desk<'_> {
                 .state
                 .app
                 .as_ref()
-                .is_some_and(|app| !crate::cua_guard::is_active(app))
+                .is_some_and(|app| !app.control_active())
     }
 
     async fn collect(&self, entry: &Entry) -> Result<Option<Login>, ()> {

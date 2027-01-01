@@ -14,7 +14,7 @@ use tokio::{net::TcpListener, sync::mpsc, time::timeout};
 async fn staged_bridge_observes_stop_and_parent_exit() -> Result<()> {
     let dir = tempfile::Builder::new().prefix("Bridge 測試 ").tempdir()?;
     let resources = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../.dev/tauri-stage")
+        .join("../../.dev/tauri-stage")
         .canonicalize()?;
     let bundle = crate::child_env::runtime_bundle(&resources);
     #[cfg(windows)]

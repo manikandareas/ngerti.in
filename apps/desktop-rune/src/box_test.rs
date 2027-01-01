@@ -65,7 +65,8 @@ fn disposable_box() -> Result<()> {
             stream.decoder.size,
             if xvnc { (420, 300) } else { (128, 96) }
         );
-        let pixels = stream.decoder.pixels.as_chunks::<4>().0;
+        let (pixels, extra) = stream.decoder.pixels.as_chunks::<4>();
+        assert!(extra.is_empty());
         let (width, height) = stream.decoder.size;
         assert_eq!(pixels.len(), width as usize * height as usize);
         let different = pixels.iter().filter(|p| **p != [255, 0, 255, 255]).count();

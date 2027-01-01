@@ -88,7 +88,7 @@ impl Action {
     }
 }
 
-pub(crate) fn requested() -> bool {
+pub fn requested() -> bool {
     std::env::args_os().nth(1).is_some_and(|a| a == FLAG)
 }
 
@@ -109,7 +109,7 @@ pub(super) fn report(value: &str) -> Result<()> {
     out.flush()?;
     Ok(())
 }
-pub(crate) fn run() -> Result<()> {
+pub fn run() -> Result<()> {
     native::verify_parent()?;
     let request = input()?;
     if request == b"probe" || request == b"capabilities" {

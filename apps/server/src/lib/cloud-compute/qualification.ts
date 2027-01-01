@@ -155,11 +155,14 @@ class Trial {
     }
 
     this.record('checkpoint', { snapshotId: saved.id, snapshotSeq })
-    for (let i = 0; i < 40; i++) {
+    // A 20 GiB checkpoint can still be pending after a minute, even on a synced disk.
+    const deadline = Date.now() + 3 * MINUTE
+
+    for (;;) {
       const current = (await api.snapshots()).find((s) => s.id === saved.id)
 
       if (current?.status === 'ready') break
-      check(current && current.status !== 'failed' && i < 39, 'snapshot_timeout')
+      check(current && current.status !== 'failed' && Date.now() < deadline, 'snapshot_timeout')
       await wait(1500)
     }
     await this.act(machineId, 'start')

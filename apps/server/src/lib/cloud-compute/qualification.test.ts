@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { expect, setSystemTime, test } from 'bun:test'
 
 import { InstaBox, PILOT_SIZE } from './instabox'
 import { qualify } from './qualification'
@@ -123,7 +123,7 @@ test('a Free refusal makes one stopped, time-bounded request and confirms invent
   expect(dry.logs.at(-1)).toMatchObject({ step: 'inventory', machines: 0, snapshots: 0 })
 })
 
-type Failure = 'deadline' | 'lost' | 'foreign' | 'limit'
+type Failure = 'deadline' | 'lost' | 'foreign' | 'limit' | 'pending'
 function supplier(failure?: Failure) {
   let machine: Machine | undefined
   let saved: Fields | undefined
@@ -197,7 +197,15 @@ function supplier(failure?: Failure) {
 
   return offline(async (path, req) => {
     if (path === 'orgs') return { orgs }
-    if (path === 'snapshots') return { snapshots: saved ? [baseline, saved] : [baseline] }
+    if (path === 'snapshots') {
+      if (saved && failure === 'pending') {
+        setSystemTime(Date.now() + 3 * MINUTE)
+
+        return { snapshots: [baseline, { ...saved, status: 'pending' }] }
+      }
+
+      return { snapshots: saved ? [baseline, saved] : [baseline] }
+    }
     if (path === 'machines')
       return req.method === 'POST' ? create(req) : { machines: machine ? [machine] : [] }
     if (path === 'snapshots/sn-saved') {
@@ -234,6 +242,18 @@ test('missing automatic deletion or a lost receipt cleans up only the known orde
 
   await expect(foreign.run(pilot)).rejects.toMatchObject({ code: 'cleanup_pending' })
   expect(foreign.writes).toEqual(['POST machines'])
+})
+
+test('a pending checkpoint at the deadline stops the trial and cleans up both resources', async () => {
+  const trial = supplier('pending')
+
+  try {
+    await expect(trial.run(pilot)).rejects.toMatchObject({ code: 'snapshot_timeout' })
+    expect(trial.writes.slice(-2)).toEqual(['DELETE machines/fixture', 'DELETE snapshots/sn-saved'])
+    expect(trial.writes).not.toContain('POST machines/fixture/restore')
+  } finally {
+    setSystemTime()
+  }
 })
 
 test('a restored disk cannot start if the supplier ignores the requested runtime limit', async () => {

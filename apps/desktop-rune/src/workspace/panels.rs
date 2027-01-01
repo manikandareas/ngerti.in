@@ -7,7 +7,7 @@ pub(super) fn listing_url(surface: &Surface, team: &str) -> String {
         ),
         Surface::Board => format!("/agent/boards?teamId={team}"),
         Surface::Marketplace => {
-            format!("/teams/{team}/composio-connectors/catalog?group=apps&page=1")
+            format!("/teams/{team}/composio-connectors/catalog?group=apps&page=0")
         }
         _ => unreachable!(),
     }
@@ -257,6 +257,10 @@ fn content(s: &State, p: &Palette, page: Page) -> El {
                     list = list.child(label(tr("No computers"), 14., 400., p.muted));
                 }
             }
+            list = list.child(p.button("View computer", |s| {
+                s.toggle_dock();
+                s.page(Surface::Computer);
+            }));
             list = list.child(p.button("Computers & runtimes", State::open_computers));
             list = list.child(p.button(
                 if s.nav.dock_request.is_some() {
@@ -490,8 +494,17 @@ fn listing(
     (title, list)
 }
 
-pub(super) fn main_page(s: &State, p: &Palette, bar: El) -> El {
-    let (title, list) = listing(s, p, s.nav.surface.current(), &s.nav.listing, false);
+pub(super) fn main_page(s: &State, p: &Palette, bar: El, w: f32, h: f32) -> El {
+    let (title, body) = match s.nav.surface.current() {
+        Surface::Board => ("Board", productivity::render(s, p, w, h)),
+        Surface::Marketplace => ("Marketplace", integrations::render(s, p, w, h)),
+        Surface::Code => ("Code", code::render(s, p, w, h)),
+        Surface::Computer => ("Computer", computer::render(s, p, w, h)),
+        surface => {
+            let (title, list) = listing(s, p, surface, &s.nav.listing, false);
+            (title, p.scrollbar(list))
+        }
+    };
     let header = bar
         .child(label(tr(title), 14., 550., p.ink))
         .child(spacer())
@@ -504,7 +517,7 @@ pub(super) fn main_page(s: &State, p: &Palette, bar: El) -> El {
                 .min_w(0.)
                 .h_full()
                 .child(header)
-                .child(p.scrollbar(list)),
+                .child(body),
         ),
     )
 }

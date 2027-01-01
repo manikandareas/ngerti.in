@@ -26,6 +26,7 @@ fn glyph(index: usize) -> TrayIcon {
 pub(super) struct Status {
     generation: u64,
     loading: bool,
+    viewing: bool,
     icon: usize,
 }
 
@@ -48,6 +49,7 @@ pub(super) fn sync(s: &mut State, now: f64, tx: &mut Tx) {
     let next = Status {
         generation: s.generation,
         loading: s.busy,
+        viewing: s.viewing_display(),
         icon,
     };
     let previous = s.platform.tray_state.replace(next);
@@ -58,7 +60,11 @@ pub(super) fn sync(s: &mut State, now: f64, tx: &mut Tx) {
         let _ = tray.set_icon(glyph(icon));
     }
     if previous.is_some_and(|p| {
-        p.icon >= 3 && icon >= 3 && p.generation == next.generation && p.loading == next.loading
+        p.icon >= 3
+            && icon >= 3
+            && p.generation == next.generation
+            && p.loading == next.loading
+            && p.viewing == next.viewing
     }) {
         return;
     }
@@ -77,6 +83,9 @@ pub(super) fn sync(s: &mut State, now: f64, tx: &mut Tx) {
         TrayItem::action("bot", tr("Message a Bot…")).enabled(connected),
         TrayItem::action("board", tr("Open Board")).enabled(connected && !s.team.is_empty()),
     ];
+    if next.viewing {
+        menu.push(TrayItem::action("display-stop", tr("Disconnect display")));
+    }
     if connected {
         let unread: Vec<_> = s
             .rows
@@ -133,6 +142,7 @@ pub(super) fn install(handle: AppHandle<State>) -> Option<Tray> {
                         return;
                     }
                     match id.as_str() {
+                        "display-stop" => s.disconnect_display(),
                         "settings" => s.open_settings(),
                         "bot" => {
                             if s.nav.settings {

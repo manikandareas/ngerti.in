@@ -147,12 +147,18 @@ pub(super) fn sidebar(s: &State, p: &Palette, width: f32) -> El {
     let mut modes = row().w_full().h(40.).px(8.).gap(10.).center_y().child(mode(
         p,
         "Flow",
-        s.editor.is_none(),
+        s.editor.is_none() && s.nav.surface.current() != &Surface::Code,
         State::go_flow,
     ));
-    if s.sample_team.as_ref() == Some(&s.team) {
-        modes = modes.child(mode(p, "Code", s.editor.is_some(), State::show_code).key("mode-code"));
-    }
+    modes = modes.child(
+        mode(
+            p,
+            "Code",
+            s.editor.is_some() || s.nav.surface.current() == &Surface::Code,
+            |s| s.page(Surface::Code),
+        )
+        .key("mode-code"),
+    );
     modes = modes
         .child(spacer())
         .child(
@@ -205,13 +211,25 @@ pub(super) fn sidebar(s: &State, p: &Palette, width: f32) -> El {
             s.nav.surface.current() == &Surface::Board,
             State::go_board,
         ),
+        (
+            "monitor",
+            if s.has_website_requests() {
+                "Computer · Website access requested"
+            } else {
+                "Computer"
+            },
+            s.nav.surface.current() == &Surface::Computer,
+            |s| s.page(Surface::Computer),
+        ),
     ] {
         shortcuts = shortcuts.child(
             p.icon_button(glyph, name, action)
                 .size(36., 36.)
                 .radius(10.)
                 .a11y_selected(selected)
-                .fill(if selected {
+                .fill(if glyph == "monitor" && s.has_website_requests() {
+                    p.focus.alpha(0.25)
+                } else if selected {
                     p.selected
                 } else {
                     Color::TRANSPARENT

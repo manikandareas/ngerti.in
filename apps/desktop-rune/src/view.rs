@@ -548,7 +548,7 @@ pub fn render(s: &State, cx: &mut Cx<State>) -> El {
     } else if s.nav.settings || s.account.onboarding() {
         design::screen(account::settings(s, &p, w).key("settings-screen"))
     } else {
-        workspace::render(s, &p, w, cx.env().scale)
+        workspace::render(s, &p, w, h, cx.env().scale)
     });
     if !s.notice.is_empty() {
         root = root.child(

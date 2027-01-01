@@ -12,6 +12,7 @@ mkdir -p "$build"
 stage=$(mktemp -d "$build/lab-XXXXXX")
 mkdir -p "$stage/Rune Lab.app/Contents/"{MacOS,Resources}
 cp "$source_app/Contents/Resources/app.icns" "$stage/Rune Lab.app/Contents/Resources/"
+cp -R licenses "$stage/Rune Lab.app/Contents/Resources/"
 cp scripts/Info.plist "$stage/Rune Lab.app/Contents/"
 cp target/debug/ngertiin-desktop-rune "$stage/Rune Lab.app/Contents/MacOS/"
 ditto "$source_app" "$stage/Measured.app"

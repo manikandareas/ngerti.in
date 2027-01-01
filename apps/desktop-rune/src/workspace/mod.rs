@@ -9,7 +9,8 @@ use crate::{
     i18n::tr,
 };
 pub use navigation::Navigation;
-use navigation::{Layout, Overlay, Page, Surface};
+pub(crate) use navigation::Surface;
+use navigation::{Layout, Overlay, Page};
 pub use overlays::preferences;
 use rune::{Color, El, Key, ScrollSpec, col, el, row, spacer, text_input};
 use view::title;
@@ -25,6 +26,20 @@ struct Preferences {
     previews: bool,
 }
 impl State {
+    pub(crate) fn on_surface(&self, surface: &Surface) -> bool {
+        self.in_workspace() && self.nav.surface.current() == surface && self.editor.is_none()
+    }
+    pub(crate) fn viewing_integrations(&self) -> bool {
+        self.on_surface(&Surface::Marketplace)
+    }
+    fn leave_surface(&mut self) {
+        if self.on_surface(&Surface::Computer) {
+            self.clear_website_access();
+        }
+        self.disconnect_display();
+        self.clear_integration_key();
+        self.close_code();
+    }
     fn in_workspace(&self) -> bool {
         !self.user.is_empty()
             && !self.team.is_empty()
@@ -112,6 +127,10 @@ impl State {
             self.leave_turn();
             self.portraits = Default::default();
             self.clear_team_settings();
+            self.leave_code_workspace();
+            self.computer = Default::default();
+            self.productivity = Default::default();
+            self.integrations = Default::default();
             self.close_code();
             platform::clear_notifications(self);
             self.nav = Navigation {
@@ -179,7 +198,7 @@ impl State {
                 .and_then(|b| serde_json::from_slice::<Draft>(&b).ok())
                 .unwrap_or_default();
             Ok(Box::new(move |s| {
-                s.close_code();
+                s.leave_surface();
                 s.nav.activate(&sid);
                 s.nav.settings = false;
                 if s.chat["sessionId"] != sid {
@@ -195,7 +214,7 @@ impl State {
         })
     }
     pub fn go_flow(&mut self) {
-        self.close_code();
+        self.leave_surface();
         if let Some(sid) = self.chat["sessionId"].as_str() {
             self.nav.activate(sid)
         } else {
@@ -226,6 +245,10 @@ impl State {
         self.nav.overlay = Overlay::None;
         self.nav.find = None;
         self.nav.drawer = false;
+        self.disconnect_display();
+        self.stop_code_streams();
+        self.clear_integration_key();
+        self.clear_website_access();
         self.nav.settings = true;
         self.open_account()
     }
@@ -243,6 +266,10 @@ impl State {
         self.nav.overlay = Overlay::Shortcuts;
     }
     pub fn escape(&mut self) {
+        if self.viewing_display() {
+            self.disconnect_display();
+            return;
+        }
         if self.nav.overlay != Overlay::None {
             self.nav.overlay = Overlay::None
         } else if self.nav.drawer {
@@ -324,14 +351,21 @@ impl State {
         if !self.in_workspace() || self.busy || self.queue_busy {
             return;
         }
-        let url = match &surface {
+        match &surface {
             Surface::Chat(sid) => return self.open(sid.clone()),
             Surface::Empty => return self.go_flow(),
+            _ => {}
+        }
+        self.leave_surface();
+        self.nav.visit(surface.clone());
+        self.nav.listing = Value::Null;
+        let url = match surface {
+            Surface::Board => return self.open_productivity(),
+            Surface::Marketplace => return self.open_integrations(),
+            Surface::Code => return self.open_code_workspace(),
+            Surface::Computer => return self.open_computer(),
             _ => panels::listing_url(&surface, &self.team),
         };
-        self.close_code();
-        self.nav.visit(surface);
-        self.nav.listing = Value::Null;
         let team = self.team.clone();
         self.run(move |api, _| {
             let data = api.cached_listing(&team, &url)?;
@@ -339,7 +373,7 @@ impl State {
         });
     }
     // Foreground reads never take over a running turn, editor, local draft or navigation.
-    pub(crate) fn refresh_visible_workspace(&self) {
+    pub(crate) fn refresh_visible_workspace(&mut self) {
         if !self.in_workspace() || !self.platform.foreground() || self.busy || self.turn_active() {
             return;
         }
@@ -347,6 +381,12 @@ impl State {
             return;
         };
         let surface = self.nav.surface.current().clone();
+        match surface {
+            Surface::Board => return self.refresh_productivity_if_stale(),
+            Surface::Marketplace => return self.refresh_integrations_if_stale(),
+            Surface::Code | Surface::Computer => return,
+            _ => {}
+        }
         let sid = match &surface {
             Surface::Chat(key) => Some(key.clone()),
             _ => None,
@@ -429,6 +469,8 @@ impl State {
         } else if self.in_workspace() {
             match self.nav.surface.current() {
                 Surface::Chat(_) | Surface::Empty => self.select_team(self.team.clone()),
+                Surface::Marketplace => self.refresh_integrations(),
+                Surface::Code => self.open_code_workspace(),
                 page => self.page(page.clone()),
             }
         }
@@ -452,7 +494,7 @@ impl State {
         }
     }
 }
-pub fn render(s: &State, p: &Palette, w: f32, scale: f32) -> El {
+pub fn render(s: &State, p: &Palette, w: f32, h: f32, scale: f32) -> El {
     let compact = w < 620.;
     let docked = s.nav.dock_open();
     let alone = (docked && s.nav.expanded) || (w < 760. && (docked || s.nav.secondary));
@@ -520,7 +562,7 @@ pub fn render(s: &State, p: &Palette, w: f32, scale: f32) -> El {
         {
             view::conversation(s, p, (main - panel - 48.).clamp(180., 684.), scale, bar)
         } else {
-            panels::main_page(s, p, bar)
+            panels::main_page(s, p, bar, main - panel, (h - 60.).max(0.))
         };
         frame = frame.child(body.key("main-pane").role("main"))
     }

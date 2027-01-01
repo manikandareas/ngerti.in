@@ -167,6 +167,14 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
             let _ = h.set_menu(menu::items());
         }
     }
+    if s.viewing_display()
+        && (!s.on_surface(&crate::workspace::Surface::Computer)
+            || s.nav.has_overlay()
+            || s.nav.expanded)
+    {
+        s.disconnect_display();
+    }
+    s.poll_website_access(tx);
     notifications::sync(s);
     tray::sync(s, now, tx);
     let playing = crate::transcript::poll(s, tx) | media::poll(s, now, tx);
@@ -177,6 +185,13 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     playing
 }
 
+fn clear_private_state(s: &mut State) {
+    s.disconnect_display();
+    s.clear_website_access();
+    s.clear_integration_key();
+    s.clear_provider_key();
+    s.clear_security();
+}
 fn power(s: &mut State, event: PowerEvent, tx: &mut Tx) {
     let was_suspended = s.platform.suspended();
     match event {
@@ -192,10 +207,10 @@ fn power(s: &mut State, event: PowerEvent, tx: &mut Tx) {
         _ => return,
     }
     if s.platform.suspended() && !was_suspended {
+        s.stop_code_streams();
+        clear_private_state(s);
         // Remove scoped unread titles immediately, even when there is no visible window.
         tray::sync(s, 0., tx);
-        s.clear_security();
-        s.clear_provider_key();
         s.save();
         s.media = None;
         s.transcript = Default::default();
@@ -238,13 +253,11 @@ pub(crate) fn new_window(s: &mut State) {
             s.check_session();
         }
         if !focused {
-            s.clear_security();
-            s.clear_provider_key();
+            clear_private_state(s);
         }
     })
     .on_close(|s, _| {
-        s.clear_security();
-        s.clear_provider_key();
+        clear_private_state(s);
         s.save();
     });
     #[cfg(target_os = "macos")]
@@ -326,8 +339,7 @@ pub fn run(mut app: App<State>, root: Option<&Path>) {
         .on_focus(|s, focused, _| {
             s.platform.focused = focused;
             if !focused {
-                s.clear_security();
-                s.clear_provider_key();
+                clear_private_state(s);
             }
             if focused && !s.platform.suspended() && !s.user.is_empty() {
                 notifications::check_permission(s);
@@ -350,8 +362,7 @@ pub fn run(mut app: App<State>, root: Option<&Path>) {
         })
         .on_close(|s, _| {
             s.platform.focused = false;
-            s.clear_security();
-            s.clear_provider_key();
+            clear_private_state(s);
             s.media = None;
             s.transcript = Default::default();
             s.conversations.voice = None;
@@ -376,6 +387,79 @@ pub fn run(mut app: App<State>, root: Option<&Path>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn focused_workspace() -> State {
+        State {
+            user: "owner".into(),
+            team: "north".into(),
+            teams: vec![
+                serde_json::json!({"id":"north"}),
+                serde_json::json!({"id":"south"}),
+            ],
+            platform: Platform {
+                focused: true,
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn team_change_clears_website_decisions_and_closes_a_held_viewer() -> anyhow::Result<()> {
+        use std::io::Read;
+        let mut state = focused_workspace();
+        state.root = Some(std::env::temp_dir().join(uuid::Uuid::new_v4().to_string()));
+        let ticket = state.seed_website_decision();
+        let (_worker, mut peer) = state.hold_test_display()?;
+        state.select_team("south".into());
+        assert_eq!(state.team, "south");
+        state.assert_website_decision_cleared(ticket);
+        assert!(!state.viewing_display());
+        assert_eq!(peer.read(&mut [0])?, 0);
+        state.select_team("north".into());
+        assert_eq!(state.team, "north");
+        state.assert_website_decision_cleared(ticket);
+        assert!(!state.viewing_display());
+        Ok(())
+    }
+
+    #[test]
+    fn power_transitions_do_not_restore_website_decisions_or_a_held_viewer() -> anyhow::Result<()> {
+        use std::io::Read;
+        for (suspend, resume) in [
+            (PowerEvent::ScreenLocked, PowerEvent::ScreenUnlocked),
+            (PowerEvent::WillSleep, PowerEvent::DidWake { user: true }),
+            (
+                PowerEvent::DidWake { user: false },
+                PowerEvent::DidWake { user: true },
+            ),
+            (PowerEvent::SessionInactive, PowerEvent::SessionActive),
+        ] {
+            let mut rt = rune::Runtime::new(
+                focused_workspace(),
+                crate::view::render,
+                (900., 600.),
+                rune::Env::default(),
+            );
+            let ticket = rt.state.seed_website_decision();
+            let (_worker, mut peer) = rt.state.hold_test_display()?;
+            rt.update(|s, tx| power(s, suspend, tx));
+            assert!(!rt.state.platform.foreground());
+            assert!(!rt.state.viewing_display());
+            rt.state.assert_website_decision_cleared(ticket);
+            assert_eq!(peer.read(&mut [0])?, 0);
+            if suspend == PowerEvent::WillSleep {
+                rt.update(|s, tx| power(s, PowerEvent::DidWake { user: false }, tx));
+                assert!(rt.state.platform.suspended());
+                rt.state.assert_website_decision_cleared(ticket);
+            }
+            rt.update(|s, tx| power(s, resume, tx));
+            assert!(rt.state.platform.foreground());
+            rt.state.assert_website_decision_cleared(ticket);
+            assert!(!rt.state.viewing_display());
+        }
+        Ok(())
+    }
+
     #[test]
     fn screen_lock_survives_dark_wake_and_session_switch() {
         let mut rt = rune::Runtime::new(

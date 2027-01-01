@@ -10,6 +10,7 @@ const CH: f32 = 18.;
 
 pub struct Terminal {
     id: Uuid,
+    _active: std::sync::Arc<()>,
     parser: vt100::Parser,
     tx: mpsc::SyncSender<Value>,
     ready: bool,
@@ -18,10 +19,18 @@ pub struct Terminal {
 
 impl State {
     pub fn open_terminal(&mut self) {
-        if self.busy || self.sample_team.as_ref() != Some(&self.team) || self.terminal.is_some() {
+        if self.sample_team.as_ref() == Some(&self.team) {
+            self.start_terminal(None);
+        }
+    }
+    pub(crate) fn start_terminal(&mut self, project: Option<client::code::Project>) {
+        if self.busy
+            || self.terminal.is_some()
+            || project.as_ref().is_some_and(|p| p.team != self.team)
+        {
             return;
         }
-        let (Some(root), Some(api), Some(handle)) =
+        let (root, Some(api), Some(handle)) =
             (self.root.clone(), self.api.clone(), self.handle.clone())
         else {
             return;
@@ -36,8 +45,11 @@ impl State {
         let user = self.user.clone();
         let (tx, rx) = mpsc::sync_channel(64);
         let key = Uuid::new_v4();
+        let active = std::sync::Arc::new(());
+        let live = std::sync::Arc::downgrade(&active);
         self.terminal = Some(Terminal {
             id: key,
+            _active: active,
             parser: parser(),
             tx,
             ready: false,
@@ -45,24 +57,34 @@ impl State {
         });
         thread::spawn(move || {
             let result = (|| -> Result<()> {
-                let sid = std::fs::read_to_string(root.join(format!("checkout-{team}")))
-                    .context("Run check in the fixture console first.")?;
-                Uuid::parse_str(&sid)?;
-                let chat = api.thread(&team, &sid)?;
-                let ws = &chat["workspace"];
-                let devices = api.get("/agent/devices")?;
-                let device = id(&devices["devices"][0]["deviceId"])?;
-                ensure!(
-                    ws["state"] == "ready"
-                        && chat["runtimeId"] == format!("local_{user}_{device}_opencode")
-                        && chat["readOnly"] != true,
-                    "Project is not ready on this computer."
-                );
-                let binding = json!({"workspaceId":id(&ws["workspaceId"])?,"path":ws["path"],"computer":{"deviceId":device,"ownerId":user}});
+                let (sid, binding) = if let Some(project) = project {
+                    project.verify(&api)?;
+                    (project.sid, project.binding)
+                } else {
+                    let root = root.context("Missing local checkout")?;
+                    let sid = std::fs::read_to_string(root.join(format!("checkout-{team}")))
+                        .context("Run check in the fixture console first.")?;
+                    Uuid::parse_str(&sid)?;
+                    let chat = api.thread(&team, &sid)?;
+                    let ws = &chat["workspace"];
+                    let devices = api.get("/agent/devices")?;
+                    let device = id(&devices["devices"][0]["deviceId"])?;
+                    ensure!(
+                        ws["state"] == "ready"
+                            && chat["runtimeId"] == format!("local_{user}_{device}_opencode")
+                            && chat["readOnly"] != true,
+                        "Project is not ready on this computer."
+                    );
+                    let binding = json!({"workspaceId":id(&ws["workspaceId"])?,"path":ws["path"],"computer":{"deviceId":device,"ownerId":user}});
+                    (sid, binding)
+                };
+                if live.strong_count() == 0 {
+                    return Ok(());
+                }
                 let mut replay = false;
                 loop {
                     let mut socket =
-                        api.terminal(&root, &team, &sid, &binding, &key.to_string(), replay)?;
+                        api.terminal(&team, &sid, &binding, &key.to_string(), replay)?;
                     let MaybeTlsStream::Rustls(tls) = socket.get_mut() else {
                         anyhow::bail!("Expected TLS")
                     };
@@ -70,6 +92,12 @@ impl State {
                     tls.sock.set_write_timeout(Some(Duration::from_secs(5)))?;
                     let mut sequence = 0;
                     loop {
+                        // Closing a workspace discards unsent keystrokes even when
+                        // they were already queued behind a slow display update.
+                        if live.strong_count() == 0 {
+                            let _ = socket.send(json!({"type":"terminate"}).to_string().into());
+                            return Ok(());
+                        }
                         match rx.try_recv() {
                             Ok(v) if v["type"] == "detach" => {
                                 socket.send(v.to_string().into())?;
@@ -381,6 +409,7 @@ fn grid_decodes_colors_and_pointer_and_rejects_input_during_replay() {
     let (tx, rx) = mpsc::sync_channel(4);
     let mut t = Terminal {
         id: Uuid::new_v4(),
+        _active: Default::default(),
         parser: parser(),
         tx,
         ready: true,

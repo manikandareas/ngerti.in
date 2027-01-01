@@ -31,7 +31,12 @@ const IDLE_MS = 3 * 60_000
 
 const lockFile = (pool: string) => path.join(pool, `${String(SCREEN)}.lock`)
 
-export const screenSocket = (pool: string) => path.join(pool, `${String(SCREEN)}.sock`)
+export function screenSocket(pool: string) {
+  // The host inherits the runtime home. Absolute profile paths can exceed Darwin's sun_path.
+  const directory = pool === path.join(process.cwd(), 'desktops') ? 'desktops' : pool
+
+  return path.join(directory, `${String(SCREEN)}.sock`)
+}
 
 /**
  * The pool directory for this Mac's screen, or null on any other platform.

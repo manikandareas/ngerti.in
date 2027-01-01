@@ -16,7 +16,7 @@ const checked = (value) => {
   return value;
 };
 
-export async function remoteBox({ userId, teamId, step }, report) {
+export async function remoteBox({ userId, teamId, step, coldStart }, report) {
   checked(
     process.env.NGERTIIN_TEST_TUNNEL === "1" && process.env.MONGODB_DB === "desktop_candidate",
   );
@@ -79,6 +79,8 @@ export async function remoteBox({ userId, teamId, step }, report) {
       ? await syntheticSource(source)
       : null;
   report("box-link");
+  let published = !coldStart;
+  let opening = false;
   const address = `wss://127.0.0.1:${Number(process.env.PORT)}/agent/devices/${deviceId}/runtime-tunnel`;
   const ca = await readFile(join(home, "ca.pem"));
   const tunnel = new RuntimeTunnelClient({
@@ -94,13 +96,22 @@ export async function remoteBox({ userId, teamId, step }, report) {
     connectVnc: () => new VncStream(pool, () => source),
     instances: withDesktopRequests(async (requested) => {
       checked(requested === sessionId);
+      if (!published) {
+        // Match the host's watcher delay and reject a replay of the open request.
+        checked(!opening);
+        opening = true;
+        setTimeout(() => {
+          published = true;
+          tunnel.sendStatus();
+        }, 300);
+      }
       return display;
     }),
     status: () => ({
       agents: {},
       desktopOpen: true,
       desktopInputLease: true,
-      desktops: [{ display, sessionId }],
+      desktops: published ? [{ display, sessionId }] : [],
     }),
   });
   active = { userId, teamId, deviceId, tunnel, synthetic };

@@ -21,7 +21,7 @@ fn workspace_flow() -> Result<()> {
     let root = PathBuf::from(
         env::var_os("NGERTIIN_RUNE_FIXTURE").context("Start scripts/fixture.ts first")?,
     );
-    let api = Workspace::open(&root)?;
+    let mut api = Workspace::open(&root)?;
     let email = "rune@example.test";
     api.post("/auth/email/request-code", json!({"email":email}))?;
     eprintln!("Waiting for the disposable inbox");
@@ -36,6 +36,7 @@ fn workspace_flow() -> Result<()> {
         .iter()
         .find(|v| v["name"] == "Orbit Lab")
         .context("Sign in to Orbit Lab in the reference app")?["id"])?;
+    api.select_scope(id(&owner["id"])?, team);
     let runtimes = api.get(&format!("/teams/{team}/agent-runtimes"))?;
     let runtime = id(&runtimes["runtimes"]
         .as_array()
@@ -391,7 +392,28 @@ fn workspace_flow() -> Result<()> {
             .then_some(()))
     })?;
     eprintln!("Verified open question, stale answer rejection and versioned choice");
-    project(&api, &root, team, id(&owner["id"])?, runtime)?;
+    let channel = api.thread(team, id(&dm["sessionId"])?)?;
+    let bot = id(&channel["agentSessionIds"][0])?;
+    let checks = [
+        ("Productivity", crate::productivity::probe(&api, team, bot)),
+        (
+            "Integrations",
+            crate::client::integrations::probe(&api, team),
+        ),
+        (
+            "Code",
+            project(&api, &root, team, id(&owner["id"])?, runtime),
+        ),
+    ];
+    for (name, result) in &checks {
+        if let Err(e) = result {
+            eprintln!("{name} failed: {e:#}");
+        }
+    }
+    ensure!(
+        checks.iter().all(|(_, r)| r.is_ok()),
+        "Workspace feature probe failed"
+    );
     api.sign_out()?;
     Ok(())
 }
@@ -436,16 +458,17 @@ fn project(api: &Workspace, root: &Path, team: &str, owner: &str, runtime: &str)
     assert_eq!(read()?["text"], "Paper · Ink · 雪景 ☃\n");
     assert_eq!(std::fs::read_to_string(folder.join("notes.txt"))?, before);
     eprintln!("Verified checkout, Unicode save and stale write rejection");
-    terminal(api, root, team, &sid, &binding)?;
+    crate::code::probe(api, team, &sid)?;
+    terminal(api, team, &sid, &binding)?;
     std::fs::write(root.join(format!("checkout-{team}")), &sid)?;
     Ok(())
 }
 
-fn terminal(api: &Workspace, root: &Path, team: &str, sid: &str, binding: &Value) -> Result<()> {
+fn terminal(api: &Workspace, team: &str, sid: &str, binding: &Value) -> Result<()> {
     use super::Socket;
     use base64::{Engine, engine::general_purpose::STANDARD};
     let terminal = Uuid::new_v4().to_string();
-    let connect = |attach| api.terminal(root, team, sid, binding, &terminal, attach);
+    let connect = |attach| api.terminal(team, sid, binding, &terminal, attach);
     let send = |socket: &mut Socket, v: Value| socket.send(v.to_string().into());
     let until = |socket: &mut Socket, key: &str| -> Result<()> {
         let mut output = vec![];

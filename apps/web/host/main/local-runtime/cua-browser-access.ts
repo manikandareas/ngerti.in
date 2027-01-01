@@ -1,4 +1,4 @@
-import { generateKeyPairSync, randomBytes, sign } from 'node:crypto'
+import { generateKeyPairSync, type KeyObject, randomBytes, sign } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
@@ -39,7 +39,7 @@ export class BrowserAccessHost {
   readonly env: Record<string, string>
   private readonly server: net.Server
   private readonly dir: string | undefined
-  private readonly privateKey: ReturnType<typeof generateKeyPairSync>['privateKey']
+  private readonly privateKey: KeyObject
   private readonly executorId = randomBytes(16).toString('hex')
   readonly listening: Promise<void>
   private readonly session: string

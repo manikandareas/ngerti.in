@@ -63,6 +63,8 @@ try {
   let tauri: Bun.Subprocess | undefined
   console.log('Fixture ready', root)
   console.log('Commands: tauri, code <name>@example.test, sessions, seed, check, quit')
+  if (process.env.NGERTIIN_TEST_BOX === 'synthetic')
+    console.log('Synthetic display: box-start, box-close')
   const commands = console[Symbol.asyncIterator]()
   for (;;) {
     const command = await Promise.race([commands.next(), shutdown])
@@ -71,6 +73,16 @@ try {
     const [action, address] = line.trim().split(' ')
     if (action === 'quit') break
     try {
+      if (
+        process.env.NGERTIIN_TEST_BOX === 'synthetic' &&
+        (action === 'box-start' || action === 'box-close')
+      ) {
+        const { id: userId } = await request('/auth/me')
+        const { teams } = await request('/teams')
+        const teamId = teams.find((t: { name: string }) => t.name === 'Orbit Lab').id
+        await fixture.testTunnel({ step: action, userId, teamId })
+        console.log(action === 'box-start' ? 'Disposable Box ready' : 'Display input released')
+      }
       if (action === 'code' && /^[a-z]+@example\.test$/.test(address)) {
         console.log(await fixture.readCode(address))
       }
@@ -125,6 +137,14 @@ try {
         console.log('Dara test message', 'desktop-test-direct-' + channel.sessionId)
       }
       if (action === 'check') {
+        // A cold Cargo build can outlast the inbox timeout.
+        const build = Bun.spawn(['cargo', 'test', '--locked', '--no-run'], {
+          cwd: join(import.meta.dir, '..'),
+          stdout: 'ignore',
+          stderr: 'inherit',
+        })
+        children.push(build)
+        if (await build.exited) throw Error('Rune test build failed')
         const test = Bun.spawn(
           ['cargo', 'test', '--locked', 'workspace_flow', '--', '--ignored', '--nocapture'],
           {
@@ -141,9 +161,10 @@ try {
           new Response(test.stdout).text(),
           new Response(test.stderr).text(),
         ])
-        const code = await Promise.race([fixture.readCode(email), test.exited.then(() => null)])
-        if (code) {
-          test.stdin.write(code + '\n')
+        try {
+          const code = await Promise.race([fixture.readCode(email), test.exited.then(() => null)])
+          if (code) test.stdin.write(code + '\n')
+        } finally {
           test.stdin.end()
         }
         const status = await test.exited

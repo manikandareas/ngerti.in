@@ -18,9 +18,12 @@ use uuid::Uuid;
 #[path = "account/browser.rs"]
 mod browser;
 mod cache;
+pub(crate) mod code;
 pub(crate) mod conversations;
 mod cookies;
+pub(crate) mod integrations;
 mod portraits;
+pub(crate) mod productivity;
 pub mod server;
 pub(crate) mod transcript;
 pub use browser::BrowserLogin;
@@ -51,6 +54,7 @@ pub struct Workspace {
     client: Client,
     base: String,
     pub fixture: bool,
+    fixture_ca: Option<rustls::pki_types::CertificateDer<'static>>,
     jar: Arc<cookies::WorkspaceCookies>,
     scope: Option<Arc<cache::Scope>>,
     #[cfg(all(target_os = "macos", not(test)))]
@@ -108,8 +112,16 @@ impl Workspace {
             port != 0 && origin == format!("https://127.0.0.1:{port}"),
             "Invalid test origin"
         );
-        let ca = Certificate::from_pem(&std::fs::read(root.join("ca.pem"))?)?;
-        Self::connect(origin, Some(ca), id(&profile["managerId"])?, true)
+        use rustls::pki_types::{CertificateDer, pem::PemObject};
+        let pem = std::fs::read(root.join("ca.pem"))?;
+        let mut api = Self::connect(
+            origin,
+            Some(Certificate::from_pem(&pem)?),
+            id(&profile["managerId"])?,
+            true,
+        )?;
+        api.fixture_ca = Some(CertificateDer::from_pem_slice(&pem)?);
+        Ok(api)
     }
 
     fn connect(
@@ -136,6 +148,7 @@ impl Workspace {
             client: client.build()?,
             base: format!("{origin}/_workspace"),
             fixture,
+            fixture_ca: None,
             jar,
             scope: None,
             #[cfg(all(target_os = "macos", not(test)))]
@@ -476,17 +489,13 @@ impl Workspace {
 
     pub fn terminal(
         &self,
-        root: &Path,
         team: &str,
         sid: &str,
         binding: &Value,
         terminal: &str,
         attach: bool,
     ) -> Result<Socket> {
-        let mut url = reqwest::Url::parse(&format!(
-            "{}/streams/teams/{team}/project-terminal/{sid}",
-            self.base
-        ))?;
+        let mut url = reqwest::Url::parse(&self.base)?;
         url.query_pairs_mut()
             .append_pair("expectedWorkspace", &binding.to_string())
             .append_pair("terminalId", terminal)
@@ -495,21 +504,47 @@ impl Workspace {
             .append_pair("shell", "sh")
             .append_pair("after", "0")
             .append_pair("attach", if attach { "1" } else { "0" });
-        self.socket(root, url)
+        self.workspace_socket(&format!(
+            "/streams/teams/{team}/project-terminal/{sid}?{}",
+            url.query().unwrap_or_default()
+        ))
     }
 
-    fn socket(&self, root: &Path, url: reqwest::Url) -> Result<Socket> {
+    pub(crate) fn workspace_socket(&self, path: &str) -> Result<Socket> {
         use reqwest::cookie::CookieStore;
-        use rustls::{
-            ClientConfig, RootCertStore,
-            pki_types::{CertificateDer, pem::PemObject},
-        };
-
+        use rustls::{ClientConfig, RootCertStore};
+        use std::net::ToSocketAddrs;
         use tungstenite::{Connector, client::IntoClientRequest, client_tls_with_config};
-
-        ensure!(self.fixture, "This stream requires the local runtime");
+        let route = path.split('?').next().unwrap_or_default();
+        let team = route
+            .strip_prefix("/streams/teams/")
+            .and_then(|v| v.split_once('/'))
+            .context("Expected a team stream")?
+            .0;
+        ensure!(
+            desktop_core::valid_path(route) && !team.is_empty() && !path.contains('#'),
+            "Invalid stream route"
+        );
+        let current = || {
+            self.scope
+                .as_ref()
+                .is_some_and(|s| s.current() && s.team == team)
+        };
+        ensure!(current(), "Workspace changed");
+        let url = reqwest::Url::parse(&format!("{}{path}", self.base))?;
+        ensure!(
+            url.scheme() == "https"
+                && url
+                    .as_str()
+                    .starts_with(&format!("{}/streams/teams/", self.base)),
+            "Unexpected stream origin"
+        );
         let mut roots = RootCertStore::empty();
-        roots.add(CertificateDer::from_pem_file(root.join("ca.pem"))?)?;
+        if self.fixture {
+            roots.add(self.fixture_ca.clone().context("Missing fixture CA")?)?;
+        } else {
+            roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        }
         // Keep the same explicit provider as the pinned reqwest client.
         #[allow(deprecated)]
         let provider = rustls::crypto::ring::default_provider();
@@ -520,28 +555,36 @@ impl Workspace {
                 .with_no_client_auth(),
         );
 
-        ensure!(
-            url.as_str()
-                .starts_with(&format!("{}/streams/teams/", self.base)),
-            "Unexpected fixture stream URL"
-        );
         let mut request = url
             .as_str()
             .replacen("https:", "wss:", 1)
             .into_client_request()?;
         request
             .headers_mut()
-            .insert("cookie", self.jar.cookies(&url).context("No test login")?);
+            .insert("cookie", self.jar.cookies(&url).context("Sign in again")?);
         request
             .headers_mut()
             .insert("origin", url.origin().ascii_serialization().parse()?);
-        let tcp = TcpStream::connect(("127.0.0.1", url.port().unwrap()))?;
+        let addr = (
+            url.host_str().context("Missing server")?,
+            url.port_or_known_default().context("Missing port")?,
+        );
+        let tcp = addr
+            .to_socket_addrs()?
+            .find_map(|a| TcpStream::connect_timeout(&a, Duration::from_secs(5)).ok())
+            .context("Cannot connect to server")?;
         tcp.set_read_timeout(Some(Duration::from_secs(10)))?;
-        Ok(
-            client_tls_with_config(request, tcp, None, Some(Connector::Rustls(tls)))
-                .map_err(|_| anyhow::anyhow!("Stream handshake failed"))?
-                .0,
-        )
+        tcp.set_write_timeout(Some(Duration::from_secs(5)))?;
+        ensure!(current(), "Workspace changed");
+        let (socket, _) = client_tls_with_config(request, tcp, None, Some(Connector::Rustls(tls)))
+            .map_err(|error| match error {
+                tungstenite::HandshakeError::Failure(tungstenite::Error::Http(response)) => {
+                    anyhow::Error::msg(response.status()).context("Stream handshake failed")
+                }
+                _ => anyhow::anyhow!("Stream handshake failed"),
+            })?;
+        ensure!(current(), "Workspace changed");
+        Ok(socket)
     }
     #[cfg(test)]
     pub fn stream(&self, body: &Value, event: impl FnMut(Value)) -> Result<()> {
@@ -673,9 +716,37 @@ fn frames_are_bounded_and_preserve_unicode() {
 mod fixture_test;
 
 #[cfg(test)]
-#[path = "box_test.rs"]
-mod box_test;
-
-#[cfg(test)]
 #[path = "account/probe.rs"]
 mod account_probe;
+
+#[test]
+fn sockets_reject_retired_scopes_and_invalid_stream_paths_before_connecting() {
+    let mut api = transcript::test_workspace();
+    assert_eq!(
+        api.workspace_socket("/streams/teams/west/project-browser/b")
+            .unwrap_err()
+            .to_string(),
+        "Workspace changed"
+    );
+    api.select_scope("owner", "west");
+    for path in [
+        "/streams/teams/east/project-browser/b",
+        "/streams/teams/west/%2e%2e/other",
+        "//example.com/streams/teams/west/b",
+        "/streams/teams/west/project-browser/b#token",
+    ] {
+        assert!(matches!(
+            api.workspace_socket(path).unwrap_err().to_string().as_str(),
+            "Workspace changed" | "Expected a team stream" | "Invalid stream route"
+        ));
+    }
+    let previous = api.clone();
+    api.select_scope("owner", "east");
+    assert_eq!(
+        previous
+            .workspace_socket("/streams/teams/west/project-browser/b")
+            .unwrap_err()
+            .to_string(),
+        "Workspace changed"
+    );
+}

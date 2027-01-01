@@ -73,7 +73,7 @@ pub fn trigger_panic_stop(app: &AppHandle) {
     );
     host.gateway.cua.panic_stop();
     if host.gateway.cua.pending() {
-        crate::tray_menu::refresh(app);
+        crate::tray_menu::refresh_control(app);
         update_hud(app, true, None);
         if let Some(window) = app.get_webview_window("main") {
             let _=window.eval("window.dispatchEvent(new CustomEvent('ngertiin:cua-lease',{detail:{active:true,pending:true}}))");

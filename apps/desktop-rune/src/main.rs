@@ -2,8 +2,12 @@
 mod account;
 mod attachment;
 mod client;
+mod code;
+mod computer;
 mod conversations;
 mod design;
+mod integrations;
+mod productivity;
 mod transcript;
 mod turn;
 #[cfg(test)]
@@ -75,6 +79,10 @@ struct State {
     conversations: conversations::Conversations,
     transcript: transcript::Transcript,
     turn: turn::Turn,
+    computer: computer::Computer,
+    productivity: productivity::Productivity,
+    integrations: integrations::Integrations,
+    code_workspace: code::CodeWorkspace,
     nav: workspace::Navigation,
     email: TextEdit,
     code: TextEdit,
@@ -118,6 +126,10 @@ impl Default for State {
             conversations: Default::default(),
             transcript: Default::default(),
             turn: Default::default(),
+            computer: Default::default(),
+            productivity: Default::default(),
+            integrations: Default::default(),
+            code_workspace: Default::default(),
             nav: Default::default(),
             email: TextEdit::default(),
             code: TextEdit::default(),
@@ -216,11 +228,11 @@ impl State {
         });
     }
     fn close_code(&mut self) {
+        self.stop_code_streams();
         #[cfg(target_os = "macos")]
         {
             self.preview = None
         }
-        self.terminal = None;
         self.media = None;
         self.editor = None;
     }

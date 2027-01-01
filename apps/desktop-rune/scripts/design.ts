@@ -17,6 +17,7 @@ import {
   type PixelAvatar,
 } from '../../../packages/pixel-avatar/engine.ts'
 import { avatarColors } from '../../../packages/pixel-avatar/palette.ts'
+import { skills, templates, skillMarkdown } from '../../web/src/views/cloud/catalogContent.ts'
 import appIcons from '../../web/src/views/settings/appIcons.json'
 import { Panorama } from '../../web/src/views/onboarding/Artwork.tsx'
 import { AgentProviderIcon } from '../../web/src/components/agent/panel/icons.tsx'
@@ -32,6 +33,10 @@ const { icons } = web('lucide-react')
 const sharp = web('sharp')
 const out = process.env.OUT_DIR
 assert(out, 'Run this generator through Cargo')
+writeFileSync(
+  join(out, 'marketplace.json'),
+  JSON.stringify({ templates, skills: skills.map((s) => ({ ...s, markdown: skillMarkdown(s) })) }),
+)
 await defaultAvatars(out)
 const source: string[] = []
 const hex = (value: string) => {

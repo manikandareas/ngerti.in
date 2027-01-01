@@ -84,7 +84,7 @@ fn payload(value: &Value) -> usize {
 
 pub(super) struct Scope {
     owner: String,
-    team: String,
+    pub(super) team: String,
     entries: Mutex<Entries>,
 }
 

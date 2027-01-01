@@ -10,6 +10,7 @@ fn main() {
         "../../bun.lock",
         "../web/src/views/onboarding/Artwork.tsx",
         "../web/src/views/settings/appIcons.json",
+        "../web/src/views/cloud/catalogContent.ts",
         "../web/public/app-icons",
         "../web/src/components/agent/panel/icons.tsx",
         "../web/src/components/ui/chatGlyphs.ts",

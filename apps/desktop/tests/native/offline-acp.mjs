@@ -202,7 +202,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         .join("\n") ?? "";
     const action = [
       ...payload.matchAll(
-        /\bdesktop-test-(pause|permission|resume|normal|file|goal|scroll|preview|question)\b/g,
+        /\bdesktop-test-(pause|permission|resume|normal|file|goal|scroll|preview|question|memory|routine)\b/g,
       ),
     ].at(-1)?.[1];
     const prompt = { id, permission: ++request };
@@ -265,6 +265,27 @@ for await (const line of createInterface({ input: process.stdin })) {
           prompt.timer = setTimeout(post, 1100);
         }, 850);
       } else await post();
+    } else if (action === "memory") {
+      const sample = [
+        ...payload.matchAll(/desktop-test-memory-(personal|team)-([a-f0-9]{12})\b/g),
+      ].at(-1);
+      if (!sample) {
+        complete(sessionId, "missing sample.");
+        continue;
+      }
+      const [, scope, marker] = sample;
+      const result = await callWorkspaceTool(sessionId, "save_memory", {
+        label: "Save the sample review preference",
+        scope,
+        type: "fact",
+        title: `Review calendar ${marker}`,
+        text: `The ${scope} review ${marker} uses the Asia/Makassar time zone.`,
+        keywords: ["review", "calendar", marker],
+        tags: ["review"],
+      }).catch(() => "error");
+      complete(sessionId, result === "ok" ? "saved the sample." : "could not save the sample.");
+    } else if (action === "routine") {
+      complete(sessionId, "scheduled review delivered.");
     } else if (action === "goal") {
       const result = await callWorkspaceTool(sessionId, "capture_goal", {
         label: "Track the review",

@@ -156,6 +156,7 @@ impl State {
         if let Some(api) = self.api.as_mut() {
             api.clear_scope();
         }
+        self.leave_code_workspace();
         self.close_code();
         platform::clear_notifications(self);
         *self = Self {

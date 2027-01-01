@@ -44,7 +44,7 @@ try {
         } else {
           if (!['box-start', 'box-control', 'box-close'].includes(step))
             throw Error('Unknown checkpoint')
-          await fixture.testTunnel({ step, userId, teamId })
+          await fixture.testTunnel({ step, userId, teamId, coldStart: true })
           if (step === 'box-close') completed = true
         }
       } else continue

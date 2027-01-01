@@ -169,6 +169,15 @@ impl State {
                 ));
             }
         }
+        if self.sample_team.as_ref() == Some(&self.team) && "sample editor".contains(&q) {
+            results.push((
+                "Sample editor".into(),
+                Target::Action(|s| {
+                    s.go_flow();
+                    s.show_code();
+                }),
+            ));
+        }
         for (name, action) in [
             ("Settings", State::open_settings as fn(&mut State)),
             ("New chat", State::new_chat),
@@ -179,6 +188,8 @@ impl State {
             ("New window", crate::platform::new_window),
             ("Inbox", State::go_inbox),
             ("Board", |s| s.page(Surface::Board)),
+            ("Computer", |s| s.page(Surface::Computer)),
+            ("Code", |s| s.page(Surface::Code)),
             ("Marketplace", |s| s.page(Surface::Marketplace)),
             ("Files", |s| s.navigate_tab(Page::Files)),
             ("New tab", State::new_tab),

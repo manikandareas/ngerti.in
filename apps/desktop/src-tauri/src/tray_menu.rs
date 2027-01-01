@@ -40,6 +40,30 @@ struct TrayDesktopMeta {
 
 struct TrayMeta(Mutex<TrayDesktopMeta>);
 
+#[derive(Clone)]
+struct TraySnapshot {
+    scope: Option<Scope>,
+    status: &'static str,
+    activity: Option<Activity>,
+}
+
+impl TraySnapshot {
+    fn for_scope(&self, scope: Option<Scope>) -> Self {
+        if self.scope == scope {
+            return self.clone();
+        }
+        Self {
+            status: if scope.is_some() {
+                "Connecting…"
+            } else {
+                "Open Ngertiin to connect"
+            },
+            scope,
+            activity: None,
+        }
+    }
+}
+
 const IDLE: u8 = 0;
 const ATTENTION: u8 = 1;
 const OFFLINE: u8 = 2;
@@ -591,6 +615,13 @@ fn publish(
                     "unread": activity.as_ref().map(|state| state.unread.len()),
                 }),
             );
+            if let Ok(mut last) = handle.state::<Mutex<TraySnapshot>>().lock() {
+                *last = TraySnapshot {
+                    scope,
+                    status,
+                    activity,
+                };
+            }
         }
     });
 }
@@ -641,6 +672,20 @@ pub(crate) fn refresh(app: &AppHandle) {
     }
 }
 
+// A local stop must stay reachable even while fetch_activity is waiting for the server.
+pub(crate) fn refresh_control(app: &AppHandle) {
+    let handle = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let scope = handle.state::<TrayScope>().0.borrow().clone();
+        let cache = handle.state::<Mutex<TraySnapshot>>();
+        let snapshot = cache
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .for_scope(scope);
+        publish(&handle, snapshot.scope, snapshot.status, snapshot.activity);
+    });
+}
+
 pub(crate) fn set_mode(app: &AppHandle, mode: DesktopMode) {
     if let Some(meta) = app.try_state::<TrayMeta>()
         && let Ok(mut guard) = meta.0.lock()
@@ -661,7 +706,7 @@ pub(crate) fn set_cua_active(app: &AppHandle, active: bool, title: Option<String
         guard.cua_active = active;
         guard.cua_title = if active { title } else { None };
         drop(guard);
-        refresh(app);
+        refresh_control(app);
     }
 }
 
@@ -669,6 +714,11 @@ pub(crate) fn install(app: &tauri::App) -> Result<()> {
     let (scope, mut receiver) = watch::channel(None::<Scope>);
     app.manage(TrayScope(scope, AtomicU8::new(OFFLINE)));
     app.manage(TrayMeta(Mutex::new(TrayDesktopMeta::default())));
+    app.manage(Mutex::new(TraySnapshot {
+        scope: None,
+        status: "Open Ngertiin to connect",
+        activity: None,
+    }));
     let tray = TrayIconBuilder::with_id("workspace")
         .icon(Image::from_bytes(include_bytes!(
             "../../dist/tray-offline.png"
@@ -960,6 +1010,36 @@ fn watch_tray_host(app: AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_control_refresh_never_reuses_another_team_or_sessions_activity() {
+        let scope = Scope {
+            team_id: "a".into(),
+            cookie: HeaderValue::from_static("first"),
+        };
+        let current = TraySnapshot {
+            scope: Some(scope.clone()),
+            status: "Connected",
+            activity: Some(Activity::default()),
+        };
+        assert!(current.for_scope(Some(scope.clone())).activity.is_some());
+        for other in [
+            Some(Scope {
+                team_id: "b".into(),
+                ..scope.clone()
+            }),
+            Some(Scope {
+                cookie: HeaderValue::from_static("next"),
+                ..scope
+            }),
+            None,
+        ] {
+            let snapshot = current.for_scope(other.clone());
+            assert!(snapshot.scope == other);
+            assert!(snapshot.activity.is_none());
+            assert_ne!(snapshot.status, current.status);
+        }
+    }
 
     #[test]
     fn summarises_attention_first_and_quiet_when_empty() {

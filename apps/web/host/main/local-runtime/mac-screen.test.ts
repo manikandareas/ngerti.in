@@ -20,6 +20,16 @@ const started = async () => undefined
 const newPool = () => mkdtempSync(path.join(tmpdir(), 'screen-'))
 const tick = () => new Promise((resolve) => setTimeout(resolve, 20))
 
+test('the Mac host and viewer share a short socket inside the current profile', (t) => {
+  const home = path.join('/private/long profile', 'x'.repeat(100))
+  t.mock.method(process, 'cwd', () => home)
+  const pool = path.join(home, 'desktops')
+
+  assert.equal(screenSocket(pool), 'desktops/0.sock')
+  assert.equal(path.resolve(screenSocket(pool)), path.join(pool, '0.sock'))
+  assert.equal(screenSocket('/other/desktops'), '/other/desktops/0.sock')
+})
+
 /** A stand-in for mac-screen-host: a shell script with the given body. */
 function fakeHost(body: string): string {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'host-')), 'mac-screen-host')

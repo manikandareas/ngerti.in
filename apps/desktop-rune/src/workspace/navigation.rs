@@ -42,7 +42,9 @@ impl Page {
     }
 }
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) enum Surface {
+pub(crate) enum Surface {
+    Code,
+    Computer,
     #[default]
     Empty,
     Chat(String),

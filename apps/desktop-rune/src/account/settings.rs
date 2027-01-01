@@ -22,6 +22,19 @@ impl State {
         if let Some(api) = &self.api {
             api.invalidate_reads();
         }
+        self.integrations = Default::default();
+        self.productivity = Default::default();
+        self.computer = Default::default();
+        self.leave_code_workspace();
+        if self.viewing_integrations() {
+            self.open_integrations();
+        } else if self.on_surface(&workspace::Surface::Board) {
+            self.open_productivity();
+        } else if self.on_surface(&workspace::Surface::Computer) {
+            self.open_computer();
+        } else if self.on_surface(&workspace::Surface::Code) {
+            self.open_code_workspace();
+        }
         let a = &mut self.account;
         a.sections = Default::default();
         a.members.clear();
@@ -63,6 +76,15 @@ impl State {
 
     pub fn open_preferences(&mut self) {
         self.account.page = Page::Preferences;
+        self.open_settings();
+    }
+
+    pub fn open_memories(&mut self) {
+        self.account.page = Page::Memories;
+        self.open_settings();
+    }
+    pub fn open_instructions(&mut self) {
+        self.account.page = Page::Instructions;
         self.open_settings();
     }
 

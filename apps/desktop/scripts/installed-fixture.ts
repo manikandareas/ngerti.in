@@ -230,14 +230,31 @@ export async function backend(
   owned: Bun.Subprocess[],
   login?: { issuer: string; secret: string },
   peer?: { databaseProgram: string; cloud?: boolean },
+  integrations?:
+    "synthetic" | { composioApiKey: string } | { testMongoUri: string; openaiKey: string },
+  cli?: { version: string; directory: string },
 ) {
-  const { server, env, bin } = await disposableDatabase(
-    folder,
-    owned,
-    peer && !peer.cloud ? join(root, "previous-api/apps/server") : undefined,
-    peer?.databaseProgram,
-  );
-  const dbName = peer?.cloud ? "ngertiin_cloud_test_desktop" : "desktop_candidate";
+  if (integrations && peer) throw Error("Integration fixtures require the isolated candidate.");
+  const keys =
+    integrations === "synthetic" ? { composioApiKey: "synthetic-composio" } : integrations;
+  const knowledge = keys && "testMongoUri" in keys ? keys : undefined;
+  const { server, env, bin } = knowledge
+    ? {
+        server: join(root, "apps/server"),
+        env: { HOME: folder, PATH: process.env.PATH, MONGODB_URI: knowledge.testMongoUri },
+        bin: "",
+      }
+    : await disposableDatabase(
+        folder,
+        owned,
+        peer && !peer.cloud ? join(root, "previous-api/apps/server") : undefined,
+        peer?.databaseProgram,
+      );
+  const dbName = knowledge
+    ? "ngertiin_knowledge_test"
+    : peer?.cloud
+      ? "ngertiin_cloud_test_desktop"
+      : "desktop_candidate";
   if (peer?.cloud) {
     // Invite one address on this new, isolated replica. No trial or billing grant.
     await command(
@@ -268,8 +285,16 @@ export async function backend(
   const codes = new Map<string, string>();
   let response: ((result: { probe: string; missingBrowser?: boolean }) => void) | undefined;
   const preload = join(root, "apps/desktop/tests/native/tunnel.mjs");
+  const composio = join(root, "apps/desktop-rune/scripts/composio-fixture.ts");
   const api = Bun.spawn(
-    [process.execPath, "--no-env-file", ...(peer ? [] : ["--preload", preload]), "src/index.ts"],
+    [
+      process.execPath,
+      "--no-env-file",
+      ...(peer || knowledge
+        ? []
+        : ["--preload", integrations === "synthetic" ? composio : preload]),
+      "src/index.ts",
+    ],
     {
       ipc(event: unknown) {
         if (
@@ -291,9 +316,15 @@ export async function backend(
         NODE_ENV: "development",
         NGERTIIN_BIND_HOST: "127.0.0.1",
         NGERTIIN_LOCAL_STACK: "true",
-        NGERTIIN_TEST_TUNNEL: "1",
+        NGERTIIN_TEST_TUNNEL: knowledge ? undefined : "1",
         NGERTIIN_TEST_BOX: process.env.NGERTIIN_TEST_BOX,
         NGERTIIN_TEST_AUDIO: process.env.NGERTIIN_TEST_AUDIO,
+        // Only this isolated API sees the explicitly supplied key, never the desktop or tools.
+        NGERTIIN_COMPOSIO_API_KEY:
+          keys && "composioApiKey" in keys ? keys.composioApiKey : undefined,
+        OPENAI_API_KEY: knowledge?.openaiKey,
+        NGERTIIN_CLI_VERSION: cli?.version,
+        NGERTIIN_CLI_RELEASE_DIR: cli?.directory,
         NGERTIIN_JWT_SECRET: randomBytes(32).toString("hex"),
         LINODE_BYOK_ENCRYPTION_KEY: randomBytes(32).toString("hex"),
         ...(login

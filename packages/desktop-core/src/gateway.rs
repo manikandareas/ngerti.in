@@ -1,4 +1,5 @@
 use crate::desktop_session::DesktopSession;
+use crate::host::{Host, Request as HostRequest, Scope, WindowAction};
 use crate::local_runtime::{
     CliConflict, CuaControl, DesktopMode, LocalRuntime, ModePreference, Session as RuntimeSession,
     cli_identity,
@@ -16,7 +17,7 @@ use crate::workspace_login;
 use anyhow::{Context, Result};
 use axum::{
     Router,
-    body::{Body, to_bytes},
+    body::{Body, Bytes, to_bytes},
     extract::{
         FromRequestParts, State, WebSocketUpgrade,
         ws::{Message, WebSocket},
@@ -53,7 +54,7 @@ pub struct Gateway {
     pub cua: Arc<CuaControl>,
     pub downloads: reqwest::Client,
     #[cfg(target_os = "linux")]
-    pub(crate) download_names: Arc<crate::download_names::DownloadNames>,
+    pub download_names: Arc<crate::download_names::DownloadNames>,
     pub local_setup: Arc<Mutex<LocalSetup>>,
     pub local_setup_available: bool,
 }
@@ -66,12 +67,13 @@ struct GatewayState {
     vite: Option<url::Url>,
     client: reqwest::Client,
     shutdown: CancellationToken,
-    app: Option<tauri::AppHandle>,
+    app: Option<Host>,
     personal_credentials: PersonalCredentials,
     #[cfg(any(target_os = "macos", test))]
     website_device: website::DeviceCache,
     workspace_server_token: String,
-    server_changed: tokio::sync::Mutex<bool>,
+    server_selection: Mutex<()>,
+    retired: CancellationToken,
     project_folders: ProjectFolders,
     ssh_joins: SshJoins,
     local_runtime: Arc<Mutex<LocalRuntime>>,
@@ -81,24 +83,72 @@ struct GatewayState {
     csp: HeaderValue,
     local_setup: Arc<Mutex<LocalSetup>>,
     local_sessions: Option<LocalSessions>,
-    workspace_streams: Mutex<CancellationToken>,
+    workspace: Mutex<WorkspaceScope>,
     workspace_login: Mutex<CancellationToken>,
-    tray_session: Mutex<TraySession>,
     workspace_html: Arc<HtmlPreviews>,
     local_files: LocalFiles,
     #[cfg(target_os = "linux")]
     download_names: Arc<crate::download_names::DownloadNames>,
 }
 
-enum TraySession {
+struct WorkspaceScope {
+    session: WorkspaceSession,
+    account: CancellationToken,
+    team: CancellationToken,
+}
+
+enum WorkspaceSession {
     Unobserved,
     SignedOut,
     Current(HeaderValue),
 }
 
+impl WorkspaceScope {
+    fn new(server: &CancellationToken, session: WorkspaceSession) -> Self {
+        let account = server.child_token();
+        let team = account.child_token();
+        Self {
+            session,
+            account,
+            team,
+        }
+    }
+
+    fn check_session(&self, cookie: &HeaderValue) -> Result<(), StatusCode> {
+        if self.account.is_cancelled() {
+            return Err(StatusCode::CONFLICT);
+        }
+        match &self.session {
+            // A late request from the previous document must never trigger
+            // the renderer's 401 handler and sign out the new account.
+            WorkspaceSession::Current(current) if current != cookie => Err(StatusCode::CONFLICT),
+            WorkspaceSession::SignedOut => Err(StatusCode::UNAUTHORIZED),
+            WorkspaceSession::Unobserved | WorkspaceSession::Current(_) => Ok(()),
+        }
+    }
+
+    fn leave_team(&mut self) {
+        self.team.cancel();
+        self.team = self.account.child_token();
+    }
+}
+
+impl GatewayState {
+    fn clear_workspace(&self) {
+        #[cfg(any(target_os = "macos", test))]
+        self.website_device.clear();
+        #[cfg(target_os = "linux")]
+        self.download_names.clear();
+        if let Some(app) = &self.app {
+            app.set_scope(None);
+            app.clear_notifications();
+        }
+    }
+}
+
 pub async fn start(
     session: Arc<DesktopSession>,
-    app: Option<tauri::AppHandle>,
+    app: Option<Host>,
     profile_home: &Path,
 ) -> Result<Gateway> {
     let port = session.profile.ui_port;
@@ -131,16 +181,16 @@ pub async fn start(
     }
     .unwrap_or_else(|| session.profile.server_origin.clone());
     let shutdown = CancellationToken::new();
+    let retired = shutdown.child_token();
     let workspace_server_token = uuid::Uuid::new_v4().to_string();
     let client = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .connect_timeout(std::time::Duration::from_secs(3))
         .build()?;
-    use tauri::Manager;
     let runtime_bundle = app
         .as_ref()
-        .and_then(|app| app.path().resource_dir().ok())
+        .and_then(|app| app.resources())
         .map(|resources| crate::child_env::runtime_bundle(&resources));
     let local_sessions = runtime_bundle
         .as_deref()
@@ -192,15 +242,15 @@ pub async fn start(
         #[cfg(any(target_os = "macos", test))]
         website_device: website::DeviceCache::default(),
         workspace_server_token: workspace_server_token.clone(),
-        server_changed: tokio::sync::Mutex::new(false),
+        server_selection: Mutex::new(()),
         project_folders: ProjectFolders::default(),
         ssh_joins: SshJoins::default(),
         local_runtime: local_runtime.clone(),
         local_setup: local_setup.clone(),
         local_sessions,
-        workspace_streams: Mutex::new(CancellationToken::new()),
+        workspace: Mutex::new(WorkspaceScope::new(&retired, WorkspaceSession::Unobserved)),
+        retired,
         workspace_login: Mutex::new(CancellationToken::new()),
-        tray_session: Mutex::new(TraySession::Unobserved),
         workspace_html: Arc::new(HtmlPreviews::default()),
         local_files: LocalFiles::default(),
         #[cfg(target_os = "linux")]
@@ -253,11 +303,19 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
     {
         return StatusCode::FORBIDDEN.into_response();
     }
+    if (path.starts_with("/_workspace/") || is_api(path) || path == "/_desktop/login")
+        && state.retired.is_cancelled()
+    {
+        return StatusCode::CONFLICT.into_response();
+    }
     if path == "/_desktop/cua-hud" {
         if request.method() != Method::GET || origin.is_some() {
             return StatusCode::FORBIDDEN.into_response();
         }
-        let html = crate::cua_guard::hud_html();
+        let Some(app) = &state.app else {
+            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        };
+        let html = app.hud_html();
         let mut response = Response::new(Body::from(html));
         response.headers_mut().insert(
             header::CONTENT_TYPE,
@@ -317,9 +375,9 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                     matches!(workspace_account_id(&state,cookie.clone()).await,Ok(current) if current==id)
                 };
                 if screen{
-                    crate::native_control::screen::serve(app,binding,socket,owner_valid).await;
+                    crate::native_control::screen::serve(app,state.cua.clone(),binding,socket,owner_valid).await;
                 }else{
-                    crate::native_control::serve(app,binding,socket,owner_valid).await;
+                    crate::native_control::serve(app,state.cua.clone(),binding,socket,owner_valid).await;
                 }
             });
     }
@@ -374,7 +432,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         }
         state.cua.set_active(payload.active);
         if let Some(app) = &state.app {
-            crate::cua_guard::set_lease(app, payload.active, payload.session_id, payload.title);
+            app.set_lease(payload.active, payload.session_id, payload.title);
         }
         return StatusCode::NO_CONTENT.into_response();
     }
@@ -383,7 +441,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             return StatusCode::FORBIDDEN.into_response();
         }
         if let Some(app) = &state.app {
-            crate::cua_guard::trigger_panic_stop(app);
+            app.panic_stop();
         } else {
             state.cua.panic_stop();
         }
@@ -442,16 +500,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         let Ok(input) = serde_json::from_slice::<IconRequest>(&body) else {
             return StatusCode::BAD_REQUEST.into_response();
         };
-        let Some(icon) = input.icon else {
-            return axum::Json(crate::app_icon::read(&state.profile_home)).into_response();
-        };
-        if !crate::app_icon::valid(&icon) {
-            return StatusCode::BAD_REQUEST.into_response();
-        }
-        return match crate::app_icon::change(app, &state.session, &state.profile_home, icon).await {
-            Ok(icon) => axum::Json(icon).into_response(),
-            Err(_) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
-        };
+        return app.request(HostRequest::Icon(input.icon)).await;
     }
     if path == "/_workspace/desktop-cloud-export" {
         if request.method() != Method::POST
@@ -493,18 +542,15 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         {
             return StatusCode::FORBIDDEN.into_response();
         }
-        let Some(cookie) = workspace_session_cookie(headers) else {
-            return StatusCode::UNAUTHORIZED.into_response();
+        let (cookie, session, body) = match team_request(&state, request, 4096).await {
+            Ok(value) => value,
+            Err(status) => return status.into_response(),
         };
         let Some(app) = &state.app else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
-        let Ok(body) = to_bytes(request.into_body(), 4096).await else {
-            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
-        };
-        let Some(session) = current_account_scope(&state, &cookie).await else {
-            return StatusCode::UNAUTHORIZED.into_response();
-        };
+        #[cfg(target_os = "macos")]
+        let _ = cookie;
         if control {
             #[cfg(not(target_os = "macos"))]
             {
@@ -512,7 +558,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                     return StatusCode::BAD_REQUEST.into_response();
                 };
                 if !state.local_runtime.lock().await.active(&cookie)
-                    || !crate::tray_menu::observe_scope(app).is_some_and(|scope| {
+                    || !app.observe_scope().is_some_and(|scope| {
                         scope
                             .borrow()
                             .as_ref()
@@ -521,18 +567,32 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                 {
                     return StatusCode::FORBIDDEN.into_response();
                 }
-                return crate::emergency_shortcut::status(app, ask, session).await;
+                return app
+                    .request(HostRequest::EmergencyShortcut(ask, session))
+                    .await;
             }
             #[cfg(target_os = "macos")]
             return StatusCode::NOT_IMPLEMENTED.into_response();
         }
         if microphone {
             #[cfg(target_os = "linux")]
-            return crate::linux_microphone::request(app, &body, session).await;
+            {
+                let Ok(language) = serde_json::from_slice::<bool>(&body) else {
+                    return StatusCode::BAD_REQUEST.into_response();
+                };
+                return app
+                    .request(HostRequest::Microphone(language, session))
+                    .await;
+            }
             #[cfg(not(target_os = "linux"))]
             return StatusCode::NOT_IMPLEMENTED.into_response();
         }
-        return crate::notifications::handle(app, &body, session).await;
+        let Ok(action) = crate::notifications::Action::parse(&body) else {
+            return StatusCode::BAD_REQUEST.into_response();
+        };
+        return app
+            .request(HostRequest::Notification(action, session))
+            .await;
     }
     if path == "/_workspace/desktop-tray-scope" {
         if request.method() != Method::POST
@@ -558,41 +618,44 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         let Ok(input) = serde_json::from_slice::<TrayScopeRequest>(&body) else {
             return StatusCode::BAD_REQUEST.into_response();
         };
+        let mut workspace = state.workspace.lock().await;
+        if let Some(cookie) = &cookie
+            && let Err(status) = workspace.check_session(cookie)
+        {
+            return status.into_response();
+        }
         let scope = match input.team_id {
             Some(team_id)
                 if team_id.len() == 24 && team_id.bytes().all(|b| b.is_ascii_hexdigit()) =>
             {
                 let Some(cookie) = cookie else {
-                    crate::tray_menu::set_scope(app, None);
-                    #[cfg(any(target_os = "macos", test))]
-                    state.website_device.clear();
+                    workspace.leave_team();
+                    state.clear_workspace();
                     return StatusCode::UNAUTHORIZED.into_response();
                 };
-                Some(crate::tray_menu::Scope { team_id, cookie })
+                Some(Scope { team_id, cookie })
             }
             Some(_) => return StatusCode::BAD_REQUEST.into_response(),
             None => None,
         };
-        let _streams = state.workspace_streams.lock().await;
-        if let Some(scope) = &scope {
-            match &*state.tray_session.lock().await {
-                TraySession::Unobserved => {}
-                TraySession::Current(cookie) if cookie == scope.cookie => {}
-                _ => return StatusCode::UNAUTHORIZED.into_response(),
-            }
+        // The first binding can arrive after the initial conversations have
+        // opened. Retire existing readers only when leaving a bound team.
+        let leaving = app.observe_scope().is_some_and(|active| {
+            let previous = active.borrow();
+            previous.is_some() && *previous != scope
+        });
+        if leaving {
+            workspace.leave_team();
+            #[cfg(any(target_os = "macos", test))]
+            state.website_device.clear();
+            #[cfg(target_os = "linux")]
+            state.download_names.clear();
         }
-        #[cfg(any(target_os = "macos", test))]
-        let changed =
-            crate::tray_menu::observe_scope(app).is_none_or(|active| *active.borrow() != scope);
         state
             .cua
             .indonesian
             .store(input.indonesian, std::sync::atomic::Ordering::Release);
-        crate::tray_menu::set_scope(app, scope);
-        #[cfg(any(target_os = "macos", test))]
-        if changed {
-            state.website_device.clear();
-        }
+        app.set_scope(scope);
         return StatusCode::NO_CONTENT.into_response();
     }
     if path == "/_workspace/desktop-ssh-join" {
@@ -614,16 +677,18 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         {
             return StatusCode::FORBIDDEN.into_response();
         }
-        if workspace_session_cookie(headers).is_none() {
-            return StatusCode::UNAUTHORIZED.into_response();
-        }
-        let Ok(body) = to_bytes(request.into_body(), 128).await else {
-            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        let (_, scope, body) = match team_request(&state, request, 128).await {
+            Ok(value) => value,
+            Err(status) => return status.into_response(),
         };
         let Some(bundle) = state.local_runtime.lock().await.bundle.clone() else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
-        return mac_permissions(&bundle, &body).await;
+        return tokio::select! {
+            biased;
+            _ = scope.cancelled() => StatusCode::CONFLICT.into_response(),
+            response = mac_permissions(&bundle, &body) => response,
+        };
     }
     if path == "/_workspace/desktop-local-sessions" {
         if request.method() != Method::POST
@@ -632,17 +697,12 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         {
             return StatusCode::FORBIDDEN.into_response();
         }
-        let Some(cookie) = workspace_session_cookie(headers) else {
-            return StatusCode::UNAUTHORIZED.into_response();
-        };
-        let Some(scope) = current_account_scope(&state, &cookie).await else {
-            return StatusCode::UNAUTHORIZED.into_response();
-        };
         let Some(reader) = &state.local_sessions else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
-        let Ok(body) = to_bytes(request.into_body(), 16_384).await else {
-            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        let (cookie, scope, body) = match team_request(&state, request, 16_384).await {
+            Ok(value) => value,
+            Err(status) => return status.into_response(),
         };
         let Ok(query) = serde_json::from_slice::<LocalSessionQuery>(&body) else {
             return StatusCode::BAD_REQUEST.into_response();
@@ -654,7 +714,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         let result = tokio::select! {
             biased;
             _ = state.shutdown.cancelled() => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
-            _ = scope.cancelled() => return StatusCode::UNAUTHORIZED.into_response(),
+            _ = scope.cancelled() => return StatusCode::CONFLICT.into_response(),
             value = reader.run(query,&user,&scope) => value,
         };
         let mut response = match result {
@@ -750,6 +810,9 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         let Ok(id) = uuid::Uuid::parse_str(file_id) else {
             return StatusCode::NOT_FOUND.into_response();
         };
+        let Ok(scope) = current_team_scope(&state, &cookie).await else {
+            return StatusCode::NOT_FOUND.into_response();
+        };
         return match state
             .local_files
             .serve(
@@ -762,12 +825,13 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             )
             .await
         {
+            Ok(_) if scope.is_cancelled() => StatusCode::NOT_FOUND.into_response(),
             Ok(response) => {
                 #[cfg(target_os = "linux")]
                 if response.status().is_success() {
                     state
                         .download_names
-                        .remember(request.uri(), response.headers());
+                        .remember(request.uri(), response.headers(), &scope);
                 }
                 response
             }
@@ -876,7 +940,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             return StatusCode::METHOD_NOT_ALLOWED.into_response();
         }
         if let Some(app) = &state.app {
-            crate::host::show(app);
+            app.show();
         }
         return StatusCode::NO_CONTENT.into_response();
     }
@@ -890,34 +954,12 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         let Some(app) = &state.app else {
             return StatusCode::SERVICE_UNAVAILABLE.into_response();
         };
-        use tauri::Manager;
-        let Some(window) = app.get_webview_window("main") else {
-            return StatusCode::SERVICE_UNAVAILABLE.into_response();
+        let action = match path {
+            "/_desktop/window/zoom-in" => WindowAction::ZoomIn,
+            "/_desktop/window/drag" => WindowAction::Drag,
+            _ => WindowAction::ToggleMaximize,
         };
-        if path.ends_with("/zoom-in") {
-            let handle = app.clone();
-            return match app
-                .run_on_main_thread(move || crate::host::change_zoom(&handle, "zoom-in"))
-            {
-                Ok(()) => StatusCode::ACCEPTED.into_response(),
-                Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-            };
-        }
-        let result = if path.ends_with("/drag") {
-            window.start_dragging()
-        } else {
-            window.is_maximized().and_then(|maximized| {
-                if maximized {
-                    window.unmaximize()
-                } else {
-                    window.maximize()
-                }
-            })
-        };
-        return match result {
-            Ok(()) => StatusCode::NO_CONTENT.into_response(),
-            Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
-        };
+        return app.window(action).into_response();
     }
     if is_api(path) {
         let backend = state.session.remote.origin.clone();
@@ -928,7 +970,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         {
             return upgrade_media(state, request).await;
         }
-        return proxy(&state, request, &backend, true).await;
+        return proxy(&state, request, &backend, None).await;
     }
     if path.starts_with("/_workspace/") {
         if path.starts_with("/_workspace/streams/") {
@@ -956,7 +998,6 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         if browser_login {
             if !has_desktop_token(&state, headers)
                 || (request.method() != Method::GET && origin != Some(&state.origin))
-                || *state.server_changed.lock().await
             {
                 return StatusCode::FORBIDDEN.into_response();
             }
@@ -996,7 +1037,7 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             || account_change
         {
             let previous_cookie = workspace_session_cookie(headers);
-            let attempt = state.shutdown.child_token();
+            let attempt = state.retired.child_token();
             {
                 let mut pending = state.workspace_login.lock().await;
                 pending.cancel();
@@ -1047,11 +1088,19 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             } else {
                 request
             };
-            let mut streams = state.workspace_streams.lock().await;
+            let mut workspace = state.workspace.lock().await;
+            if workspace.account.is_cancelled() {
+                return StatusCode::CONFLICT.into_response();
+            }
+            if let Some(cookie) = &previous_cookie
+                && let Err(status) = workspace.check_session(cookie)
+            {
+                return status.into_response();
+            }
             let response = tokio::select! {
                 biased;
                 _ = attempt.cancelled() => StatusCode::CONFLICT.into_response(),
-                result = tokio::time::timeout(std::time::Duration::from_secs(10), proxy(&state, request, &backend, false)) =>
+                result = tokio::time::timeout(std::time::Duration::from_secs(10), proxy(&state, request, &backend, None)) =>
                     result.unwrap_or_else(|_| unavailable(StatusCode::GATEWAY_TIMEOUT)),
             };
             // A rejected code or failed sign-out leaves the current session active.
@@ -1078,18 +1127,10 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
                         cookie.set_sensitive(true);
                         cookie
                     });
-                *state.tray_session.lock().await =
-                    cookie.map_or(TraySession::SignedOut, TraySession::Current);
-                if let Some(app) = &state.app {
-                    crate::tray_menu::set_scope(app, None);
-                }
-                streams.cancel();
-                #[cfg(any(target_os = "macos", test))]
-                state.website_device.clear();
-                if let Some(app) = &state.app {
-                    crate::notifications::clear(app);
-                }
-                *streams = CancellationToken::new();
+                let session = cookie.map_or(WorkspaceSession::SignedOut, WorkspaceSession::Current);
+                workspace.account.cancel();
+                *workspace = WorkspaceScope::new(&state.retired, session);
+                state.clear_workspace();
                 if let Some(cookie) = previous_cookie {
                     let mut runtime = state.local_runtime.lock().await;
                     runtime.generation = runtime.generation.wrapping_add(1);
@@ -1106,7 +1147,30 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
             }
             return response;
         }
-        return proxy(&state, request, &backend, false).await;
+        let scope = if let Some(cookie) = workspace_session_cookie(request.headers()) {
+            let workspace = state.workspace.lock().await;
+            if let Err(status) = workspace.check_session(&cookie) {
+                return status.into_response();
+            }
+            // Team navigation can overlap account operations. Retire reads
+            // and event streams without losing ordinary mutation responses.
+            let team_read = matches!(*request.method(), Method::GET | Method::HEAD)
+                && (path.starts_with("/_workspace/teams/")
+                    || request.uri().query().is_some_and(|query| {
+                        query.split('&').any(|item| item.starts_with("teamId="))
+                    }));
+            let events = headers
+                .get(header::ACCEPT)
+                .is_some_and(|h| h == "text/event-stream");
+            if file_bytes || team_read || events {
+                Some(workspace.team.clone())
+            } else {
+                Some(workspace.account.clone())
+            }
+        } else {
+            None
+        };
+        return proxy(&state, request, &backend, scope).await;
     }
     if let Some(vite) = &state.vite {
         if request
@@ -1116,40 +1180,49 @@ async fn handle(State(state): State<Arc<GatewayState>>, request: Request<Body>) 
         {
             return upgrade_vite(state.clone(), request, vite.clone()).await;
         }
-        return proxy(&state, request, vite.as_str().trim_end_matches('/'), false).await;
+        return proxy(&state, request, vite.as_str().trim_end_matches('/'), None).await;
     }
     static_asset(&state, request).await
 }
 
 // Serialize with account changes. A request queued by the old document must
 // not inherit the next account's cancellation token.
-async fn current_account_scope(
+async fn current_team_scope(
     state: &GatewayState,
     cookie: &HeaderValue,
-) -> Option<CancellationToken> {
-    let scope = state.workspace_streams.lock().await;
-    match &*state.tray_session.lock().await {
-        TraySession::Unobserved => Some(scope.clone()),
-        TraySession::Current(current) if current == cookie => Some(scope.clone()),
-        _ => None,
-    }
+) -> Result<CancellationToken, StatusCode> {
+    let workspace = state.workspace.lock().await;
+    workspace.check_session(cookie)?;
+    Ok(workspace.team.clone())
+}
+
+// Bind before reading the payload. A slow upload from a previous team must
+// not acquire the new team's file grants or native prompts.
+async fn team_request(
+    state: &GatewayState,
+    request: Request<Body>,
+    limit: usize,
+) -> Result<(HeaderValue, CancellationToken, Bytes), StatusCode> {
+    let cookie = workspace_session_cookie(request.headers()).ok_or(StatusCode::UNAUTHORIZED)?;
+    let scope = current_team_scope(state, &cookie).await?;
+    let body = tokio::select! {
+        biased;
+        _ = scope.cancelled() => return Err(StatusCode::CONFLICT),
+        result = to_bytes(request.into_body(), limit) => result.map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?,
+    };
+    Ok((cookie, scope.child_token(), body))
 }
 
 async fn desktop_local_setup(state: &GatewayState, request: Request<Body>) -> Response {
     if request.method() != Method::POST {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
-    let Some(cookie) = workspace_session_cookie(request.headers()) else {
-        return StatusCode::UNAUTHORIZED.into_response();
-    };
-    let Ok(body) = to_bytes(request.into_body(), 65_536).await else {
-        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    let (cookie, scope, body) = match team_request(state, request, 65_536).await {
+        Ok(value) => value,
+        Err(status) => return status.into_response(),
     };
     let Ok(action) = serde_json::from_slice::<serde_json::Value>(&body) else {
         return StatusCode::BAD_REQUEST.into_response();
-    };
-    let Some(scope) = current_account_scope(state, &cookie).await else {
-        return StatusCode::UNAUTHORIZED.into_response();
     };
     let user_id = match workspace_account_id(state, cookie.clone()).await {
         Ok(id) => id,
@@ -1300,12 +1373,23 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
     };
     if command.action == "panic_stop" {
         if let Some(app) = &state.app {
-            crate::cua_guard::trigger_panic_stop(app);
+            app.panic_stop();
         } else {
             state.cua.panic_stop();
         }
     }
+    // Runtime ownership follows the account, not the foreground team.
+    let account = {
+        let workspace = state.workspace.lock().await;
+        if let Err(status) = workspace.check_session(&cookie) {
+            return status.into_response();
+        }
+        workspace.account.clone()
+    };
     let mut runtime = state.local_runtime.lock().await;
+    if account.is_cancelled() {
+        return StatusCode::CONFLICT.into_response();
+    }
     let status = runtime.status(&cookie).await;
     // Switching an already bound session back to Thin Client may only
     // withdraw capabilities. Do not depend on another /auth/me round trip
@@ -1322,7 +1406,7 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
         "panic_stop" => return axum::Json(status).into_response(),
         "status" if !runtime.needs_restore(&cookie) => {
             if let Some(app) = &state.app {
-                crate::tray_menu::set_mode(app, status.mode);
+                app.set_mode(status.mode);
             }
             return axum::Json(status).into_response();
         }
@@ -1352,7 +1436,7 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
             }
             let updated = runtime.status(&cookie).await;
             if let Some(app) = &state.app {
-                crate::tray_menu::set_mode(app, updated.mode);
+                app.set_mode(updated.mode);
             }
             return axum::Json(updated).into_response();
         }
@@ -1382,7 +1466,7 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
     let _transition = state.transition.lock().await;
     let current = || async {
         let runtime = state.local_runtime.lock().await;
-        if runtime.generation != generation || state.shutdown.is_cancelled() {
+        if runtime.generation != generation || account.is_cancelled() {
             Err(StatusCode::CONFLICT.into_response())
         } else {
             Ok(runtime)
@@ -1431,14 +1515,14 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
             }
             let updated = runtime.status(&cookie).await;
             if let Some(app) = &state.app {
-                crate::tray_menu::set_mode(app, updated.mode);
+                app.set_mode(updated.mode);
             }
             return axum::Json(updated).into_response();
         }
         if !resume {
             let updated = runtime.status(&cookie).await;
             if let Some(app) = &state.app {
-                crate::tray_menu::set_mode(app, updated.mode);
+                app.set_mode(updated.mode);
             }
             return axum::Json(updated).into_response();
         }
@@ -1503,7 +1587,7 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
         runtime.set_cli_conflict(None);
         let updated = runtime.status(&cookie).await;
         if let Some(app) = &state.app {
-            crate::tray_menu::set_mode(app, updated.mode);
+            app.set_mode(updated.mode);
         }
         return axum::Json(updated).into_response();
     }
@@ -1518,7 +1602,7 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
         runtime.set_cli_conflict(Some(conflict));
         let updated = runtime.status(&cookie).await;
         if let Some(app) = &state.app {
-            crate::tray_menu::set_mode(app, updated.mode);
+            app.set_mode(updated.mode);
         }
         return axum::Json(updated).into_response();
     }
@@ -1537,7 +1621,7 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
         Ok(false) => None,
         Err(_) => return unavailable(StatusCode::CONFLICT),
     };
-    if state.shutdown.is_cancelled() {
+    if account.is_cancelled() {
         return unavailable(StatusCode::SERVICE_UNAVAILABLE);
     }
     let control_url = format!("{}/_desktop/cua-lease", state.origin);
@@ -1558,7 +1642,7 @@ async fn desktop_local_runtime(state: &GatewayState, request: Request<Body>) -> 
     }
     let updated = runtime.status(&cookie).await;
     if let Some(app) = &state.app {
-        crate::tray_menu::set_mode(app, updated.mode);
+        app.set_mode(updated.mode);
     }
     axum::Json(updated).into_response()
 }
@@ -1567,13 +1651,9 @@ async fn prepare_workspace_local_file(
     state: &GatewayState,
     request: Request<Body>,
 ) -> Result<Response, StatusCode> {
-    let cookie = workspace_session_cookie(request.headers()).ok_or(StatusCode::UNAUTHORIZED)?;
-    let body = to_bytes(request.into_body(), 25_000)
-        .await
-        .map_err(|_| StatusCode::PAYLOAD_TOO_LARGE)?;
+    let (cookie, scope, body) = team_request(state, request, 25_000).await?;
     let selection =
         serde_json::from_slice::<FileRequest>(&body).map_err(|_| StatusCode::BAD_REQUEST)?;
-    let scope = state.workspace_streams.lock().await.child_token();
     let user_id = workspace_account_id(state, cookie.clone()).await?;
     let workspace = LocalRuntime::workspace_directory(&state.session.remote.origin, &user_id);
     state
@@ -1616,11 +1696,9 @@ async fn open_workspace_html(state: &GatewayState, request: Request<Body>) -> Re
     if request.method() != Method::POST {
         return StatusCode::METHOD_NOT_ALLOWED.into_response();
     }
-    let Some(cookie) = workspace_session_cookie(request.headers()) else {
-        return StatusCode::UNAUTHORIZED.into_response();
-    };
-    let Ok(body) = to_bytes(request.into_body(), 512).await else {
-        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+    let (cookie, scope, body) = match team_request(state, request, 512).await {
+        Ok(value) => value,
+        Err(status) => return status.into_response(),
     };
     let Some(path) = serde_json::from_slice::<HtmlFile>(&body)
         .ok()
@@ -1628,7 +1706,6 @@ async fn open_workspace_html(state: &GatewayState, request: Request<Body>) -> Re
     else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    let scope = state.workspace_streams.lock().await.child_token();
     let remote = &state.session.remote;
     let request = remote
         .client
@@ -1637,7 +1714,7 @@ async fn open_workspace_html(state: &GatewayState, request: Request<Body>) -> Re
         .timeout(std::time::Duration::from_secs(150));
     let file = tokio::select! {
         _ = state.shutdown.cancelled() => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
-        _ = scope.cancelled() => return StatusCode::UNAUTHORIZED.into_response(),
+        _ = scope.cancelled() => return StatusCode::CONFLICT.into_response(),
         result = tokio::time::timeout(std::time::Duration::from_secs(10), request.send()) => match result {
             Ok(Ok(file)) => file,
             _ => return unavailable(StatusCode::BAD_GATEWAY),
@@ -1723,27 +1800,30 @@ async fn desktop_ssh_join(state: &GatewayState, request: Request<Body>) -> Respo
     if state.app.is_none() || state.session.profile.server_origin.is_empty() {
         return StatusCode::SERVICE_UNAVAILABLE.into_response();
     }
-    let (parts, body) = request.into_parts();
-    if !matches!(parts.method, Method::POST | Method::DELETE) {
-        return StatusCode::METHOD_NOT_ALLOWED.into_response();
-    }
-    let Ok(bytes) = to_bytes(body, 2048).await else {
-        return StatusCode::PAYLOAD_TOO_LARGE.into_response();
-    };
-    let Ok(join) = serde_json::from_slice::<ssh_join::Request>(&bytes) else {
-        return StatusCode::BAD_REQUEST.into_response();
-    };
-    if parts.method == Method::DELETE {
+    if request.method() == Method::DELETE {
+        let Ok(bytes) = to_bytes(request.into_body(), 2048).await else {
+            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        };
+        let Ok(join) = serde_json::from_slice::<ssh_join::Request>(&bytes) else {
+            return StatusCode::BAD_REQUEST.into_response();
+        };
         state.ssh_joins.cancel(join.id);
         return StatusCode::NO_CONTENT.into_response();
     }
+    if request.method() != Method::POST {
+        return StatusCode::METHOD_NOT_ALLOWED.into_response();
+    }
+    let (cookie, scope, body) = match team_request(state, request, 2048).await {
+        Ok(value) => value,
+        Err(status) => return status.into_response(),
+    };
+    let Ok(join) = serde_json::from_slice::<ssh_join::Request>(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
     let Some(args) = join.host.as_deref().and_then(ssh_join::ssh_args) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
-    let Some(cookie) = workspace_session_cookie(&parts.headers) else {
-        return StatusCode::UNAUTHORIZED.into_response();
-    };
-    let Some(active) = state.ssh_joins.begin(join.id, &state.shutdown) else {
+    let Some(active) = state.ssh_joins.begin(join.id, &scope) else {
         return StatusCode::CONFLICT.into_response();
     };
     let remote = &state.session.remote;
@@ -1784,15 +1864,15 @@ async fn workspace_server(state: &GatewayState, request: Request<Body>) -> Respo
     {
         return StatusCode::FORBIDDEN.into_response();
     }
-    let mut changed = state.server_changed.lock().await;
+    let _selection = state.server_selection.lock().await;
     if restart {
-        if !*changed {
+        if !state.retired.is_cancelled() {
             return StatusCode::CONFLICT.into_response();
         }
-        crate::host::restart(app);
+        app.restart();
         return StatusCode::NO_CONTENT.into_response();
     }
-    if *changed {
+    if state.retired.is_cancelled() {
         return StatusCode::CONFLICT.into_response();
     }
     if request
@@ -1855,8 +1935,7 @@ async fn workspace_server(state: &GatewayState, request: Request<Body>) -> Respo
             "message": "This server did not respond as a ready Ngertiin workspace. Check the address and try again."
         }}))).into_response();
     }
-    use tauri::Manager;
-    let home = app.state::<crate::host::Host>().home.clone();
+    let home = state.profile_home.clone();
     let selected_origin = selected.server_origin.clone();
     if !tokio::task::spawn_blocking(move || {
         crate::profile::write_private(&home.join("profile.json"), &selected)
@@ -1866,8 +1945,21 @@ async fn workspace_server(state: &GatewayState, request: Request<Body>) -> Respo
     {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     }
+    // Closing the parent also interrupts unauthenticated login, pending
+    // headers and native streams, independently of the restart callback.
+    state.retired.cancel();
     state.workspace_login.lock().await.cancel();
-    *changed = true;
+    {
+        let mut workspace = state.workspace.lock().await;
+        workspace.session = WorkspaceSession::SignedOut;
+        state.clear_workspace();
+    }
+    // Retire the old device even if the shell's subsequent restart fails.
+    let mut runtime = state.local_runtime.lock().await;
+    runtime.generation = runtime.generation.wrapping_add(1);
+    runtime.begin_stop();
+    drop(runtime);
+    state.session.remote.cancel_login();
     axum::Json(json!({"origin": selected_origin, "changed": true})).into_response()
 }
 
@@ -1938,8 +2030,8 @@ fn is_api(path: &str) -> bool {
     matches!(path, "/v1" | "/health") || path.starts_with("/v1/") || path.starts_with("/health/")
 }
 
-pub(crate) use desktop_core::valid_path;
-use desktop_core::workspace_account_path;
+pub(crate) use crate::valid_path;
+use crate::workspace_account_path;
 
 fn clean_headers(headers: &mut HeaderMap) {
     if let Some(connection) = headers
@@ -1970,8 +2062,14 @@ fn clean_headers(headers: &mut HeaderMap) {
     }
 }
 
-async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: bool) -> Response {
+async fn proxy(
+    state: &GatewayState,
+    request: Request<Body>,
+    target: &str,
+    mut session_guard: Option<CancellationToken>,
+) -> Response {
     let path = request.uri().path().to_string();
+    let api = is_api(&path) && target == state.session.remote.origin;
     let workspace = path.starts_with("/_workspace/") && target == state.session.remote.origin;
     let track_view = api && path == "/v1/machine/view" && request.method() == Method::POST;
     let presentation = state.session.remote.presentation();
@@ -1993,7 +2091,7 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
     };
     clean_headers(&mut headers);
     if workspace {
-        let account_cookies = desktop_core::send_parked_accounts(&path);
+        let account_cookies = crate::send_parked_accounts(&path);
         let cookie = if account_cookies {
             workspace_account_cookies(&headers)
         } else {
@@ -2005,7 +2103,6 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
         }
     }
     let mut used_access = None;
-    let mut session_guard = None;
     if api {
         let token = {
             let remote = &state.session.remote;
@@ -2057,12 +2154,18 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
     } else {
         &state.client
     };
-    let result = client
+    let send = client
         .request(parts.method, target)
         .headers(headers)
         .body(reqwest::Body::wrap_stream(body.into_data_stream()))
-        .send()
-        .await;
+        .send();
+    let guard = session_guard.unwrap_or_else(|| state.retired.clone());
+    let result = tokio::select! {
+        biased;
+        _ = state.retired.cancelled() => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        _ = guard.cancelled() => return StatusCode::CONFLICT.into_response(),
+        reply = send => reply,
+    };
     let Ok(reply) = result else {
         return unavailable(StatusCode::BAD_GATEWAY);
     };
@@ -2080,7 +2183,7 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
     let mut headers = reply.headers().clone();
     #[cfg(target_os = "linux")]
     if workspace && path.starts_with("/_workspace/file-bytes/") && status.is_success() {
-        state.download_names.remember(&parts.uri, &headers);
+        state.download_names.remember(&parts.uri, &headers, &guard);
     }
     clean_headers(&mut headers);
     headers.remove(header::ACCESS_CONTROL_ALLOW_ORIGIN);
@@ -2123,7 +2226,7 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
         && status.is_success()
         && let Some(app) = &state.app
     {
-        crate::tray_menu::refresh(app);
+        app.refresh();
     }
     let body = if track_view && status.is_success() {
         // Only this bounded control response is decoded; files and event streams stay streaming.
@@ -2139,20 +2242,24 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
                     &value,
                     &organization,
                     presentation,
-                    state
-                        .session
-                        .visible
-                        .load(std::sync::atomic::Ordering::Acquire),
+                    !state.retired.is_cancelled()
+                        && !guard.is_cancelled()
+                        && state
+                            .session
+                            .visible
+                            .load(std::sync::atomic::Ordering::Acquire),
                 )
                 .await;
         }
         Body::from(bytes)
     } else {
-        let shutdown = state.shutdown.clone();
-        let guard = if status.is_success() {
-            session_guard.unwrap_or_default()
-        } else {
+        let shutdown = state.retired.clone();
+        // Keep the backend's native rejection body when invalidation cancelled
+        // that access token. Workspace streams always follow their own scope.
+        let guard = if api && !status.is_success() {
             CancellationToken::new()
+        } else {
+            guard
         };
         Body::from_stream(reply.bytes_stream().take_until(async move {
             tokio::select! { _ = shutdown.cancelled() => {}, _ = guard.cancelled() => {} }
@@ -2175,8 +2282,7 @@ fn workspace_session_cookie(headers: &HeaderMap) -> Option<HeaderValue> {
 }
 
 pub(crate) fn workspace_loopback_cookie(value: &HeaderValue) -> Option<HeaderValue> {
-    let cookie =
-        desktop_core::workspace_cookie(value.to_str().ok()?, desktop_core::CookieTarget::Loopback)?;
+    let cookie = crate::workspace_cookie(value.to_str().ok()?, crate::CookieTarget::Loopback)?;
     let mut cookie = HeaderValue::from_str(&cookie).ok()?;
     cookie.set_sensitive(true);
     Some(cookie)
@@ -2191,7 +2297,7 @@ fn workspace_account_cookies(headers: &HeaderMap) -> Option<HeaderValue> {
         .map(str::trim)
         .filter(|pair| {
             pair.split_once('=')
-                .is_some_and(|(name, _)| desktop_core::workspace_cookie_path(name).is_some())
+                .is_some_and(|(name, _)| crate::workspace_cookie_path(name).is_some())
         })
         .collect::<Vec<_>>();
     if pairs.is_empty() {
@@ -2328,9 +2434,9 @@ async fn upgrade_workspace_stream(state: Arc<GatewayState>, request: Request<Bod
     let Some(cookie) = workspace_session_cookie(request.headers()) else {
         return StatusCode::UNAUTHORIZED.into_response();
     };
-    let guard = match state.workspace_streams.try_lock() {
-        Ok(token) => token.clone(),
-        Err(_) => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+    let guard = match current_team_scope(&state, &cookie).await {
+        Ok(guard) => guard,
+        Err(status) => return status.into_response(),
     };
     let remote = &state.session.remote;
     let target = format!(
@@ -2366,9 +2472,10 @@ async fn upgrade_upstream(
         .timeout(std::time::Duration::from_secs(10))
         .send();
     let reply = tokio::select! {
+        biased;
+        _ = state.retired.cancelled() => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
+        _ = guard.cancelled() => return StatusCode::CONFLICT.into_response(),
         result = handshake => result,
-        _ = guard.cancelled() => return StatusCode::UNAUTHORIZED.into_response(),
-        _ = state.shutdown.cancelled() => return StatusCode::SERVICE_UNAVAILABLE.into_response(),
     };
     let Ok(reply) = reply else {
         return unavailable(StatusCode::BAD_GATEWAY);
@@ -2434,7 +2541,8 @@ async fn bridge_socket<S>(
     let (mut send, mut receive) = socket.split();
     let (mut upstream, mut downstream) = peer.split();
     tokio::select! {
-        _ = state.shutdown.cancelled() => {},
+        biased;
+        _ = state.retired.cancelled() => {},
         _ = guard.cancelled() => {},
         _ = async {
             while let Some(Ok(message)) = receive.next().await {

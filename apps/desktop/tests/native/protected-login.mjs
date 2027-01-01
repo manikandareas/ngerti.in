@@ -30,7 +30,7 @@ try {
     .filter(
       (result) =>
         result.reason === "compiler-artifact" &&
-        result.target?.name === "ngertiin_desktop_lib" &&
+        result.target?.name === "ngertiin_desktop_core" &&
         result.profile?.test &&
         result.executable,
     )

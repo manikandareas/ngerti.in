@@ -1,18 +1,14 @@
 //! The desktop runtime can request a single bounded OS operation or relay
-//! a viewer. Only Tauri can open a consent dialog or grant physical input.
+//! a viewer. Only the desktop shell can open a consent dialog.
 mod application;
-pub(crate) mod prompt;
-use prompt::consent;
 pub(crate) mod screen;
 #[cfg(windows)]
 mod windows_session;
-pub(crate) mod worker;
+pub mod worker;
 
 use crate::{
-    cua_guard,
-    host::Host,
+    host::{Host, Scope},
     local_runtime::{self, ChildChannel, CuaControl, DesktopMode, Session},
-    power, tray_menu,
 };
 use anyhow::{Context, Result, ensure};
 use axum::extract::ws::{Message, WebSocket};
@@ -23,7 +19,6 @@ use std::{
     sync::{Arc, Mutex, atomic::Ordering},
     time::{Duration, Instant},
 };
-use tauri::{AppHandle, Manager};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
@@ -31,7 +26,24 @@ pub struct Owner {
     pub session: Session,
     home: PathBuf,
     pub mode: DesktopMode,
-    probe: tokio::sync::Mutex<Option<(Instant, worker::Availability)>>,
+    probe: tokio::sync::Mutex<Option<Probe>>,
+}
+
+struct Probe {
+    team: String,
+    device: String,
+    stop: CancellationToken,
+    at: Instant,
+    ready: worker::Availability,
+}
+
+impl Probe {
+    fn fresh(&self, team: &str, device: &str) -> bool {
+        self.team == team
+            && self.device == device
+            && !self.stop.is_cancelled()
+            && self.at.elapsed() < Duration::from_secs(30)
+    }
 }
 
 impl Owner {
@@ -46,23 +58,26 @@ impl Owner {
     fn device(&self) -> Option<String> {
         local_runtime::device_id(&self.home, &self.session)
     }
-    fn scope(&self, app: &AppHandle) -> Option<tray_menu::Scope> {
-        tray_menu::observe_scope(app)?
+    fn scope(&self, app: &Host) -> Option<Scope> {
+        app.observe_scope()?
             .borrow()
             .clone()
-            .filter(|s| s.cookie == self.session.cookie && !power::inactive(app))
+            .filter(|s| s.cookie == self.session.cookie && !app.inactive())
     }
-    async fn availability(&self, app: &AppHandle) -> Option<worker::Availability> {
+    async fn availability(&self, app: &Host, cua: &CuaControl) -> Option<worker::Availability> {
         if self.mode == DesktopMode::ClientOnly {
             return None;
         }
         let mut cache = self.probe.lock().await;
+        // A lock or a switch away and back can leave the same identifiers
+        // visible after the worker returns. Invalidate that entire probe.
+        let stop = cua.leases.lock().stop.clone();
         let scope = self.scope(app)?;
         let device = self.device()?;
-        if let Some((at, ready)) = *cache
-            && at.elapsed() < Duration::from_secs(30)
+        if let Some(probe) = cache.as_ref()
+            && probe.fresh(&scope.team_id, &device)
         {
-            return Some(ready);
+            return Some(probe.ready);
         }
 
         // Only cache a completed probe. On timeout withdraw capabilities and
@@ -71,16 +86,43 @@ impl Owner {
         let ready = worker::available(self.mode == DesktopMode::FullLocalRuntime)
             .await
             .ok()?;
-        if self.scope(app)? != scope || self.device()? != device {
+        if self.scope(app)? != scope || self.device()? != device || stop.is_cancelled() {
             return None;
         }
-        *cache = Some((Instant::now(), ready));
+        *cache = Some(Probe {
+            team: scope.team_id,
+            device,
+            stop,
+            at: Instant::now(),
+            ready,
+        });
         Some(ready)
     }
-    pub async fn status(&self, app: &AppHandle, cua: &CuaControl) -> serde_json::Value {
-        let ready = self.availability(app).await.unwrap_or_default();
+    pub async fn status(&self, app: &Host, cua: &CuaControl) -> serde_json::Value {
+        let ready = self.availability(app, cua).await.unwrap_or_default();
         serde_json::json!({"native":ready.native && cua.shortcut().is_some(),"screen":ready.screen})
     }
+}
+
+#[test]
+fn capability_probe_expires_with_the_team_device_or_input_lease() {
+    let leases = Interlock::default();
+    let mut probe = Probe {
+        team: "first".into(),
+        device: "desktop".into(),
+        stop: leases.lock().stop.clone(),
+        at: Instant::now(),
+        ready: worker::Availability::default(),
+    };
+    assert!(probe.fresh("first", "desktop"));
+    assert!(!probe.fresh("second", "desktop"));
+    assert!(!probe.fresh("first", "other"));
+    leases.cancel();
+    assert!(!probe.fresh("first", "desktop"));
+    probe.stop = leases.lock().stop.clone();
+    assert!(probe.fresh("first", "desktop"));
+    probe.at -= Duration::from_secs(30);
+    assert!(!probe.fresh("first", "desktop"));
 }
 
 #[derive(Default)]
@@ -118,18 +160,17 @@ impl Interlock {
 }
 
 struct Guard {
-    app: AppHandle,
+    app: Host,
     cua: Arc<CuaControl>,
     binding: Arc<ChildChannel>,
-    scope: tray_menu::Scope,
+    scope: Scope,
     stop: CancellationToken,
     run: Option<String>,
     viewer: Option<Uuid>,
     holding: bool,
 }
 impl Guard {
-    fn new(app: AppHandle, binding: Arc<ChildChannel>) -> Result<Self> {
-        let cua = app.state::<Host>().gateway.cua.clone();
+    fn new(app: Host, cua: Arc<CuaControl>, binding: Arc<ChildChannel>) -> Result<Self> {
         let stop = cua.leases.lock().stop.child_token();
         let scope = binding.owner.scope(&app).context("Inactive desktop")?;
         Ok(Self {
@@ -166,7 +207,7 @@ impl Guard {
             self.holding = true;
             self.cua.set_active(true);
         }
-        cua_guard::set_lease(&self.app, true, None, Some(label.to_owned()));
+        self.app.set_lease(true, None, Some(label.to_owned()));
         Ok(())
     }
 }
@@ -204,8 +245,7 @@ impl Drop for Guard {
             self.cua.set_active(false);
         }
         drop(locks);
-        cua_guard::set_lease(
-            &self.app,
+        self.app.set_lease(
             active,
             None,
             sharing_only.then(|| "Screen sharing".to_owned()),
@@ -226,13 +266,14 @@ async fn send(ws: &mut WebSocket, body: impl Serialize) -> Result<()> {
     Ok(())
 }
 
-pub async fn serve<F: Future<Output = bool>>(
-    app: AppHandle,
+pub(crate) async fn serve<F: Future<Output = bool>>(
+    app: Host,
+    cua: Arc<CuaControl>,
     binding: Arc<ChildChannel>,
     mut ws: WebSocket,
     owner_valid: impl Fn() -> F,
 ) {
-    let Ok(mut guard) = Guard::new(app, binding) else {
+    let Ok(mut guard) = Guard::new(app, cua, binding) else {
         return;
     };
     let stop = guard.stop.clone();

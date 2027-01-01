@@ -191,14 +191,14 @@ impl Workspace {
                 .is_some_and(|s| s.current() && s.team == team),
             "Workspace changed"
         );
-        let response = self
-            .client
-            .post(format!("{}{path}", self.base))
-            .header("x-ngertiin-client", "workspace")
-            .header("Idempotency-Key", key.to_string())
-            .json(&json!({"scope":"private_conversations"}))
-            .send()?;
-        Ok(Self::checked(response)?.json()?)
+        let response = self.execute(
+            self.client
+                .post(format!("{}{path}", self.base))
+                .header("x-ngertiin-client", "workspace")
+                .header("Idempotency-Key", key.to_string())
+                .json(&json!({"scope":"private_conversations"})),
+        )?;
+        self.json(self.checked(response)?)
     }
 
     pub(crate) fn private_export(&self, team: &str, key: Uuid) -> Result<Vec<u8>> {
@@ -229,7 +229,7 @@ impl Workspace {
             "Export unavailable"
         );
         let mut bytes = Vec::new();
-        let mut stream = response.take(LIMIT + 1);
+        let mut stream = self.read_body(response).take(LIMIT + 1);
         let mut buf = [0; 64 * 1024];
         loop {
             ensure!(current(), "Workspace changed");
@@ -318,7 +318,7 @@ mod host_tests {
         let listener = TcpListener::bind(("127.0.0.1", 0))?;
         let mut api = super::super::transcript::test_workspace();
         api.base = format!("http://{}/_workspace", listener.local_addr()?);
-        api.client = reqwest::blocking::Client::builder()
+        api.client = reqwest::Client::builder()
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(3))

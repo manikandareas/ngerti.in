@@ -17,6 +17,9 @@ mod media;
 mod platform;
 #[cfg(target_os = "macos")]
 mod preview;
+mod stop;
+mod storage;
+use storage::flush_writes;
 mod terminal;
 mod view;
 mod workspace;
@@ -32,6 +35,8 @@ use uuid::Uuid;
 
 #[derive(Default, Serialize, Deserialize)]
 struct Draft {
+    #[serde(default)]
+    unconfirmed: Option<String>,
     text: String,
     anchor: usize,
     focus: usize,
@@ -41,6 +46,7 @@ impl Draft {
     fn capture(edit: &TextEdit) -> Self {
         Self {
             text: edit.text.clone(),
+            unconfirmed: None,
             anchor: edit.anchor,
             focus: edit.focus,
             mentions: edit
@@ -101,6 +107,7 @@ struct State {
     stream: String,
     approval: Option<Value>,
     pending: Option<Value>,
+    unconfirmed: Option<String>,
     terminal: Option<terminal::Terminal>,
     media: Option<media::Media>,
     editor: Option<TextEdit>,
@@ -148,6 +155,7 @@ impl Default for State {
             stream: String::new(),
             approval: None,
             pending: None,
+            unconfirmed: None,
             terminal: None,
             media: None,
             editor: None,
@@ -194,37 +202,6 @@ impl State {
                     }
                 }
             })
-        });
-    }
-    fn draft_file(&self) -> Option<PathBuf> {
-        Some(self.root.as_ref()?.join(format!(
-            "draft-{}-{}-{}.json",
-            self.user,
-            self.team,
-            self.chat["sessionId"].as_str()?
-        )))
-    }
-    fn save(&self) {
-        self.save_workspace();
-        if let Some(path) = self.draft_file() {
-            self.save_later(path, Draft::capture(&self.edit));
-        }
-    }
-    fn save_later(&self, path: PathBuf, snapshot: impl Serialize + Send + 'static) {
-        let handle = self.handle.clone();
-        let owner = self.user.clone();
-        let team = self.team.clone();
-        queue_write(move || {
-            if let Err(e) = save_json(&path, &snapshot) {
-                eprintln!("Could not save workspace state: {}", e.kind());
-                if let Some(handle) = handle {
-                    handle.update(move |s, _| {
-                        if s.user == owner && s.team == team {
-                            s.notice = i18n::tr("Could not save changes.").into();
-                        }
-                    });
-                }
-            }
         });
     }
     fn close_code(&mut self) {
@@ -295,51 +272,8 @@ fn channel_payload(edit: &TextEdit, id: &Value) -> Value {
     payload
 }
 
-// Serialize snapshots so older writes cannot overwrite a more recent draft or tab layout.
-fn queue_write(job: impl FnOnce() + Send + 'static) {
-    use std::sync::{OnceLock, mpsc};
-    type Job = Box<dyn FnOnce() + Send>;
-    static WRITER: OnceLock<mpsc::SyncSender<Job>> = OnceLock::new();
-    let writer = WRITER.get_or_init(|| {
-        let (tx, rx) = mpsc::sync_channel::<Job>(16);
-        std::thread::spawn(move || {
-            for write in rx {
-                write()
-            }
-        });
-        tx
-    });
-    if let Err(job) = writer.send(Box::new(job)) {
-        job.0();
-    }
-}
-
-fn flush_writes() {
-    let (tx, rx) = std::sync::mpsc::channel();
-    queue_write(move || {
-        let _ = tx.send(());
-    });
-    let _ = rx.recv();
-}
-
 fn save_json(path: &std::path::Path, value: &impl Serialize) -> std::io::Result<()> {
-    let temp = path.with_extension(Uuid::new_v4().to_string());
-    let mut options = std::fs::OpenOptions::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let file = options.create_new(true).write(true).open(&temp)?;
-    let result = (|| {
-        serde_json::to_writer(&file, value)?;
-        file.sync_all()?;
-        std::fs::rename(&temp, path)
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(temp);
-    }
-    result
+    desktop_core::profile::write_private(path, value).map_err(std::io::Error::other)
 }
 
 fn scene(s: &mut State) {

@@ -4,7 +4,10 @@ mod target;
 #[cfg(test)]
 mod tests;
 
-use crate::{local_runtime::CuaControl, owner_verification, power, tray_menu};
+use crate::{
+    host::{Host, Scope as WorkspaceScope, TransferChoice, TransferPrompt},
+    local_runtime::CuaControl,
+};
 use anyhow::{Context, Result, ensure};
 use axum::{
     Json,
@@ -20,15 +23,13 @@ use std::{
     time::{Duration, Instant},
 };
 use target::{Key, MAX_BYTES, Target};
-use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogResult};
 use tokio::{io::AsyncWriteExt, sync::watch};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 const LIFETIME: Duration = Duration::from_secs(90);
 
-type Scope = watch::Receiver<Option<tray_menu::Scope>>;
+type Scope = watch::Receiver<Option<WorkspaceScope>>;
 #[derive(serde::Deserialize, PartialEq, Eq, Copy, Clone)]
 enum Operation {
     Upload,
@@ -127,12 +128,7 @@ impl Bridge {
         self.active.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    pub async fn handle(
-        &self,
-        app: &AppHandle,
-        cua: &CuaControl,
-        request: Request<Body>,
-    ) -> Response {
+    pub async fn handle(&self, app: &Host, cua: &CuaControl, request: Request<Body>) -> Response {
         if self.stop.is_cancelled() {
             return StatusCode::FORBIDDEN.into_response();
         }
@@ -149,7 +145,7 @@ impl Bridge {
 
     async fn dispatch(
         &self,
-        app: &AppHandle,
+        app: &Host,
         cua: &CuaControl,
         request: Request<Body>,
     ) -> Result<Response> {
@@ -183,8 +179,8 @@ impl Bridge {
         }
     }
 
-    async fn authorize(&self, app: &AppHandle, cua: &CuaControl, input: Input) -> Result<Response> {
-        let scope = tray_menu::observe_scope(app).context("No workspace")?;
+    async fn authorize(&self, app: &Host, cua: &CuaControl, input: Input) -> Result<Response> {
+        let scope = app.observe_scope().context("No workspace")?;
         ensure!(
             scope
                 .borrow()
@@ -217,10 +213,10 @@ impl Bridge {
                 !self.stop.is_cancelled()
                     && !scope.has_changed().unwrap_or(true)
                     && cua.input_epoch() == Some(epoch)
-                    && !power::inactive(app)
+                    && !app.inactive()
             };
             ensure!(
-                owner_verification::available().await && current(),
+                app.can_verify_owner().await && current(),
                 "Owner verification unavailable"
             );
             let id = cua.indonesian.load(Ordering::Acquire);
@@ -232,7 +228,7 @@ impl Bridge {
             ensure!(current(), "Desktop changed");
             target.validate()?;
             ensure!(
-                owner_verification::verify(app, &message).await && current(),
+                app.verify_owner(message).await && current(),
                 "Verification cancelled"
             );
             folder
@@ -282,13 +278,12 @@ async fn write(target: &Target, size: u64, body: Body, live: impl Fn() -> bool) 
 }
 
 async fn confirm(
-    app: &AppHandle,
+    app: &Host,
     target: &Target,
     operation: Operation,
     replace: bool,
     id: bool,
 ) -> Result<(bool, String)> {
-    use MessageDialogResult as Choice;
     let action = match (operation, replace, id) {
         (Operation::Upload, _, true) => "Unggah berkas ini ke ruang kerja?",
         (Operation::Upload, _, false) => "Upload this file to the workspace?",
@@ -313,32 +308,22 @@ async fn confirm(
         )
     };
     let mut message = format!("{action}\n\n{}", target.path.display());
-    let buttons = if replace {
-        MessageDialogButtons::OkCancelCustom(once.into(), deny.into())
-    } else {
+    if !replace {
         message.push_str(&format!("\n\n{description}"));
-        MessageDialogButtons::YesNoCancelCustom(once.into(), folder.into(), deny.into())
-    };
-    let window = app
-        .get_webview_window("main")
-        .context("No workspace window")?;
-    crate::host::show(app);
-    let (send, receive) = tokio::sync::oneshot::channel();
-    app.dialog()
-        .message(message)
-        .title("Ngertiin · Device Bridge")
-        .parent(&window)
-        .buttons(buttons)
-        .show_with_result(move |choice| {
-            let _ = send.send(choice);
-        });
-    let shared = match receive.await? {
-        Choice::Ok | Choice::Yes => false,
-        Choice::Custom(value) if value == once => false,
-        Choice::Custom(value) if !replace && value == folder => true,
-        Choice::No if !replace => true,
-        _ => anyhow::bail!("Transfer denied"),
-    };
+    }
+    let choice = app
+        .confirm_transfer(TransferPrompt {
+            message,
+            once,
+            folder: (!replace).then_some(folder),
+            deny,
+        })
+        .await?;
+    let shared = matches!(choice, TransferChoice::ShareFolder);
+    ensure!(
+        !shared || !replace,
+        "Replacements require individual approval"
+    );
     let detail = if shared {
         format!("{folder} · {}", target.parent.display())
     } else {

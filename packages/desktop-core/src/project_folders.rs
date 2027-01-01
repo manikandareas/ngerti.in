@@ -1,8 +1,6 @@
 use axum::http::StatusCode;
 use std::path::PathBuf;
-use tauri::Manager;
-use tauri_plugin_dialog::DialogExt;
-use tokio::sync::{Mutex, OnceCell, oneshot};
+use tokio::sync::{Mutex, OnceCell};
 
 #[derive(Default)]
 pub(crate) struct ProjectFolders {
@@ -11,28 +9,15 @@ pub(crate) struct ProjectFolders {
 }
 
 impl ProjectFolders {
-    pub(crate) async fn pick(&self, app: &tauri::AppHandle) -> Result<Vec<String>, StatusCode> {
+    pub(crate) async fn pick(&self, app: &crate::host::Host) -> Result<Vec<String>, StatusCode> {
         let mut last_directory = self
             .last_directory
             .try_lock()
             .map_err(|_| StatusCode::CONFLICT)?;
-        let window = app
-            .get_webview_window("main")
-            .ok_or(StatusCode::SERVICE_UNAVAILABLE)?;
-        let mut picker = app.dialog().file().set_parent(&window);
-        if let Some(path) = last_directory.as_ref() {
-            picker = picker.set_directory(path);
-        }
-        let (send, receive) = oneshot::channel();
-        picker.pick_folders(move |folders| {
-            let _ = send.send(folders);
-        });
-        let paths: Vec<PathBuf> = receive
-            .await
-            .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
-            .unwrap_or_default()
+        let paths: Vec<PathBuf> = app
+            .folders(last_directory.clone())
+            .await?
             .into_iter()
-            .filter_map(|folder| folder.into_path().ok())
             .filter(|path| path.is_absolute())
             .collect();
         if let Some(first) = paths.first() {

@@ -7,14 +7,14 @@ mod rfb;
 pub(super) use driver::test_disposable_screen;
 pub(super) use driver::{probe, run};
 
-use super::{ChildChannel, DesktopMode, Guard, consent, cua_guard, receive, send, worker::Worker};
+use super::{ChildChannel, CuaControl, DesktopMode, Guard, receive, send, worker::Worker};
+use crate::host::Host;
 use anyhow::{Result, bail, ensure};
 use axum::extract::ws::{CloseFrame, Message, WebSocket};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use driver::Held;
 use serde::{Deserialize, Serialize};
 use std::{sync::Arc, time::Duration};
-use tauri::AppHandle;
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 use uuid::Uuid;
 
@@ -67,13 +67,6 @@ struct Control {
 }
 
 impl Guard {
-    fn display_event(&self, name: &'static str) {
-        use tauri::Manager;
-
-        if let Some(host) = self.app.try_state::<crate::host::Host>() {
-            host.session.log.event(name, serde_json::json!({}));
-        }
-    }
     fn reserve(&mut self, open: Open) -> Result<Uuid> {
         let owner = &self.binding.owner;
         ensure!(
@@ -109,7 +102,8 @@ impl Guard {
             self.viewer = Some(id);
             self.cua.set_active(true);
         }
-        cua_guard::set_lease(&self.app, true, None, Some("Screen sharing".into()));
+        self.app
+            .set_lease(true, None, Some("Screen sharing".into()));
         Ok(id)
     }
     fn holds(&self, id: Uuid) -> bool {
@@ -188,15 +182,13 @@ impl Viewer {
             }
         };
         ensure!(guard.current());
-        guard.display_event("desktop.screen.consent");
-        consent(
-            &guard.app,
-            format!("{prompt}\n\n{label}"),
-            guard.indonesian(),
-        )
-        .await?;
+        guard.app.display_event("desktop.screen.consent");
+        guard
+            .app
+            .consent(format!("{prompt}\n\n{label}"), guard.indonesian())
+            .await?;
         ensure!(guard.current());
-        guard.display_event("desktop.screen.granted");
+        guard.app.display_event("desktop.screen.granted");
         let grant = if interactive && guard.cua.shortcut().is_some() {
             "interactive"
         } else {
@@ -252,12 +244,13 @@ async fn bytes(ws: &mut WebSocket, data: &[u8]) -> Result<()> {
 }
 
 pub(crate) async fn serve<F: Future<Output = bool>>(
-    app: AppHandle,
+    app: Host,
+    cua: Arc<CuaControl>,
     binding: Arc<ChildChannel>,
     mut ws: WebSocket,
     owner_valid: impl Fn() -> F,
 ) {
-    let Ok(mut guard) = Guard::new(app, binding) else {
+    let Ok(mut guard) = Guard::new(app, cua, binding) else {
         return;
     };
     let stop = guard.stop.clone();
@@ -300,7 +293,7 @@ async fn session<F: Future<Output = bool>>(
 ) -> Result<()> {
     let open: Open = timeout(Duration::from_secs(7), receive(ws)).await??;
     ensure!(owner_valid().await);
-    guard.display_event("desktop.screen.request");
+    guard.app.display_event("desktop.screen.request");
     let id = guard.reserve(open)?;
     let viewer = state.insert(Viewer {
         worker: Worker::launch()?,
@@ -315,7 +308,7 @@ async fn session<F: Future<Output = bool>>(
     ensure!(guard.current() && owner_valid().await);
     guard.cua.leases.lock().authorizing = None;
     viewer.authorized = true;
-    guard.display_event("desktop.screen.connected");
+    guard.app.display_event("desktop.screen.connected");
     bytes(ws, rfb::VERSION).await?;
     let mut client = rfb::Client::default();
     let mut pending = None;

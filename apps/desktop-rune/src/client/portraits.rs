@@ -39,11 +39,12 @@ impl Workspace {
     pub(crate) fn portrait_bytes(&self, url: &str, limit: usize) -> Option<Arc<[u8]>> {
         let expected = uploaded_hash(&self.base, url)?;
         let response = self
-            .client
-            .get(url)
-            .timeout(Duration::from_secs(6))
-            .header("Accept", "image/webp")
-            .send()
+            .execute(
+                self.client
+                    .get(url)
+                    .timeout(Duration::from_secs(6))
+                    .header("Accept", "image/webp"),
+            )
             .ok()?;
         if response.status() != 200
             || response.content_length().is_some_and(|n| n > limit as u64)
@@ -60,7 +61,7 @@ impl Workspace {
             return None;
         }
         let mut bytes = Vec::new();
-        response
+        self.read_body(response)
             .take(limit as u64 + 1)
             .read_to_end(&mut bytes)
             .ok()?;

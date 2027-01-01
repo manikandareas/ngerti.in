@@ -24,6 +24,7 @@ struct Snapshot {
 #[derive(Default)]
 struct Entries {
     retired: bool,
+    sockets: Vec<std::sync::Weak<TcpStream>>,
     revision: u64,
     items: VecDeque<Snapshot>,
 }
@@ -86,6 +87,7 @@ pub(super) struct Scope {
     owner: String,
     pub(super) team: String,
     entries: Mutex<Entries>,
+    pub(super) stop: CancellationToken,
 }
 
 impl Scope {
@@ -94,13 +96,27 @@ impl Scope {
             owner: owner.into(),
             team: team.into(),
             entries: Mutex::default(),
+            stop: CancellationToken::new(),
         }
     }
 
-    fn retire(&self) {
+    pub(super) fn retire(&self) {
         let mut entries = self.entries.lock().unwrap();
         entries.retired = true;
+        self.stop.cancel();
+        for socket in entries.sockets.drain(..).filter_map(|s| s.upgrade()) {
+            let _ = socket.shutdown(std::net::Shutdown::Both);
+        }
         entries.invalidate();
+    }
+
+    pub(super) fn register(&self, tcp: &TcpStream) -> Result<Arc<TcpStream>> {
+        let mut entries = self.entries.lock().unwrap();
+        ensure!(!entries.retired, "Workspace changed");
+        let shutdown = Arc::new(tcp.try_clone()?);
+        entries.sockets.retain(|s| s.strong_count() != 0);
+        entries.sockets.push(Arc::downgrade(&shutdown));
+        Ok(shutdown)
     }
 
     pub(super) fn current(&self) -> bool {
@@ -149,6 +165,10 @@ impl Scope {
 }
 
 impl Workspace {
+    pub(crate) fn same_scope(&self, other: &Self) -> bool {
+        matches!((&self.scope,&other.scope), (Some(a),Some(b)) if Arc::ptr_eq(a,b) && a.current())
+    }
+
     pub(crate) fn clear_scope(&mut self) {
         if let Some(previous) = self.scope.take() {
             previous.retire();
@@ -156,6 +176,9 @@ impl Workspace {
     }
 
     pub(crate) fn select_scope(&mut self, owner: &str, team: &str) {
+        if self.scope.as_ref().is_some_and(|s| !s.current()) {
+            return;
+        }
         if self
             .scope
             .as_ref()
@@ -299,7 +322,8 @@ pub(super) fn unanswered(error: &reqwest::Error) -> bool {
         }
         source = cause.source();
     }
-    false
+    // A peer can close before headers without an underlying I/O error.
+    !error.is_connect()
 }
 
 #[cfg(test)]

@@ -110,13 +110,13 @@ impl Workspace {
     }
 
     pub fn providers(&self) -> Result<Vec<(&'static str, String)>> {
-        let reply = self
-            .client
-            .get(format!("{}/auth/social/login", self.origin()))
-            .timeout(Duration::from_secs(10))
-            .send()?;
+        let reply = self.execute(
+            self.client
+                .get(format!("{}/auth/social/login", self.origin()))
+                .timeout(Duration::from_secs(10)),
+        )?;
         if reply.status() == 503 {
-            let info: Value = serde_json::from_reader(reply.take(8192))?;
+            let info: Value = serde_json::from_reader(self.read_body(reply).take(8192))?;
             ensure!(
                 info["error"]["code"] == "provider_unavailable",
                 "Sign-in server unavailable"
@@ -146,7 +146,7 @@ impl Workspace {
         if response.status() == 404 {
             return Ok(Value::Null);
         }
-        Ok(Self::checked(response)?.json()?)
+        self.json(self.checked(response)?)
     }
 
     fn passkey_url(&self, data: &Value, enroll: bool) -> Result<Url> {
@@ -210,19 +210,19 @@ impl Workspace {
         let redirect = format!("http://{}/callback", listener.local_addr()?);
         let state = random()?;
         let register = |path: &str, body: Value| -> Result<Value> {
-            let reply = self
-                .client
-                .post(format!("{}{path}", self.origin()))
-                .timeout(Duration::from_secs(10))
-                .json(&body)
-                .send()?;
+            let reply = self.execute(
+                self.client
+                    .post(format!("{}{path}", self.origin()))
+                    .timeout(Duration::from_secs(10))
+                    .json(&body),
+            )?;
             if reply.status() == 409 && path == "/auth/mfa/desktop" {
                 bail!(
                     "Passkeys need the registered HTTPS workspace. Use your authenticator or a recovery code."
                 )
             }
             ensure!(reply.status() == 201, "Sign-in registration failed");
-            let data: Value = serde_json::from_reader(reply.take(8192))?;
+            let data: Value = serde_json::from_reader(self.read_body(reply).take(8192))?;
             ensure!(
                 data["handle"].as_str().is_some_and(opaque),
                 "Invalid sign-in handle"

@@ -1,6 +1,6 @@
 // Standalone macOS check. The alert below is the real AppKit implementation.
 // Only this process's own modal is inspected. Never submit, authorize or save.
-#import "../../desktop/src-tauri/src/website/prompt.m"
+#import "../../../packages/desktop-core/src/website/prompt.m"
 #include <stdatomic.h>
 #include <assert.h>
 

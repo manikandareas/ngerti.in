@@ -11,7 +11,7 @@
 @end
 #define LAContext ProbeAuth
 #define NSAlert ProbeAlert
-#import "../src/website/prompt.m"
+#import "../../../../packages/desktop-core/src/website/prompt.m"
 #undef NSAlert
 #undef LAContext
 

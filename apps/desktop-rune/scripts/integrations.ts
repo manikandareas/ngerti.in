@@ -1,6 +1,7 @@
 // Run with Bun --no-env-file. Only --live reads the local project key and starts
 // an unclaimed Link for an existing configuration. Never open the link.
 import { copyFile, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { writePrivate } from '../../desktop/scripts/profile'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { project } from './composio-project'
@@ -155,12 +156,13 @@ async function cloudFixture() {
       return Response.json({ id: operation, revision: phase + 1 }, { status: 202 })
     },
   })
-  await Bun.write(
-    join(profile, 'profile.json'),
-    JSON.stringify({
-      managerId: crypto.randomUUID(),
-      serverOrigin: `https://127.0.0.1:${server.port}`,
-    }),
-  )
+  writePrivate(join(profile, 'profile.json'), {
+    version: 2,
+    managerId: crypto.randomUUID(),
+    serverOrigin: 'https://127.0.0.1:' + server.port,
+    serverCertificate: join(folder, 'ca.pem'),
+    projectRoot: profile,
+    uiPort: 4321,
+  })
   return server
 }

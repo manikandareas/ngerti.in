@@ -19,7 +19,7 @@ pub(crate) struct Turn {
     scope: Cancel,
     reader: Cancel,
     pub(crate) responder: Option<String>,
-    stopping: bool,
+    pub(crate) stop_intent: Option<stop::Intent>,
     phase: &'static str,
     interrupted: bool,
     admitted: bool,
@@ -41,7 +41,7 @@ impl Turn {
     pub(crate) fn can_queue(&self, s: &State) -> bool {
         self.admitted
             && !s.stream.is_empty()
-            && !self.stopping
+            && self.stop_intent.is_none()
             && !self.interrupted
             && !s.queue_busy
             && s.approval.is_none()
@@ -65,6 +65,7 @@ fn dispatch(
 impl State {
     pub(crate) fn leave_turn(&mut self) {
         self.turn = Turn::default();
+        self.unconfirmed = None;
         self.stream.clear();
         self.partial.clear();
         self.approval = None;
@@ -91,7 +92,8 @@ impl State {
     }
 
     pub(crate) fn submit(&mut self) {
-        if !self.ready_to_send()
+        if self.unconfirmed.is_some()
+            || !self.ready_to_send()
             || self.busy
             || self.queue_busy
             || self.edit.is_composing()
@@ -112,15 +114,38 @@ impl State {
                 .unwrap()
                 .push(json!({"type":"data-attachment","data":data}));
         }
-        self.notice.clear();
-        if self.chat["kind"] == "channel" {
-            let bot = match self.addressed_bot() {
+        let bot = if self.chat["kind"] == "channel" {
+            match self.addressed_bot() {
                 Ok(bot) => bot,
                 Err(e) => {
                     self.notice = e.to_string();
                     return;
                 }
-            };
+            }
+        } else {
+            None
+        };
+        let Some(handle) = self.handle.clone() else {
+            return;
+        };
+        self.notice.clear();
+        let saved = self.track(&msg);
+        self.queue_busy = true;
+        let token = self.turn.scope.clone();
+        std::thread::spawn(move || {
+            let result = saved.before_send();
+            dispatch(&handle, &token, move |s| {
+                s.queue_busy = false;
+                match result {
+                    Ok(()) => s.submit_saved(msg, bot, queued),
+                    Err(error) => s.submission_failed(error),
+                }
+            });
+        });
+    }
+
+    fn submit_saved(&mut self, msg: Value, bot: Option<String>, queued: bool) {
+        if self.chat["kind"] == "channel" {
             let mut payload = self.addressed_payload(&msg["id"], bot.as_deref());
             if let Some(upload) = &self.upload {
                 payload["upload"] = upload["groupId"].clone()
@@ -140,18 +165,28 @@ impl State {
     }
 
     pub(crate) fn awaiting_admission(&self) -> bool {
-        self.queue_busy || (self.pending.is_some() && !self.turn.admitted)
+        self.unconfirmed.is_some()
+            || self.queue_busy
+            || (self.pending.is_some() && !self.turn.admitted)
     }
 
     fn accepted(&mut self, msg: &Value) {
+        if self
+            .unconfirmed
+            .as_deref()
+            .is_some_and(|id| msg["id"] != id)
+        {
+            return;
+        }
+        self.unconfirmed = None;
         let parts = &msg["parts"];
         if parts[0]["text"] == self.edit.text
             && &parts[1]["data"] == self.upload.as_ref().unwrap_or(&Value::Null)
         {
             self.edit = TextEdit::default();
             self.reset_composer();
-            self.save();
         }
+        self.save();
     }
 
     fn replace_reader(&mut self) -> Cancel {
@@ -161,7 +196,7 @@ impl State {
         self.turn.reader.clone()
     }
 
-    fn settle(&mut self, chat: Value) {
+    pub(crate) fn settle(&mut self, chat: Value) {
         let notify = self.chat["lastMessage"] != chat["lastMessage"]
             && chat["messages"]
                 .as_array()
@@ -186,8 +221,13 @@ impl State {
         self.partial.clear();
         self.stream.clear();
         self.approval = None;
-        if self.turn.stopping {
-            self.turn.stopping = false;
+        if self
+            .turn
+            .stop_intent
+            .as_ref()
+            .is_some_and(|i| i.ended(&self.chat))
+        {
+            self.turn.stop_intent = None;
             self.notice = "Run ended".into();
         }
         self.sync_question();
@@ -203,7 +243,6 @@ impl State {
         }
         self.turn.interrupted = true;
         self.turn.phase = "";
-        self.turn.stopping = false;
         self.approval = None;
         self.notice = "Connection interrupted. Check delivery before sending again.".into();
     }
@@ -223,7 +262,7 @@ impl State {
             let result = (|| -> Result<Value> {
                 let preview = bot
                     .as_ref()
-                    .and_then(|b| api.previews(&team, &sid, b.clone(), token.clone()).ok());
+                    .and_then(|b| api.previews(&team, &sid, b.clone()).ok());
                 if token.load(Ordering::Acquire) {
                     anyhow::bail!("Detached");
                 }
@@ -349,6 +388,7 @@ impl State {
                 if !matches!(
                     kind,
                     "queued"
+                        | "accepted"
                         | "resumed"
                         | "text-delta"
                         | "tool-input-available"
@@ -401,7 +441,7 @@ impl State {
                 Ok(chat) => {
                     let active = &chat["activeRun"]["streamId"];
                     let next = active.is_string() && active != &s.stream;
-                    if active == &s.stream && s.turn.stopping {
+                    if s.turn.stop_intent.as_ref().is_some_and(|i| !i.ended(&chat)) {
                         s.notice = "Stop requested. Checking status…".into();
                         return;
                     }
@@ -491,6 +531,38 @@ impl State {
     }
 
     pub(crate) fn reconcile(&mut self) {
+        if let Some(message) = self.unconfirmed.clone() {
+            let Ok(sid) = id(&self.chat["sessionId"]).map(str::to_owned) else {
+                return;
+            };
+            let team = self.team.clone();
+            self.run(move |api, _| {
+                let (chat, delivered) = api.delivery(&team, &sid, &message)?;
+                Ok(Box::new(move |s| {
+                    if s.unconfirmed.as_ref() != Some(&message) || s.chat["sessionId"] != sid {
+                        return;
+                    }
+                    s.unconfirmed = None;
+                    if delivered {
+                        s.edit = TextEdit::default();
+                        s.reset_composer();
+                        s.notice = "Message already received.".into();
+                    } else {
+                        s.notice =
+                            "Message absent from history and queue. Review before sending again."
+                                .into();
+                    }
+                    s.save();
+                    if s.turn.interrupted || !s.turn_active() {
+                        s.settle(chat);
+                        s.restore_turn();
+                    } else {
+                        s.refresh_queue();
+                    }
+                }))
+            });
+            return;
+        }
         if self.chat["kind"] == "channel" && self.pending.is_some() {
             self.follow_channel(None);
             return;
@@ -530,65 +602,7 @@ impl State {
     pub(crate) fn can_respond(&self) -> bool {
         self.chat["readOnly"] != true
             && self.chat["canRespondToRun"] != false
-            && !self.turn.stopping
-    }
-
-    pub(crate) fn stop(&mut self) {
-        if !self.can_respond() || self.stream.is_empty() {
-            return;
-        }
-        let (Some(api), Some(handle)) = (self.api.clone(), self.handle.clone()) else {
-            return;
-        };
-        self.turn.stopping = true;
-        self.notice = "Requesting stop…".into();
-        let token = self.turn.reader.clone();
-        let stream = self.stream.clone();
-        let team = self.team.clone();
-        let sid = self.chat["sessionId"].as_str().unwrap().to_owned();
-        std::thread::spawn(move || {
-            let result = api.post(&format!("/agent/chat/{stream}/abort"), json!({}));
-            if let Err(e) = &result
-                && client::session_expired(e)
-            {
-                dispatch(&handle, &token, State::expire_session);
-                return;
-            }
-            let ack =
-                result.is_ok_and(|r| matches!(r["status"].as_str(), Some("local" | "forwarded")));
-            dispatch(&handle, &token, move |s| {
-                s.notice = if ack {
-                    "Stop requested"
-                } else {
-                    "Checking stop status…"
-                }
-                .into()
-            });
-            for _ in 0..12 {
-                std::thread::sleep(Duration::from_millis(400));
-                if token.load(Ordering::Acquire) {
-                    return;
-                }
-                match api.thread(&team, &sid) {
-                    Ok(chat) if chat["activeRun"]["streamId"] != stream => {
-                        dispatch(&handle, &token, move |s| {
-                            s.settle(chat);
-                            s.restore_turn();
-                        });
-                        return;
-                    }
-                    Err(e) if client::session_expired(&e) => {
-                        dispatch(&handle, &token, State::expire_session);
-                        return;
-                    }
-                    _ => (),
-                }
-            }
-            dispatch(&handle, &token, |s| {
-                s.turn.stopping = false;
-                s.notice = "Stop unconfirmed. Check the run again.".into();
-            });
-        });
+            && self.turn.stop_intent.is_none()
     }
 
     pub(crate) fn answer(&mut self, approved: bool) {
@@ -676,7 +690,9 @@ struct Answer {
 
 pub(crate) fn controls(s: &State, p: &Palette, mut surface: El) -> El {
     let turn = &s.turn;
-    if turn.interrupted {
+    if turn.interrupted
+        || (s.unconfirmed.is_some() && !s.queue_busy && (s.pending.is_none() || turn.admitted))
+    {
         surface = surface.child(p.button("Check delivery", State::reconcile));
     } else if let Some(a) = &s.approval {
         let prompt = effect(&a["tool"]);

@@ -92,7 +92,7 @@ fn enroll(api: &Workspace, options: Vec<String>, active: &Weak<()>) -> Result<St
     );
     let script = format!(
         "NGERTIIN_API_URL='{origin}'\nNGERTIIN_JOIN_TOKEN='{token}'\n{}",
-        include_str!("../../../desktop/src-tauri/src/ssh_join.sh")
+        include_str!("../../../../packages/desktop-core/src/ssh_join.sh")
     );
     let text = exchange(options, &script, active)?;
     text.lines()

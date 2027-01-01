@@ -1,15 +1,15 @@
 use crate::{
     desktop_session::DesktopSession,
-    gateway::{self, Gateway},
     log::Log,
     profile::{self, Profile, RuntimePaths, private_json, write_private},
+    shell::Shell,
 };
 use anyhow::Result;
-use fs2::FileExt;
+use desktop_core::gateway::{self, Gateway};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::{
-    fs::{File, OpenOptions},
+    fs::File,
     path::PathBuf,
     sync::{
         Arc, Mutex,
@@ -50,19 +50,10 @@ struct Geometry {
 pub fn setup(app: &mut tauri::App) -> Result<()> {
     crate::startup("setup");
     let home = profile::desktop_home()?;
-    profile::prepare_home(&home)?;
     crate::startup("home");
     let resource = app.path().resource_dir()?;
     crate::startup("resources");
-    let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true).truncate(false);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let lock = options.open(home.join("desktop.lock"))?;
-    if lock.try_lock_exclusive().is_err() {
+    let Some(lock) = profile::try_lock(&home)? else {
         crate::startup("secondary");
         if let Ok(profile) = Profile::load(&home) {
             let port = profile.ui_port;
@@ -78,7 +69,7 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
         report_development_launch(&home)?;
         app.handle().exit(0);
         return Ok(());
-    }
+    };
     crate::startup("lock");
     let profile = if resource.join("web/index.html").is_file() {
         crate::startup("packaged");
@@ -96,7 +87,7 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     crate::startup("session");
     let gateway = tauri::async_runtime::block_on(gateway::start(
         session.clone(),
-        Some(app.handle().clone()),
+        Some(Arc::new(Shell(app.handle().clone()))),
         &home,
     ))?;
     log.event("desktop.gateway.ready", json!({}));
@@ -305,7 +296,19 @@ pub fn setup(app: &mut tauri::App) -> Result<()> {
     log.event("desktop.started", json!({"framework": "tauri", "version": tauri::VERSION, "packaged": session.paths.packaged}));
     #[cfg(unix)]
     signals(app.handle());
-    crate::local_runtime::supervise_desktop_memory(app.handle().clone(), log);
+    let handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        crate::local_runtime::supervise_desktop_memory(
+            log,
+            || {
+                handle
+                    .try_state::<Host>()
+                    .is_none_or(|host| host.quitting.load(Ordering::Acquire))
+            },
+            || quit(&handle),
+        )
+        .await;
+    });
     Ok(())
 }
 
@@ -395,7 +398,7 @@ fn shutdown(app: &tauri::AppHandle, restart: bool) {
         host.session.log.stopped().await;
         host.finished.store(true, Ordering::Release);
         if restart {
-            let _ = FileExt::unlock(&host._lock);
+            let _ = host._lock.unlock();
             app.request_restart();
         } else {
             app.exit(0);

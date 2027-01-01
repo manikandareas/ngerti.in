@@ -185,10 +185,28 @@ impl State {
             return;
         };
         let owner = self.user.clone();
+        let root = self.root.clone();
         let generation = self.generation;
         self.account.foreground = self.account.foreground.wrapping_add(1);
         let foreground = self.account.foreground;
         std::thread::spawn(move || {
+            if api.fixture
+                && !root
+                    .as_deref()
+                    .is_some_and(|path| matches!(api.same_profile(path), Ok(true)))
+            {
+                handle.update(move |s, _| {
+                    if s.generation == generation
+                        && s.account.foreground == foreground
+                        && s.user == owner
+                    {
+                        s.reset_account();
+                        s.api = None;
+                        s.start();
+                    }
+                });
+                return;
+            }
             let result = api.get("/auth/me").and_then(|profile| {
                 let same = profile["id"] == owner;
                 let teams = rows(&api, "/teams", "teams")?;
@@ -308,6 +326,7 @@ impl State {
         if self.busy || self.queue_busy {
             return;
         }
+        self.reset_account();
         self.run(|api, _| {
             api.sign_out()?;
             Ok(Box::new(|s| {

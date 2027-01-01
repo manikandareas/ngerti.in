@@ -36,7 +36,21 @@ fn workspace_flow() -> Result<()> {
         .iter()
         .find(|v| v["name"] == "Orbit Lab")
         .context("Sign in to Orbit Lab in the reference app")?["id"])?;
+    // Verify the server denial independently, before the selected team blocks dispatch.
+    let unrelated = "/teams/000000000000000000000000/composio-connectors";
+    let denied = api.send(Method::GET, unrelated, None)?;
+    ensure!(
+        matches!(denied.status().as_u16(), 403 | 404),
+        "Unexpected access to unrelated connections"
+    );
     api.select_scope(id(&owner["id"])?, team);
+    assert_eq!(
+        api.send(Method::GET, unrelated, None)
+            .unwrap_err()
+            .to_string(),
+        "Workspace changed"
+    );
+    eprintln!("Verified unrelated connections are denied by both the server and scoped client");
     if env::var("NGERTIIN_TEST_AUDIO").as_deref() == Ok("1") {
         let wav = std::fs::read(root.join("tone.wav"))?;
         let text = api.transcribe(team, wav)?;
@@ -65,7 +79,7 @@ fn workspace_flow() -> Result<()> {
             thread["faces"][0]["id"] == bot && thread["faces"][0]["agent"].is_object(),
             "Wrong DM identity"
         );
-        let preview = api.previews(team, channel, bot.to_owned(), Default::default())?;
+        let preview = api.previews(team, channel, bot.to_owned())?;
         let msg_id = Uuid::new_v4().to_string();
         let mut edit = rune::TextEdit::default();
         edit.insert_pill(bot, "@Dara");
@@ -194,7 +208,7 @@ fn workspace_flow() -> Result<()> {
     let mut offset = 0;
     let mut text = String::new();
     {
-        let mut reader = BufReader::new(api.request("/agent/chat", Some(&turn))?);
+        let mut reader = api.read_body(api.request("/agent/chat", Some(&turn))?);
         while let Some(frame) = read_frame(&mut reader)? {
             offset += 1;
             if frame["type"] == "text-delta" {
@@ -245,10 +259,10 @@ fn workspace_flow() -> Result<()> {
         1
     );
     eprintln!("Verified partial reply, reconnect, single admission and saved transcript");
-    let start = |body: &Value| -> Result<BufReader<Response>> {
+    let start = |body: &Value| -> Result<Frames> {
         let r = api.request("/agent/chat", Some(body))?;
         if r.status() != 202 {
-            return Ok(BufReader::new(r));
+            return Ok(api.read_body(r));
         }
         wait(|| {
             Ok(
@@ -257,7 +271,7 @@ fn workspace_flow() -> Result<()> {
             )
         })?;
         let resume = json!({"streamId":body["streamId"],"id":sid,"teamId":team,"messages":[],"resume":true,"resumeFrom":0});
-        Ok(BufReader::new(api.request("/agent/chat", Some(&resume))?))
+        Ok(api.read_body(api.request("/agent/chat", Some(&resume))?))
     };
     let held = body(message("desktop-test-pause"));
     let mut reader = start(&held)?;
@@ -277,34 +291,35 @@ fn workspace_flow() -> Result<()> {
     let queue = api.get(&format!("{path}?teamId={team}"))?;
     assert_eq!(queue["messages"].as_array().unwrap().len(), 1);
     let queued_id = id(&queue["messages"][0]["id"])?;
-    api.client
-        .delete(format!("{}{path}/{queued_id}?teamId={team}", api.base))
-        .header("x-ngertiin-client", "workspace")
-        .send()?
-        .error_for_status()?;
+    assert!(
+        api.delivery(team, &sid, id(&queued["messages"][0]["id"])?)?
+            .1
+    );
+    api.change(
+        Method::DELETE,
+        &format!("{path}/{queued_id}?teamId={team}"),
+        None,
+    )?;
     assert_eq!(
         api.get(&format!("{path}?teamId={team}"))?["messages"],
         json!([])
     );
-    let status = api.post(
-        &format!("/agent/chat/{}/abort", id(&held["streamId"])?),
-        json!({}),
-    )?;
-    assert!(matches!(
-        status["status"].as_str(),
-        Some("forwarded" | "local")
-    ));
-    wait(|| Ok(api.thread(team, &sid)?["activeRun"].is_null().then_some(())))?;
-    eprintln!("Verified queue, withdrawal, abort and stopped run");
+    let stream = id(&held["streamId"])?;
+    assert!(crate::stop::request(&api, stream)?);
+    let ended =
+        crate::stop::confirm(&api, team, &sid, stream, false)?.context("Run is still active")?;
+    assert!(ended["activeRun"].is_null());
+    assert!(api.delivery(team, &sid, id(&held["messages"][0]["id"])?)?.1);
+    assert!(!api.delivery(team, &sid, queued_id)?.1);
+    eprintln!(
+        "Verified queue and history reconciliation, withdrawal, abort intent and confirmed end"
+    );
     for approved in [false, true] {
-        let bypass: Value = api
-            .client
-            .put(format!("{}/agent/auto-mode/bypass", api.base))
-            .header("x-ngertiin-client", "workspace")
-            .json(&json!({"sessionId":sid,"bypass":false}))
-            .send()?
-            .error_for_status()?
-            .json()?;
+        let bypass = api.change(
+            Method::PUT,
+            "/agent/auto-mode/bypass",
+            Some(json!({"sessionId":sid,"bypass":false})),
+        )?;
         assert_eq!(bypass["bypass"], false);
         let request = body(message("desktop-test-permission"));
         let mut reader = start(&request)?;
@@ -338,8 +353,10 @@ fn workspace_flow() -> Result<()> {
     let samples = root.join("Samples");
     let (name, data) = crate::attachment::pack(&root, &samples.join("Sample 雪.txt"))?;
     // End the PUT body early. Retry from a new transfer only after an explicit failure.
-    let partial =
-        reqwest::blocking::Body::sized(std::io::Cursor::new(data[..2].to_vec()), data.len() as u64);
+    let partial = reqwest::Body::wrap_stream(futures_util::stream::iter([
+        Ok(data[..2].to_vec()),
+        Err(std::io::Error::from(std::io::ErrorKind::UnexpectedEof)),
+    ]));
     let failure = api
         .upload_body(team, &name, data.len(), partial)
         .unwrap_err();

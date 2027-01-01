@@ -193,10 +193,12 @@ impl State {
         self.run(move |api, _| {
             let chat = api.cached_thread(&team, &sid)?;
             flush_writes();
-            let draft = root
-                .and_then(|p| std::fs::read(p.join(format!("draft-{user}-{team}-{sid}.json"))).ok())
-                .and_then(|b| serde_json::from_slice::<Draft>(&b).ok())
-                .unwrap_or_default();
+            let mut draft = storage::load(
+                root.as_deref().context("No workspace directory")?,
+                &user,
+                &team,
+                &sid,
+            )?;
             Ok(Box::new(move |s| {
                 s.leave_surface();
                 s.nav.activate(&sid);
@@ -205,6 +207,7 @@ impl State {
                     s.leave_turn();
                     s.attachment = None;
                     s.upload = None;
+                    s.unconfirmed = draft.unconfirmed.take();
                     s.edit = draft.restore();
                 }
                 s.chat = chat;

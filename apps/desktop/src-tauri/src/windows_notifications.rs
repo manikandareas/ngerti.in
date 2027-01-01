@@ -1,4 +1,5 @@
 use super::*;
+use uuid::Uuid;
 use windows::{
     Data::Xml::Dom::XmlDocument,
     Foundation::TypedEventHandler,

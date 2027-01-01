@@ -76,13 +76,13 @@ impl Workspace {
         );
         let file = std::fs::File::open(file)?;
         let len = file.metadata()?.len();
-        self.preview_archive(team, target, file.take(len), len)
+        self.preview_archive(team, target, tokio::fs::File::from_std(file), len)
     }
     pub(crate) fn preview_archive(
         &self,
         team: &str,
         target: &Value,
-        archive: impl std::io::Read + Send + 'static,
+        archive: impl tokio::io::AsyncRead + Send + 'static,
         len: u64,
     ) -> Result<Value> {
         const LIMIT: u64 = 100 * 1024 * 1024;
@@ -96,15 +96,17 @@ impl Workspace {
             "Workspace changed"
         );
         let result = self
-            .client
-            .post(format!("{}{path}", self.base))
-            .header("x-ngertiin-client", "workspace")
-            .header("Content-Type", "application/zip")
-            .body(reqwest::blocking::Body::sized(archive, len))
-            .timeout(Duration::from_secs(120))
-            .send()
+            .execute(
+                self.client
+                    .post(format!("{}{path}", self.base))
+                    .header("x-ngertiin-client", "workspace")
+                    .header("Content-Type", "application/zip")
+                    .header("Content-Length", len)
+                    .body(crate::attachment::stream_body(archive, len))
+                    .timeout(Duration::from_secs(120)),
+            )
             .context("Could not upload the ZIP archive")?;
-        let data: Value = Self::checked(result)?.json()?;
+        let data: Value = self.json(self.checked(result)?)?;
         ensure!(
             data["target"] == *target && data["manifest"]["bots"].is_array(),
             "Unexpected import destination"
@@ -128,7 +130,7 @@ pub(crate) fn expect_rejection(
         "Unexpected status {}",
         reply.status()
     );
-    let error: Value = reply.json()?;
+    let error = api.json(reply)?;
     ensure!(
         error["error"]["code"] == code,
         "Unexpected rejection code: {}",
@@ -157,7 +159,7 @@ impl Workspace {
         name: &str,
         text: String,
     ) -> Result<()> {
-        use reqwest::blocking::multipart::{Form, Part};
+        use reqwest::multipart::{Form, Part};
         id(&json!(team))?;
         let path = skill_path(team, personal, "object");
         let key = skill_key(name)?;
@@ -176,14 +178,14 @@ impl Workspace {
             "Workspace changed"
         );
         self.invalidate_reads();
-        let sent = self
-            .client
-            .post(format!("{}{path}", self.base))
-            .header("x-ngertiin-client", "workspace")
-            .multipart(data)
-            .send();
+        let sent = self.execute(
+            self.client
+                .post(format!("{}{path}", self.base))
+                .header("x-ngertiin-client", "workspace")
+                .multipart(data),
+        );
         self.invalidate_reads();
-        Self::checked(sent.context("Could not save the skill. Refresh before trying again.")?)?;
+        self.checked(sent.context("Could not save the skill. Refresh before trying again.")?)?;
         Ok(())
     }
 }
@@ -332,7 +334,7 @@ impl Workspace {
             404 => bail!("This knowledge entry is no longer available. Search again."),
             _ => {}
         }
-        let data = Self::checked(response)?.json()?;
+        let data = self.json(self.checked(response)?)?;
         ensure!(
             self.scope.as_ref().is_none_or(|scope| scope.current()),
             "Workspace changed"
@@ -403,7 +405,7 @@ fn native_knowledge_transport_binds_team_and_excludes_conversation_state() -> Re
     let listener = TcpListener::bind(("127.0.0.1", 0))?;
     let mut api = super::transcript::test_workspace();
     api.base = format!("http://{}/_workspace", listener.local_addr()?);
-    api.client = reqwest::blocking::Client::builder()
+    api.client = reqwest::Client::builder()
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(3))

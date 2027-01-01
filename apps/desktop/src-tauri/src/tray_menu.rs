@@ -3,7 +3,9 @@ use crate::{
     local_runtime::DesktopMode,
 };
 use anyhow::{Result, ensure};
+use desktop_core::host::Scope;
 use futures_util::StreamExt;
+#[cfg(test)]
 use reqwest::header::HeaderValue;
 use serde::Deserialize;
 use serde_json::json;
@@ -22,12 +24,6 @@ use tauri::{
     tray::TrayIconBuilder,
 };
 use tokio::sync::{Notify, watch};
-
-#[derive(Clone, PartialEq, Eq)]
-pub(crate) struct Scope {
-    pub team_id: String,
-    pub cookie: HeaderValue,
-}
 
 struct TrayScope(watch::Sender<Option<Scope>>, AtomicU8);
 

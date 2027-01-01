@@ -1,7 +1,7 @@
 use crate::{
     credential_store::{CredentialStore, OsStore},
     native_auth::{Flow, Metadata},
-    profile::{Profile, server_origin},
+    profile::Profile,
 };
 use anyhow::{Result, ensure};
 use serde::Deserialize;
@@ -63,17 +63,7 @@ pub struct Remote {
 impl Remote {
     pub fn new(profile: &Profile) -> Result<Arc<Self>> {
         let origin = &profile.server_origin;
-        let https = origin.is_empty() || server_origin(origin)?.scheme() == "https";
-        let mut builder = reqwest::Client::builder()
-            .https_only(https)
-            .retry(reqwest::retry::never())
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .connect_timeout(Duration::from_secs(5));
-        if let Some(path) = &profile.server_certificate {
-            builder = builder
-                .add_root_certificate(reqwest::Certificate::from_pem(&std::fs::read(path)?)?);
-        }
+        let builder = crate::transport::client(profile)?;
         Ok(Self::with_store(
             origin.into(),
             builder.build()?,

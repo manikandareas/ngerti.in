@@ -1,5 +1,5 @@
 ---
-import logo from '../../../web/public/ngertiin.png'
+import logo from '../assets/dalang-mark.svg'
 import { guides, repository, selfHosting, workspace } from '../links'
 
 const home = Astro.url.pathname === '/' ? '' : '/'
@@ -47,7 +47,7 @@ const columns = [
 ---
 <footer class="mx-auto">
   <div class="links grid items-start">
-    <a class="brand flex items-center" href={home || '#top'}><img src={logo.src} width="32" height="32" alt="" />Ngertiin</a>
+    <a class="brand flex items-center" href={home || '#top'}><img src={logo.src} width="21" height="32" alt="" />Dalang</a>
     {columns.map(({title,links})=>(
       <nav aria-label={title}>
         <h3>{title}</h3>
@@ -61,7 +61,7 @@ const columns = [
     ))}
   </div>
   <div class="base flex items-center justify-between">
-    <small>© {new Date().getFullYear()} Ngertiin</small>
+    <small>© {new Date().getFullYear()} Dalang</small>
     <a href="#top" class="inline-flex items-center gap-2">
       Back to top
       <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -87,7 +87,7 @@ const columns = [
   @media(max-width:620px){
     .links {grid-template-columns:1fr 1fr;gap:28px 14px;padding:38px 0}
     .brand {font-size:18px;gap:6px}
-    .brand img {width:26px;height:26px}
+    .brand img {width:auto;height:26px}
     nav a {font-size:14px;padding:7px 0}
     h3 {margin-bottom:6px}
     .base {font-size:13px}

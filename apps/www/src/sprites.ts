@@ -39,3 +39,15 @@ export function spritePaths(pixels: Pixels): string {
   }
   return Array.from(paths, ([fill, d]) => `<path fill="${fill}" d="${d}"/>`).join('')
 }
+
+/** A stepped volcano path: steep under the crater, flattening toward its foot at `foot`, filled down to `bottom`. */
+export function volcano(cx: number, top: number, rim: number, spread: number, foot: number, bottom: number) {
+  const right = [[cx + rim, top]]
+  for (let y = top + 2; y <= foot; y += 2) {
+    const half = Math.round(rim + spread * ((y - top) / (foot - top)) ** 1.8)
+    right.push([right.at(-1)![0], y], [cx + half, y])
+  }
+  right.push([right.at(-1)![0], bottom])
+  const left = right.map(([x, y]) => [2 * cx - x, y]).reverse()
+  return 'M' + [...right, ...left].map(([x, y]) => `${x} ${y}`).join('L') + 'z'
+}

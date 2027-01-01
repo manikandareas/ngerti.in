@@ -1,5 +1,5 @@
 ---
-import logo from '../../../web/public/ngertiin.png'
+import logo from '../assets/dalang-mark.svg'
 import { guides, workspace } from '../links'
 
 // Key sections in page order, then the docs.
@@ -19,8 +19,8 @@ const links = !isHome ? [
 ---
 <header class="topbar">
   <div class="bar mx-auto grid items-center">
-    <a class="brand flex items-center" aria-label="Ngertiin home" href={isHome ? '#top' : '/'}>
-      <img src={logo.src} width="32" height="32" alt="" /><span>Ngertiin</span>
+    <a class="brand flex items-center" aria-label="Dalang home" href={isHome ? '#top' : '/'}>
+      <img src={logo.src} width="21" height="32" alt="" /><span>Dalang</span>
     </a>
     <nav class="inline" aria-label="Page sections">
       {links.map(([name, href]) => <a href={href} data-jump={href === '#demo' ? 0 : undefined}>{name}{href.startsWith('https:') && <span aria-hidden="true"> ↗</span>}</a>)}

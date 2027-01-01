@@ -3,23 +3,16 @@ import { tour } from '../tour'
 ---
 <section id="demo" class="player relative mx-auto" data-scroll data-scroll-css-progress data-scroll-position="start,start" data-scroll-offset="0,30%" data-paused aria-label="Launch demo">
   <div class="horizon" aria-hidden="true">
-    <svg class="sun" viewBox="0 0 64 64" shape-rendering="crispEdges">
-      <path fill="#ffb278" d="M22 0h20v3h7v4h6v5h5v8h4v24h-4v8h-5v5h-6v4h-7v3H22v-3h-7v-4H9v-5H4v-8H0V20h4v-8h5V7h6V3h7z"/>
-      <path fill="#ffe59c" d="M22 3h20v3h7v4h5v5h4v8h3v16h-3v6H6v-6H3V23h3v-8h4v-5h5V6h7z"/>
-      <path fill="#fff6c4" d="M10 24h4v-7h5v-5h9V9H17v4h-5v5h-2z"/>
-    </svg>
     {['west','east'].map(side => (
       <svg class:list={['bank',side]} viewBox="0 0 160 74" shape-rendering="crispEdges">
         <use href="#meadow-cloud" transform="translate(12 38) scale(1.8)"/>
-        <use href="#meadow-cloud" transform="translate(78 9) scale(.8)"/>
-        <use href="#meadow-cloud" transform="translate(134 36) scale(.42)"/>
       </svg>
     ))}
   </div>
   <div class="mat">
     <div class="frame">
       <div class="loading">Opening the demo workspace…</div>
-      <iframe title="Ngertiin launch workspace" data-src="/workspace/index.html" tabindex="-1" inert></iframe>
+      <iframe title="Dalang launch workspace" data-src="/workspace/index.html" tabindex="-1" inert></iframe>
     </div>
   </div>
   <div class="controls flex items-center justify-center" role="group" aria-label="Demo playback">
@@ -156,16 +149,9 @@ import { tour } from '../tour'
     --cloud-edge:#c4dcfa;
     --daylight:#abd9ff;
   }
-  .sun, .bank {
+  .bank {
     position:absolute;
     top:clamp(180px,23vw,320px);
-  }
-  .sun {
-    width:clamp(104px,16vw,248px);
-    left:50%;
-    translate:-50% -50%;
-  }
-  .bank {
     width:min(45vw,740px);
     translate:0 -68%;
   }
@@ -178,7 +164,6 @@ import { tour } from '../tour'
   }
   @media (prefers-reduced-motion: no-preference) {
     .horizon {opacity:clamp(0, calc(var(--progress, 1) * 2), 1)}
-    .sun {transform:translateY(calc(var(--remaining) * 60%))}
     .bank {transform:translateX(calc(var(--remaining) * 55%))}
     .mat {
       transform-origin:top center;

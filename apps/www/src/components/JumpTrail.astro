@@ -6,23 +6,23 @@ const { stage } = Astro.props
 // Horizontal positions are percentages of the trail. Heights use the sprite's pixel grid.
 const trails = {
   intro: [
-    [5, 70, 'grass'],
-    [27, 49, 'flower'],
-    [50, 34, 'grass'],
+    [5, 70, ''],
+    [27, 49, ''],
+    [50, 34, ''],
     [73, 52, ''],
-    [95, 67, 'flower'],
+    [95, 67, ''],
   ],
   garden: [
-    [94, 45, 'flower'],
-    [65, 61, 'grass'],
-    [35, 42, 'flower'],
-    [6, 53, 'grass'],
+    [94, 45, ''],
+    [65, 61, ''],
+    [35, 42, ''],
+    [6, 53, ''],
   ],
   finish: [
-    [6, 49, 'grass'],
-    [35, 40, 'flower'],
-    [65, 58, 'grass'],
-    [94, 48, 'flag'],
+    [6, 49, ''],
+    [35, 40, ''],
+    [65, 58, ''],
+    [94, 48, 'kayon'],
   ],
 } as const
 const platforms = trails[stage]
@@ -31,13 +31,10 @@ const platforms = trails[stage]
   {platforms.map(([x, height, plant], i) => (
     <div class="platform" style={`left:${x}%;bottom:${height}em`} data-landed={i === 0 || undefined}>
       <svg class="island" viewBox="-22 0 44 20">
-        <use href="#trail-soil"/>
-        {stage === 'garden' && <use href="#trail-vine" x={i % 2 ? 11 : -15}/>}
-        {plant === 'flower' && <use class="flower" href="#trail-flower" x={i % 2 ? 17 : -17}/>}
-        {plant === 'grass' && <use href="#trail-grass" x={i % 2 ? -19 : 14}/>}
-        {plant === 'flag' && (
+        <use href="#trail-cloud"/>
+        {plant === 'kayon' && (
           <>
-            <use href="#trail-flag" x="14"/>
+            <use href="#trail-kayon" x="17"/>
             <path class="prize" fill="#ff7058" d="M-5-43h4v2h2v-2h4v2h2v4H5v2H3v2H1v2h-2v-2h-2v-2h-2v-2h-2v-4h2z"/>
           </>
         )}
@@ -166,6 +163,9 @@ const platforms = trails[stage]
 </script>
 <style>
   .trail {
+    --cloud-fill: #fff3e8;
+    --cloud-ring: #f6c39f;
+    --cloud-line: #d98a60;
     --earth: #b8724d;
     --earth-shadow: #875037;
     --clay: #e59962;
@@ -183,6 +183,9 @@ const platforms = trails[stage]
     margin-inline: auto;
   }
   :global(html:not(.light)) .trail {
+    --cloud-fill: #4a3c4c;
+    --cloud-ring: #7a5650;
+    --cloud-line: #b0704f;
     --earth: #9a6048;
     --earth-shadow: #603f38;
     --clay: #cf8865;
@@ -247,15 +250,6 @@ const platforms = trails[stage]
     opacity: 1;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .platform[data-landed] .flower {
-      transform-box: fill-box;
-      transform-origin: bottom center;
-      animation: bloom 340ms steps(5);
-    }
-    @keyframes bloom {
-      from { transform: scale(.55, .35) }
-      65% { transform: scale(1.15, 1.22) }
-    }
     .platform[data-landed] .prize {
       animation: celebrate 380ms steps(6);
     }

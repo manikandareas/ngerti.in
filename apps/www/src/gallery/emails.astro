@@ -12,7 +12,7 @@ const options = { email: 'rani@example.com', assets: Astro.url.origin }
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="icon" href={logo.src} />
-    <title>Waitlist emails — Ngertiin</title>
+    <title>Waitlist emails — Dalang</title>
   </head>
   <body>
     <header>
@@ -38,7 +38,7 @@ const options = { email: 'rani@example.com', assets: Astro.url.origin }
           <div class="mail">
             <div class="row">
               <img src={logo.src} width="34" height="34" alt="" />
-              <div><strong>Ngertiin</strong><span><b>{letter.subject}</b> {letter.preview}</span></div>
+              <div><strong>Dalang</strong><span><b>{letter.subject}</b> {letter.preview}</span></div>
             </div>
             <iframe title={label} data-html={renderLetter(letter, options).html.replace(`${Astro.url.origin}/ngertiin.png`, logo.src)}></iframe>
           </div>

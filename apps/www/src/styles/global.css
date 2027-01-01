@@ -79,9 +79,15 @@ h1 > span {
   width: 72%;
   height: 72%;
 }
+/* Bao is tall and narrow, so the mark takes its height and lets the width follow. */
 .milo {
-  background: linear-gradient(#fff6ed, #ffddbf);
-  border: 1px solid var(--border);
+  width: auto;
+  height: 1.04em;
+  transform: translateY(-0.06em);
+}
+.milo img {
+  height: 1.04em;
+  width: auto;
 }
 .claude {
   background: #d96e49;

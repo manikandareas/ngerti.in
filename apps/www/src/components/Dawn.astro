@@ -1,4 +1,9 @@
 ---
+import { volcano } from '../sprites'
+
+const PALM = 'M6 -30h1v1h-1zM6 -29h1v1h-1zM4 -28h1v1h-1zM4 -27h2v1h-2zM4 -26h2v1h-2zM3 -25h2v1h-2zM3 -24h1v1h-1zM3 -23h2v1h-2zM3 -22h2v1h-2zM2 -21h2v1h-2zM2 -20h1v1h-1zM2 -19h2v1h-2zM2 -18h2v1h-2zM2 -17h2v1h-2zM1 -16h1v1h-1zM1 -15h2v1h-2zM1 -14h2v1h-2zM1 -13h2v1h-2zM1 -12h1v1h-1zM1 -11h2v1h-2zM1 -10h2v1h-2zM0 -9h2v1h-2zM0 -8h1v1h-1zM0 -7h2v1h-2zM0 -6h2v1h-2zM0 -5h2v1h-2zM0 -4h1v1h-1zM0 -3h2v1h-2zM0 -2h2v1h-2zM0 -1h2v1h-2zM0 0h1v1h-1zM5 -28h1v1h-1zM4 -24h1v1h-1zM3 -20h1v1h-1zM2 -16h1v1h-1zM2 -12h1v1h-1zM1 -8h1v1h-1zM1 -4h1v1h-1zM1 0h1v1h-1zM5 -29h1v1h-1zM7 -29h1v1h-1zM6 -28h1v1h-1zM-2 -36h3v1h-3zM8 -36h1v1h-1zM12 -36h2v1h-2zM-2 -35h5v1h-5zM7 -35h2v1h-2zM10 -35h6v1h-6zM-4 -34h2v1h-2zM1 -34h3v1h-3zM7 -34h1v1h-1zM9 -34h3v1h-3zM16 -34h1v1h-1zM-5 -33h1v1h-1zM3 -33h2v1h-2zM6 -33h4v1h-4zM2 -32h10v1h-10zM0 -31h6v1h-6zM7 -31h7v1h-7zM-2 -30h8v1h-8zM7 -30h4v1h-4zM12 -30h3v1h-3zM-3 -29h3v1h-3zM1 -29h3v1h-3zM9 -29h3v1h-3zM14 -29h2v1h-2zM-3 -28h1v1h-1zM0 -28h2v1h-2zM11 -28h2v1h-2zM15 -28h1v1h-1zM0 -27h1v1h-1zM12 -27h1v1h-1zM16 -27h1v1h-1zM-4 -26h1v1h-1zM-1 -26h1v1h-1zM13 -26h1v1h-1zM17 -26h1v1h-1zM-5 -25h1v1h-1zM14 -25h1v1h-1zM-6 -24h1v1h-1zM-2 -24h1v1h-1zM18 -24h1v1h-1zM-3 -23h1v1h-1zM15 -23h1v1h-1zM-2 -34h3v1h-3zM8 -34h1v1h-1zM12 -34h4v1h-4zM-4 -33h3v1h-3zM0 -33h3v1h-3zM10 -33h3v1h-3zM14 -33h1v1h-1zM16 -33h1v1h-1zM-5 -32h2v1h-2zM16 -32h1v1h-1zM6 -31h1v1h-1zM11 -30h1v1h-1zM0 -29h1v1h-1zM4 -29h1v1h-1zM8 -29h1v1h-1zM12 -29h2v1h-2zM-2 -28h2v1h-2zM2 -28h2v1h-2zM9 -28h2v1h-2zM14 -28h1v1h-1zM-3 -27h2v1h-2zM1 -27h2v1h-2zM10 -27h2v1h-2zM14 -27h2v1h-2zM0 -26h1v1h-1zM12 -26h1v1h-1zM16 -26h1v1h-1zM-4 -25h1v1h-1zM-1 -25h2v1h-2zM12 -25h2v1h-2zM16 -25h2v1h-2zM-5 -24h2v1h-2zM14 -24h1v1h-1zM-6 -23h1v1h-1zM-2 -23h1v1h-1zM14 -23h1v1h-1zM18 -23h1v1h-1zM-6 -22h1v1h-1zM-3 -22h2v1h-2zM15 -22h1v1h-1zM18 -22h1v1h-1z'
+
+// A low city under a volcano, like Yogyakarta under Merapi.
 const highrises = [
   [0, 33, 24],
   [24, 49, 19],
@@ -52,16 +57,24 @@ const highrises = [
       <use href="#cloud" x="435" y="57"/>
       <path d="M72 82h27v2H72zM140 70h37v2h-37zM171 66h13v2h-13zM53 45h19v2H53zM385 23h54v2h-54zM171 92h35v2h-35z"/>
     </g>
+    <path fill="var(--far)" d={volcano(84, 78, 5, 120, 150, 184)}/>
+    <path fill="var(--far)" d={volcano(236, 46, 6, 190, 150, 184)}/>
     <path fill="var(--far)" d="M0 107h20v-5h12v-4h16v-4h14v4h12v5h11v5h12v3h18v-5h16v-4h19v-4h10v-3h12v5h14v6h13v6h17v-6h17v-5h13v-6h18v6h20v9h116v-6h60v-8h30v100H0z"/>
-    {highrises.map(([x,h,w],i)=>(
+    {highrises.map(([x,tall,w],i)=>{
+      const h = Math.round(tall * .6)
+      return (
       <g transform={`translate(${x} ${150-h})`}>
-        {i%2===1 && <path fill="var(--building)" d="M4 1v-4h4v-8h1v8h4v4z"/>}
+        {i%4===1 && <path fill="var(--building)" d={`M${Math.round(w*.38)} -9h${Math.round(w*.24)}v9h-${Math.round(w*.24)}zM${Math.round(w*.2)} -6h${Math.round(w*.6)}v6h-${Math.round(w*.6)}zM-3 -3h${w+6}v3h-${w+6}z`}/>}
+        {i%4===3 && <path fill="var(--building)" d="M4 1v-4h4v-8h1v8h4v4z"/>}
         <rect width={w} height={h+35} fill="var(--building)"/>
         <rect width={w-4} x="2" y="3" height={h} fill="url(#city-lights)"/>
         <rect class="lights" x="1" y="3" width={w-2} height={h} fill="url(#evening-windows)"/>
         <rect x={w-3} width="3" height={h} fill="#39375b" opacity=".16"/>
       </g>
-    ))}
+    )})}
+    <g fill="var(--near)">
+      {[[54,128,.8],[232,138,.7],[250,140,.85],[418,126,.8]].map(([x,y,s],i) => <path d={PALM} transform={`translate(${x} ${y}) scale(${i%2?-s:s} ${s})`}/>)}
+    </g>
     <path fill="var(--near)" d="M0 112h31v8h34v15h28v-9h16v-8h38v13h40v-4h37v-15h28v21h117v-12h66v-4h42v-6h13v78H0z"/>
     <path fill="#383755" d="M0 152h490v32H0z"/>
     <path fill="#72638a" d="M0 152h490v3H0z"/>

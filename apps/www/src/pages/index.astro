@@ -10,21 +10,23 @@ import GetStarted from '../components/GetStarted.astro'
 import Pricing from '../components/Pricing.astro'
 import TrailSprites from '../components/TrailSprites.astro'
 import JumpTrail from '../components/JumpTrail.astro'
+
+import mark from '../assets/dalang-mark.svg'
 ---
 <Site
-  title="Ngertiin — Build an AI team that never sleeps"
-  description="You're one person. Build a team that never sleeps. Hand off whatever's on your plate, and your AI team works around the clock on its own computer. Get early access to Ngertiin, free for 30 days."
+  title="Dalang — You're the dalang. Your AI team works all night."
+  description="In Javanese wayang, the dalang brings a whole cast to life all night until dawn. With Dalang you lead your own AI team: hand off what's on your plate and it works through the night on its own computer. Free for 30 days."
 >
   <TrailSprites />
   <section class="hero text-center" data-scroll data-scroll-css-progress>
     <h1>
-      <span>You're one <span class="mark milo" title="Milo">
-        <svg viewBox="7 8 19 20" shape-rendering="crispEdges" aria-hidden="true"><use href="#Milo" width="32" height="32"/></svg>
-      </span> person.</span>
-      <span>Build a team <span class="mark claude" title="Claude Code"><ClaudeCodeIcon /></span> that</span>
-      <span>never <span class="mark codex" title="Codex"><CodexIcon /></span> sleeps.</span>
+      <span>You're the <span class="mark milo" title="Bao">
+        <img src={mark.src} alt="" />
+      </span> dalang.</span>
+      <span>Your AI team <span class="mark claude" title="Claude Code"><ClaudeCodeIcon /></span> works</span>
+      <span>all <span class="mark codex" title="Codex"><CodexIcon /></span> night.</span>
     </h1>
-    <p>Whatever's on your plate, hand it off. Your AI team works around the clock on its own computer and asks you only when it matters.</p>
+    <p>Like a Javanese dalang leading a wayang show until dawn, you direct your AI team. It works through the night and asks only when it matters.</p>
     <div class="actions flex justify-center gap-2.5">
       <span class="peek">
         <svg viewBox="2 2 28 26" shape-rendering="crispEdges" aria-hidden="true"><use href="#Nori" width="32" height="32"/></svg>

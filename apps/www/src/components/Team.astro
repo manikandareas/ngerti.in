@@ -1,6 +1,6 @@
 ---
 import { GRID, renderPixels, samplePose } from '../../../../packages/pixel-avatar/engine'
-import { spritePaths } from '../sprites'
+import { spritePaths, volcano } from '../sprites'
 import { avatar, team as people } from '../team'
 
 const team = people.map(({ color }) => {
@@ -21,13 +21,18 @@ const team = people.map(({ color }) => {
   <div class="room" data-scroll data-scroll-repeat>
     <svg data-reveal="team" viewBox="0 0 252 202" shape-rendering="crispEdges" width="100%" aria-hidden="true">
       <defs>
+        <clipPath id="office-view"><path d="M5 4h59v50H5z"/></clipPath>
         <g id="office-window">
           <path fill="#c29d7f" d="M1 0h67v59H1z"/>
           <path fill="#fef5db" d="M2 1h65v56H2z"/>
           <path fill="var(--sky)" d="M5 4h59v50H5z"/>
           <path fill="#fff" d="M5 20h5v-4h5v-3h11v5h6v4H5zm34-8h6V9h8v2h6v3H39z"/>
-          <path fill="#92bd9a" d="M5 34h4v-3h6v-4h10v4h6v5h10v2h6v-5h6v-4h11v25H5z"/>
-          <path fill="#628f70" d="M5 44h7v-4h5v-3h7v4h4v4h6v3h6v-5h7v-4h10v4h7v11H5z"/>
+          <g clip-path="url(#office-view)">
+            <path fill="#a7bfd3" d={volcano(42, 15, 2, 30, 40, 54)}/>
+            <path fill="#92bd9a" d="M5 37h59v17H5z"/>
+            <path fill="#bfe3ec" d="M5 40h20v1H5zm20 1h22v1H25zm22-1h17v1H47zM5 45h14v1H5zm14 1h26v1H19zm26-1h19v1H45zM5 50h59v1H5z"/>
+            <path fill="#628f70" d="M5 43h30v1H5zm30 1h29v1H35zM5 48h22v1H5zm22 1h37v1H27z"/>
+          </g>
           <path fill="#fef5db" d="M33 1h3v54h-3zM4 25h62v3H4z"/>
           <path fill="#e0af76" d="M0 56h69v4H0z"/>
           <path fill="#ad7d58" d="M0 59h69v2H0z"/>
@@ -57,12 +62,16 @@ const team = people.map(({ color }) => {
         <path d={`M0 ${100+i*12}h252M${i%2?1:33} ${100+i*12}v12m65 0v-12m64 0v12m64 0v-12`} stroke="var(--line)" fill="none"/>)}
       <use href="#office-window" x="16" y="12"/>
       <use href="#office-window" x="167" y="12"/>
+      {/* The lamp casts the chosen bot on the wall, like a wayang on the kelir. */}
+      {people.map(({name},i) => (
+        <use href={`#${name}`} x={26+i*75} y="6" width="60" height="60" class:list={['shade', name==='Milo' && 'on']}/>
+      ))}
       <path fill="#bf895f" d="M96 51h60v4H96zm5 4h3v4h-3zm47 0h3v4h-3z"/>
       <path fill="#dd8666" d="M101 37h4v14h-4zM107 39h4v12h-4z"/>
       <path fill="#659b90" d="M113 34h5v17h-5zM121 40h3v11h-3z"/>
       <path fill="#c09d83" d="M130 30h21v21h-21z"/>
       <path fill="#fff9eb" d="M132 32h17v17h-17z"/>
-      <path fill="#ee7959" d="M135 37h4v2h3v-2h4v6h-3v2h-5v-2h-3z"/>
+      <path fill="#603022" d="M140 35h1v1h-1zM139 36h1v1h-1zM141 36h1v1h-1zM139 37h1v1h-1zM141 37h1v1h-1zM138 38h1v1h-1zM142 38h1v1h-1zM137 39h1v1h-1zM143 39h1v1h-1zM137 40h1v1h-1zM143 40h1v1h-1zM136 41h1v1h-1zM144 41h1v1h-1zM136 42h1v1h-1zM144 42h1v1h-1zM136 43h1v1h-1zM139 43h3v1h-3zM144 43h1v1h-1zM136 44h1v1h-1zM139 44h1v1h-1zM141 44h1v1h-1zM144 44h1v1h-1zM136 45h1v1h-1zM139 45h1v1h-1zM141 45h1v1h-1zM144 45h1v1h-1zM136 46h9v1h-9z"/><path fill="#ffe9a6" d="M140 36h1v1h-1zM139 38h1v1h-1zM138 39h1v1h-1zM138 40h1v1h-1zM137 41h1v1h-1zM137 42h1v1h-1zM137 43h1v1h-1zM137 44h1v1h-1z"/><path fill="#8a4a2c" d="M140 37h1v1h-1zM140 38h1v1h-1zM140 39h1v1h-1zM140 40h1v1h-1zM140 41h1v1h-1zM140 42h1v1h-1z"/><path fill="#e09a3e" d="M141 38h1v1h-1zM142 39h1v1h-1zM142 40h1v1h-1zM143 41h1v1h-1zM143 42h1v1h-1zM143 43h1v1h-1zM143 44h1v1h-1zM137 45h2v1h-2zM142 45h2v1h-2z"/><path fill="#3f9a3a" d="M139 39h1v1h-1zM141 39h1v1h-1zM138 41h1v1h-1zM142 41h1v1h-1zM139 42h1v1h-1zM141 42h1v1h-1z"/><path fill="#ffc95e" d="M139 40h1v1h-1zM141 40h1v1h-1zM139 41h1v1h-1zM141 41h1v1h-1zM138 42h1v1h-1zM142 42h1v1h-1zM138 43h1v1h-1zM142 43h1v1h-1zM138 44h1v1h-1zM142 44h1v1h-1z"/><path fill="#1b1722" d="M140 44h1v1h-1zM140 45h1v1h-1z"/>
       <path fill="#9f6b48" d="M119 0h2v10h-2zM111 12h17v3h3v3h-23v-3h3zm5-3h7v3h-7z"/>
       <path fill="#ffca69" d="M107 17h25v3h-25z"/>
       <path fill="#fff0ae" d="M116 20h7v3h-7z"/>
@@ -112,8 +121,10 @@ const team = people.map(({ color }) => {
   const office = document.getElementById('office')!
   const desks = office.querySelectorAll<HTMLButtonElement>('.hotspot')
   const members = office.querySelectorAll<HTMLButtonElement>('[data-member]')
+  const shades = office.querySelectorAll<SVGUseElement>('.shade')
   function selectMember(index: number) {
     desks.forEach((desk, i) => desk.setAttribute('aria-pressed', String(i === index)))
+    shades.forEach((shade, i) => shade.classList.toggle('on', i === index))
     members.forEach((button) => {
       const active = Number(button.dataset.member) === index
       button.setAttribute('aria-expanded', String(active))
@@ -130,6 +141,14 @@ const team = people.map(({ color }) => {
   )
 </script>
 <style>
+  .shade {
+    filter: brightness(0);
+    opacity: 0;
+    transition: opacity 320ms ease;
+  }
+  .shade.on {
+    opacity: 0.16;
+  }
   #office {
     margin-top: clamp(56px, 6vw, 112px);
     grid-template-columns: 1.34fr 1fr;

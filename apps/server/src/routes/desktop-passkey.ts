@@ -4,7 +4,12 @@ import { z } from 'zod'
 
 import { config } from '@/config'
 import { AppError } from '@/lib/errors'
-import { desktopPasskeyOptions, returnDesktopPasskey } from '@/lib/identity/mfa-challenge'
+import {
+  desktopPasskeyOptions,
+  returnDesktopPasskey,
+  enrollmentOptions,
+  returnEnrollment,
+} from '@/lib/identity/mfa-challenge'
 import { generateOpaqueToken } from '@/lib/oauth/tokens'
 
 export const desktopPasskey = new Hono()
@@ -46,7 +51,11 @@ desktopPasskey.use('*', bodyLimit({ maxSize: 24 * 1024 }), async (c, next) => {
 desktopPasskey.post('/options', async (c) => {
   const body = await c.req.json().catch(() => null)
 
-  return c.json(await desktopPasskeyOptions(body?.handle))
+  return c.json(
+    body?.enroll === true
+      ? await enrollmentOptions(body.handle)
+      : await desktopPasskeyOptions(body?.handle),
+  )
 })
 
 const encoded = z
@@ -73,8 +82,32 @@ const completion = z.object({
     .nullable(),
 })
 
+const registration = z.object({
+  handle: z.string(),
+  assertion: z
+    .object({
+      id: encoded,
+      rawId: encoded,
+      type: z.literal('public-key'),
+      response: z.object({
+        attestationObject: encoded,
+        clientDataJSON: encoded,
+        transports: z.array(z.string().max(32)).max(12).optional(),
+      }),
+      authenticatorAttachment: z.enum(['cross-platform', 'platform']).nullish(),
+      clientExtensionResults: z.object({}),
+    })
+    .nullable(),
+})
+
 desktopPasskey.post('/return', async (c) => {
-  const result = completion.safeParse(await c.req.json().catch(() => null))
+  const body = await c.req.json().catch(() => null)
+  if (body?.enroll === true) {
+    const result = registration.safeParse(body)
+    if (!result.success) return c.body(null, 400)
+    return c.json(await returnEnrollment(result.data.handle, result.data.assertion))
+  }
+  const result = completion.safeParse(body)
   if (!result.success) return c.body(null, 400)
 
   return c.json(await returnDesktopPasskey(result.data.handle, result.data.assertion))
@@ -104,7 +137,8 @@ button{font:inherit;border:1px solid GrayText;border-radius:.6rem;background:Can
 <p role="status" id="info">Only continue if you just asked to sign in on this computer.</p>
 <button id="use" disabled>Use a passkey</button> <button id="cancel" disabled>Cancel</button></main>
 <script nonce="${nonce}">
-const handle = location.hash.slice(1);
+const enroll = location.hash.startsWith("#add.");
+const handle = location.hash.slice(enroll ? 5 : 1);
 history.replaceState(null, "", location.pathname);
 const use = document.getElementById("use"), cancel = document.getElementById("cancel"), info = document.getElementById("info");
 const id = navigator.language.toLowerCase().startsWith("id");
@@ -115,13 +149,18 @@ if (id) {
   use.textContent = "Gunakan kunci sandi";
   cancel.textContent = "Batal";
 }
+if (enroll) {
+  document.getElementById("title").textContent = id ? "Tambahkan kunci sandi" : "Add a passkey";
+  info.textContent = id ? "Lanjutkan hanya jika Anda baru saja memilih untuk menambahkan kunci sandi di Ngertiin Desktop." : "Continue only if you just chose to add a passkey in Ngertiin Desktop.";
+  use.textContent = id ? "Tambahkan kunci sandi" : "Add a passkey";
+}
 function failed() {
   info.textContent = id ? "Kembali ke Ngertiin. Coba lagi atau gunakan kode autentikator atau kode pemulihan." : "Return to Ngertiin. Try again or use an authenticator or recovery code.";
 }
 async function post(path, body) {
   const response = await fetch("/_workspace/desktop-passkey/" + path, {
     method:"POST", redirect:"error", credentials:"omit", cache:"no-store",
-    headers:{"content-type":"application/json"}, body:JSON.stringify({handle,...body})
+    headers:{"content-type":"application/json"}, body:JSON.stringify({handle,enroll,...body})
   });
   if (!response.ok) throw Error();
   return await response.json();
@@ -139,13 +178,14 @@ async function load() {
   const options = await post("options", {});
   cancel.disabled = false;
   cancel.onclick = () => finish(null).catch(failed);
-  if (!window.PublicKeyCredential?.parseRequestOptionsFromJSON || !PublicKeyCredential.prototype.toJSON) throw Error();
-  const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(options);
+  if (!window.PublicKeyCredential || !PublicKeyCredential.prototype.toJSON) throw Error();
+  const publicKey = enroll ? PublicKeyCredential.parseCreationOptionsFromJSON(options) :
+    PublicKeyCredential.parseRequestOptionsFromJSON(options);
   use.disabled = false;
   use.onclick = async () => {
     use.disabled = cancel.disabled = true;
     try {
-      const result = await navigator.credentials.get({ publicKey });
+      const result = await (enroll ? navigator.credentials.create({ publicKey }) : navigator.credentials.get({ publicKey }));
       if (!(result instanceof PublicKeyCredential)) throw Error();
       await finish(result.toJSON());
     } catch {

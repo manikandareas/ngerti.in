@@ -1,0 +1,26 @@
+# License
+
+The avatar styles and the code that ships them are under different licenses.
+
+## Avatar styles
+
+Each style has its own license, listed below and repeated in the `meta` block of
+the definition itself. The build derives a copy of every definition for the
+individual package ecosystems, and each copy keeps the license of the file it
+came from.
+
+### Glass
+
+|    File | [src/glass.json](https://github.com/dicebear/styles/blob/main/src/glass.json) |
+| ------: | :---------------------------------------------------------------------------- |
+|  Artist | [DiceBear](https://www.dicebear.com)                                          |
+| License | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)                 |
+|  Source | [Glass](https://www.dicebear.com)                                             |
+
+### Notionists
+
+|    File | [src/notionists.json](https://github.com/dicebear/styles/blob/main/src/notionists.json) |
+| ------: | :-------------------------------------------------------------------------------------- |
+|  Artist | [Zoish](https://bio.link/heyzoish)                                                      |
+| License | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)                           |
+|  Source | [Notionists](https://heyzoish.gumroad.com/l/notionists)                                 |

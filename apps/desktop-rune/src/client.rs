@@ -1,6 +1,6 @@
 use anyhow::{Context, Result, bail, ensure};
 use reqwest::{
-    Certificate,
+    Certificate, Method,
     blocking::{Client, Response},
     cookie::Jar,
     redirect::Policy,
@@ -15,12 +15,38 @@ use std::{
 };
 use tungstenite::{WebSocket, stream::MaybeTlsStream};
 use uuid::Uuid;
+#[path = "account/browser.rs"]
+mod browser;
+mod portraits;
+pub mod server;
+pub use browser::BrowserLogin;
+
+pub enum Login {
+    SignedIn(Value),
+    Challenge(String),
+}
+
+#[derive(Debug)]
+struct SessionExpired;
+
+impl std::fmt::Display for SessionExpired {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Sign in again")
+    }
+}
+impl std::error::Error for SessionExpired {}
+
+pub fn session_expired(e: &anyhow::Error) -> bool {
+    e.is::<SessionExpired>()
+}
+
 pub type Socket = WebSocket<MaybeTlsStream<TcpStream>>;
 
 #[derive(Clone)]
 pub struct Workspace {
     client: Client,
     base: String,
+    pub fixture: bool,
     jar: Arc<Jar>,
     #[cfg(all(target_os = "macos", not(test)))]
     account: String,
@@ -39,8 +65,8 @@ pub fn id(value: &Value) -> Result<&str> {
 }
 
 impl Workspace {
-    // Only a separate installed-fixture profile can opt into networking in this prototype.
-    pub fn open(root: &Path) -> Result<Self> {
+    // The disposable test home and its CA must never be treated as a saved server profile.
+    pub fn validate_root(root: &Path) -> Result<()> {
         ensure!(
             root.is_absolute()
                 && root
@@ -58,6 +84,11 @@ impl Workspace {
                 "Expected a private fixture directory"
             );
         }
+        Ok(())
+    }
+
+    pub fn open(root: &Path) -> Result<Self> {
+        Self::validate_root(root)?;
         let profile: Value = serde_json::from_reader(std::fs::File::open(
             root.join("Private account with spaces/profile.json"),
         )?)?;
@@ -73,52 +104,193 @@ impl Workspace {
             "Invalid test origin"
         );
         let ca = Certificate::from_pem(&std::fs::read(root.join("ca.pem"))?)?;
+        Self::connect(origin, Some(ca), id(&profile["managerId"])?, true)
+    }
+
+    fn connect(
+        origin: &str,
+        ca: Option<Certificate>,
+        _profile: &str,
+        fixture: bool,
+    ) -> Result<Self> {
         let jar = Arc::new(Jar::default());
-        let client = Client::builder()
-            .no_proxy()
+        let mut client = Client::builder()
+            .https_only(true)
             .redirect(Policy::none())
-            .tls_built_in_root_certs(false)
-            .add_root_certificate(ca)
             .cookie_provider(jar.clone())
             .connect_timeout(Duration::from_secs(5))
-            .timeout(Duration::from_secs(30))
-            .build()?;
+            .timeout(Duration::from_secs(30));
+        if let Some(ca) = ca {
+            client = client
+                .no_proxy()
+                .tls_built_in_root_certs(false)
+                .add_root_certificate(ca);
+        }
         let api = Self {
-            client,
+            client: client.build()?,
             base: format!("{origin}/_workspace"),
+            fixture,
             jar,
             #[cfg(all(target_os = "macos", not(test)))]
-            account: format!("{origin}/{}", id(&profile["managerId"])?),
+            account: format!("{origin}/{_profile}"),
         };
         #[cfg(all(target_os = "macos", not(test)))]
-        if let Ok(bytes) = security_framework::passwords::get_generic_password(
-            "in.ngertiin.rune.fixture",
+        match security_framework::passwords::get_generic_password(
+            api.keychain_service(),
             &api.account,
         ) {
-            api.jar
-                .add_cookie_str(std::str::from_utf8(&bytes)?, &api.base.parse()?);
+            Ok(bytes) => {
+                for record in std::str::from_utf8(&bytes)?.lines() {
+                    api.jar.add_cookie_str(record, &api.base.parse()?);
+                }
+            }
+            Err(error) if error.code() == -25300 => {}
+            Err(_) => bail!("Could not open the saved session in Keychain"),
         }
         Ok(api)
     }
 
-    fn request(&self, path: &str, body: Option<&Value>) -> Result<Response> {
-        let url = format!("{}{path}", self.base);
-        let request = match body {
-            Some(data) => self.client.post(url).json(data),
-            None => self.client.get(url),
-        };
-        let request = if path == "/agent/chat" || path.ends_with("/agent-changes") {
-            request.header("Accept", "text/event-stream")
+    #[cfg(all(target_os = "macos", not(test)))]
+    fn keychain_service(&self) -> &'static str {
+        if self.fixture {
+            "in.ngertiin.rune.fixture"
         } else {
-            request
+            "in.ngertiin.rune.workspace"
+        }
+    }
+
+    pub fn server_label(&self) -> &str {
+        self.base
+            .trim_start_matches("https://")
+            .trim_end_matches("/_workspace")
+    }
+
+    fn workspace_cookies(&self) -> Result<Vec<(String, String, &'static str)>> {
+        use reqwest::cookie::CookieStore;
+        let url = format!("{}/auth/accounts", self.base).parse()?;
+        let Some(header) = self.jar.cookies(&url) else {
+            return Ok(Vec::new());
+        };
+        Ok(header
+            .to_str()?
+            .split("; ")
+            .filter_map(|pair| {
+                let (name, value) = pair.split_once('=')?;
+                let path = if name == "ngertiin_session" {
+                    "/_workspace"
+                } else if name.starts_with("ngertiin_account_") {
+                    "/_workspace/auth"
+                } else {
+                    return None;
+                };
+                Some((name.to_owned(), value.to_owned(), path))
+            })
+            .collect())
+    }
+
+    // Called only by the serialized restore operation after /auth/me rejects the active session.
+    // Parked sessions for other accounts must survive this rejection.
+    pub fn forget_expired(&self) -> Result<()> {
+        let cookies = self.workspace_cookies()?;
+        let Some((_, active, _)) = cookies
+            .iter()
+            .find(|(name, _, _)| name == "ngertiin_session")
+        else {
+            return Ok(());
+        };
+        let url = self.base.parse()?;
+        for (name, value, path) in &cookies {
+            if value == active {
+                self.jar.add_cookie_str(
+                    &format!("{name}=; Path={path}; Secure; HttpOnly; Max-Age=0"),
+                    &url,
+                );
+            }
+        }
+        #[cfg(all(target_os = "macos", not(test)))]
+        self.persist_session()?;
+        Ok(())
+    }
+
+    // Store only server-issued workspace cookies, keeping parked accounts off non-auth requests.
+    #[cfg(all(target_os = "macos", not(test)))]
+    fn persist_session(&self) -> Result<()> {
+        use security_framework::passwords::{delete_generic_password, set_generic_password};
+        let records: Vec<_> = self
+            .workspace_cookies()?
+            .into_iter()
+            .map(|(name, value, path)| {
+                format!("{name}={value}; Path={path}; Secure; HttpOnly; SameSite=Strict")
+            })
+            .collect();
+        let service = self.keychain_service();
+        if records.is_empty() {
+            if let Err(e) = delete_generic_password(service, &self.account) {
+                ensure!(e.code() == -25300, "Could not clear the saved session")
+            }
+        } else {
+            set_generic_password(service, &self.account, records.join("\n").as_bytes())?;
+        }
+        Ok(())
+    }
+
+    fn send(&self, method: Method, path: &str, body: Option<&Value>) -> Result<Response> {
+        let mut request = self.client.request(method, format!("{}{path}", self.base));
+        if let Some(data) = body {
+            request = request.json(data);
+        }
+        if path == "/agent/chat" || path.ends_with("/agent-changes") {
+            request = request.header("Accept", "text/event-stream");
+        }
+        let client = if path == "/auth/native/session/redeem" {
+            "desktop-login"
+        } else {
+            "workspace"
         };
         let response = request
-            .header("x-ngertiin-client", "workspace")
+            .header("x-ngertiin-client", client)
             .send()
             .context("Workspace unavailable")?;
-        if !response.status().is_success() {
-            let status = response.status();
+        #[cfg(all(target_os = "macos", not(test)))]
+        if path.starts_with("/auth/")
+            && response.cookies().any(|c| {
+                c.name() == "ngertiin_session" || c.name().starts_with("ngertiin_account_")
+            })
+        {
+            self.persist_session()?;
+        }
+        Ok(response)
+    }
+
+    fn checked(response: Response) -> Result<Response> {
+        use crate::i18n::tr;
+        let status = response.status();
+        if status == 401 {
             let info: Value = response.json().unwrap_or_default();
+            match info["error"]["code"].as_str() {
+                Some("invalid_mfa_code") => bail!("{}", tr("That code didn’t work")),
+                Some("mfa_challenge_expired") => bail!("This verification has expired. Try again."),
+                _ => return Err(SessionExpired.into()),
+            }
+        }
+        if !status.is_success() {
+            let info: Value = response.json().unwrap_or_default();
+            let message = match info["error"]["code"].as_str() {
+                Some("reauth_required") if info["error"]["details"]["method"] == "mfa" => {
+                    "Open Security and choose Confirm it’s you, then try again."
+                }
+                Some("reauth_required" | "session_required") => "Sign in again to continue",
+                Some("mfa_setup_expired") => "Start setting up two-factor authentication again.",
+                Some("mfa_too_many_attempts") => "Too many attempts. Try again shortly.",
+                Some("invalid_passkey") => "That passkey didn’t work",
+                Some("passkey_unavailable") => "Passkeys need the registered HTTPS workspace.",
+                Some("passkey_challenge_expired") => "Start adding the passkey again.",
+                Some("too_many_passkeys") => "Remove a passkey before adding another.",
+                _ => "",
+            };
+            if !message.is_empty() {
+                bail!("{}", tr(message));
+            }
             bail!(
                 "Workspace {status} ({})",
                 info["error"]["code"].as_str().unwrap_or("request failed")
@@ -127,58 +299,75 @@ impl Workspace {
         Ok(response)
     }
 
+    fn request(&self, path: &str, body: Option<&Value>) -> Result<Response> {
+        let method = if body.is_some() {
+            Method::POST
+        } else {
+            Method::GET
+        };
+        Self::checked(self.send(method, path, body)?)
+    }
+
     pub fn get(&self, path: &str) -> Result<Value> {
         Ok(self.request(path, None)?.json()?)
     }
-    pub fn post(&self, path: &str, body: Value) -> Result<Value> {
-        let r = self.request(path, Some(&body))?;
+
+    pub fn change(&self, method: Method, path: &str, body: Option<Value>) -> Result<Value> {
+        let r = Self::checked(self.send(method, path, body.as_ref())?)?;
         if r.status() == 204 || r.content_length() == Some(0) {
             return Ok(Value::Null);
         }
         Ok(r.json()?)
     }
 
-    pub fn login(&self, email: &str, code: &str) -> Result<Value> {
-        let r = self.request(
-            "/auth/email/verify-code",
-            Some(&json!({"email":email,"code":code})),
-        )?;
-        #[cfg(all(target_os = "macos", not(test)))]
-        {
-            let cookie = r
-                .cookies()
-                .find(|c| c.name() == "ngertiin_session")
-                .context("No workspace session")?;
-            let record = format!(
-                "ngertiin_session={}; Path=/_workspace; Secure; HttpOnly; SameSite=Strict",
-                cookie.value()
-            );
-            security_framework::passwords::set_generic_password(
-                "in.ngertiin.rune.fixture",
-                &self.account,
-                record.as_bytes(),
-            )?;
+    pub fn post(&self, path: &str, body: Value) -> Result<Value> {
+        self.change(Method::POST, path, Some(body))
+    }
+
+    pub fn authenticate(&self, path: &str, body: Value) -> Result<Login> {
+        let r = self.send(Method::POST, path, Some(&body))?;
+        if !r.status().is_success() {
+            let info: Value = r.json().unwrap_or_default();
+            let error = &info["error"];
+            match error["code"].as_str() {
+                Some("mfa_required") => {
+                    let token = error["details"]["mfaToken"]
+                        .as_str()
+                        .filter(|t| browser::opaque(t))
+                        .context("Invalid sign-in challenge")?;
+                    return Ok(Login::Challenge(token.to_string()));
+                }
+                Some("mfa_challenge_expired") => bail!("This sign-in has expired. Sign in again."),
+                _ => bail!("That code didn’t work"),
+            }
         }
-        Ok(r.json()?)
+        ensure!(
+            r.cookies()
+                .any(|c| c.name() == "ngertiin_session" && !c.value().is_empty()),
+            "No workspace session"
+        );
+        let user: Value = r.json()?;
+        id(&user["id"])?;
+        Ok(Login::SignedIn(user))
+    }
+
+    #[cfg(test)]
+    pub fn login(&self, email: &str, code: &str) -> Result<Value> {
+        match self.authenticate(
+            "/auth/email/verify-code",
+            json!({"email":email,"code":code}),
+        )? {
+            Login::SignedIn(user) => Ok(user),
+            Login::Challenge(_) => bail!("Second factor required"),
+        }
     }
 
     pub fn sign_out(&self) -> Result<()> {
-        let r = self
-            .client
-            .delete(format!("{}/auth/sessions/current", self.base))
-            .header("x-ngertiin-client", "workspace")
-            .send()?;
+        let r = self.send(Method::DELETE, "/auth/sessions/current", None)?;
         ensure!(
             r.status().is_success() || r.status() == 401,
             "Sign out failed"
         );
-        #[cfg(all(target_os = "macos", not(test)))]
-        if let Err(e) = security_framework::passwords::delete_generic_password(
-            "in.ngertiin.rune.fixture",
-            &self.account,
-        ) {
-            ensure!(e.code() == -25300, "Could not clear test session")
-        }
         Ok(())
     }
 
@@ -339,6 +528,7 @@ impl Workspace {
 
         use tungstenite::{Connector, client::IntoClientRequest, client_tls_with_config};
 
+        ensure!(self.fixture, "This stream requires the local runtime");
         let mut roots = RootCertStore::empty();
         roots.add(CertificateDer::from_pem_file(root.join("ca.pem"))?)?;
         // Keep the same explicit provider as the pinned reqwest client.
@@ -496,3 +686,7 @@ mod fixture_test;
 #[cfg(test)]
 #[path = "box_test.rs"]
 mod box_test;
+
+#[cfg(test)]
+#[path = "account/probe.rs"]
+mod account_probe;

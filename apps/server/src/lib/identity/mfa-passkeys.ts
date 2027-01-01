@@ -118,11 +118,18 @@ export async function addPasskey(userId: string, response: unknown, name: unknow
     createdAt: new Date(),
   }
 
-  await users().updateOne(
-    { _id: new ObjectId(userId), 'mfa.passkeys.id': { $ne: passkey.id } },
+  const saved = await users().updateOne(
+    {
+      _id: new ObjectId(userId),
+      mfa: { $exists: true },
+      'passkeyChallenge.value': passkeyChallenge.value,
+      'mfa.passkeys.id': { $ne: passkey.id },
+    },
     { $push: { 'mfa.passkeys': passkey }, $unset: { passkeyChallenge: '' } },
   )
 
+  if (!saved.modifiedCount)
+    throw new AppError(409, 'passkey_challenge_expired', 'Start adding the passkey again')
   return publicPasskeys([passkey])[0]
 }
 

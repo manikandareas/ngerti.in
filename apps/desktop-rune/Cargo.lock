@@ -964,12 +964,15 @@ dependencies = [
  "anyhow",
  "base64 0.22.1",
  "reqwest",
+ "ring",
  "rune",
  "rune-kit",
+ "rune-notify",
  "rustls",
  "security-framework",
  "serde",
  "serde_json",
+ "time",
  "tungstenite",
  "uuid",
  "vt100",
@@ -1861,6 +1864,19 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=0923d43a23f5d0b846db416328bfa67d36d8c8de#0923d43a23f5d0b846db416328bfa67d36d8c8de"
 dependencies = [
  "rune-alloc",
+]
+
+[[package]]
+name = "rune-notify"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=0923d43a23f5d0b846db416328bfa67d36d8c8de#0923d43a23f5d0b846db416328bfa67d36d8c8de"
+dependencies = [
+ "js-sys",
+ "rune-core",
+ "rune-dbus",
+ "rune-objc",
+ "rune-win32",
+ "wasm-bindgen",
 ]
 
 [[package]]

@@ -11,6 +11,7 @@ import {
   prefix,
   signInRoutes,
   publicRoutes,
+  desktopSecurityRoute,
   downloadGroup,
   fileBytesPrefix,
   teamZipExport,
@@ -161,7 +162,21 @@ export function workspaceClient(dispatch: (request: Request) => Response | Promi
     }
     const token = getCookie(c, sessionCookie)
 
-    if (!startsSession && !allowed(method, target))
+    const managingSecurity = desktopSecurityRoute(method, target)
+    if (managingSecurity) {
+      // This path receives setup keys and one-time recovery codes. A browser page
+      // cannot opt into it, even on the same origin with the workspace header.
+      if (
+        request.headers.has('sec-fetch-site') ||
+        request.headers.has('origin') ||
+        request.headers.has('referer') ||
+        (method !== 'GET' && request.headers.get(contentType) !== 'application/json')
+      )
+        return c.body(null, 403)
+      if (!token) return c.body(null, 401)
+    }
+
+    if (!startsSession && !managingSecurity && !allowed(method, target))
       return (await workspaceAccounts(c, target, dispatch, options, token)) ?? c.body(null, 404)
     const upstream = upstreamHeaders(request, route, token)
 

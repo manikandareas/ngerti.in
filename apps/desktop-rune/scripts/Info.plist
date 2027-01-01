@@ -6,6 +6,8 @@
 	<string>ngertiin-desktop-rune</string>
 	<key>CFBundleIdentifier</key>
 	<string>in.ngertiin.rune.fixture</string>
+	<key>CFBundleIconFile</key>
+	<string>app.icns</string>
 	<key>CFBundleName</key>
 	<string>Ngertiin Rune</string>
 	<key>CFBundlePackageType</key>

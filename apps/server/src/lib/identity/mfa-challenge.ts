@@ -1,7 +1,7 @@
 import { db } from '@/lib/db'
 import { AppError } from '@/lib/errors'
 import { verifySecondFactor } from '@/lib/identity/mfa'
-import { passkeyAssertionOptions } from '@/lib/identity/mfa-passkeys'
+import { passkeyAssertionOptions, passkeyRegistrationOptions } from '@/lib/identity/mfa-passkeys'
 import { users } from '@/lib/identity/shared'
 import { generateOpaqueToken, hashToken } from '@/lib/oauth/tokens'
 import { ObjectId } from 'mongodb'
@@ -24,6 +24,15 @@ type MfaChallengeDoc = {
     options?: Awaited<ReturnType<typeof passkeyAssertionOptions>>
     deliveryHash?: string
     assertion?: object
+  }
+  /** A registration can only be redeemed by its originating, authenticated session. */
+  enrollment?: {
+    sessionId: string
+    redirectUri: string
+    clientState: string
+    options?: Awaited<ReturnType<typeof passkeyRegistrationOptions>>
+    deliveryHash?: string
+    registration?: object
   }
   /** Started by localhost's server, so the session is recorded as `startSession` would. */
   viaWebsite?: boolean
@@ -108,6 +117,18 @@ const expired = () =>
 const opaque = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value)
 
+function browserReturn(redirectUri: unknown, clientState: unknown) {
+  if (
+    !opaque(clientState) ||
+    typeof redirectUri !== 'string' ||
+    !/^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}\/callback$/.test(redirectUri) ||
+    !URL.canParse(redirectUri) ||
+    Number(new URL(redirectUri).port) < 1024
+  )
+    throw new AppError(400, 'invalid_request', 'Invalid desktop sign-in request.')
+  return { redirectUri, clientState }
+}
+
 // A browser handle, a return code delivered on this computer, and the MFA
 // challenge retained by the app each have a different purpose. The browser
 // can only deposit a signed assertion, never obtain a session.
@@ -116,15 +137,9 @@ export async function startDesktopPasskey(
   redirectUri: unknown,
   clientState: unknown,
 ) {
-  if (
-    !opaque(mfaToken) ||
-    !opaque(clientState) ||
-    typeof redirectUri !== 'string' ||
-    !/^http:\/\/127\.0\.0\.1:[1-9]\d{3,4}\/callback$/.test(redirectUri) ||
-    !URL.canParse(redirectUri) ||
-    Number(new URL(redirectUri).port) < 1024
-  )
+  if (!opaque(mfaToken))
     throw new AppError(400, 'invalid_request', 'Invalid desktop sign-in request.')
+  const callback = browserReturn(redirectUri, clientState)
   const options = await mfaChallengePasskeyOptions(mfaToken)
   const handle = generateOpaqueToken()
   const result = await mfaChallenges().updateOne(
@@ -133,7 +148,7 @@ export async function startDesktopPasskey(
       expiresAt: { $gt: new Date() },
       passkeyChallenge: options.challenge,
     },
-    { $set: { desktop: { handleHash: hashToken(handle), redirectUri, clientState, options } } },
+    { $set: { desktop: { handleHash: hashToken(handle), ...callback, options } } },
   )
   if (!result.matchedCount) throw expired()
 
@@ -192,4 +207,84 @@ export async function takeDesktopPasskey(mfaToken: unknown, delivery: unknown) {
   if (!assertion || typeof assertion !== 'object' || Array.isArray(assertion)) throw expired()
 
   return assertion
+}
+
+// Registration shares the five-minute TTL index, with a disjoint key space.
+// No session credential or authenticator secret is sent to the browser.
+function enrollmentId(handle: unknown) {
+  if (!opaque(handle)) throw expired()
+  return 'registration:' + hashToken(handle)
+}
+
+export async function startEnrollment(
+  userId: string,
+  sessionId: string,
+  redirectUri: unknown,
+  clientState: unknown,
+) {
+  const callback = browserReturn(redirectUri, clientState)
+  const options = await passkeyRegistrationOptions(userId)
+  const handle = generateOpaqueToken()
+  await mfaChallenges().insertOne({
+    _id: enrollmentId(handle),
+    userId,
+    expiresAt: new Date(Date.now() + CHALLENGE_TTL_MS),
+    enrollment: { sessionId, ...callback, options },
+  })
+  return handle
+}
+
+export async function enrollmentOptions(handle: unknown) {
+  const doc = await mfaChallenges().findOne({
+    _id: enrollmentId(handle),
+    expiresAt: { $gt: new Date() },
+  })
+  if (!doc?.enrollment?.options) throw expired()
+  return doc.enrollment.options
+}
+
+export async function returnEnrollment(handle: unknown, registration: object | null) {
+  const query = {
+    _id: enrollmentId(handle),
+    expiresAt: { $gt: new Date() },
+    'enrollment.options': { $exists: true },
+  }
+  const delivery = generateOpaqueToken()
+  const doc = registration
+    ? await mfaChallenges().findOneAndUpdate(
+        query,
+        {
+          $unset: { 'enrollment.options': '' },
+          $set: {
+            'enrollment.deliveryHash': hashToken(delivery),
+            'enrollment.registration': registration,
+          },
+        },
+        { returnDocument: 'before' },
+      )
+    : await mfaChallenges().findOneAndDelete(query)
+  if (!doc?.enrollment) throw expired()
+  const url = new URL(doc.enrollment.redirectUri)
+  url.searchParams.set('state', doc.enrollment.clientState)
+  if (registration) url.searchParams.set('code', delivery)
+  else url.searchParams.set('error', 'sign_in_failed')
+  return { redirect: url.href }
+}
+
+export async function takeEnrollment(
+  userId: string,
+  sessionId: string,
+  handle: unknown,
+  code: unknown,
+) {
+  if (!opaque(code)) throw expired()
+  const doc = await mfaChallenges().findOneAndDelete({
+    _id: enrollmentId(handle),
+    userId,
+    expiresAt: { $gt: new Date() },
+    'enrollment.sessionId': sessionId,
+    'enrollment.deliveryHash': hashToken(code),
+  })
+  if (!doc?.enrollment?.registration) throw expired()
+  return doc.enrollment.registration
 }

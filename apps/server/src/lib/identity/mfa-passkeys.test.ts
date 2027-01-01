@@ -331,3 +331,34 @@ describe('removing a passkey', () => {
     expect(await mfa.isMfaEnabled(USER_ID)).toBe(true)
   })
 })
+
+describe('desktop passkey registration', () => {
+  test('requires the same session and a single-use delivery, then verifies the original challenge', async () => {
+    const { startEnrollment, enrollmentOptions, returnEnrollment, takeEnrollment } =
+      await import('@/lib/identity/mfa-challenge')
+    await enroll()
+    const address = 'http://127.0.0.1:4612/callback'
+    const state = 'd'.repeat(43)
+    await expect(
+      startEnrollment(USER_ID, SESSION_ID, 'https://example.org', state),
+    ).rejects.toThrow()
+    const cancelled = await startEnrollment(USER_ID, SESSION_ID, address, state)
+    await returnEnrollment(cancelled, null)
+    await expect(enrollmentOptions(cancelled)).rejects.toThrow()
+    const handle = await startEnrollment(USER_ID, SESSION_ID, address, state)
+    const options = await enrollmentOptions(handle)
+    const credential = { id: 'test', signed: options.challenge }
+    const { redirect } = await returnEnrollment(handle, credential)
+    await expect(returnEnrollment(handle, credential)).rejects.toThrow()
+    const url = new URL(redirect)
+    expect(url.searchParams.get('state')).toBe(state)
+    const code = url.searchParams.get('code')
+    await expect(takeEnrollment(USER_ID, 'other', handle, code)).rejects.toThrow()
+    await expect(takeEnrollment('other', SESSION_ID, handle, code)).rejects.toThrow()
+    await expect(takeEnrollment(USER_ID, SESSION_ID, handle, 'a'.repeat(43))).rejects.toThrow()
+    const data = { desktopCode: code, handle, name: 'Test' }
+    expect((await call('POST', '/auth/mfa/passkeys', data)).status).toBe(200)
+    expect((await call('POST', '/auth/mfa/passkeys', data)).status).toBe(401)
+    expect((await mfa.mfaStatus(USER_ID)).passkeys).toHaveLength(1)
+  })
+})

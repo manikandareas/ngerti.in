@@ -1,6 +1,6 @@
 # Ngertiin Desktop rebuild with Rune
 
-**Master plan · updated 1 January 2027 · R0 and R1 in progress · R2–R9 open**
+**Master plan · updated 1 January 2027 · R0, R1, R3 and R4 in progress · R2 and R5–R9 open**
 
 [Reference build, observed results and reproduction steps](ngertiin-desktop-rune-baseline.md) · [Runnable Rune prototype](../apps/desktop-rune)
 
@@ -103,15 +103,18 @@ Check a task only after observing its outcome. Use the gap register below for pa
 
 ### R3 — Match the design system
 
-- [ ] Generate Rust colors from [shared tokens](../packages/design-tokens/src/tokens.mjs) with correct sRGB and alpha handling. Match fonts, line heights, wrapping, spacing, icons, avatar seeds, borders, shadows and scrollbars.
-- [ ] Reproduce [motion defaults](../apps/web/src/styles/transitions-root.css) and local overrides. Check 150/250/400 ms timings, dropdown and modal scale, panel travel, easing, interruption and reduced motion.
-- [ ] Compare controls side by side with identical fixtures in Paper, Ink and system theme. Include hover, press, selected, disabled, keyboard focus, validation, overlays, drag and accessibility. Verify 720 × 500 minimum, 1280 × 900 default, wide layouts, display scaling and 50–200% zoom.
+- [x] Generate Rust colors from [shared tokens](../packages/design-tokens/src/tokens.mjs) and verify sRGB and alpha. Render fonts, line heights, spacing, icons, seeded avatars, uploaded portraits, borders, shadows and scrollbars with the shared Rune controls.
+- [x] Reproduce [motion defaults](../apps/web/src/styles/transitions-root.css) and local overrides. Check 150/250/400 ms timings, dropdown and modal scale, panel travel, easing, interruption and reduced motion in the Rune runtime.
+- [x] Exercise hover, press, selected, disabled, keyboard focus, validation, overlays, drag and accessibility semantics. Check 720 × 500, 1280 × 900 and 1920 × 1080 at 50%, 100% and 200% zoom.
+- [ ] Finish side-by-side comparisons with identical Tauri fixtures in Paper, Ink and system theme. Check text wrapping, font rendering, control and motion differences and native display scaling across monitors.
 
 ### R4 — Restore the workspace and account
 
-- [ ] Complete onboarding, email verification, browser OAuth, MFA, passkeys, recovery, session renewal, revocation, account/team switching, invitations, permissions and settings.
-- [ ] Match titlebar, window geometry, native menus, tray, app icon, notifications, shortcuts, sidebar, secondary sidebar, search, tabs, dock and navigation history. Restore eligible tabs according to [workspace persistence](../apps/web/src/app/workspacePersistence.ts). Never restore a dead PTY as a live session.
-- [ ] Check every existing locale, keyboard-only use, screen reader, clipboard, zoom, lock, suspend, wake, second launch and close-to-tray behavior.
+- [x] Exercise onboarding, email verification, browser OAuth, MFA, passkey registration and sign-in, recovery, workspace session renewal and revocation, account/team switching, invitations and permissions with the local API, a test issuer and a virtual authenticator.
+- [x] Verify the account, security, team, membership and preference screens on macOS. Exercise Instructions, Memories, Computers, Usage, AI Providers and Archived with a disposable workspace.
+- [x] Exercise the Mac titlebar, File, View and Window menus, secondary window, app icon, sidebar, secondary sidebar, search, dock, navigation history and keyboard shortcuts. Restore supported tabs per account, team and chat according to [workspace persistence](../apps/web/src/app/workspacePersistence.ts). Skip dead PTYs.
+- [x] Check the eight locale selections, keyboard navigation, clipboard, zoom, second launch, close and reopen. Exercise notification routing, geometry and lock/suspend/wake state transitions in Rune tests.
+- [ ] Check live OAuth and physical passkeys, VoiceOver, tray activation, OS notification delivery, physical lock, suspend and wake. Compare remaining settings, shortcuts, eligible tab types and window behavior with Tauri. Repeat on Windows and Linux.
 
 ### R5 — Complete conversations and agent interaction
 
@@ -169,4 +172,11 @@ Maintain one row per observed difference and target. Include build revisions, re
 | R1-04 | Computer | View, control, release and reconnect | Rust decoded a synthetic Box frame over the real tunnel. Control released on disconnect. Reconnect was view-only | Verify real Box and personal pixels, stale input, visible rendering and latency |
 | R1-05 | Composer | Preserve inputs and attachments | Mention, Unicode undo, internal folder drop, interrupted PUT retry and cross-client attachment history | Check system IME, Finder drop and Tauri caret behavior |
 | R1-06 | Media and upgrade | Record, play, read and transfer sessions | Physical Mac mic discarded in memory. Audio, video and PDF exercised. Ad hoc re-signing interrupted Keychain restore | Rehearse a signed Tauri upgrade and rollback. Repeat media on Windows and Linux |
+| R3-01 | Design system | Shared tokens, type, icons, portraits and motion | [Generation](../apps/desktop-rune/build.rs) uses Bun and installed web dependencies. [Control tests](../apps/desktop-rune/src/design/tests.rs) cover both themes, system selection, interruption and reduced motion. Compared seeded user and team layers against web SVGs and rendered an uploaded WebP in both themes | Verify font rasterization, wrapping, animation frames and visual differences with matching Tauri data |
+| R3-02 | Responsive layout | Controls remain usable at 50–200% zoom | Checked three sizes and zoom levels, pointer tab reordering and native zoom limits. Stacked narrow Preferences tabs after observing a clipped label | Repeat native resizing across displays |
+| R4-01 | Workspace identity | Account and team isolation, sign-in and security | Verified native HTTPS selection, email, first Bot, account and team switching and Keychain restart. The server extended the session deadline after the client returned. The [account probe](../apps/desktop-rune/scripts/account.ts) covers roles, invitations, TOTP, recovery, revocation and browser passkey registration with a virtual authenticator | Check live identity providers, a physical authenticator and the absolute expiry boundary |
+| R4-02 | macOS ARM64 shell | Restore eligible tabs, keyboard navigation and window lifecycle | Restored Inbox, Board and Marketplace with Board active, a multiline draft and the send shortcut. [Persistence](../apps/desktop-rune/src/workspace/navigation.rs) skips dead terminals. Verified F6, Tab, Shift+F10 and reopening in the same process | Check VoiceOver, OS delivery, tray input and physical sleep. Additional windows currently share navigation. Compare feature-specific shortcuts and tab types as R5–R7 land |
+| R4-03 | Settings | Preserve account, team and device scope | Checked six additional sections against the local API. Usage uses a rolling UTC range. Notification previews require explicit selection. The OS reported that permission had not been requested | Compare remaining task and Code preferences, populated archive and memory actions, device changes and the website credential flows in R7 |
 | R8-01 | Each installer | Existing user can upgrade and recover safely | Unverified | Rehearse both directions with private test profiles |
+
+The R3 and R4 observations use the development tree based on `8dbc0a1b`, Rune `0923d43a`, macOS 26.3 ARM64 and isolated HTTPS fixtures. Follow the [Mac staging steps](ngertiin-desktop-rune-baseline.md#current-mac-builds), run `cargo test --locked` and `bun --no-env-file scripts/account.ts` in `apps/desktop-rune`, then sign in to the disposable workspace. Open two tabs, switch accounts, switch back, quit and reopen the same signed build. Use ⌘J to reveal the restored dock. Set `NGERTIIN_TEST_PASSKEY_BROWSER` to a Chromium executable for the optional browser registration check. Private captures and probe logs are under `.dev/desktop-rune-build/finish`, `.dev/desktop-rune-evidence/r34`, `.dev/desktop-rune-build/r34` and `.dev/desktop-rune-account`.

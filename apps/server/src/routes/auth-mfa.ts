@@ -13,6 +13,8 @@ import {
 import {
   mfaChallengePasskeyOptions,
   startDesktopPasskey,
+  startEnrollment,
+  takeEnrollment,
   takeDesktopPasskey,
   verifyMfaChallenge,
 } from '@/lib/identity/mfa-challenge'
@@ -47,6 +49,7 @@ type Body = {
   clientState?: unknown
   redirectUri?: unknown
   desktopCode?: unknown
+  handle?: unknown
   response?: unknown
   name?: unknown
 }
@@ -128,13 +131,27 @@ authMfa.post('/passkey-options', requireAuth, async (c) =>
 authMfa.post('/passkeys/options', requireAuth, async (c) => {
   await requireRecentVerification(c.get('userId'), c.get('sessionId'))
 
+  const { redirectUri, clientState } = await body(c)
+  if (redirectUri !== undefined || clientState !== undefined) {
+    const session = c.get('sessionId')
+    if (!session) throw new AppError(403, 'session_required', 'Sign in again to continue')
+    const origin = passkeyOrigin()
+    const handle = await startEnrollment(c.get('userId'), session, redirectUri, clientState)
+    c.header('cache-control', 'no-store')
+    return c.json({ origin, handle })
+  }
   return c.json(await passkeyRegistrationOptions(c.get('userId')))
 })
 
 authMfa.post('/passkeys', requireAuth, async (c) => {
   await requireRecentVerification(c.get('userId'), c.get('sessionId'))
-  const { response, name } = await body(c)
-
+  const { response, name, handle, desktopCode } = await body(c)
+  if (desktopCode !== undefined || handle !== undefined) {
+    const session = c.get('sessionId')
+    if (!session) throw new AppError(403, 'session_required', 'Sign in again to continue')
+    const registration = await takeEnrollment(c.get('userId'), session, handle, desktopCode)
+    return c.json({ passkey: await addPasskey(c.get('userId'), registration, name) })
+  }
   return c.json({ passkey: await addPasskey(c.get('userId'), response, name) })
 })
 

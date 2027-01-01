@@ -62,7 +62,7 @@ try {
   await request('/teams', { name: 'Studio' })
   let tauri: Bun.Subprocess | undefined
   console.log('Fixture ready', root)
-  console.log('Commands: tauri, code <name>@example.test, seed, check, quit')
+  console.log('Commands: tauri, code <name>@example.test, sessions, seed, check, quit')
   const commands = console[Symbol.asyncIterator]()
   for (;;) {
     const command = await Promise.race([commands.next(), shutdown])
@@ -85,6 +85,12 @@ try {
         })
         children.push(tauri)
         console.log('Tauri started', tauri.pid)
+      }
+      if (action === 'sessions') {
+        const { sessions } = await request('/auth/sessions')
+        for (const { current, lastUsedAt, expiresAt } of sessions) {
+          if (!current) console.log('Client session', lastUsedAt, expiresAt)
+        }
       }
       if (action === 'seed') {
         const { teams } = await request('/teams')

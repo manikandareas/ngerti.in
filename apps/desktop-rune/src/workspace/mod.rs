@@ -1,0 +1,522 @@
+pub(crate) mod find;
+mod navigation;
+mod overlays;
+mod panels;
+mod sidebar;
+use super::*;
+use crate::{
+    design::{self, Palette, chat_avatar, icon, label},
+    i18n::tr,
+};
+pub use navigation::Navigation;
+use navigation::{Layout, Overlay, Page, Surface};
+pub use overlays::preferences;
+use rune::{Color, El, Key, ScrollSpec, col, el, row, spacer, text_input};
+use view::title;
+
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
+struct Preferences {
+    team: String,
+    theme: String,
+    locale: String,
+    collapsed: bool,
+    mod_send: bool,
+    previews: bool,
+}
+impl State {
+    fn in_workspace(&self) -> bool {
+        !self.user.is_empty()
+            && !self.team.is_empty()
+            && !self.nav.settings
+            && !self.platform.suspended()
+    }
+
+    pub fn restore_workspace(&mut self) {
+        let Some(root) = self.root.clone() else {
+            return;
+        };
+        let user = self.user.clone();
+        self.run(move |_, _| {
+            flush_writes();
+            let mut prefs = std::fs::read(root.join(format!("preferences-{user}.json")))
+                .ok()
+                .and_then(|b| serde_json::from_slice::<Preferences>(&b).ok())
+                .unwrap_or_default();
+            if prefs.theme.is_empty() {
+                prefs.theme =
+                    std::fs::read_to_string(root.join(format!("theme-{user}"))).unwrap_or_default();
+            }
+            if prefs.team.is_empty()
+                && let Ok(saved) = std::fs::read_to_string(root.join(format!("rune-{user}")))
+            {
+                prefs.team = saved.split('/').next().unwrap_or_default().into();
+            }
+            if prefs.locale.is_empty() {
+                prefs.locale = std::env::var("LANG").unwrap_or_default();
+            }
+            let locale = i18n::load(&prefs.locale);
+            Ok(Box::new(move |s| {
+                i18n::select(locale);
+                s.dark = prefs.theme == "ink";
+                s.nav.system = !matches!(prefs.theme.as_str(), "paper" | "ink");
+                s.nav.collapsed = prefs.collapsed;
+                s.nav.mod_send = prefs.mod_send;
+                s.nav.previews = prefs.previews;
+                if let Some(t) = s
+                    .teams
+                    .iter()
+                    .find(|t| t["id"] == prefs.team)
+                    .or_else(|| s.teams.first())
+                {
+                    s.select_team(t["id"].as_str().unwrap().to_owned());
+                }
+            }))
+        })
+    }
+    fn save_preferences(&mut self) {
+        let Some(root) = self.root.as_ref().filter(|_| !self.user.is_empty()) else {
+            return;
+        };
+        let prefs = Preferences {
+            team: self.team.clone(),
+            locale: i18n::LANGUAGES[i18n::current()].0.into(),
+            theme: if self.nav.system {
+                "system"
+            } else if self.dark {
+                "ink"
+            } else {
+                "paper"
+            }
+            .into(),
+            collapsed: self.nav.collapsed,
+            mod_send: self.nav.mod_send,
+            previews: self.nav.previews,
+        };
+        self.save_later(root.join(format!("preferences-{}.json", self.user)), prefs);
+    }
+    pub fn select_team(&mut self, team: String) {
+        if self.busy
+            || self.queue_busy
+            || team.is_empty()
+            || !self.teams.iter().any(|t| t["id"] == team)
+        {
+            return;
+        }
+        let Some(root) = self.root.clone() else {
+            return;
+        };
+        let user = self.user.clone();
+        if self.team != team {
+            self.save();
+            self.clear_team_settings();
+            self.close_code();
+            platform::clear_notifications(self);
+            self.nav = Navigation {
+                system: self.nav.system,
+                collapsed: self.nav.collapsed,
+                mod_send: self.nav.mod_send,
+                previews: self.nav.previews,
+                ..Default::default()
+            };
+            self.attachment = None;
+            self.upload = None;
+            self.pending = None;
+            self.chat = Value::Null;
+            self.rows.clear();
+            self.edit = TextEdit::default();
+            self.approval = None;
+            self.team = team.clone();
+        }
+        self.run(move |api, _| {
+            let rows = api.chats(&team)?;
+            let mut layout = Layout::load(&root, &user, &team, &rows);
+            if layout.session.is_none()
+                && let Ok(saved) = std::fs::read_to_string(root.join(format!("rune-{user}")))
+                && let Some((t, sid)) = saved.split_once('/')
+                && t == team
+            {
+                layout.session = Some(sid.into())
+            }
+            let selected = rows
+                .iter()
+                .find(|r| r["sessionId"].as_str() == layout.session.as_deref())
+                .or_else(|| rows.first())
+                .and_then(|r| r["sessionId"].as_str())
+                .map(str::to_owned);
+            Ok(Box::new(move |s| {
+                s.rows = rows;
+                s.nav.layout = layout;
+                s.save_preferences();
+                if let Some(id) = selected {
+                    s.open(id)
+                } else {
+                    s.nav.visit(Surface::Empty);
+                    s.chat = Value::Null;
+                }
+            }))
+        })
+    }
+    pub fn open(&mut self, sid: String) {
+        if self.busy || self.queue_busy || !self.rows.iter().any(|r| r["sessionId"] == sid) {
+            return;
+        }
+        self.save();
+        let team = self.team.clone();
+        let user = self.user.clone();
+        let root = self.root.clone();
+        self.run(move |api, _| {
+            let chat = api.thread(&team, &sid)?;
+            flush_writes();
+            let draft = root
+                .and_then(|p| std::fs::read(p.join(format!("draft-{user}-{team}-{sid}.json"))).ok())
+                .and_then(|b| serde_json::from_slice::<Draft>(&b).ok())
+                .unwrap_or_default();
+            Ok(Box::new(move |s| {
+                s.close_code();
+                s.nav.activate(&sid);
+                s.nav.settings = false;
+                s.chat = chat;
+                s.approval = None;
+                s.attachment = None;
+                s.upload = None;
+                s.edit = draft.restore();
+                s.save_workspace();
+            }))
+        })
+    }
+    pub fn go_flow(&mut self) {
+        self.close_code();
+        if let Some(sid) = self.chat["sessionId"].as_str() {
+            self.nav.activate(sid)
+        } else {
+            self.nav.visit(Surface::Empty)
+        }
+    }
+    pub fn toggle_sidebar(&mut self) {
+        if !self.in_workspace() {
+            return;
+        }
+        self.nav.collapsed = !self.nav.collapsed;
+        self.nav.drawer = false;
+        self.save_preferences()
+    }
+    pub fn toggle_secondary(&mut self) {
+        if !self.in_workspace() {
+            return;
+        }
+        if self.nav.dock_open() {
+            self.toggle_dock()
+        }
+        self.nav.secondary = !self.nav.secondary;
+    }
+    pub fn open_settings(&mut self) {
+        if self.user.is_empty() {
+            return;
+        }
+        self.nav.overlay = Overlay::None;
+        self.nav.find = None;
+        self.nav.drawer = false;
+        self.nav.settings = true;
+        self.open_account()
+    }
+    pub fn close_settings(&mut self) {
+        self.nav.settings = false;
+        self.clear_security();
+        self.clear_provider_key();
+        self.nav.drawer = false;
+        self.nav.overlay = Overlay::None;
+    }
+    pub fn shortcuts(&mut self) {
+        if self.user.is_empty() {
+            return;
+        }
+        self.nav.overlay = Overlay::Shortcuts;
+    }
+    pub fn escape(&mut self) {
+        if self.nav.overlay != Overlay::None {
+            self.nav.overlay = Overlay::None
+        } else if self.nav.drawer {
+            self.nav.drawer = false
+        } else if self.nav.settings {
+            self.close_settings()
+        } else if self.nav.find.is_some() {
+            self.dismiss_find()
+        } else if self.nav.expanded {
+            self.nav.expanded = false
+        } else if self.nav.secondary {
+            self.nav.secondary = false
+        } else if self.nav.dock_open() {
+            self.toggle_dock()
+        } else if self.editor.is_some() {
+            self.close_code()
+        } else if !self.stream.is_empty() {
+            self.stop()
+        }
+    }
+    pub fn cycle_session(&mut self, step: i32) {
+        if !self.in_workspace() || self.rows.is_empty() {
+            return;
+        }
+        let i = self
+            .rows
+            .iter()
+            .position(|row| row["sessionId"] == self.chat["sessionId"])
+            .unwrap_or_default();
+        let next = (i as i32 + step).rem_euclid(self.rows.len() as i32) as usize;
+        if let Some(id) = self.rows[next]["sessionId"].as_str() {
+            self.open(id.to_owned())
+        }
+    }
+    pub fn cycle_attention(&mut self, step: i32) {
+        if !self.in_workspace() || self.busy || self.queue_busy {
+            return;
+        }
+        let team = self.team.clone();
+        let current = self.chat["sessionId"].clone();
+        self.run(move |api, _| {
+            let pending = api.get(&panels::listing_url(&Surface::Inbox, &team))?;
+            let items = pending["conversations"]
+                .as_array()
+                .context("Missing inbox")?;
+            let targets: Vec<_> = items
+                .iter()
+                .filter(|v| v["isOwner"] == true)
+                .filter_map(|v| id(&v["sessionId"]).ok().map(str::to_owned))
+                .collect();
+            Ok(Box::new(move |s| {
+                let n = s.rows.len() as i32;
+                let i = s
+                    .rows
+                    .iter()
+                    .position(|r| r["sessionId"] == current)
+                    .map_or(if step > 0 { -1 } else { 0 }, |i| i as i32);
+                let next = (1..=n)
+                    .map(|j| (i + step * j).rem_euclid(n) as usize)
+                    .filter_map(|j| s.rows[j]["sessionId"].as_str())
+                    .find(|sid| targets.iter().any(|id| id == sid));
+                if let Some(sid) = next {
+                    s.open(sid.to_owned());
+                } else {
+                    s.notice = tr("You're all caught up").into();
+                }
+            }))
+        });
+    }
+
+    pub fn go_board(&mut self) {
+        self.close_settings();
+        self.page(Surface::Board)
+    }
+    pub fn go_inbox(&mut self) {
+        self.page(Surface::Inbox)
+    }
+    fn page(&mut self, surface: Surface) {
+        if !self.in_workspace() || self.busy || self.queue_busy {
+            return;
+        }
+        let url = match &surface {
+            Surface::Chat(sid) => return self.open(sid.clone()),
+            Surface::Empty => return self.go_flow(),
+            _ => panels::listing_url(&surface, &self.team),
+        };
+        self.close_code();
+        self.nav.visit(surface);
+        self.nav.listing = Value::Null;
+        self.run(move |api, _| {
+            let data = api.get(&url)?;
+            Ok(Box::new(move |s| s.nav.listing = data))
+        });
+    }
+    pub fn refresh(&mut self) {
+        if self.nav.settings {
+            self.open_account()
+        } else if self.nav.dock_open() && self.in_workspace() {
+            self.load_dock()
+        } else if self.in_workspace() {
+            match self.nav.surface.current() {
+                Surface::Chat(_) | Surface::Empty => self.select_team(self.team.clone()),
+                page => self.page(page.clone()),
+            }
+        }
+    }
+    pub fn history(&mut self, step: i32) {
+        if !self.in_workspace() || self.busy || self.queue_busy {
+            return;
+        }
+        if self.nav.dock_open()
+            && self
+                .nav
+                .dock()
+                .and_then(|d| d.selected())
+                .and_then(|t| t.target(step))
+                .is_some()
+        {
+            self.tab_history(step);
+        } else if let Some(index) = self.nav.surface.target(step) {
+            self.nav.surface.nav_history_index = index;
+            self.page(self.nav.surface.at(index).clone())
+        }
+    }
+}
+pub fn render(s: &State, p: &Palette, w: f32, scale: f32) -> El {
+    let compact = w < 620.;
+    let docked = s.nav.dock_open();
+    let alone = (docked && s.nav.expanded) || (w < 760. && (docked || s.nav.secondary));
+    let hidden = compact || s.nav.collapsed || alone || (w < 980. && (docked || s.nav.secondary));
+    let side = if hidden {
+        0.
+    } else if w < 960. {
+        222.
+    } else {
+        280.
+    };
+    let main = w - side - 16.;
+    let panel = if alone {
+        main
+    } else if docked {
+        (main * 0.5).clamp(300., 700.)
+    } else if s.nav.secondary {
+        300.
+    } else {
+        0.
+    };
+    let desk = if p.dark { p.sunken } else { p.canvas };
+    let mut frame = row()
+        .fill(desk)
+        .key("workspace")
+        .w_full()
+        .grow(1.)
+        .min_h(0.)
+        .py(8.)
+        .gap(8.);
+    if !hidden {
+        frame = frame.child(sidebar::sidebar(s, p, side))
+    } else {
+        frame = frame.child(el().key("left-margin").w(0.))
+    }
+    if !alone {
+        let mut bar = row()
+            .key("workspace-bar")
+            .w_full()
+            .h(44.)
+            .px(12.)
+            .gap(8.)
+            .center_y()
+            .window_drag();
+        if hidden {
+            bar = bar
+                .child(el().key("window-controls").w(68. / s.platform.zoom()))
+                .child(
+                    p.icon_button("panel-left", "Toggle sidebar", move |s| {
+                        if compact || s.nav.dock_open() || s.nav.secondary {
+                            s.nav.drawer = true
+                        } else {
+                            s.toggle_sidebar()
+                        }
+                    })
+                    .key("sidebar-toggle"),
+                )
+                .child(
+                    p.icon_button("search", "Search", State::toggle_search)
+                        .key("header-search"),
+                );
+        }
+        let body = if s.editor.is_some()
+            || matches!(s.nav.surface.current(), Surface::Chat(_) | Surface::Empty)
+        {
+            view::conversation(s, p, (main - panel - 48.).clamp(180., 684.), scale, bar)
+        } else {
+            panels::main_page(s, p, bar)
+        };
+        frame = frame.child(body.key("main-pane").role("main"))
+    }
+    if docked {
+        frame = frame.child(panels::dock(s, p, panel, alone))
+    } else if s.nav.secondary {
+        frame = frame.child(panels::secondary(s, p, panel, alone))
+    }
+    frame = frame.child(el().key("right-margin").w(0.));
+    if s.nav.drawer && hidden {
+        frame = frame.child(
+            el().pin(Some(0.), Some(0.), Some(0.), Some(0.))
+                .fill(Color::BLACK.alpha(0.22))
+                .child(design::panel(
+                    sidebar::sidebar(s, p, w.min(280.))
+                        .fill(desk)
+                        .modal(true, |s: &mut State| s.nav.drawer = false),
+                )),
+        );
+    }
+    frame
+}
+
+pub fn overlay(s: &State, p: &Palette, w: f32, h: f32, root: El) -> El {
+    overlays::overlay(s, p, w, h, root)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rune::{Env, Runtime};
+
+    #[test]
+    fn primary_controls_fit_the_window_at_desktop_zoom_limits() {
+        for (w, h, scale) in [(720., 500., 1.), (1280., 900., 2.), (1920., 1080., 1.5)] {
+            for zoom in [50, 100, 200] {
+                for dark in [false, true] {
+                    let mut s = State::default();
+                    scene(&mut s);
+                    s.nav.system = true;
+                    s.platform.set_zoom(zoom);
+                    let mut rt = Runtime::new(s, view::render, (w, h), Env::new(dark, scale));
+                    for key in ["composer", "dock-new", "secondary-close"] {
+                        rt.frame(0.);
+                        rt.frame(0.5);
+                        let (x, y) = rt.find(key).unwrap();
+                        let (width, height) = rt.viewport();
+                        assert!(
+                            x > 0. && y > 0. && x < width && y < height,
+                            "{key} ({x}, {y}) outside {w} x {h} at {zoom}%"
+                        );
+                        rt.update(|s, _| {
+                            if key == "composer" {
+                                s.new_tab()
+                            } else {
+                                s.toggle_secondary()
+                            }
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn dragging_and_closing_a_background_tab_preserve_the_selected_page() {
+        let mut s = State::default();
+        scene(&mut s);
+        s.new_tab();
+        s.navigate_tab(Page::Files);
+        s.new_tab();
+        s.navigate_tab(Page::Details);
+        let mut rt = Runtime::new(s, view::render, (1280., 900.), Env::default());
+        rt.frame(0.);
+        rt.frame(0.5);
+        let (x, y) = rt.find("dock-tab-0").unwrap();
+        let (to, _) = rt.find("dock-tab-1").unwrap();
+        rt.pointer_down(x, y);
+        rt.pointer_move(x + 10., y);
+        rt.pointer_move(to, y);
+        rt.pointer_up(to, y);
+        rt.frame(0.016);
+        let dock = rt.state.nav.dock().unwrap();
+        assert_eq!(dock.active_index, 0);
+        assert_eq!(*dock.selected().unwrap().current(), Page::Details);
+        rt.update(|s, _| s.close_tab_at(1));
+        assert_eq!(
+            *rt.state.nav.dock().unwrap().selected().unwrap().current(),
+            Page::Details
+        );
+    }
+}

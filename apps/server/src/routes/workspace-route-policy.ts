@@ -4,6 +4,18 @@ export const publicRoutes = new Set([
   'POST /auth/email/request-code',
   'POST /auth/mfa/verify/options',
 ])
+// Only the authenticated native workspace uses these. Sign-in verification stays public.
+export function desktopSecurityRoute(method: string, path: string) {
+  return (
+    (method === 'GET' && path === '/auth/mfa') ||
+    (method === 'POST' &&
+      /^\/auth\/mfa\/(?:totp\/(?:setup|confirm)|recovery-codes|disable|reauth|passkeys(?:\/options)?)$/.test(
+        path,
+      )) ||
+    (method === 'DELETE' && /^\/auth\/mfa\/passkeys\/[A-Za-z0-9_-]{1,1364}$/.test(path))
+  )
+}
+
 const team = '/teams/[a-f0-9]{24}'
 const id = '[A-Za-z0-9_-]{1,200}'
 const conversation = `/agent/conversations/${id}`

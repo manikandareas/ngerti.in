@@ -1,260 +1,17 @@
 use super::*;
-use rune::{Color, Cx, El, ScrollSpec, TextStyle, col, el, row, spacer, text, text_input};
-use rune_kit::{CodeEditor, Kit, Markdown, diff::DiffView};
+use rune::{Cx, El, ScrollSpec, TextStyle, col, el, row, spacer, text_input};
+use rune_kit::{CodeEditor, Kit, diff::DiffView};
 
-struct Palette {
-    canvas: Color,
-    sheet: Color,
-    raised: Color,
-    ink: Color,
-    muted: Color,
-    line: Color,
-    selected: Color,
-    bubble: Color,
-}
-impl Palette {
-    fn new(dark: bool) -> Self {
-        let c = |light, d| Color::srgb(if dark { d } else { light });
-        Self {
-            canvas: c(0xfafafa, 0x1b1b1b),
-            sheet: c(0xffffff, 0x111111),
-            raised: c(0xffffff, 0x1e1e1e),
-            ink: c(0x191919, 0xfafafa),
-            muted: c(0x666666, 0xafafaf),
-            line: c(0xe1e1e1, 0x333333),
-            selected: c(0x191919, 0xf5f5f5).alpha(if dark { 0.125 } else { 0.08 }),
-            bubble: c(0xeeeeee, 0x333333),
-        }
-    }
-    fn button(&self, name: &str, action: impl Fn(&mut State) + 'static) -> El {
-        row()
-            .role("button")
-            .label(name.to_owned())
-            .focusable(true)
-            .h(32.)
-            .center()
-            .px(10.)
-            .radius(10.)
-            .hover_fill(self.selected)
-            .focus_border(Color::srgb(0xff826d))
-            .child(label(name, 13., 500., self.ink))
-            .on_press(action)
-    }
-}
-fn label(name: &str, size: f32, weight: f32, color: Color) -> El {
-    text(name.to_owned())
-        .font(TextStyle::new(size, weight))
-        .color(color)
-}
-fn title(chat: &Value) -> &str {
+use crate::design::{Palette, chat_avatar, label};
+use crate::i18n::tr;
+
+pub fn title(chat: &Value) -> &str {
     chat["faces"][0]["name"]
         .as_str()
         .filter(|_| chat["group"] != true)
         .or(chat["title"].as_str())
         .filter(|s| !s.is_empty())
         .unwrap_or("Chat")
-}
-fn avatar(name: &str, diameter: f32) -> El {
-    el().size(diameter, diameter)
-        .radius(diameter / 3.)
-        .center()
-        .fill(Color::srgb(if name == "Dara" {
-            0x9cd4e7
-        } else {
-            0xd3eedf
-        }))
-        .child(label(
-            &name.chars().next().unwrap_or('?').to_string(),
-            diameter * 0.49,
-            650.,
-            Color::srgb(0x224051),
-        ))
-}
-fn login(s: &State, p: &Palette) -> El {
-    let (heading, hint, action) = if s.requested {
-        ("Check your email", "Enter the 6-digit code", "Verify code")
-    } else {
-        (
-            "Welcome to Ngertiin",
-            "Sign in to join your team or create a workspace.",
-            "Continue with email",
-        )
-    };
-    let field = if s.requested { &s.code } else { &s.email };
-    let mut form = col()
-        .w(360.)
-        .gap(16.)
-        .child(label(heading, 24., 650., p.ink))
-        .child(label(hint, 14., 400., p.muted))
-        .child(
-            text_input(field, TextStyle::new(15., 400.))
-                .key(if s.requested { "code" } else { "email" })
-                .label(if s.requested {
-                    "Verification code"
-                } else {
-                    "Email address"
-                })
-                .placeholder(
-                    if s.requested {
-                        "000000"
-                    } else {
-                        "you@example.test"
-                    },
-                    p.muted,
-                )
-                .color(p.ink)
-                .fill(p.raised)
-                .px(12.)
-                .h(44.)
-                .w_full()
-                .radius(12.)
-                .border(1., p.line)
-                .on_edit(|s: &mut State| {
-                    if s.requested {
-                        &mut s.code
-                    } else {
-                        &mut s.email
-                    }
-                })
-                .on_submit(|s: &mut State, _| s.login()),
-        )
-        .child(
-            p.button(if s.busy { "Please wait…" } else { action }, State::login)
-                .w_full()
-                .h(42.)
-                .fill(p.selected),
-        );
-    if s.requested {
-        form = form.child(p.button("Use a different email", |s| {
-            if !s.busy {
-                s.requested = false;
-                s.code = TextEdit::default()
-            }
-        }))
-    }
-    if s.root.is_none() {
-        form = form.child(label(
-            "Start the local test fixture to sign in.",
-            13.,
-            400.,
-            p.muted,
-        ))
-    }
-    col().w_full().h_full().center().child(form)
-}
-fn sidebar(s: &State, p: &Palette, width: f32) -> El {
-    let mut list = col()
-        .w_full()
-        .grow(1.)
-        .min_h(0.)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .gap(4.);
-    for chat in &s.rows {
-        let sid = chat["sessionId"].as_str().unwrap().to_owned();
-        let name = title(chat);
-        let selected = s.chat["sessionId"] == sid;
-        let preview = chat["lastMessage"]["text"]
-            .as_str()
-            .or(chat["firstMessage"].as_str())
-            .unwrap_or("");
-        list = list.child(
-            row()
-                .key(format!("chat-{sid}"))
-                .role("button")
-                .label(name.to_owned())
-                .focusable(true)
-                .w_full()
-                .h(60.)
-                .px(12.)
-                .gap(12.)
-                .center_y()
-                .radius(12.)
-                .hover_fill(p.selected)
-                .fill(p.selected.alpha(if selected {
-                    if s.dark { 0.125 } else { 0.08 }
-                } else {
-                    0.
-                }))
-                .child(avatar(name, 30.))
-                .child(
-                    col()
-                        .grow(1.)
-                        .min_w(0.)
-                        .gap(4.)
-                        .child(label(name, 14., 600., p.ink).max_lines(1))
-                        .child(label(preview, 13., 400., p.muted).max_lines(1)),
-                )
-                .on_press(move |s: &mut State| {
-                    if !s.busy {
-                        s.close_code();
-                        s.open(sid.clone())
-                    }
-                }),
-        );
-    }
-    let mut pane = col()
-        .w(width)
-        .h_full()
-        .px(8.)
-        .gap(9.)
-        .child(row().w_full().h(40.).window_drag())
-        .child(
-            row()
-                .center_y()
-                .child(p.button("Flow", State::close_code))
-                .child(if s.sample_team.as_ref() == Some(&s.team) {
-                    p.button("Code", State::show_code)
-                } else {
-                    el()
-                })
-                .child(spacer())
-                .child(p.button(if s.dark { "Paper" } else { "Ink" }, State::theme)),
-        )
-        .child(list);
-    if s.root.is_some()
-        && s.sample_team.as_ref() == Some(&s.team)
-        && s.editor.is_none()
-        && !s.chat.is_null()
-    {
-        let attach_samples = |s: &mut State| {
-            if let Some(root) = &s.root {
-                s.attach(root.join("Samples"))
-            }
-        };
-        pane = pane.child(
-            p.button("Samples folder", attach_samples)
-                .key("sample-folder")
-                .drag_threshold(4.)
-                .on_drag(move |_: &mut State, drag, tx| {
-                    if drag.phase == rune::Phase::Up
-                        && !drag.cancelled()
-                        && drag.dx.hypot(drag.dy) >= 4.
-                    {
-                        let [x, y] = drag.window_point();
-                        tx.element_at_in("composer-drop", x, y, move |s: &mut State, target, _| {
-                            if target.is_some() {
-                                attach_samples(s)
-                            } else {
-                                s.notice = "Drop the folder on the message box.".into()
-                            }
-                        });
-                    }
-                }),
-        );
-    }
-    for team in &s.teams {
-        let key = team["id"].as_str().unwrap().to_string();
-        let active = s.team == key;
-        let tab = p
-            .button(team["name"].as_str().unwrap_or("Workspace"), move |s| {
-                s.select_team(key.clone())
-            })
-            .w_full();
-        pane = pane.child(if active { tab.fill(p.selected) } else { tab });
-    }
-    pane.child(p.button("Sign out", State::sign_out)).py(8.)
 }
 fn media_panel(media: &media::Media, p: &Palette) -> El {
     use media::Media;
@@ -356,28 +113,24 @@ fn media_panel(media: &media::Media, p: &Palette) -> El {
     }
 }
 
-fn conversation(s: &State, p: &Palette, width: f32) -> El {
+pub fn conversation(s: &State, p: &Palette, width: f32, scale: f32, mut bar: El) -> El {
     let name = title(&s.chat);
-    let bar = row()
-        .w_full()
-        .h(48.)
-        .px(16.)
-        .center_y()
-        .gap(9.)
-        .window_drag()
-        .child(avatar(name, 20.))
-        .child(label(name, 14., 600., p.ink))
-        .child(spacer())
-        .child(p.button("Refresh", |s| s.select_team(s.team.clone())));
-    let mut surface = col()
-        .grow(1.)
-        .min_w(0.)
-        .h_full()
-        .center_y()
-        .fill(p.sheet)
-        .radius(16.)
-        .border(1., p.line.alpha(0.55))
-        .child(bar);
+    if !s.chat.is_null() {
+        bar = bar
+            .child(chat_avatar(s, &s.chat, 20., p.dark).key("chat-avatar"))
+            .child(
+                label(name, 14., 550., p.ink)
+                    .key("chat-title")
+                    .max_lines(1)
+                    .min_w(0.),
+            );
+    }
+    let bar = bar.child(spacer()).child(p.icon_button(
+        "panel-right",
+        "Toggle task summary or Bot details",
+        State::toggle_secondary,
+    ));
+    let mut surface = p.sheet_style(col().grow(1.).min_w(0.).h_full().center_y().child(bar));
     if let Some(t) = &s.terminal {
         return surface
             .child(
@@ -398,7 +151,7 @@ fn conversation(s: &State, p: &Palette, width: f32) -> El {
         if let Some(m) = &s.media {
             return surface.child(media_panel(m, p));
         }
-        let kit = Kit::neutral(s.dark);
+        let kit = Kit::neutral(p.dark);
         let controls = row()
             .center_y()
             .gap(12.)
@@ -467,8 +220,9 @@ fn conversation(s: &State, p: &Palette, width: f32) -> El {
             ))
             .child(spacer());
     }
-    let kit = Kit::neutral(s.dark);
+    let kit = Kit::neutral(p.dark);
     let mut history = col().w(width).gap(16.).py(23.);
+    let mut find = workspace::find::Transcript::new(s, &kit);
     for msg in s.chat["messages"]
         .as_array()
         .into_iter()
@@ -499,46 +253,62 @@ fn conversation(s: &State, p: &Palette, width: f32) -> El {
                     .py(11.)
                     .radius(16.)
                     .fill(p.bubble)
-                    .child(label(&content, 14., 400., p.ink).wrap()),
+                    .child(find.plain(
+                        &content,
+                        label(&content, 14., 400., p.ink).wrap().selectable(true),
+                    )),
             );
         } else {
-            line = line.child(avatar(name, 29.)).child(
+            line = line.child(chat_avatar(s, &s.chat, 26., p.dark)).child(
                 col()
                     .max_w(width - 54.)
                     .gap(5.)
                     .px(13.)
                     .py(10.)
                     .radius(16.)
-                    .fill(p.raised)
+                    .fill(p.assistant)
                     .child(label(
                         msg["metadata"]["sender"]["name"].as_str().unwrap_or(name),
                         13.,
                         600.,
                         p.ink,
                     ))
-                    .child(Markdown::new(&content).build(&kit)),
+                    .child(find.markdown(&content)),
             );
         }
-        history = history.child(line);
+        history = history.child(if s.pending.as_ref() == Some(msg) {
+            design::SEND.apply(line)
+        } else {
+            line
+        });
     }
     if s.pending.is_some() || !s.partial.is_empty() {
-        history = history.child(row().gap(10.).center_y().child(avatar(name, 29.)).child(
-            if s.partial.is_empty() {
-                label(&format!("{name} is thinking…"), 13., 400., p.muted)
-            } else {
-                Markdown::new(&s.partial).build(&kit)
-            },
-        ))
+        history = history.child(
+            row()
+                .gap(10.)
+                .center_y()
+                .child(chat_avatar(s, &s.chat, 26., p.dark))
+                .child(if s.partial.is_empty() {
+                    label(&format!("{name} is thinking…"), 13., 400., p.muted)
+                } else {
+                    find.markdown(&s.partial)
+                }),
+        )
+    }
+    if let Some(bar) = find.bar(s, p, width) {
+        surface = surface.child(bar);
     }
     surface = surface.child(
-        col()
-            .key(format!("history-{}", s.chat["sessionId"]))
-            .w_full()
-            .grow(1.)
-            .min_h(0.)
-            .center_y()
-            .scroll(ScrollSpec { stick_bottom: true })
-            .child(history),
+        p.scrollbar(
+            col()
+                .key(workspace::find::history_key(s))
+                .w_full()
+                .grow(1.)
+                .min_h(0.)
+                .center_y()
+                .scroll(ScrollSpec { stick_bottom: true })
+                .child(history),
+        ),
     );
     if s.approval.is_some() {
         surface = surface.child(
@@ -550,18 +320,51 @@ fn conversation(s: &State, p: &Palette, width: f32) -> El {
                 .child(p.button("Deny", |s| s.answer(false))),
         );
     }
-    let mut actions = row().w_full().center_y().gap(6.);
+    let mut actions = row().key("composer-actions").w_full().center_y().gap(6.);
+    if s.root.is_some() && s.sample_team.as_ref() == Some(&s.team) {
+        let attach_samples = |s: &mut State| {
+            if let Some(root) = &s.root {
+                s.attach(root.join("Samples"))
+            }
+        };
+        actions = actions.child(
+            p.icon_button("plus", "Samples folder", attach_samples)
+                .size(32., 32.)
+                .key("sample-folder")
+                .drag_threshold(4.)
+                .on_drag(move |_: &mut State, drag, tx| {
+                    if drag.phase == rune::Phase::Up
+                        && !drag.cancelled()
+                        && drag.dx.hypot(drag.dy) >= 4.
+                    {
+                        let [x, y] = drag.window_point();
+                        tx.element_at_in("composer-drop", x, y, move |s: &mut State, target, _| {
+                            if target.is_some() {
+                                attach_samples(s)
+                            } else {
+                                s.notice = "Drop the folder on the message box.".into()
+                            }
+                        });
+                    }
+                }),
+        );
+    }
+
     if let Some(agent) = s.chat["faces"]
         .as_array()
         .and_then(|v| v.iter().find(|f| f["agent"].is_object()))
     {
         let id = agent["id"].as_str().unwrap_or("").to_string();
         let mention = format!("@{}", agent["name"].as_str().unwrap_or("Bot"));
-        actions = actions.child(p.button(&mention.clone(), move |s| {
-            if !s.busy {
-                s.edit.insert_pill(id.clone(), &mention)
-            }
-        }));
+        let key = format!("mention-{id}");
+        actions = actions.child(
+            p.button_raw(&mention.clone(), move |s| {
+                if !s.busy {
+                    s.edit.insert_pill(id.clone(), &mention)
+                }
+            })
+            .key(key),
+        );
     }
     if let Some(path) = &s.attachment {
         actions = actions.child(
@@ -571,41 +374,69 @@ fn conversation(s: &State, p: &Palette, width: f32) -> El {
                 500.,
                 p.muted,
             )
+            .key("draft-filename")
             .max_w(150.)
             .max_lines(1),
         );
         if s.upload.is_none() && !s.busy {
-            actions = actions.child(p.button("Retry", |s| {
-                if let Some(path) = s.attachment.clone() {
-                    s.attach(path)
-                }
-            }))
+            actions = actions.child(
+                p.button("Retry", |s| {
+                    if let Some(path) = s.attachment.clone() {
+                        s.attach(path)
+                    }
+                })
+                .key("retry-attachment"),
+            )
         }
-        actions = actions.child(p.button("Remove", |s| {
-            if !s.busy {
-                s.attachment = None;
-                s.upload = None
-            }
-        }));
+        actions = actions.child(
+            p.button("Remove", |s| {
+                if !s.busy {
+                    s.attachment = None;
+                    s.upload = None
+                }
+            })
+            .key("remove-attachment"),
+        );
     }
     if !s.stream.is_empty() && !s.partial.is_empty() && s.approval.is_none() {
         actions = actions
-            .child(p.button("Queue", State::submit))
-            .child(p.button("Reconnect stream", |s| {
-                s.reconnect
-                    .store(true, std::sync::atomic::Ordering::Relaxed);
-                s.notice = "Reconnecting…".into();
-            }))
+            .child(p.button("Queue", State::submit).key("queue-message"))
+            .child(
+                p.button("Reconnect stream", |s| {
+                    s.reconnect
+                        .store(true, std::sync::atomic::Ordering::Relaxed);
+                    s.notice = "Reconnecting…".into();
+                })
+                .key("reconnect-stream"),
+            )
     }
-    actions = actions.child(spacer()).child(if !s.stream.is_empty() {
-        p.button("Stop", State::stop)
-    } else {
-        p.button("Send", State::submit).fill(p.selected)
-    });
+    actions = actions
+        .child(spacer().key("action-spacer"))
+        .child(
+            p.icon_button("layout-grid", "Toggle workspace panel", State::toggle_dock)
+                .key("toggle-dock"),
+        )
+        .child(if !s.stream.is_empty() {
+            p.button("Stop", State::stop).key("stop-message")
+        } else {
+            let can_send = !s.busy
+                && !s.queue_busy
+                && s.chat["readOnly"] != true
+                && (!s.edit.text.trim().is_empty() || s.upload.is_some());
+            p.icon_button("arrow-up", "Send", State::submit)
+                .key("send-message")
+                .size(32., 32.)
+                .radius(16.)
+                .disabled(!can_send)
+                .focusable(can_send)
+                .fill(if can_send { p.selected } else { p.hover })
+                .opacity(if can_send { 1. } else { 0.45 })
+        });
     let input = text_input(&s.edit, TextStyle::new(15., 400.))
         .key("composer")
-        .label("Message")
-        .placeholder(format!("Message {name}"), p.muted)
+        .landmark_entry()
+        .label(tr("Message"))
+        .placeholder(tr("Message {name}").replace("{name}", name), p.muted)
         .w_full()
         .h(50.)
         .color(p.ink)
@@ -615,33 +446,60 @@ fn conversation(s: &State, p: &Palette, width: f32) -> El {
                     || (!s.stream.is_empty() && !s.partial.is_empty() && s.approval.is_none())))
             .then_some(&mut s.edit)
         })
-        .on_submit(|s: &mut State, _| s.submit());
+        .on_submit(|s: &mut State, _| {
+            if s.nav.mod_send {
+                if !s.edit.is_composing() {
+                    s.edit.insert("\n");
+                }
+            } else {
+                s.submit();
+            }
+        });
     surface
         .child(
-            col()
-                .w(width)
-                .padding(12.)
-                .gap(6.)
-                .radius(18.)
-                .border(1., p.line)
-                .fill(p.raised)
-                .key("composer-drop")
-                .on_drop_files(|s: &mut State, files, _| {
-                    if let [path] = files {
-                        s.attach(path.clone())
-                    } else {
-                        s.notice = "Drop one test file or one folder.".into()
-                    }
-                })
-                .child(input)
-                .child(actions),
+            design::COMPOSER.apply(
+                p.composer_style(
+                    col()
+                        .w(width)
+                        .padding(12.)
+                        .gap(6.)
+                        .radius(18.)
+                        .key("composer-drop")
+                        .on_drop_files(|s: &mut State, files, _| {
+                            if let [path] = files {
+                                s.attach(path.clone())
+                            } else {
+                                s.notice = "Drop one test file or one folder.".into()
+                            }
+                        })
+                        .child(input)
+                        .child(actions),
+                    scale,
+                ),
+            ),
         )
         .child(el().h(12.))
 }
 pub fn render(s: &State, cx: &mut Cx<State>) -> El {
-    let p = Palette::new(s.dark);
-    let w = cx.window_size().0;
-    let side = if w < 960. { 222. } else { 280. };
+    Palette::set_reduced_motion(cx.is_reduced_motion());
+    cx.web_focus();
+    cx.zoom(s.platform.zoom());
+    let p = Palette::new(if s.nav.system {
+        cx.system_dark()
+    } else {
+        s.dark
+    });
+    let (w, h) = cx.window_size();
+    s.portraits.begin_frame(s);
+    if s.platform.suspended() {
+        return col()
+            .key("locked")
+            .w_full()
+            .h_full()
+            .fill(p.canvas)
+            .center()
+            .child(label(tr("Workspace locked"), 14., 500., p.ink));
+    }
     let mut root = col().w_full().h_full().fill(p.canvas);
     if s.terminal.is_some() {
         root = root.on_paste(|s: &mut State, v, tx| {
@@ -652,29 +510,44 @@ pub fn render(s: &State, cx: &mut Cx<State>) -> El {
             }
         });
     }
+    root = root.child(if s.connection.home.is_some() && s.api.is_none() {
+        crate::client::server::chooser(s, &p)
+    } else if s.user.is_empty() {
+        account::login(s, &p)
+    } else if s.nav.settings || s.account.onboarding() {
+        design::screen(account::settings(s, &p, w).key("settings-screen"))
+    } else {
+        workspace::render(s, &p, w, cx.env().scale)
+    });
     if !s.notice.is_empty() {
         root = root.child(
             row()
-                .w_full()
-                .h(38.)
+                .key("notice")
+                .role("status")
+                .pin(Some(12.), None, Some(12.), Some(12.))
                 .center()
-                .child(label(&s.notice, 13., 500., p.ink)),
-        )
+                .child(
+                    row()
+                        .max_w((w - 24.).min(640.))
+                        .px(14.)
+                        .py(8.)
+                        .gap(10.)
+                        .center_y()
+                        .radius(12.)
+                        .fill(p.raised)
+                        .border(1., p.line)
+                        .child(
+                            label(&s.notice, 13., 500., p.ink)
+                                .min_w(0.)
+                                .wrap()
+                                .max_lines(3)
+                                .selectable(true),
+                        )
+                        .child(p.icon_button("x", "Dismiss", |s| s.notice.clear())),
+                ),
+        );
     }
-    root.child(if s.user.is_empty() {
-        login(s, &p)
-    } else {
-        row()
-            .key("workspace")
-            .w_full()
-            .grow(1.)
-            .min_h(0.)
-            .py(8.)
-            .gap(8.)
-            .child(sidebar(s, &p, side))
-            .child(conversation(s, &p, (w - side - 56.).clamp(240., 684.)))
-            .child(el().w(0.))
-    })
+    workspace::overlay(s, &p, w, h, root)
 }
 
 fn message_content(msg: &Value) -> String {

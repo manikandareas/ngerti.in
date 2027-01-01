@@ -1,11 +1,16 @@
 #![forbid(unsafe_code)]
+mod account;
 mod attachment;
 mod client;
+mod design;
+mod i18n;
 mod media;
+mod platform;
 #[cfg(target_os = "macos")]
 mod preview;
 mod terminal;
 mod view;
+mod workspace;
 
 use anyhow::{Context, Result, ensure};
 use client::{Workspace, id, message};
@@ -57,7 +62,12 @@ struct State {
     preview: Option<preview::Preview>,
     handle: Option<AppHandle<Self>>,
     root: Option<PathBuf>,
+    connection: client::server::Connection,
+    portraits: design::Portraits,
     api: Option<Workspace>,
+    platform: platform::Platform,
+    account: account::Account,
+    nav: workspace::Navigation,
     email: TextEdit,
     code: TextEdit,
     requested: bool,
@@ -93,7 +103,12 @@ impl Default for State {
             preview: None,
             handle: None,
             root: None,
+            connection: Default::default(),
+            portraits: Default::default(),
             api: None,
+            platform: Default::default(),
+            account: Default::default(),
+            nav: Default::default(),
             email: TextEdit::default(),
             code: TextEdit::default(),
             requested: false,
@@ -153,175 +168,15 @@ impl State {
                 s.partial.clear();
                 match result {
                     Ok(apply) => apply(s),
+                    Err(e) if !s.user.is_empty() && client::session_expired(&e) => {
+                        s.expire_session()
+                    }
                     Err(e) => {
                         s.notice = e.to_string();
                         s.pending = None
                     }
                 }
             })
-        });
-    }
-    fn start(&mut self) {
-        let Some(root) = self.root.as_ref() else {
-            return;
-        };
-        let root = root.clone();
-        let Some(handle) = self.handle.clone() else {
-            return;
-        };
-        self.busy = true;
-        std::thread::spawn(move || {
-            let result = Workspace::open(&root);
-            handle.update(move |s, _| {
-                s.busy = false;
-                match result {
-                    Ok(api) => {
-                        s.api = Some(api);
-                        s.restore()
-                    }
-                    Err(e) => s.notice = e.to_string(),
-                }
-            })
-        });
-    }
-    fn restore(&mut self) {
-        self.run(|api, _| {
-            let user = match api.get("/auth/me") {
-                Ok(v) => v,
-                Err(e) if e.to_string().contains("401 Unauthorized") => {
-                    return Ok(Box::new(|_| {}));
-                }
-                Err(e) => return Err(e),
-            };
-            Self::enter(api, user)
-        });
-    }
-    fn login(&mut self) {
-        let email = self.email.text.trim().to_owned();
-        if !email.ends_with("@example.test") {
-            self.notice = "Use a disposable @example.test account.".into();
-            return;
-        }
-        let code = self.code.text.trim().to_owned();
-        let verify = self.requested;
-        self.run(move |api, _| {
-            if !verify {
-                api.post("/auth/email/request-code", json!({"email":email}))?;
-                return Ok(Box::new(|s| s.requested = true));
-            }
-            let user = api.login(&email, &code)?;
-            Self::enter(api, user)
-        });
-    }
-    fn enter(api: Workspace, user: Value) -> Result<Update> {
-        let owner = id(&user["id"])?.to_owned();
-        let teams = api.get("/teams")?["teams"]
-            .as_array()
-            .context("Missing teams")?
-            .clone();
-        for team in &teams {
-            id(&team["id"])?;
-        }
-        Ok(Box::new(move |s| {
-            s.user = owner;
-            // Only the fixture owner in the seeded workspace can read the shared sample directory.
-            if user["email"] == "rune@example.test" {
-                s.sample_team = teams
-                    .iter()
-                    .find(|t| t["name"] == "Orbit Lab")
-                    .and_then(|t| t["id"].as_str())
-                    .map(str::to_owned);
-            }
-            s.teams = teams;
-            s.dark = s
-                .root
-                .as_ref()
-                .and_then(|p| std::fs::read(p.join(format!("theme-{}", s.user))).ok())
-                .is_none_or(|b| b != b"paper");
-            s.code = TextEdit::default();
-            s.requested = false;
-            let saved = s
-                .root
-                .as_ref()
-                .and_then(|p| std::fs::read_to_string(p.join(format!("rune-{}", s.user))).ok());
-            let team = saved
-                .as_deref()
-                .and_then(|v| v.split_once('/'))
-                .map(|x| x.0)
-                .unwrap_or_default();
-            if let Some(t) = s
-                .teams
-                .iter()
-                .find(|t| t["id"] == team)
-                .or_else(|| s.teams.first())
-            {
-                s.select_team(t["id"].as_str().unwrap().to_owned());
-            } else {
-                s.notice = "Create a workspace in the reference client first.".into()
-            }
-        }))
-    }
-    fn theme(&mut self) {
-        self.dark = !self.dark;
-        if let Some(root) = &self.root
-            && std::fs::write(
-                root.join(format!("theme-{}", self.user)),
-                if self.dark { "ink" } else { "paper" },
-            )
-            .is_err()
-        {
-            self.notice = "Theme could not be saved.".into()
-        }
-    }
-    fn sign_out(&mut self) {
-        self.close_code();
-        self.save();
-        self.run(|api, _| {
-            api.sign_out()?;
-            Ok(Box::new(|s| {
-                *s = Self {
-                    root: s.root.take(),
-                    handle: s.handle.take(),
-                    dark: s.dark,
-                    ..Default::default()
-                };
-                s.start();
-            }))
-        })
-    }
-    fn select_team(&mut self, team: String) {
-        if self.busy || self.queue_busy || team.is_empty() {
-            return;
-        }
-        self.close_code();
-        self.attachment = None;
-        self.upload = None;
-        self.save();
-        self.chat = Value::Null;
-        self.rows.clear();
-        self.edit = TextEdit::default();
-        self.approval = None;
-        self.team = team.clone();
-        self.run(move |api, _| {
-            let rows = api.chats(&team)?;
-            Ok(Box::new(move |s| {
-                s.rows = rows;
-                let saved = s
-                    .root
-                    .as_ref()
-                    .and_then(|p| std::fs::read_to_string(p.join(format!("rune-{}", s.user))).ok());
-                let selected = s
-                    .rows
-                    .iter()
-                    .find(|r| {
-                        saved.as_deref()
-                            == Some(&format!("{}/{}", team, r["sessionId"].as_str().unwrap()))
-                    })
-                    .or_else(|| s.rows.first());
-                if let Some(r) = selected {
-                    s.open(r["sessionId"].as_str().unwrap().to_owned())
-                }
-            }))
         });
     }
     fn draft_file(&self) -> Option<PathBuf> {
@@ -333,41 +188,26 @@ impl State {
         )))
     }
     fn save(&self) {
-        if let Some(path) = self.draft_file()
-            && let Err(e) = save_draft(&path, &self.edit)
-        {
-            eprintln!("Draft save failed: {}", e.kind())
+        self.save_workspace();
+        if let Some(path) = self.draft_file() {
+            self.save_later(path, Draft::capture(&self.edit));
         }
     }
-    fn open(&mut self, sid: String) {
-        if self.busy || self.queue_busy {
-            return;
-        }
-        self.save();
+    fn save_later(&self, path: PathBuf, snapshot: impl Serialize + Send + 'static) {
+        let handle = self.handle.clone();
+        let owner = self.user.clone();
         let team = self.team.clone();
-        self.run(move |api, _| {
-            let chat = api.thread(&team, &sid)?;
-            Ok(Box::new(move |s| {
-                s.chat = chat;
-                s.approval = None;
-                s.attachment = None;
-                s.upload = None;
-                s.edit = s
-                    .draft_file()
-                    .and_then(|p| std::fs::read(p).ok())
-                    .and_then(|b| serde_json::from_slice::<Draft>(&b).ok())
-                    .unwrap_or_default()
-                    .restore();
-                if let Some(root) = &s.root
-                    && std::fs::write(
-                        root.join(format!("rune-{}", s.user)),
-                        format!("{team}/{sid}"),
-                    )
-                    .is_err()
-                {
-                    s.notice = "Could not save the active conversation.".into()
+        queue_write(move || {
+            if let Err(e) = save_json(&path, &snapshot) {
+                eprintln!("Could not save workspace state: {}", e.kind());
+                if let Some(handle) = handle {
+                    handle.update(move |s, _| {
+                        if s.user == owner && s.team == team {
+                            s.notice = i18n::tr("Could not save changes.").into();
+                        }
+                    });
                 }
-            }))
+            }
         });
     }
     fn close_code(&mut self) {
@@ -481,17 +321,26 @@ impl State {
                 .filter(|_| self.chat["group"] != true)
                 .and_then(Value::as_str)
                 .map(str::to_owned);
+            let generation = self.generation + 1;
             self.run(move |api, handle| {
                 let reader = bot.and_then(|bot| api.previews(&team, &sid, bot).ok());
                 api.post(
                     &format!("/agent/conversations/{sid}/channel-messages?teamId={team}"),
                     payload,
                 )?;
-                handle.update(|s, _| s.accept());
+                handle.update(move |s, _| {
+                    if s.generation == generation {
+                        s.accept()
+                    }
+                });
                 let mut chat = api.thread(&team, &sid)?;
                 for _ in 0..24 {
                     if let Some(preview) = reader.as_ref().and_then(|r| r.try_iter().last()) {
-                        handle.update(move |s, _| s.partial = preview)
+                        handle.update(move |s, _| {
+                            if s.generation == generation {
+                                s.partial = preview
+                            }
+                        })
                     }
                     let messages = chat["messages"]
                         .as_array()
@@ -528,6 +377,7 @@ impl State {
         }
         self.chat = chat;
         self.pending = None;
+        platform::notify(self);
     }
     fn turn(&self, msg: Value) -> Value {
         let mut body = json!({"teamId":self.team,"id":self.chat["sessionId"],"streamId":Uuid::new_v4().to_string(),"messages":[msg],"clientCapabilities":{"serverQueue":true}});
@@ -547,12 +397,16 @@ impl State {
             return;
         };
         let body = self.turn(message(&self.edit.text));
+        let generation = self.generation;
         self.queue_busy = true;
         std::thread::spawn(move || {
             let mut queued = false;
             let result = api.stream(&body, |frame| queued |= frame["type"] == "queued");
             handle.update(move |s, _| {
-                if s.chat["sessionId"] != body["id"] || s.team != body["teamId"] {
+                if s.generation != generation
+                    || s.chat["sessionId"] != body["id"]
+                    || s.team != body["teamId"]
+                {
                     return;
                 }
                 s.queue_busy = false;
@@ -566,6 +420,7 @@ impl State {
                         }
                         .into()
                     }
+                    Err(e) if client::session_expired(&e) => s.expire_session(),
                     Err(e) => s.notice = e.to_string(),
                 }
             })
@@ -597,7 +452,12 @@ impl State {
                     )
                 {
                     admitted = true;
-                    handle.update(|s, _| s.accept());
+                    let stream = body["streamId"].clone();
+                    handle.update(move |s, _| {
+                        if s.stream == stream {
+                            s.accept()
+                        }
+                    });
                 }
                 if kind == Some("tool-input-available") {
                     if let Some(call) = frame["toolCallId"].as_str() {
@@ -627,7 +487,8 @@ impl State {
                             if let Some(tool) =
                                 tool.filter(|t| approval_message(t, &frame, false).is_ok())
                             {
-                                s.approval = Some(json!({"tool":tool,"request":frame}))
+                                s.approval = Some(json!({"tool":tool,"request":frame}));
+                                platform::notify(s);
                             } else {
                                 s.notice = "Unsupported approval. Stop this test run.".into()
                             }
@@ -722,7 +583,34 @@ fn approval_message(tool: &Value, request: &Value, approved: bool) -> Result<Val
     )
 }
 
-fn save_draft(path: &std::path::Path, edit: &TextEdit) -> std::io::Result<()> {
+// Serialize snapshots so older writes cannot overwrite a more recent draft or tab layout.
+fn queue_write(job: impl FnOnce() + Send + 'static) {
+    use std::sync::{OnceLock, mpsc};
+    type Job = Box<dyn FnOnce() + Send>;
+    static WRITER: OnceLock<mpsc::SyncSender<Job>> = OnceLock::new();
+    let writer = WRITER.get_or_init(|| {
+        let (tx, rx) = mpsc::sync_channel::<Job>(16);
+        std::thread::spawn(move || {
+            for write in rx {
+                write()
+            }
+        });
+        tx
+    });
+    if let Err(job) = writer.send(Box::new(job)) {
+        job.0();
+    }
+}
+
+fn flush_writes() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    queue_write(move || {
+        let _ = tx.send(());
+    });
+    let _ = rx.recv();
+}
+
+fn save_json(path: &std::path::Path, value: &impl Serialize) -> std::io::Result<()> {
     let temp = path.with_extension(Uuid::new_v4().to_string());
     let mut options = std::fs::OpenOptions::new();
     #[cfg(unix)]
@@ -731,31 +619,67 @@ fn save_draft(path: &std::path::Path, edit: &TextEdit) -> std::io::Result<()> {
         options.mode(0o600);
     }
     let file = options.create_new(true).write(true).open(&temp)?;
-    serde_json::to_writer(&file, &Draft::capture(edit))?;
-    file.sync_all()?;
-    std::fs::rename(temp, path)
+    let result = (|| {
+        serde_json::to_writer(&file, value)?;
+        file.sync_all()?;
+        std::fs::rename(&temp, path)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(temp);
+    }
+    result
 }
 
 fn scene(s: &mut State) {
     s.dark = false;
+    s.nav.system = false;
     s.user = "local".into();
     s.team = "fixture".into();
     s.sample_team = Some(s.team.clone());
     s.teams = vec![json!({"id":"fixture","name":"Orbit Lab"})];
     s.rows = vec![
-        json!({"sessionId":"one","title":"Dara"}),
-        json!({"sessionId":"two","title":"Bily"}),
+        json!({"sessionId":"one","title":"Dara","lastMessage":{"text":"Please check the launch notes."}}),
+        json!({"sessionId":"two","title":"Bily","lastMessage":{"text":"Getting started"}}),
     ];
+    s.nav.activate("one");
     s.chat = json!({"sessionId":"one","title":"Dara","messages":[message("Please check the launch notes.")]});
 }
 fn main() {
     let spec = AppSpec {
-        poll: Some(media::poll),
+        families: (design::SANS, "ui-monospace"),
+        poll: Some(platform::poll),
+        on_key: Some(platform::on_key),
+        min_size: Some((720., 500.)),
         scenes: &[
             ("paper", scene),
             ("ink", |s| {
                 scene(s);
                 s.dark = true
+            }),
+            ("search", |s| {
+                scene(s);
+                s.toggle_search();
+            }),
+            ("dock", |s| {
+                scene(s);
+                s.new_tab();
+            }),
+            ("settings", |s| {
+                scene(s);
+                s.nav.settings = true;
+            }),
+            ("preferences", |s| {
+                scene(s);
+                s.open_preferences();
+            }),
+            ("preferences-zoom", |s| {
+                scene(s);
+                s.platform.set_zoom(200);
+                s.open_preferences();
+            }),
+            ("details", |s| {
+                scene(s);
+                s.toggle_secondary();
             }),
             ("code", |s| {
                 scene(s);
@@ -768,24 +692,33 @@ fn main() {
     let app = App::new(spec);
     let handle = app.handle();
     let root = std::env::var_os("NGERTIIN_RUNE_FIXTURE").map(PathBuf::from);
-    let mut app = app
-        .init(move || State {
-            handle: Some(handle),
-            root,
-            dark: true,
-            ..Default::default()
-        })
-        .on_close(|s, _| s.save())
-        .on_quit(|s, _| s.save());
-    let ui = app.handle();
-    app = app.on_ready(move |_| ui.update(|s, _| s.start()));
+    let (connection, notice) = if root.is_none() && !rune::is_headless() {
+        match client::server::Connection::load() {
+            Ok(profile) => (profile, String::new()),
+            Err(e) => (Default::default(), e.to_string()),
+        }
+    } else {
+        Default::default()
+    };
+    let window_root = root
+        .clone()
+        .filter(|root| Workspace::validate_root(root).is_ok())
+        .or_else(|| connection.home.clone());
+    let app = app.init(move || State {
+        handle: Some(handle),
+        root,
+        connection,
+        notice,
+        dark: true,
+        ..Default::default()
+    });
     #[cfg(target_os = "macos")]
     let app = app.titlebar(rune::Titlebar::new(48.)).chrome(rune::Chrome {
         full_size_content: true,
         traffic_lights: Some((19., 24.)),
         drag_regions: true,
     });
-    app.run();
+    platform::run(app, window_root.as_deref());
 }
 
 #[test]

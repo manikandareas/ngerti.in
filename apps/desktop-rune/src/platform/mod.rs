@@ -1,0 +1,445 @@
+use crate::{
+    App, AppHandle, State,
+    i18n::{self, tr},
+    media, save_json,
+};
+use rune::{CloseResponse, OffscreenPlacement, PowerEvent, Tray, Tx, WindowPlacement};
+use serde::{Deserialize, Serialize};
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    path::{Path, PathBuf},
+    sync::LazyLock,
+    thread::JoinHandle,
+    time::{Duration, Instant},
+};
+
+mod icons;
+mod menu;
+mod notifications;
+mod tray;
+pub use icons::icon_choices;
+pub use menu::on_key;
+pub use notifications::{clear_notifications, disable_notifications, enable_notifications, notify};
+
+const APP_ID: &str = "in.ngertiin.rune.fixture";
+const SAVE_DELAY: Duration = Duration::from_millis(250);
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+struct Geometry {
+    position: (i32, i32),
+    size: (u32, u32),
+    scale: f64,
+    maximized: bool,
+}
+
+impl Geometry {
+    fn placement(self) -> Option<WindowPlacement> {
+        let scale = self.scale;
+        if !(0.5..=8.).contains(&scale) || self.size.0 == 0 || self.size.1 == 0 {
+            return None;
+        }
+        let pixels =
+            |n: u32, min: f64| (f64::from(n).clamp(min * scale, 10000. * scale)).round() as u32;
+        Some(WindowPlacement {
+            position: self.position,
+            content_size: (pixels(self.size.0, 720.), pixels(self.size.1, 500.)),
+            scale,
+            maximized: self.maximized,
+            ..Default::default()
+        })
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone)]
+#[serde(default)]
+struct Preferences {
+    geometry: Option<Geometry>,
+    icon: String,
+    notifications: std::collections::BTreeSet<String>,
+}
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            geometry: None,
+            icon: "A".into(),
+            notifications: Default::default(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct Platform {
+    prefs: Preferences,
+    path: Option<PathBuf>,
+    save_at: Option<Instant>,
+    saving: Option<JoinHandle<std::io::Result<()>>>,
+    zoom: Option<u16>,
+    locked: bool,
+    asleep: bool,
+    inactive: bool,
+    focused: bool,
+    tray: Option<Tray>,
+    tray_state: Option<tray::Status>,
+    locale: usize,
+    thumbnails: std::cell::OnceCell<Vec<rune::Pixels>>,
+    alerts: notifications::Alerts,
+}
+
+impl Platform {
+    pub fn zoom(&self) -> f32 {
+        f32::from(self.zoom.unwrap_or(100)) / 100.
+    }
+    pub fn set_zoom(&mut self, percent: u16) {
+        self.zoom = Some(percent.clamp(50, 200))
+    }
+    pub fn suspended(&self) -> bool {
+        self.locked || self.inactive || self.asleep
+    }
+    fn changed(&mut self) {
+        if self.path.is_some() {
+            self.save_at = Some(Instant::now() + SAVE_DELAY);
+        }
+    }
+    fn place(&mut self, p: WindowPlacement) {
+        if p.minimized || p.full_screen || p.content_size.0 == 0 || p.content_size.1 == 0 {
+            return;
+        }
+        // A maximize must keep the last normal frame for the window's Restore action.
+        let mut frame = Geometry {
+            position: p.position,
+            size: p.content_size,
+            scale: p.scale,
+            maximized: p.maximized,
+        };
+        if p.maximized {
+            if let Some((position, size)) = p.restore {
+                frame.position = position;
+                frame.size = size;
+            } else if let Some(saved) = self.prefs.geometry {
+                frame = Geometry {
+                    maximized: true,
+                    ..saved
+                };
+            }
+        }
+        if frame.placement().is_some() && self.prefs.geometry != Some(frame) {
+            self.prefs.geometry = Some(frame);
+            self.changed();
+        }
+    }
+
+    fn flush(&mut self, tx: &mut Tx, quitting: bool) -> bool {
+        let Some(path) = &self.path else { return true };
+        let mut ok = true;
+        if let Some(worker) = &self.saving {
+            if !quitting && !worker.is_finished() {
+                tx.wake_after(SAVE_DELAY);
+                return true;
+            }
+            ok = matches!(self.saving.take().unwrap().join(), Ok(Ok(())));
+        }
+        if let Some(at) = self.save_at {
+            let delay = at.saturating_duration_since(Instant::now());
+            if !quitting && !delay.is_zero() {
+                tx.wake_after(delay);
+                return ok;
+            }
+            self.save_at = None;
+            if quitting {
+                return save_json(path, &self.prefs).is_ok();
+            }
+            let (path, prefs) = (path.clone(), self.prefs.clone());
+            self.saving = Some(std::thread::spawn(move || save_json(&path, &prefs)));
+            tx.wake_after(SAVE_DELAY);
+        }
+        ok
+    }
+}
+
+pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
+    if s.platform.locale != i18n::current() {
+        s.platform.locale = i18n::current();
+        s.platform.tray_state = None;
+        if let Some(h) = &s.handle {
+            let _ = h.set_menu(menu::items());
+        }
+    }
+    notifications::sync(s);
+    tray::sync(s, now, tx);
+    if !s.platform.flush(tx, false) {
+        s.notice = tr("Could not save desktop preferences.").into();
+        return true;
+    }
+    media::poll(s, now, tx)
+}
+
+fn power(s: &mut State, event: PowerEvent, tx: &mut Tx) {
+    let was_suspended = s.platform.suspended();
+    match event {
+        PowerEvent::WillSleep => s.platform.asleep = true,
+        PowerEvent::DidWake { user } => s.platform.asleep = !user,
+        PowerEvent::ScreenLocked => s.platform.locked = true,
+        PowerEvent::ScreenUnlocked => {
+            s.platform.locked = false;
+            s.platform.asleep = false;
+        }
+        PowerEvent::SessionInactive => s.platform.inactive = true,
+        PowerEvent::SessionActive => s.platform.inactive = false,
+        _ => return,
+    }
+    if s.platform.suspended() && !was_suspended {
+        // Remove scoped unread titles immediately, even when there is no visible window.
+        tray::sync(s, 0., tx);
+        s.clear_security();
+        s.clear_provider_key();
+        s.save();
+        s.media = None;
+        #[cfg(target_os = "macos")]
+        {
+            s.preview = None;
+        }
+        clear_notifications(s);
+    } else if was_suspended && !s.platform.suspended() && !s.user.is_empty() {
+        s.check_session();
+    }
+}
+
+fn instance_id(root: Option<&Path>) -> String {
+    let mut hash = DefaultHasher::new();
+    root.and_then(|p| p.canonicalize().ok()).hash(&mut hash);
+    format!("{APP_ID}.{:016x}", hash.finish())
+}
+
+// The second view shares the signed-in state so revocation, drafts and power events
+// take effect in both windows without a second client, input owner or supervisor.
+pub(crate) fn new_window(s: &mut State) {
+    let Some(handle) = s.handle.as_ref() else {
+        return;
+    };
+    let spec = rune::SharedWindowSpec::new(
+        format!("workspace-{}", uuid::Uuid::new_v4()),
+        "Ngertiin",
+        (1280., 900.),
+        crate::view::render,
+    )
+    .min_size((720., 500.))
+    .tab_visits_controls(true)
+    .on_key(on_key)
+    .on_focus(|s, focused, _| {
+        s.platform.focused = focused;
+        if focused && !s.platform.suspended() {
+            notifications::check_permission(s);
+            s.check_session();
+        }
+        if !focused {
+            s.clear_security();
+            s.clear_provider_key();
+        }
+    })
+    .on_close(|s, _| {
+        s.clear_security();
+        s.clear_provider_key();
+        s.save();
+    });
+    #[cfg(target_os = "macos")]
+    let spec = spec
+        .titlebar(rune::Titlebar::new(48.))
+        .chrome(rune::Chrome {
+            full_size_content: true,
+            traffic_lights: Some((19., 24.)),
+            drag_regions: true,
+        });
+    handle.open_shared_window(spec);
+}
+
+pub fn run(mut app: App<State>, root: Option<&Path>) {
+    let headless = rune::is_headless();
+    if !headless {
+        rune::set_app_id(APP_ID);
+        if !rune::single_instance_with(
+            &instance_id(root),
+            rune::SingleInstanceOptions::new().macos_bundled(true),
+        ) {
+            return;
+        }
+        let path = root
+            .filter(|root| crate::client::server::private_root(root).is_ok())
+            .map(|root| root.join("rune-window.json"));
+        let mut prefs: Preferences = path
+            .as_ref()
+            .filter(|path| {
+                path.symlink_metadata()
+                    .is_ok_and(|m| m.is_file() && m.len() <= 65536)
+            })
+            .and_then(|path| std::fs::read(path).ok())
+            .and_then(|data| serde_json::from_slice(&data).ok())
+            .unwrap_or_default();
+        if let Some(saved) = prefs.geometry.and_then(Geometry::placement) {
+            app = app
+                .window_placement(saved)
+                .offscreen_placement(OffscreenPlacement::ClampToNearest);
+        }
+        if icons::apply(&prefs.icon).is_err() {
+            prefs.icon = "A".into();
+        }
+        app.handle().update(move |s, _| {
+            s.platform.prefs = prefs;
+            s.platform.path = path;
+        });
+        notifications::install(app.handle());
+    }
+    let handle = app.handle();
+    let mut ready = false;
+    menu::items()
+        .into_iter()
+        .fold(
+            app.tab_visits_controls(true)
+                .app_menu_title("Ngertiin")
+                .standard_menus(),
+            App::menu_item,
+        )
+        .keep_running()
+        .on_ready(move |_| {
+            // Rune calls on_ready again when a closed window is recreated.
+            if std::mem::replace(&mut ready, true) {
+                return;
+            }
+            let tray = tray::install(handle.clone());
+            handle.update(move |s, _| {
+                s.platform.tray = tray;
+                notifications::check_permission(s);
+                s.start();
+            });
+        })
+        .on_placement(|s, placement, tx| {
+            s.platform.place(placement);
+            tx.wake_after(SAVE_DELAY);
+            false
+        })
+        .on_power(power)
+        .on_focus(|s, focused, _| {
+            s.platform.focused = focused;
+            if !focused {
+                s.clear_security();
+                s.clear_provider_key();
+            }
+            if focused && !s.platform.suspended() && !s.user.is_empty() {
+                notifications::check_permission(s);
+                s.check_session();
+            }
+        })
+        .on_close_request(|s, tx| {
+            if !cfg!(target_os = "macos")
+                && !s
+                    .platform
+                    .tray
+                    .as_ref()
+                    .is_some_and(|tray| tray.host_shown() == Some(true))
+            {
+                s.save();
+                tx.minimize();
+                return CloseResponse::Defer;
+            }
+            CloseResponse::Close
+        })
+        .on_close(|s, _| {
+            s.platform.focused = false;
+            s.clear_security();
+            s.clear_provider_key();
+            s.media = None;
+            s.save();
+        })
+        .on_open_args(|s, _, _| {
+            if let Some(handle) = &s.handle {
+                handle.open()
+            }
+        })
+        .on_quit(|s, tx| {
+            clear_notifications(s);
+            s.save();
+            crate::flush_writes();
+            if !s.platform.flush(tx, true) {
+                eprintln!("Failed to save desktop preferences.");
+            }
+        })
+        .run();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn screen_lock_survives_dark_wake_and_session_switch() {
+        let mut rt = rune::Runtime::new(
+            State::default(),
+            crate::view::render,
+            (720., 500.),
+            rune::Env::default(),
+        );
+        for event in [
+            PowerEvent::ScreenLocked,
+            PowerEvent::WillSleep,
+            PowerEvent::SessionInactive,
+            PowerEvent::DidWake { user: false },
+            PowerEvent::ScreenUnlocked,
+            PowerEvent::SessionActive,
+        ] {
+            let locked = !matches!(event, PowerEvent::SessionActive);
+            rt.update(|s, tx| power(s, event, tx));
+            rt.frame(0.);
+            assert_eq!(rt.state.platform.suspended(), locked);
+            assert_eq!(rt.find("locked").is_some(), locked);
+        }
+    }
+    #[test]
+    fn restores_normal_geometry_across_native_window_states() {
+        let mut platform = Platform::default();
+        let normal = WindowPlacement {
+            position: (-900, 210),
+            content_size: (2560, 1800),
+            scale: 2.,
+            ..Default::default()
+        };
+        platform.place(normal);
+        for change in [
+            WindowPlacement {
+                maximized: true,
+                ..normal
+            },
+            WindowPlacement {
+                full_screen: true,
+                ..normal
+            },
+            WindowPlacement {
+                minimized: true,
+                ..normal
+            },
+        ] {
+            platform.place(WindowPlacement {
+                content_size: (3500, 2400),
+                ..change
+            });
+        }
+        let prefs: Preferences =
+            serde_json::from_slice(&serde_json::to_vec(&platform.prefs).unwrap()).unwrap();
+        let saved = prefs.geometry.unwrap();
+        assert_eq!(
+            saved.placement().unwrap(),
+            WindowPlacement {
+                maximized: true,
+                ..normal
+            }
+        );
+        assert_eq!(
+            Geometry {
+                size: (5, u32::MAX),
+                ..saved
+            }
+            .placement()
+            .unwrap()
+            .content_size,
+            (1440, 20000)
+        );
+        assert!(Geometry { scale: 0., ..saved }.placement().is_none());
+    }
+}

@@ -982,3 +982,44 @@ test('the signed-in workspace forwards only the supported private briefing opera
   expect((await send('POST', '/publish')).status).toBe(404)
   expect((await send('DELETE', message)).status).toBe(404)
 })
+
+test('native account security uses the workspace cookie and never accepts browser requests', async () => {
+  const seen: string[] = []
+  const app = new Hono().route(
+    '/_workspace',
+    workspaceClient((request) => {
+      expect(request.headers.get('authorization')).toBe('Bearer fixture-session')
+      seen.push(new URL(request.url).pathname)
+      return Response.json({ ok: true })
+    }),
+  )
+  const native = { 'x-ngertiin-client': 'workspace', 'content-type': 'application/json' }
+  const headers = { ...native, cookie: 'ngertiin_session=fixture-session' }
+  const routes = [
+    ['GET', '/auth/mfa'],
+    ['POST', '/auth/mfa/totp/setup'],
+    ['POST', '/auth/mfa/totp/confirm'],
+    ['POST', '/auth/mfa/disable'],
+    ['POST', '/auth/mfa/recovery-codes'],
+    ['POST', '/auth/mfa/reauth'],
+    ['POST', '/auth/mfa/passkeys/options'],
+    ['POST', '/auth/mfa/passkeys'],
+    ['DELETE', '/auth/mfa/passkeys/test-key_1'],
+  ] as const
+  for (const [method, path] of routes) {
+    const url = '/_workspace' + path
+    const call = (h: Record<string, string>) => app.request(url, { method, headers: h })
+    expect((await call(native)).status).toBe(401)
+    expect((await call({ ...headers, origin: 'https://localhost' })).status).toBe(403)
+    expect((await call({ ...headers, 'sec-fetch-site': 'same-origin' })).status).toBe(403)
+    if (method !== 'GET')
+      expect((await call({ ...headers, 'content-type': 'text/plain' })).status).toBe(403)
+    const result = await call(headers)
+    expect(result.status).toBe(200)
+    expect(result.headers.get('cache-control')).toBe('no-store')
+  }
+  for (const path of ['/auth/mfa/desktop', '/auth/mfa/other', '/auth/mfa/passkeys/evil/id']) {
+    expect((await app.request('/_workspace' + path, { method: 'POST', headers })).status).toBe(404)
+  }
+  expect(seen).toEqual(routes.map(([, path]) => path))
+})

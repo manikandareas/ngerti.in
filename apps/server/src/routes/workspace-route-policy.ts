@@ -123,6 +123,7 @@ export const routes: Record<string, RegExp[]> = {
     new RegExp(`^${team}/voice-transcriptions$`),
     new RegExp(`^${runtime}/models/refresh$`),
     /^\/agent\/bot-imports\/(?:preview|[a-f0-9]{64}\/apply)$/,
+    new RegExp(`^${team}/knowledge/(?:search|contributions|issues)$`),
     /^\/(?:teams|teams\/discoverable\/[a-f0-9]{24}\/join|invitations\/[a-f0-9]{24}\/(?:accept|reject))$/,
     new RegExp(`^${team}/(?:invitations(?:/[a-f0-9]{24}/resend)?|leave)$`),
     teamZipExport,
@@ -185,6 +186,7 @@ export const routes: Record<string, RegExp[]> = {
     new RegExp(`^${instructions}/[a-f0-9]{24}$`),
   ],
   DELETE: [
+    /^\/agent\/bot-imports\/[a-f0-9]{64}\/stage$/,
     new RegExp(`^${team}/website-credentials/${id}$`),
     new RegExp(`^${watches}/[a-f0-9]{24}$`),
     new RegExp(`^${providerConnection}$`),

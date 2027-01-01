@@ -39,7 +39,7 @@ export async function setupTeamMemoryIndexes(): Promise<void> {
   await agentMemories().createIndex({ teamId: 1, scope: 1, updatedAt: -1 })
   await agentMemories().createIndex({ textHash: 1 }, { sparse: true })
   // Full-text recall (ADR-0008 rung 1★): lets memory_get reach the long tail
-  // beyond the top-50 index. Community Mongo has no $vectorSearch; $text
+  // beyond the top-50 index. Memory works without a search service. $text
   // keyword recall is the no-vector rung. textSearch/searchText hold the
   // CJK shadow tokens (track A3) — Mongo cannot tokenize Chinese itself.
   // One text index per collection — on definition conflict, drop the old

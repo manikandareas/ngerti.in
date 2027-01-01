@@ -1,9 +1,7 @@
-import { createZeaburContext, zeaburTools } from '@zeabur/ai-sdk'
 import { Hono } from 'hono'
 import { z } from 'zod'
 
-import { config } from '@/config'
-import { AppError } from '@/lib/errors'
+import { contribute, report, search } from '@/lib/knowledge/store'
 import { zv } from '@/lib/validate'
 
 import type { TeamAuthVariables } from '@/middleware/auth'
@@ -11,36 +9,30 @@ import type { TeamAuthVariables } from '@/middleware/auth'
 export const knowledgeRoutes = new Hono<{ Variables: TeamAuthVariables }>()
 
 const searchSchema = z.object({
-  query: z.string().min(1),
-  top_k: z.number().int().positive().optional(),
+  query: z.string().trim().min(1).max(1600),
+  top_k: z.number().int().min(1).max(50).default(5),
 })
 const issueSchema = z.object({
   type: z.enum(['outdated', 'incorrect', 'missing']),
-  chunk_id: z.string().min(1),
-  detail: z.string().min(1),
+  chunk_id: z.string().uuid(),
+  detail: z.string().trim().min(1).max(4000),
 })
 const contributionSchema = z.object({
-  title: z.string().min(1),
-  content: z.string().min(1),
-  tags: z.array(z.string()).optional(),
+  title: z.string().trim().min(1).max(200),
+  content: z.string().trim().min(1).max(32000),
+  tags: z.array(z.string().trim().min(1).max(64)).max(24).default([]),
 })
 
-function context(c: { get(key: 'authToken'): string }) {
-  if (!config.agent.ragApiKey) {
-    throw new AppError(503, 'knowledge_unavailable', 'The knowledge service is not configured')
-  }
+knowledgeRoutes.post('/search', zv('json', searchSchema), async (c) => {
+  const { query, top_k } = c.req.valid('json')
 
-  return createZeaburContext(c.get('authToken'), undefined, config.agent.ragApiKey)
-}
-
-knowledgeRoutes.post('/search', zv('json', searchSchema), async (c) =>
-  c.json(await zeaburTools.queryZeaburKnowledgeBase(c.req.valid('json'), context(c))),
-)
+  return c.json(await search(c.get('teamId'), query, top_k))
+})
 
 knowledgeRoutes.post('/issues', zv('json', issueSchema), async (c) =>
-  c.json(await zeaburTools.reportKnowledgeIssue(c.req.valid('json'), context(c))),
+  c.json(await report(c.get('teamId'), c.get('userId'), c.req.valid('json'))),
 )
 
 knowledgeRoutes.post('/contributions', zv('json', contributionSchema), async (c) =>
-  c.json(await zeaburTools.contributeNewKnowledge(c.req.valid('json'), context(c))),
+  c.json(await contribute(c.get('teamId'), c.get('userId'), c.req.valid('json'))),
 )

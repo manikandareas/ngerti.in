@@ -183,6 +183,10 @@ test('workspace forwards signed-in Team settings, preferences, usage, and worksp
     'POST /agent/bot-imports/preview',
     `GET /agent/bot-imports/${'a'.repeat(64)}`,
     `POST /agent/bot-imports/${'a'.repeat(64)}/apply`,
+    `DELETE /agent/bot-imports/${'a'.repeat(64)}/stage`,
+    `POST ${team}/knowledge/search`,
+    `POST ${team}/knowledge/contributions`,
+    `POST ${team}/knowledge/issues`,
   ]
   const app = new Hono().route(
     '/_workspace',

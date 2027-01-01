@@ -50,7 +50,6 @@
         "@smithy/protocol-http": "^5.3.14",
         "@smithy/signature-v4": "^5.3.14",
         "@volcengine/openapi": "^1.36.2",
-        "@zeabur/ai-sdk": "^1.7.0",
         "ai": "^6.0.0",
         "bash-tool": "^1.3.15",
         "bullmq": "^5.0.0",
@@ -644,8 +643,6 @@
     "@vercel/oidc": ["@vercel/oidc@3.2.0", "", {}, "sha512-UycprH3T6n3jH0k44NHMa7pnFHGu/N05MjojYr+Mc6I7obkoLIJujSWwin1pCvdy/eOxrI/l3uDLQsmcrOb4ug=="],
 
     "@volcengine/openapi": ["@volcengine/openapi@1.36.2", "", { "dependencies": { "axios": "^0.21.1", "crc": "^4.1.0", "crypto-js": "^4.2.0", "dayjs": "^1.11.5", "debug": "^4.3.1", "form-data": "^3.0.0", "lodash.get": "^4.4.2", "p-limit": "^3.0.0", "protobufjs": "7.2.5", "uuid": "^8.3.2" } }, "sha512-cJHvW5xefOPTmtIuDHKLYmSfDdTdtdcT77RWo9yf8eHD+Md8Qtgps2vWkf+t0aNblWViEbcrZT06Ji4oksP8AA=="],
-
-    "@zeabur/ai-sdk": ["@zeabur/ai-sdk@1.7.0", "", { "peerDependencies": { "ai": "^5.0.0 || ^6.0.0", "zod": "^4.0.0" } }, "sha512-9wQhIsMVpvouWqXCVMS3eVS4scscietkI5GVAbAilyVnWZOm24vEl2TnOb1oRYyJYK6fwWwYQihbSpU5TqRLJQ=="],
 
     "accepts": ["accepts@2.0.0", "", { "dependencies": { "mime-types": "^3.0.0", "negotiator": "^1.0.0" } }, "sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng=="],
 

@@ -5,7 +5,9 @@ description: Search the Ngertiin knowledge base, report a bad knowledge chunk, o
 
 # Ngertiin knowledge base
 
-Use the bundled API script instead of the RAG bound tools:
+Use the bundled API script. Queries, titles and submitted text go to OpenAI for
+embeddings. Keep secrets and private customer details out of both queries and
+contributions. Team members can search shared contributions.
 
 ```bash
 SCRIPT=skills/knowledge-base/scripts/knowledge-api.sh
@@ -14,18 +16,18 @@ bash "$SCRIPT" "$TEAM" issues @/tmp/knowledge-issue.json
 bash "$SCRIPT" "$TEAM" contributions @/tmp/knowledge-entry.json
 ```
 
-Canonical routes:
+Team routes
 
 - `POST /teams/{teamId}/knowledge/search`
   - `{ "query": string, "top_k"?: number }`
+  - Use 1–1600 characters and 1–50 results. Read `results[].chunk_id` for reports.
 - `POST /teams/{teamId}/knowledge/issues`
   - `{ "type": "outdated"|"incorrect"|"missing", "chunk_id": string, "detail": string }`
+  - Include the result UUID and up to 4000 characters of detail.
 - `POST /teams/{teamId}/knowledge/contributions`
   - `{ "title": string, "content": string, "tags"?: string[] }`
+  - Limit the title to 200 characters, content to 32000 and tags to 24 of 64 characters each.
 
-Search before reporting an issue or contributing. Preserve returned `chunk_id`
-when reporting an existing bad result. Never contribute secrets, credentials,
-raw customer data, or conversation-only details. Contributions should be
-reusable operational knowledge with a clear title and enough context to stand
-alone. A service-unavailable response means the backend knowledge integration
-is not configured; do not retry through a bound tool.
+Search first. Contribute only reusable information that stands on its own.
+New content may take a moment to appear. If the service is unavailable, tell
+the user and avoid retrying a contribution that may already have succeeded.

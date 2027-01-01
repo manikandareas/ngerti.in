@@ -1,0 +1,41 @@
+# Isolated Linux development replica. Start with a new volume, never an 8.0 data directory.
+name: ngertiin-knowledge
+services:
+  mongo:
+    image: mongo:8.3@sha256:34be06c7f5c32c92e765027e9a06b6dd7765906e724a809e3e988155695bf236
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: bootstrap
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?Set a fresh random root password}
+      KNOWLEDGE_DB_PASSWORD: ${KNOWLEDGE_DB_PASSWORD:?Set a fresh random application password}
+      GLIBC_TUNABLES: glibc.pthread.rseq=1
+    entrypoint: [/bin/bash, /bootstrap.sh]
+    ports:
+      - '127.0.0.1:${KNOWLEDGE_DB_PORT:-27027}:27017'
+    volumes:
+      - ./bootstrap.sh:/bootstrap.sh:ro
+      - data:/data/db
+      - config:/data/configdb
+      - search-auth:/etc/mongot/secrets
+    cpus: 1.5
+    mem_limit: 2g
+    healthcheck:
+      test: [CMD, test, -f, /tmp/ready]
+      interval: 3s
+      retries: 40
+  search:
+    image: mongodb/mongodb-community-search@sha256:760bfa659d5e0b2a38d1926264d1358f50979dbf04d04eac7fb37c42c892ada6
+    # Both ends of the search channel listen on loopback only.
+    network_mode: service:mongo
+    depends_on:
+      mongo:
+        condition: service_healthy
+    volumes:
+      - search-auth:/etc/mongot/secrets:ro
+      - search-index:/var/lib/mongot
+    cpus: 1.5
+    mem_limit: 3g
+volumes:
+  data:
+  config:
+  search-auth:
+  search-index:

@@ -37,7 +37,7 @@ export function agentConfig() {
     },
     // Conversations idle this many days are archived by an hourly sweep; 0 = off.
     autoArchiveIdleDays: boundedInt('AGENT_AUTO_ARCHIVE_IDLE_DAYS', 7, { min: 0, max: 365 }),
-    ragApiKey: optional('RAG_API_KEY'),
+    knowledgeEmbeddingKey: optional('OPENAI_API_KEY')?.trim(),
     tavilyApiKey: optional('TAVILY_API_KEY'),
     firecrawlApiKey: optional('FIRECRAWL_API_KEY'),
   }

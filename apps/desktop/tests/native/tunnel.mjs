@@ -68,6 +68,29 @@ const devices = "../../../server/src/lib/agent/devices/";
 let active = false;
 
 async function probe({ step, userId, deviceId, teamId, unavailable, name, downloads }, report) {
+  if (step === "near-expiry") {
+    report("session-expiry");
+    const { userSessions, SESSION_ABSOLUTE_MS } = await import(
+      "../../../server/src/lib/identity/sessions.ts"
+    );
+    check(/^[a-f0-9]{24}$/.test(userId));
+    const sessions = userSessions();
+    check((await sessions.countDocuments({ userId })) === 1);
+    const now = Date.now();
+    // Age only the disposable login. Leave the host clock and the server's renewal code alone.
+    const result = await sessions.updateOne(
+      { userId },
+      {
+        $set: {
+          createdAt: new Date(now - SESSION_ABSOLUTE_MS + 6000),
+          lastUsedAt: new Date(now - 120000),
+          expiresAt: new Date(now + 4000),
+        },
+      },
+    );
+    check(result.modifiedCount === 1);
+    return;
+  }
   const { getAgentDevice, isActiveTeamMember } = await import(`${devices}store.ts`);
   const { runtimePresenceStore } = await import(`${devices}local-runtime/presence.ts`);
   const { DeviceRuntimeSocket } = await import(`${devices}local-runtime/socket.ts`);

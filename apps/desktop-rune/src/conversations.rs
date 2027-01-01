@@ -294,8 +294,16 @@ fn multiline_draft_resizes_in_place_and_uploads_do_not_steal_edits() {
     s.chat["agentSessionIds"] = json!(["a", "b"]);
     let mut rt = Runtime::new(s, view::render, (920., 620.), Env::default());
     rt.frame(0.);
-    rt.update(|_, tx| tx.focus("composer", false));
+    rt.update(|_, tx| assert_eq!(tx.focused(), Some("composer")));
+    rt.update(|_, tx| tx.focus("choose-files", false));
     rt.frame(0.1);
+    rt.update(|s, tx| {
+        assert_eq!(tx.focused(), Some("choose-files"));
+        s.nav.activate("two");
+        s.chat["sessionId"] = "two".into();
+    });
+    rt.frame(0.15);
+    rt.update(|_, tx| assert_eq!(tx.focused(), Some("composer")));
     let before = rt.find("composer-drop").unwrap().1;
     let actions = rt.find("composer-actions").unwrap().1;
     rt.ime(Ime::Commit("One\nTwo\nThree\nFour\nFive".into()));

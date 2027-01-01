@@ -1,14 +1,18 @@
 // Fixture bundle only. Collect durations without reading composer contents.
 ;(() => {
   if (location.hostname !== '127.0.0.1') return
-  const samples = { mode: [], input: [], frame: [], diff: [] }
-  const painted = (done) => requestAnimationFrame(() => requestAnimationFrame(done))
+  const samples = { mode: [], tab: [], input: [], frame: [], diff: [] }
+  const painted = (done) => {
+    if (document.hidden) return
+    requestAnimationFrame(() => requestAnimationFrame(() => !document.hidden && done()))
+  }
   const mode = 'button[aria-pressed]'
   const editor = '.atlas-composer[role="textbox"]'
-  let usable
+  let mounted, usable
   const ready = new MutationObserver(() => {
-    if (document.querySelector(editor) && document.querySelector(mode)) {
+    if (document.querySelector(editor)?.isContentEditable && document.querySelector(mode)) {
       ready.disconnect()
+      mounted = Math.round(performance.timeOrigin + performance.now())
       painted(() => {
         usable = Math.round(performance.now())
       })
@@ -23,9 +27,16 @@
   window.addEventListener(
     'click',
     (e) => {
-      const button = e.target.closest('button')
-      if (!button) return
+      const button = e.target.closest('button, [role="tab"]')
+      if (!button || document.hidden) return
       const start = performance.now()
+      if (button.matches('[role="tab"][aria-selected="false"]')) {
+        painted(() => {
+          if (button.isConnected && button.matches('[aria-selected="true"]'))
+            samples.tab.push(performance.now() - start)
+        })
+        return
+      }
       if (button.matches('[aria-label="Refresh changes"]') && !document.querySelector(bulk)) {
         const loaded = new MutationObserver(() => {
           if (!document.querySelector(bulk)) return
@@ -57,8 +68,8 @@
   let scrollEnd = 0,
     previous = 0
   const frame = (time) => {
-    if (previous) samples.frame.push(time - previous)
-    if (time < scrollEnd) {
+    if (previous && !document.hidden) samples.frame.push(time - previous)
+    if (time < scrollEnd && !document.hidden) {
       previous = time
       requestAnimationFrame(frame)
     } else {
@@ -97,7 +108,9 @@
       panel.textContent = [
         'Reference ms',
         document.visibilityState,
+        'composer DOM epoch ' + (mounted ?? '-'),
         'composer ' + (usable ?? '-'),
+        'paint epoch ' + (usable == null ? '-' : Math.round(performance.timeOrigin + usable)),
         ...summary,
       ].join(' · ')
       document.body.append(panel)

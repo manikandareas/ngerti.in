@@ -504,9 +504,18 @@ pub fn conversation(s: &State, p: &Palette, width: f32, scale: f32, mut bar: El)
                 s.submit();
             }
         });
-    let form = form
-        .child(rune::auto_grow(input, 2, if width < 370. { 3 } else { 6 }).w_full())
-        .child(actions);
+    // A different conversation mounts its own editor without moving focus on stream updates.
+    let mut draft = col()
+        .key(format!(
+            "draft-{}",
+            s.chat["sessionId"].as_str().unwrap_or_default()
+        ))
+        .w_full()
+        .child(rune::auto_grow(input, 2, if width < 370. { 3 } else { 6 }).w_full());
+    if writable && !s.nav.has_overlay() {
+        draft = draft.on_mount_any(|tx| tx.focus("composer", false));
+    }
+    let form = form.child(draft).child(actions);
     surface
         .child(design::COMPOSER.apply(p.composer_style(form, scale)))
         .child(el().h(12.))

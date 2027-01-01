@@ -71,7 +71,7 @@ fn controls_keep_semantics_and_pointer_feedback_in_both_themes() {
 #[test]
 fn runtime_badge_stays_fixed_while_the_avatar_hops_once() {
     let chat = serde_json::json!({"faces":[{"id":"dara","agent":{
-        "provider":"opencode", "avatar":"07-ada", "avatarBackground":"lilac"
+        "provider":"opencode", "avatar":"07-ada", "avatarBackground":"lilac", "isChiefOfStaff":true
     }}]});
     assert!(provider_mark("unknown").is_none());
     assert_eq!(
@@ -114,6 +114,13 @@ fn runtime_badge_stays_fixed_while_the_avatar_hops_once() {
                     .rect
             };
             assert_eq!(badge(&rt), [36., 36., 12., 12.]);
+            let crown = rt
+                .elements()
+                .into_iter()
+                .find(|e| e.rect[2] == 16.)
+                .unwrap();
+            assert!((crown.rect[0] + 8. - 16.9).abs() < 0.5);
+            assert!((crown.rect[1] + 8. - 13.2).abs() < 0.5);
             assert_eq!(sprite_y(&rt), 12.);
             rt.pointer_move(30., 30.);
             for _ in 0..18 {

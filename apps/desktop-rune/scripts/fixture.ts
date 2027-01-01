@@ -87,6 +87,7 @@ try {
         console.log(await fixture.readCode(address))
       }
       if (action === 'tauri' && process.argv[2] && tauri?.exitCode !== null) {
+        const started = Date.now()
         tauri = Bun.spawn([resolve(process.argv[2])], {
           cwd: root,
           env,
@@ -96,7 +97,7 @@ try {
           stderr: 'ignore',
         })
         children.push(tauri)
-        console.log('Tauri started', tauri.pid)
+        console.log('Tauri started', tauri.pid, 'epoch', started)
       }
       if (action === 'sessions') {
         const { sessions } = await request('/auth/sessions')

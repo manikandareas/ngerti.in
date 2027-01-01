@@ -7,7 +7,7 @@ import { viewerScript } from "./installed-screen";
 
 type Execute = (script: string, ...args: unknown[]) => Promise<unknown>;
 
-async function virtualDisplay(folder: string) {
+export async function virtualDisplay(folder: string) {
   const number = randomInt(130, 250);
   if (existsSync(`/tmp/.X${number}-lock`) || existsSync(`/tmp/.X11-unix/X${number}`))
     throw Error("The disposable test display is already in use.");

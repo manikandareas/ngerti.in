@@ -54,7 +54,7 @@ pub struct Workspace {
     client: Client,
     base: String,
     pub fixture: bool,
-    fixture_ca: Option<rustls::pki_types::CertificateDer<'static>>,
+    local_ca: Option<rustls::pki_types::CertificateDer<'static>>,
     jar: Arc<cookies::WorkspaceCookies>,
     scope: Option<Arc<cache::Scope>>,
     #[cfg(all(target_os = "macos", not(test)))]
@@ -112,24 +112,12 @@ impl Workspace {
             port != 0 && origin == format!("https://127.0.0.1:{port}"),
             "Invalid test origin"
         );
-        use rustls::pki_types::{CertificateDer, pem::PemObject};
         let pem = std::fs::read(root.join("ca.pem"))?;
-        let mut api = Self::connect(
-            origin,
-            Some(Certificate::from_pem(&pem)?),
-            id(&profile["managerId"])?,
-            true,
-        )?;
-        api.fixture_ca = Some(CertificateDer::from_pem_slice(&pem)?);
-        Ok(api)
+        Self::connect(origin, Some(&pem), id(&profile["managerId"])?, true)
     }
 
-    fn connect(
-        origin: &str,
-        ca: Option<Certificate>,
-        _profile: &str,
-        fixture: bool,
-    ) -> Result<Self> {
+    fn connect(origin: &str, ca: Option<&[u8]>, _profile: &str, fixture: bool) -> Result<Self> {
+        use rustls::pki_types::{CertificateDer, pem::PemObject};
         let jar = Arc::new(cookies::WorkspaceCookies::new(origin));
         let mut client = Client::builder()
             .https_only(true)
@@ -138,17 +126,18 @@ impl Workspace {
             .cookie_provider(jar.clone())
             .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(30));
+        let local_ca = ca.map(CertificateDer::from_pem_slice).transpose()?;
         if let Some(ca) = ca {
             client = client
                 .no_proxy()
                 .tls_built_in_root_certs(false)
-                .add_root_certificate(ca);
+                .add_root_certificate(Certificate::from_pem(ca)?);
         }
         let api = Self {
             client: client.build()?,
             base: format!("{origin}/_workspace"),
             fixture,
-            fixture_ca: None,
+            local_ca,
             jar,
             scope: None,
             #[cfg(all(target_os = "macos", not(test)))]
@@ -540,9 +529,10 @@ impl Workspace {
             "Unexpected stream origin"
         );
         let mut roots = RootCertStore::empty();
-        if self.fixture {
-            roots.add(self.fixture_ca.clone().context("Missing fixture CA")?)?;
+        if let Some(ca) = &self.local_ca {
+            roots.add(ca.clone())?;
         } else {
+            ensure!(!self.fixture, "Missing fixture CA");
             roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
         }
         // Keep the same explicit provider as the pinned reqwest client.

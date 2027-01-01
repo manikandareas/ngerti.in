@@ -184,11 +184,21 @@ for (const provider of AGENT_PROVIDERS) {
 }
 source.push(`_ => None } }`)
 
-const crown = PX_CROWN.flatMap((row) =>
-  Array.from(row, (c) => (c === '#' ? [247, 201, 72, 255] : [0, 0, 0, 0])),
-).flat()
-assert(crown.length === 7 * 4 * 4)
-source.push(`const CROWN: &[u8] = &${JSON.stringify(crown)};`)
+// Bake the -20° tilt from channelParts.tsx. A transformed child forces full sidebar repaints.
+assert(PX_CROWN.length === 4 && PX_CROWN.every((row) => row.length === 7))
+const crown = Buffer.alloc(128 * 128 * 4)
+const angle = (20 * Math.PI) / 180
+const cos = Math.cos(angle)
+const sin = Math.sin(angle)
+for (let i = 0; i < 128 * 128; i++) {
+  // Sample the original 7 × 4 grid about its centre in an 8 × 8 square, 16 samples per dot.
+  const x = ((i % 128) + 0.5) / 16 - 4
+  const y = (Math.floor(i / 128) + 0.5) / 16 - 4
+  const row = Math.floor(2 + x * sin + y * cos)
+  const col = Math.floor(3.5 + x * cos - y * sin)
+  if (PX_CROWN[row]?.[col] === '#') crown.writeUInt32BE(0xf7c948ff, i * 4)
+}
+writeFileSync(join(out, 'crown.rgba'), crown)
 
 // Keep the finite hover bounce independent from the idle animation clock.
 const sprite = readFileSync('../web/src/components/agent/BotAvatarImage.tsx', 'utf8')

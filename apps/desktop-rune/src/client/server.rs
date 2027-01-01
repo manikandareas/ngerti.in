@@ -110,7 +110,7 @@ fn profile(home: &Path, address: &str, ca: Option<&[u8]>) -> Result<(String, Pat
     Ok((uuid, root))
 }
 
-fn remote(home: &Path, input: &str) -> Result<(Workspace, PathBuf)> {
+pub(crate) fn remote(home: &Path, input: &str) -> Result<(Workspace, PathBuf)> {
     let address = origin(input)?;
     // Debug builds can use an explicit development CA on IPv4 loopback only.
     let local_ca = if cfg!(debug_assertions) && address.starts_with("https://127.0.0.1:") {
@@ -121,8 +121,7 @@ fn remote(home: &Path, input: &str) -> Result<(Workspace, PathBuf)> {
         None
     };
     let (uuid, root) = profile(home, &address, local_ca.as_deref())?;
-    let cert = local_ca.as_deref().map(Certificate::from_pem).transpose()?;
-    let api = Workspace::connect(&address, cert, &uuid, false)?;
+    let api = Workspace::connect(&address, local_ca.as_deref(), &uuid, false)?;
     ensure!(
         api.get("/auth/accounts")?.is_array(),
         "Invalid workspace response"

@@ -1,4 +1,4 @@
-// Restricted to the 128 × 96 synthetic RFB 3.8 source in desktop/tests/native/box-source.mjs.
+// Only the disposable Box owned by scripts/box.ts may receive test input.
 use super::stream::Stream;
 use super::*;
 use std::{
@@ -15,12 +15,15 @@ fn ask(stage: &str) -> Result<String> {
 }
 
 #[test]
-#[ignore = "Run through scripts/box.ts with a disposable synthetic display"]
-fn synthetic_box() -> Result<()> {
+#[ignore = "Run through scripts/box.ts with a disposable display"]
+fn disposable_box() -> Result<()> {
     let root = std::path::PathBuf::from(
         std::env::var_os("NGERTIIN_RUNE_FIXTURE").context("Missing fixture")?,
     );
-    let mut api = Workspace::open(&root)?;
+    let fixture = Workspace::open(&root)?;
+    // Use the same server selection and WebSocket trust path as a normal window.
+    let (mut api, _) = client::server::remote(&root, fixture.conversation_origin())?;
+    let xvnc = std::env::var("NGERTIIN_TEST_BOX").as_deref() == Ok("1");
     let email = "viewer@example.test";
     api.post("/auth/email/request-code", json!({"email":email}))?;
     let user = api.login(email, &ask("box-inbox")?)?;
@@ -58,19 +61,20 @@ fn synthetic_box() -> Result<()> {
         while !stream.read()? {
             ensure!(start.elapsed() < Duration::from_secs(12));
         }
-        assert_eq!(stream.decoder.size, (128, 96));
-        assert!(
-            stream
-                .decoder
-                .pixels
-                .as_chunks::<4>()
-                .0
-                .iter()
-                .all(|p| *p == [255, 0, 255, 255])
+        assert_eq!(
+            stream.decoder.size,
+            if xvnc { (420, 300) } else { (128, 96) }
         );
+        let pixels = stream.decoder.pixels.as_chunks::<4>().0;
+        let (width, height) = stream.decoder.size;
+        assert_eq!(pixels.len(), width as usize * height as usize);
+        let different = pixels.iter().filter(|p| **p != [255, 0, 255, 255]).count();
+        // Xvnc composites its cursor into the otherwise solid test surface.
+        assert!(different <= if xvnc { 1024 } else { 0 });
         assert!(stream.send(Command::Input(pointer(44, 66, 1))).is_err());
         eprintln!(
-            "Verified view-only synthetic first frame in {} ms",
+            "Verified view-only {} first frame in {} ms",
+            if xvnc { "Xvnc" } else { "synthetic" },
             start.elapsed().as_millis()
         );
         Ok(stream)
@@ -88,9 +92,18 @@ fn synthetic_box() -> Result<()> {
     decide(&mut first, Command::Take, Lease::Held)?;
     decide(&mut second, Command::Take, Lease::Busy)?;
     assert!(second.send(Command::Input(pointer(44, 66, 1))).is_err());
+    let started = Instant::now();
     first.send(Command::Input(pointer(44, 66, 0)))?;
-    std::thread::sleep(Duration::from_millis(400));
+    if !xvnc {
+        std::thread::sleep(Duration::from_millis(400));
+    }
     checkpoint("control")?;
+    if xvnc {
+        eprintln!(
+            "Verified Xvnc pointer through the tunnel in {} ms including polling",
+            started.elapsed().as_millis()
+        );
+    }
     decide(&mut first, Command::Release, Lease::Watching)?;
     assert!(first.send(Command::Input(pointer(44, 66, 1))).is_err());
     checkpoint("released")?;

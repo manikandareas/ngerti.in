@@ -1,14 +1,22 @@
 use super::*;
+use crate::conversations::{Picker, Recipient};
 
 #[derive(Clone)]
 enum Target {
     Chat(String),
-    Member(String),
+    Member(Recipient),
     Team(String),
     Action(fn(&mut State)),
 }
 
 impl State {
+    pub(crate) fn composing_here(&self) -> bool {
+        self.in_workspace()
+            && self.editor.is_none()
+            && !self.nav.expanded
+            && matches!(self.nav.surface.current(),Surface::Chat(id) if self.chat["sessionId"]==*id)
+    }
+
     pub fn toggle_search(&mut self) {
         if self.nav.overlay == Overlay::Search {
             self.escape();
@@ -17,39 +25,136 @@ impl State {
         if !self.in_workspace() {
             return;
         }
+        self.show_recipients(Picker::Search)
+    }
+
+    pub(crate) fn new_chat(&mut self) {
+        self.show_recipients(Picker::Direct)
+    }
+
+    pub(crate) fn mention(&mut self) {
+        if self.composing_here()
+            && self.chat["kind"] == "channel"
+            && !self.awaiting_admission()
+            && !self.edit.is_composing()
+        {
+            self.show_recipients(Picker::Mention);
+        }
+    }
+
+    fn show_recipients(&mut self, picker: Picker) {
+        if !self.in_workspace() || self.queue_busy || self.busy {
+            return;
+        }
         self.nav.overlay = Overlay::Search;
+        self.nav.drawer = false;
         self.nav.search = TextEdit::default();
         self.nav.picked = 0;
         self.nav.members.clear();
+        let c = &mut self.conversations;
+        c.picker = picker;
+        c.people.clear();
+        c.selected.clear();
+        c.title = TextEdit::default();
+        c.archive = None;
+        let request = Uuid::new_v4();
+        c.request = Some(request);
+        c.loading = false;
         let (Some(api), Some(handle)) = (self.api.clone(), self.handle.clone()) else {
             return;
         };
-        let (owner, team, generation) = (self.user.clone(), self.team.clone(), self.generation);
+        let channel = if picker == Picker::Mention {
+            let Ok(channel) = id(&self.chat["sessionId"]) else {
+                return;
+            };
+            Some(channel.to_owned())
+        } else {
+            None
+        };
+        c.loading = true;
+        let (owner, team) = (self.user.clone(), self.team.clone());
         std::thread::spawn(move || {
-            let reply = api.get(&format!("/teams/{team}/members?includeRemoved=false"));
+            let reply = api.recipients(&team, &owner, channel.as_deref());
             handle.update(move |s, _| {
                 if s.team != team
                     || s.user != owner
-                    || generation != s.generation
                     || s.nav.overlay != Overlay::Search
+                    || s.conversations.request != Some(request)
                 {
                     return;
                 }
+                s.conversations.loading = false;
                 match reply {
-                    Ok(mut data) => {
-                        if let Some(members) = data["members"].as_array_mut() {
-                            members.retain(|m| m["removedAt"].is_null() && id(&m["id"]).is_ok());
-                            s.nav.members = std::mem::take(members);
-                        }
-                    }
+                    Ok(values) => s.conversations.people = values,
                     Err(e) if client::session_expired(&e) => s.expire_session(),
-                    Err(_) => (),
+                    Err(_) => s.notice = tr("Could not load team members").into(),
                 }
             });
         });
     }
+
+    pub(super) fn confirm_archive(&mut self, sid: String, name: String) {
+        if self.busy || self.queue_busy || self.turn_active() && self.chat["sessionId"] == sid {
+            return;
+        }
+        self.conversations.picker = Picker::Archive;
+        self.conversations.archive = Some((sid, name));
+        self.nav.overlay = Overlay::Search;
+        self.nav.drawer = false;
+    }
+
+    fn archive_current_choice(&mut self) {
+        let Some((sid, _)) = self.conversations.archive.take() else {
+            return;
+        };
+        dismiss(self);
+        self.save();
+        let team = self.team.clone();
+        self.run(move |api, _| {
+            api.archive_chat(&team, &sid, true)?;
+            Ok(Box::new(move |s| {
+                s.rows.retain(|r| r["sessionId"] != sid);
+                if s.chat["sessionId"] == sid {
+                    s.leave_turn();
+                    s.chat = Value::Null;
+                    s.edit = TextEdit::default();
+                    s.nav.layout.session = None;
+                    s.nav.visit(Surface::Empty);
+                    s.save_workspace();
+                    if let Some(next) = s.rows.first().and_then(|r| r["sessionId"].as_str()) {
+                        s.open(next.to_owned());
+                    }
+                }
+            }))
+        })
+    }
     fn results(&self) -> Vec<(String, Target)> {
         let q = self.nav.search.text.trim().to_lowercase();
+        let contacts = || {
+            self.conversations
+                .people
+                .iter()
+                .filter(|p| {
+                    p.name.to_lowercase().contains(&q) || p.detail.to_lowercase().contains(&q)
+                })
+                .map(|p| {
+                    let mut label = p.name.clone();
+                    if !p.detail.is_empty() {
+                        label.push_str(" · ");
+                        label.push_str(&p.detail);
+                    }
+                    if self.conversations.people.iter().any(|other| {
+                        other.name == p.name && other.detail == p.detail && other.id != p.id
+                    }) {
+                        label.push_str(" · ");
+                        label.push_str(&p.id[p.id.len().saturating_sub(6)..]);
+                    }
+                    (label, Target::Member(p.clone()))
+                })
+        };
+        if self.conversations.picker != Picker::Search {
+            return contacts().collect();
+        }
         let mut results = Vec::new();
         for chat in &self.rows {
             let name = title(chat);
@@ -66,6 +171,8 @@ impl State {
         }
         for (name, action) in [
             ("Settings", State::open_settings as fn(&mut State)),
+            ("New chat", State::new_chat),
+            ("New Group Chat", |s| s.show_recipients(Picker::Group)),
             ("Preferences", State::open_preferences),
             ("Members", State::open_members),
             ("Computers & runtimes", State::open_computers),
@@ -95,38 +202,29 @@ impl State {
             }
         }
         if !q.is_empty() {
-            for m in &self.nav.members {
-                if let Some(name) = m["name"].as_str().or(m["username"].as_str())
-                    && [name, m["username"].as_str().unwrap_or("")]
-                        .iter()
-                        .any(|x| x.to_lowercase().contains(&q))
-                {
-                    results.push((
-                        name.to_owned(),
-                        Target::Member(m["id"].as_str().unwrap().into()),
-                    ));
-                }
-            }
+            results.extend(contacts())
         }
         results
     }
     fn choose(&mut self, target: Target) {
-        self.nav.overlay = Overlay::None;
+        if let Target::Member(contact) = &target
+            && self.conversations.picker == Picker::Group
+        {
+            let selected = &mut self.conversations.selected;
+            if let Some(i) = selected.iter().position(|p| p == contact) {
+                selected.remove(i);
+            } else if selected.len() < 20 {
+                selected.push(contact.clone());
+            }
+            return;
+        }
+        let picker = self.conversations.picker;
+        dismiss(self);
         self.nav.drawer = false;
         match target {
             Target::Chat(id) => self.open(id),
-            Target::Member(id) => {
-                if let Some(sid) = self
-                    .rows
-                    .iter()
-                    .find(|r| r["faces"][0]["id"] == id && r["group"] != true)
-                    .and_then(|r| r["sessionId"].as_str())
-                {
-                    self.open(sid.into())
-                } else {
-                    self.open_members();
-                }
-            }
+            Target::Member(contact) if picker == Picker::Mention => self.insert_recipient(contact),
+            Target::Member(contact) => self.start_channel(false, vec![contact]),
             Target::Team(team) => self.select_team(team),
             Target::Action(action) => action(self),
         }
@@ -134,7 +232,37 @@ impl State {
 }
 
 fn search(s: &State, p: &Palette, w: f32, h: f32) -> El {
-    let prompt = tr("Search Bots, tasks, people or pages…");
+    let c = &s.conversations;
+    if c.picker == Picker::Archive {
+        let name = c.archive.as_ref().map_or("", |(_, name)| name);
+        return design::modal(
+            col()
+                .key("archive-chat")
+                .role("dialog")
+                .modal(true, dismiss)
+                .w((w - 32.).min(390.))
+                .padding(18.)
+                .gap(12.)
+                .fill(p.raised)
+                .radius(14.)
+                .child(label(tr("Archive chat?"), 17., 600., p.ink))
+                .child(label(name, 14., 500., p.secondary).max_lines(2))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.)
+                        .center_y()
+                        .child(spacer())
+                        .child(p.button("Cancel", dismiss))
+                        .child(p.primary("Archive", !s.busy, State::archive_current_choice)),
+                ),
+        );
+    }
+    let prompt = tr(match c.picker {
+        Picker::Search => "Search Bots, tasks, people or pages…",
+        Picker::Mention => "Mention someone",
+        _ => "Search Bots and people",
+    });
     let input = text_input(&s.nav.search, design::font(15., 400.))
         .key("global-search")
         .single_line()
@@ -181,16 +309,30 @@ fn search(s: &State, p: &Palette, w: f32, h: f32) -> El {
         });
     let results = s.results();
     if results.is_empty() {
-        list = list.child(label(tr("No results"), 14., 400., p.muted).padding(12.));
+        list = list.child(
+            label(
+                tr(if c.loading {
+                    "Loading…"
+                } else {
+                    "No results"
+                }),
+                14.,
+                400.,
+                p.muted,
+            )
+            .padding(12.),
+        );
     }
     for (i, (name, target)) in results.into_iter().enumerate() {
         let glyph = match &target {
             Target::Chat(_) => "messages-square",
+            Target::Member(peer) if peer.bot => "bot",
             Target::Member(_) => "user",
             Target::Team(_) => "layout-grid",
             Target::Action(_) => "command",
         };
         let selected = i == s.nav.picked;
+        let checked = matches!(&target,Target::Member(peer) if c.selected.contains(peer));
         let mut item = row()
             .key(format!("result-{i}"))
             .role("button")
@@ -218,43 +360,134 @@ fn search(s: &State, p: &Palette, w: f32, h: f32) -> El {
                     .min_w(0.),
             )
             .on_press(move |s: &mut State| s.choose(target.clone()));
-        if selected {
+        if checked {
+            item = item.child(icon("check", 16., p.ink));
+        } else if selected {
             item = item
-                .child(label(tr("Open"), 12., 400., p.muted))
+                .child(label(
+                    tr(if c.picker == Picker::Group {
+                        "Add"
+                    } else if c.picker == Picker::Mention {
+                        "Mention"
+                    } else {
+                        "Open"
+                    }),
+                    12.,
+                    400.,
+                    p.muted,
+                ))
                 .child(label("↵", 14., 400., p.muted));
         }
         list = list.child(item)
     }
-    design::modal(
-        col()
-            .key("palette")
-            .role("dialog")
-            .label(tr("Search"))
-            .modal(true, dismiss)
-            .w((w - 32.).min(620.))
-            .h((h - 72.).min(500.))
-            .padding(10.)
-            .gap(8.)
-            .fill(p.raised)
-            .border(1., p.line)
-            .radius(16.)
-            .child(
-                row()
+    let mut form = col()
+        .key("palette")
+        .role("dialog")
+        .label(tr("Search"))
+        .modal(true, dismiss)
+        .w((w - 32.).min(620.))
+        .h((h - 72.).min(500.))
+        .padding(10.)
+        .gap(8.)
+        .fill(p.raised)
+        .border(1., p.line)
+        .radius(16.)
+        .child(
+            row()
+                .w_full()
+                .px(8.)
+                .center_y()
+                .gap(10.)
+                .child(icon("search", 18., p.secondary))
+                .child(input)
+                .child(p.icon_button("x", "Close", dismiss)),
+        )
+        .child(el().h(1.).w_full().fill(p.line));
+    if matches!(c.picker, Picker::Direct | Picker::Group) {
+        form = form.child(
+            row()
+                .w_full()
+                .gap(8.)
+                .child(
+                    p.button("Direct message", |s| s.show_recipients(Picker::Direct))
+                        .fill(if c.picker == Picker::Direct {
+                            p.selected
+                        } else {
+                            p.raised
+                        }),
+                )
+                .child(
+                    p.button("New Group Chat", |s| s.show_recipients(Picker::Group))
+                        .fill(if c.picker == Picker::Group {
+                            p.selected
+                        } else {
+                            p.raised
+                        }),
+                ),
+        );
+    }
+    if c.picker == Picker::Group {
+        let title = tr("Group name");
+        form = form.child(
+            p.field(
+                text_input(&c.title, design::font(14., 400.))
+                    .key("group-title")
+                    .label(title)
+                    .placeholder(title, p.muted)
+                    .single_line()
                     .w_full()
-                    .px(8.)
-                    .center_y()
-                    .gap(10.)
-                    .child(icon("search", 18., p.secondary))
-                    .child(input)
-                    .child(p.icon_button("x", "Close", dismiss)),
-            )
-            .child(el().h(1.).w_full().fill(p.line))
-            .child(p.scrollbar(list)),
-    )
+                    .h(36.)
+                    .px(10.)
+                    .py(8.)
+                    .on_edit(|s: &mut State| &mut s.conversations.title),
+                false,
+            ),
+        );
+    }
+    form = form.child(p.scrollbar(list));
+    if c.picker == Picker::Group {
+        let members = c
+            .selected
+            .iter()
+            .map(|p| p.name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        form = form.child(
+            row()
+                .w_full()
+                .gap(8.)
+                .center_y()
+                .child(
+                    label(&members, 13., 500., p.secondary)
+                        .min_w(0.)
+                        .grow(1.)
+                        .max_lines(2),
+                )
+                .child(
+                    p.primary(
+                        "Create group",
+                        !s.busy
+                            && !c.selected.is_empty()
+                            && c.title.text.encode_utf16().count() <= 200,
+                        |s| {
+                            let people = std::mem::take(&mut s.conversations.selected);
+                            dismiss(s);
+                            s.start_channel(true, people);
+                        },
+                    )
+                    .key("create-group"),
+                ),
+        );
+    }
+    design::modal(form)
 }
 
 fn dismiss(s: &mut State) {
     s.nav.overlay = Overlay::None;
+    s.conversations.request = None;
+    s.conversations.people.clear();
+    s.conversations.selected.clear();
+    s.conversations.picker = Picker::Search;
 }
 fn account_menu(s: &State, p: &Palette, height: f32) -> El {
     let mut pane = col()
@@ -646,4 +879,54 @@ pub fn preferences(s: &State, p: &Palette, narrow: bool) -> El {
         .gap(40.)
         .child(col().w_full().child(tabs).child(divider()))
         .child(body)
+}
+
+#[test]
+fn group_picker_accepts_filtered_members_without_replacing_the_draft() {
+    use rune::{Env, Ime, KeyEvent, Runtime};
+    let mut s = State::default();
+    crate::scene(&mut s);
+    s.chat["kind"] = "channel".into();
+    s.chat["group"] = true.into();
+    s.chat["agentSessionIds"] = json!(["agent-a", "agent-b"]);
+    s.edit.insert("draft ");
+    s.show_recipients(Picker::Group);
+    let people: Vec<_> = ["agent-a", "agent-b"]
+        .into_iter()
+        .map(|id| Recipient {
+            id: id.into(),
+            name: "Tori".into(),
+            bot: true,
+            detail: "Bot".into(),
+        })
+        .collect();
+    s.conversations.people = people.clone();
+    let mut rt = Runtime::new(s, view::render, (900., 600.), Env::default());
+    rt.frame(0.);
+    rt.update(|_, tx| tx.focus("global-search", false));
+    rt.frame(0.);
+    rt.ime(Ime::Commit("Tori".into()));
+    rt.frame(0.);
+    assert!(rt.find("result-1").is_some());
+    assert!(rt.find("create-group").is_some());
+    rt.key(KeyEvent::from(Key::Down));
+    rt.frame(0.);
+    rt.key(KeyEvent::from(Key::Enter));
+    rt.frame(0.);
+    assert_eq!(rt.state.conversations.selected, vec![people[1].clone()]);
+    assert_eq!(rt.state.edit.text, "draft ");
+    rt.update(|s, tx| {
+        dismiss(s);
+        s.mention();
+        s.conversations.people = people;
+        tx.focus("global-search", false);
+    });
+    rt.frame(0.);
+    rt.key(KeyEvent::from(Key::Enter));
+    rt.frame(0.);
+    assert!(!rt.state.nav.has_overlay());
+    assert_eq!(
+        rt.state.addressed_bot().unwrap().as_deref(),
+        Some("agent-a")
+    );
 }

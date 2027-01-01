@@ -67,6 +67,7 @@ pub struct Account {
     members: Vec<Value>,
     sent: Vec<Value>,
     confirm: Option<settings::Confirmation>,
+    pub(crate) foreground: u64,
 }
 impl Account {
     pub fn onboarding(&self) -> bool {
@@ -151,6 +152,10 @@ impl State {
 
     pub(crate) fn reset_account(&mut self) {
         self.save();
+        self.leave_turn();
+        if let Some(api) = self.api.as_mut() {
+            api.clear_scope();
+        }
         self.close_code();
         platform::clear_notifications(self);
         *self = Self {
@@ -180,6 +185,8 @@ impl State {
         };
         let owner = self.user.clone();
         let generation = self.generation;
+        self.account.foreground = self.account.foreground.wrapping_add(1);
+        let foreground = self.account.foreground;
         std::thread::spawn(move || {
             let result = api.get("/auth/me").and_then(|profile| {
                 let same = profile["id"] == owner;
@@ -187,7 +194,10 @@ impl State {
                 Ok((same, teams))
             });
             handle.update(move |s, _| {
-                if s.generation != generation || s.user != owner {
+                if s.generation != generation
+                    || s.user != owner
+                    || s.account.foreground != foreground
+                {
                     return;
                 }
                 match result {
@@ -195,6 +205,7 @@ impl State {
                         if s.team.is_empty() || teams.iter().any(|t| t["id"] == s.team) =>
                     {
                         s.revalidate_team_settings(teams);
+                        s.refresh_visible_workspace();
                     }
                     Ok(_) => {
                         s.reset_account();

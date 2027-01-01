@@ -19,6 +19,9 @@ impl State {
         if !changed {
             return;
         }
+        if let Some(api) = &self.api {
+            api.invalidate_reads();
+        }
         let a = &mut self.account;
         a.sections = Default::default();
         a.members.clear();

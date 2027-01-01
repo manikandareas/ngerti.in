@@ -5,7 +5,15 @@ fn row_menu(s: &mut State, id: String, point: rune::PointerPress, tx: &mut Tx) {
     let generation = s.generation;
     let menu = PopupMenu::new()
         .item(PopupItem::new("open", tr("Open")).enabled(!s.busy && !s.queue_busy))
-        .item(PopupItem::new("copy", tr("Copy name")));
+        .item(PopupItem::new("copy", tr("Copy name")))
+        .item(PopupItem::new("archive", tr("Archive")).enabled(
+            !s.busy
+                && !s.queue_busy
+                && (s.chat["sessionId"] != id || !s.turn_active())
+                && s.rows.iter().any(|row| {
+                    row["sessionId"] == id && (row["canArchive"] == true || row["isOwner"] == true)
+                }),
+        ));
     tx.popup_menu(menu, point, move |s: &mut State, picked, tx: &mut Tx| {
         if generation != s.generation || !s.in_workspace() {
             return;
@@ -16,6 +24,7 @@ fn row_menu(s: &mut State, id: String, point: rune::PointerPress, tx: &mut Tx) {
         match picked {
             Some("open") => s.open(id.clone()),
             Some("copy") => tx.copy(title(chat).to_owned()),
+            Some("archive") => s.confirm_archive(id.clone(), title(chat).to_owned()),
             _ => {}
         }
     });
@@ -159,7 +168,8 @@ pub(super) fn sidebar(s: &State, p: &Palette, width: f32) -> El {
             .fill(p.hover),
         )
         .child(
-            p.icon_button("plus", "New tab", State::new_tab)
+            p.icon_button("plus", "New chat", State::new_chat)
+                .key("new-chat")
                 .size(36., 36.)
                 .radius(18.)
                 .fill(p.hover),

@@ -54,12 +54,24 @@ fn account_flow() -> Result<()> {
     ensure!(reply["started"] == false);
     let saved = api.get(&setup_path)?;
     ensure!(saved["chiefName"] == "Mochi" && saved["dmChannelId"] == channel);
-    ensure!(api.chats(team)?.iter().any(|v| v["sessionId"] == channel));
+    let mut live = api.clone();
+    live.select_scope(owner_id, team);
+    ensure!(
+        live.cached_chats(team)?
+            .iter()
+            .any(|v| v["sessionId"] == channel)
+    );
+    ensure!(live.cached_thread(team, channel)?["sessionId"] == channel);
+    ensure!(live.visible_reads_fresh(Some(channel), None));
     let path = format!("/teams/{team}/invitations");
-    let invitation = api.post(
+    let invitation = live.post(
         &path,
         json!({"inviteeEmail":"guest@example.test","role":"VIEWER"}),
     )?;
+    ensure!(!live.visible_reads_fresh(Some(channel), None));
+    let retired = live.clone();
+    live.clear_scope();
+    ensure!(retired.cached_chats(team).is_err());
     let invite = id(&invitation["invitation"]["id"])?;
     let Login::SignedIn(guest) = verify("guest@example.test")? else {
         anyhow::bail!("Unexpected challenge")

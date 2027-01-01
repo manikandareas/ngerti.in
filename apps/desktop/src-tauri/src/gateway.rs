@@ -1938,16 +1938,8 @@ fn is_api(path: &str) -> bool {
     matches!(path, "/v1" | "/health") || path.starts_with("/v1/") || path.starts_with("/health/")
 }
 
-pub(crate) fn valid_path(path: &str) -> bool {
-    let Ok(decoded) = percent_encoding::percent_decode_str(path).decode_utf8() else {
-        return false;
-    };
-    !decoded.starts_with("//")
-        && !decoded.contains(['\\', '\0', '%'])
-        && !decoded.chars().any(char::is_control)
-        && !decoded.split('/').any(|part| matches!(part, "." | ".."))
-        && path.split('/').count() == decoded.split('/').count()
-}
+pub(crate) use desktop_core::valid_path;
+use desktop_core::workspace_account_path;
 
 fn clean_headers(headers: &mut HeaderMap) {
     if let Some(connection) = headers
@@ -2001,8 +1993,7 @@ async fn proxy(state: &GatewayState, request: Request<Body>, target: &str, api: 
     };
     clean_headers(&mut headers);
     if workspace {
-        let account_cookies =
-            workspace_account_path(&path) || path == "/_workspace/auth/sessions/current";
+        let account_cookies = desktop_core::send_parked_accounts(&path);
         let cookie = if account_cookies {
             workspace_account_cookies(&headers)
         } else {
@@ -2184,44 +2175,11 @@ fn workspace_session_cookie(headers: &HeaderMap) -> Option<HeaderValue> {
 }
 
 pub(crate) fn workspace_loopback_cookie(value: &HeaderValue) -> Option<HeaderValue> {
-    let mut parts = value.to_str().ok()?.split(';').map(str::trim);
-    let pair = parts.next()?;
-    let (name, _) = pair.split_once('=')?;
-    let path = if name == "ngertiin_session" {
-        "/_workspace"
-    } else if workspace_account_cookie_name(name) {
-        "/_workspace/auth"
-    } else {
-        return None;
-    };
-    // The upstream connection stays HTTPS. WebKit's isolated data store joins the HTTP gateway on loopback.
-    let mut cookie = format!("{pair}; Path={path}; HttpOnly; SameSite=Strict");
-    for attribute in parts {
-        let Some((name, _)) = attribute.split_once('=') else {
-            continue;
-        };
-        if name.eq_ignore_ascii_case("max-age") || name.eq_ignore_ascii_case("expires") {
-            cookie.push_str("; ");
-            cookie.push_str(attribute);
-        }
-    }
+    let cookie =
+        desktop_core::workspace_cookie(value.to_str().ok()?, desktop_core::CookieTarget::Loopback)?;
     let mut cookie = HeaderValue::from_str(&cookie).ok()?;
     cookie.set_sensitive(true);
     Some(cookie)
-}
-
-fn workspace_account_path(path: &str) -> bool {
-    path == "/_workspace/auth/accounts" || path.starts_with("/_workspace/auth/accounts/")
-}
-
-fn workspace_account_cookie_name(name: &str) -> bool {
-    name.strip_prefix("ngertiin_account_").is_some_and(|id| {
-        !id.is_empty()
-            && id.len() <= 128
-            && id
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"_-".contains(&byte))
-    })
 }
 
 fn workspace_account_cookies(headers: &HeaderMap) -> Option<HeaderValue> {
@@ -2232,9 +2190,8 @@ fn workspace_account_cookies(headers: &HeaderMap) -> Option<HeaderValue> {
         .flat_map(|value| value.split(';'))
         .map(str::trim)
         .filter(|pair| {
-            pair.split_once('=').is_some_and(|(name, _)| {
-                name == "ngertiin_session" || workspace_account_cookie_name(name)
-            })
+            pair.split_once('=')
+                .is_some_and(|(name, _)| desktop_core::workspace_cookie_path(name).is_some())
         })
         .collect::<Vec<_>>();
     if pairs.is_empty() {

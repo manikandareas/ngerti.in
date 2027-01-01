@@ -18,19 +18,7 @@ pub struct Profile {
 }
 
 pub fn server_origin(value: &str) -> Result<url::Url> {
-    let url = url::Url::parse(value)?;
-    let local_development = cfg!(debug_assertions)
-        && url.scheme() == "http"
-        && url.host_str() == Some("127.0.0.1")
-        && url.port().is_some();
-    anyhow::ensure!(
-        (url.scheme() == "https" || local_development)
-            && url.origin().ascii_serialization() == value
-            && url.username().is_empty()
-            && url.password().is_none(),
-        "Select a canonical HTTPS server; debug builds also support explicit IPv4 loopback HTTP."
-    );
-    Ok(url)
+    desktop_core::server_origin(value, desktop_core::OriginPolicy::DevelopmentLoopback)
 }
 
 pub fn desktop_home() -> Result<PathBuf> {

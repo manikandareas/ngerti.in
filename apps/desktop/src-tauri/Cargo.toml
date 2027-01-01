@@ -17,6 +17,7 @@ pkg-config = "0.3"
 tauri-build = { version = "=2.7.4", features = [] }
 
 [dependencies]
+desktop-core = { path = "../../../packages/desktop-core" }
 anyhow = "1"
 base64 = "=0.22.1"
 getrandom = "=0.3.4"

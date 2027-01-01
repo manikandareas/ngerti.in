@@ -105,6 +105,49 @@ fn sample(root: &std::path::Path, name: &str) -> Result<PathBuf> {
 }
 
 pub fn poll(s: &mut State, _: f64, tx: &mut rune::Tx) -> bool {
+    if let Some(deadline) = s.conversations.draft_due {
+        if let Some(delay) = deadline.checked_duration_since(std::time::Instant::now()) {
+            tx.wake_after(delay);
+        } else {
+            s.conversations.draft_due = None;
+            if !s.edit.is_composing() {
+                s.save();
+            }
+        }
+    }
+    let composing_here = s.composing_here();
+    if let Some(voice) = &mut s.conversations.voice {
+        if !composing_here || s.chat["sessionId"] != voice.sid || s.team != voice.team {
+            s.conversations.voice = None;
+            return true;
+        }
+        if voice.ready.is_none() {
+            use rune::RecorderState;
+            match voice.rec.state() {
+                RecorderState::Starting | RecorderState::Recording => {
+                    tx.wake_after(Duration::from_millis(80))
+                }
+                RecorderState::Stopped => {
+                    voice.ready = voice
+                        .rec
+                        .recording()
+                        .and_then(|r| r.bytes)
+                        .filter(|bytes| bytes.len() > 44 && bytes.len() <= 25 * 1024 * 1024);
+                    if voice.ready.is_none() {
+                        s.conversations.voice = None;
+                        s.notice = "No usable recording. Try again.".into();
+                    }
+                }
+                _ => {
+                    s.conversations.voice = None;
+                    s.notice =
+                        "Microphone unavailable. Check the microphone permission and try again."
+                            .into();
+                }
+            }
+            return true;
+        }
+    }
     match &s.media {
         Some(Media::Playback { player, .. }) => {
             if player.is_playing()
@@ -137,4 +180,168 @@ pub fn poll(s: &mut State, _: f64, tx: &mut rune::Tx) -> bool {
         _ => return false,
     }
     true
+}
+
+pub(crate) struct Voice {
+    pub rec: rune::Recorder,
+    pub ready: Option<Vec<u8>>,
+    pub attempted: bool,
+    pub stopping: bool,
+    sid: String,
+    team: String,
+    token: Uuid,
+}
+
+impl Drop for Voice {
+    fn drop(&mut self) {
+        self.rec.cancel();
+    }
+}
+
+impl State {
+    pub(crate) fn voice_start(&mut self) {
+        if self.busy
+            || self.queue_busy
+            || self.conversations.voice.is_some()
+            || self.platform.suspended()
+            || self.nav.settings
+            || self.chat["readOnly"] == true
+            || self.api.is_none()
+            || self.editor.is_some()
+            || self.turn_active() && !self.turn.can_queue(self)
+        {
+            return;
+        }
+        let Ok(sid) = id(&self.chat["sessionId"]) else {
+            return;
+        };
+        let rec = rune::Recorder::to_memory()
+            .sample_rate(16000)
+            .channels(1)
+            .max_duration(Duration::from_secs(300));
+        self.notice.clear();
+        rec.start();
+        self.conversations.voice = Some(Voice {
+            rec,
+            ready: None,
+            attempted: false,
+            stopping: false,
+            token: Uuid::new_v4(),
+            sid: sid.to_owned(),
+            team: self.team.clone(),
+        });
+    }
+
+    pub(crate) fn voice_stop(&mut self) {
+        if let Some(voice) = &mut self.conversations.voice
+            && voice.ready.is_none()
+            && !voice.stopping
+        {
+            voice.stopping = true;
+            voice.rec.stop_async(|_| {});
+        }
+    }
+
+    pub(crate) fn transcribe_voice(&mut self) {
+        if self.busy
+            || self.queue_busy
+            || self.platform.suspended()
+            || self.nav.settings
+            || self.chat["readOnly"] == true
+        {
+            return;
+        }
+        let Some(voice) = &mut self.conversations.voice else {
+            return;
+        };
+        if self.chat["sessionId"] != voice.sid || self.team != voice.team {
+            return;
+        }
+        let Some(wav) = voice.ready.clone() else {
+            return;
+        };
+        voice.attempted = true;
+        let token = voice.token;
+        let team = self.team.clone();
+        self.run(move |api, _| {
+            let text = api.transcribe(&team, wav)?;
+            Ok(Box::new(move |s| {
+                if s.platform.suspended()
+                    || s.nav.settings
+                    || s.team != team
+                    || !s
+                        .conversations
+                        .voice
+                        .as_ref()
+                        .is_some_and(|v| v.token == token && s.chat["sessionId"] == v.sid)
+                {
+                    return;
+                }
+                s.conversations.voice = None;
+                let end = s.edit.text.len();
+                s.edit.set_selection(end, end);
+                if end > 0 && !s.edit.text.ends_with(char::is_whitespace) {
+                    s.edit.insert(" ");
+                }
+                s.edit.insert(&text);
+                s.save();
+                if let Some(handle) = &s.handle {
+                    handle.update(|_, tx| tx.focus("composer", false));
+                }
+            }))
+        })
+    }
+}
+
+#[test]
+fn voice_stays_local_until_transcription_and_drops_on_navigation() {
+    use rune::{Env, FakeMicrophone, Recorder, Runtime};
+    let mut s = State::default();
+    scene(&mut s);
+    s.edit.insert("Keep this draft");
+    let mut rt = Runtime::new(s, view::render, (800., 600.), Env::default());
+    rt.frame(0.);
+    let rec = Recorder::to_memory()
+        .sample_rate(16000)
+        .channels(1)
+        .fake(FakeMicrophone::sine(440., 0.3));
+    rec.start();
+    rt.update(|s, _| {
+        s.conversations.voice = Some(Voice {
+            rec: rec.clone(),
+            ready: None,
+            attempted: false,
+            stopping: false,
+            sid: "one".into(),
+            team: s.team.clone(),
+            token: Uuid::new_v4(),
+        });
+    });
+    rt.frame(0.4);
+    rt.update(|s, tx| {
+        assert!(poll(s, 0.4, tx));
+        assert!(!s.ready_to_send());
+        s.voice_stop();
+    });
+    rt.frame(0.5);
+    rt.update(|s, tx| {
+        assert!(poll(s, 0.5, tx));
+        let voice = s
+            .conversations
+            .voice
+            .as_ref()
+            .expect("Recording is available for review");
+        assert!(
+            voice
+                .ready
+                .as_deref()
+                .is_some_and(|v| v.starts_with(b"RIFF"))
+                && !voice.attempted
+        );
+        assert!(!s.busy);
+        s.chat["sessionId"] = json!("two");
+        assert!(poll(s, 0.6, tx));
+        assert!(s.conversations.voice.is_none());
+        assert_eq!(s.edit.text, "Keep this draft");
+    });
 }

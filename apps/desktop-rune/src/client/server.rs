@@ -48,14 +48,8 @@ fn directory(path: PathBuf) -> Result<PathBuf> {
 fn origin(value: &str) -> Result<String> {
     let input = value.trim();
     let raw = input.strip_suffix('/').unwrap_or(input);
-    let url = reqwest::Url::parse(raw).context("Enter an HTTPS server address")?;
-    ensure!(
-        url.scheme() == "https"
-            && url.origin().ascii_serialization() == raw
-            && url.username().is_empty()
-            && url.password().is_none(),
-        "Enter an HTTPS origin without a path or credentials"
-    );
+    desktop_core::server_origin(raw, desktop_core::OriginPolicy::Https)
+        .context("Enter an HTTPS origin without a path or credentials")?;
     Ok(raw.into())
 }
 

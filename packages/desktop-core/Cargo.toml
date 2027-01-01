@@ -1,0 +1,11 @@
+[package]
+name = "desktop-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+publish = false
+
+[dependencies]
+anyhow = "1"
+percent-encoding = "2"
+url = "2"

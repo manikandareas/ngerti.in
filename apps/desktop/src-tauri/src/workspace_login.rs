@@ -9,6 +9,7 @@ use axum::{
     http::StatusCode,
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use desktop_core::{LoginReturn as Return, login_callback as callback, opaque, provider_options};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use sha2::{Digest, Sha256};
@@ -62,17 +63,10 @@ pub async fn providers(remote: &Remote) -> Result<Vec<OptionInfo>> {
         .unwrap_or_default();
     let oidc = headers
         .get("x-ngertiin-social-oidc-name")
-        .and_then(|v| std::str::from_utf8(v.as_bytes()).ok())
-        .map(str::trim)
-        .filter(|s| !s.is_empty() && s.len() <= 100 && !s.chars().any(char::is_control))
-        .unwrap_or("Single sign-on");
-    Ok([("google", "Google"), ("apple", "Apple"), ("oidc", oidc)]
+        .map(|v| v.as_bytes());
+    Ok(provider_options(available, oidc)
         .into_iter()
-        .filter(|(provider, _)| available.split(',').any(|s| s.trim() == *provider))
-        .map(|(provider, name)| OptionInfo {
-            provider,
-            name: name.to_owned(),
-        })
+        .map(|(provider, name)| OptionInfo { provider, name })
         .collect())
 }
 
@@ -97,45 +91,6 @@ struct PasskeyLogin {
 #[derive(Deserialize)]
 struct Registered {
     handle: String,
-}
-
-fn opaque(value: &str) -> bool {
-    value.len() == 43
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-}
-
-enum Return {
-    Cancelled,
-    Code(String),
-}
-
-fn callback(raw: &str, expected: &Url, state: &str) -> Option<Return> {
-    let url = Url::parse(raw).ok()?;
-    if url.origin() != expected.origin()
-        || url.path() != expected.path()
-        || !url.username().is_empty()
-        || url.password().is_some()
-        || url.fragment().is_some()
-    {
-        return None;
-    }
-    let mut has_state = false;
-    let mut result = None;
-    for (key, value) in url.query_pairs() {
-        match key.as_ref() {
-            "state" if !has_state && value == state => has_state = true,
-            "code" if result.is_none() && opaque(&value) => {
-                result = Some(Return::Code(value.into_owned()))
-            }
-            "error" if result.is_none() && value == "sign_in_failed" => {
-                result = Some(Return::Cancelled)
-            }
-            _ => return None,
-        }
-    }
-    result.filter(|_| has_state)
 }
 
 /// Return a request for the cookie-issuing workspace endpoint. The webview

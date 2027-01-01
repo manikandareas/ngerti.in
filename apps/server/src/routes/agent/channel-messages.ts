@@ -141,6 +141,21 @@ export function registerChannelMessages(channelRoutes: Hono<{ Variables: AuthVar
       resolveMentions(teamId, body.mentions, userId),
       resolveWorkReferences(teamId, userId, text, channel.agentSessionIds ?? []),
     ])
+    // Native compose keeps the chosen identity across renames and retries. This is a
+    // precondition only: a client id never authorizes a recipient or a team reference.
+    const expected = body.expectedReplyAgentId
+    if (expected !== undefined) {
+      const members = channel.agentSessionIds ?? []
+      const addressed = references.filter((r) => r.kind === 'bot' && r.addressed)
+      const matches =
+        expected === null
+          ? members.length === 0
+          : typeof expected === 'string' &&
+            (channel.group && !channel.external
+              ? addressed.length === 1 && addressed[0]?.id === expected
+              : members.length === 1 && members[0] === expected)
+      if (!matches) throw new AppError(409, 'bot_unavailable', 'Choose a current Bot in this chat.')
+    }
 
     let workPost: string | undefined
 

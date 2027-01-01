@@ -1,4 +1,4 @@
-// The workspace cookie exchange mirrors Tauri's workspace_login.rs, separate from /v1 renewal.
+// Both shells share the workspace cookie exchange policy, separate from /v1 renewal.
 use super::*;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use reqwest::Url;
@@ -26,12 +26,7 @@ fn random() -> Result<String> {
     Ok(URL_SAFE_NO_PAD.encode(bytes))
 }
 
-pub(super) fn opaque(value: &str) -> bool {
-    value.len() == 43
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
-}
+pub(super) use desktop_core::opaque;
 
 fn callback(text: &str, host: &str, state: &str) -> Option<Result<String>> {
     let mut lines = text.split_once("\r\n\r\n")?.0.split("\r\n");
@@ -45,20 +40,14 @@ fn callback(text: &str, host: &str, state: &str) -> Option<Result<String>> {
     if hosts.next()?.1.trim() != host || hosts.next().is_some() || target.contains(['#', ' ']) {
         return None;
     }
-    let url = Url::parse(&format!("http://{host}/callback?{target}")).ok()?;
-    let mut valid = false;
-    let mut result = None;
-    for (key, value) in url.query_pairs() {
-        match key.as_ref() {
-            "state" if !valid && value == state => valid = true,
-            "code" if result.is_none() && opaque(&value) => result = Some(Ok(value.into_owned())),
-            "error" if result.is_none() && value == "sign_in_failed" => {
-                result = Some(Err(anyhow::anyhow!("Sign-in cancelled")))
-            }
-            _ => return None,
-        }
-    }
-    result.filter(|_| valid)
+    let redirect = Url::parse(&format!("http://{host}/callback")).ok()?;
+    let raw = format!("{redirect}?{target}");
+    Some(
+        match desktop_core::login_callback(&raw, &redirect, state)? {
+            desktop_core::LoginReturn::Code(code) => Ok(code),
+            desktop_core::LoginReturn::Cancelled => Err(anyhow::anyhow!("Sign-in cancelled")),
+        },
+    )
 }
 
 fn receive(listener: TcpListener, state: &str, cancel: &AtomicBool) -> Result<String> {
@@ -148,17 +137,8 @@ impl Workspace {
             .unwrap_or_default();
         let oidc = headers
             .get("x-ngertiin-social-oidc-name")
-            .and_then(|v| std::str::from_utf8(v.as_bytes()).ok())
-            .map(str::trim)
-            .filter(|name| {
-                !name.is_empty() && name.len() <= 100 && !name.chars().any(char::is_control)
-            })
-            .unwrap_or("Single sign-on");
-        Ok([("google", "Google"), ("apple", "Apple"), ("oidc", oidc)]
-            .into_iter()
-            .filter(|(key, _)| available.split(',').any(|value| value.trim() == *key))
-            .map(|(key, label)| (key, label.to_string()))
-            .collect())
+            .map(|v| v.as_bytes());
+        Ok(desktop_core::provider_options(available, oidc))
     }
 
     pub fn security_status(&self) -> Result<Value> {

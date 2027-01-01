@@ -17,8 +17,12 @@ use tungstenite::{WebSocket, stream::MaybeTlsStream};
 use uuid::Uuid;
 #[path = "account/browser.rs"]
 mod browser;
+mod cache;
+pub(crate) mod conversations;
+mod cookies;
 mod portraits;
 pub mod server;
+pub(crate) mod transcript;
 pub use browser::BrowserLogin;
 
 pub enum Login {
@@ -47,7 +51,8 @@ pub struct Workspace {
     client: Client,
     base: String,
     pub fixture: bool,
-    jar: Arc<Jar>,
+    jar: Arc<cookies::WorkspaceCookies>,
+    scope: Option<Arc<cache::Scope>>,
     #[cfg(all(target_os = "macos", not(test)))]
     account: String,
 }
@@ -113,9 +118,10 @@ impl Workspace {
         _profile: &str,
         fixture: bool,
     ) -> Result<Self> {
-        let jar = Arc::new(Jar::default());
+        let jar = Arc::new(cookies::WorkspaceCookies::new(origin));
         let mut client = Client::builder()
             .https_only(true)
+            .retry(reqwest::retry::never())
             .redirect(Policy::none())
             .cookie_provider(jar.clone())
             .connect_timeout(Duration::from_secs(5))
@@ -131,6 +137,7 @@ impl Workspace {
             base: format!("{origin}/_workspace"),
             fixture,
             jar,
+            scope: None,
             #[cfg(all(target_os = "macos", not(test)))]
             account: format!("{origin}/{_profile}"),
         };
@@ -176,13 +183,7 @@ impl Workspace {
             .split("; ")
             .filter_map(|pair| {
                 let (name, value) = pair.split_once('=')?;
-                let path = if name == "ngertiin_session" {
-                    "/_workspace"
-                } else if name.starts_with("ngertiin_account_") {
-                    "/_workspace/auth"
-                } else {
-                    return None;
-                };
+                let path = desktop_core::workspace_cookie_path(name)?;
                 Some((name.to_owned(), value.to_owned(), path))
             })
             .collect())
@@ -235,27 +236,46 @@ impl Workspace {
     }
 
     fn send(&self, method: Method, path: &str, body: Option<&Value>) -> Result<Response> {
-        let mut request = self.client.request(method, format!("{}{path}", self.base));
-        if let Some(data) = body {
-            request = request.json(data);
-        }
-        if path == "/agent/chat" || path.ends_with("/agent-changes") {
-            request = request.header("Accept", "text/event-stream");
-        }
-        let client = if path == "/auth/native/session/redeem" {
-            "desktop-login"
-        } else {
-            "workspace"
+        let route = path.split('?').next().unwrap_or_default();
+        ensure!(
+            desktop_core::valid_path(route) && !path.contains('#'),
+            "Invalid workspace path"
+        );
+        let current = || self.scope.as_ref().is_none_or(|s| s.current());
+        ensure!(current(), "Workspace changed");
+        let send = || {
+            let mut request = self
+                .client
+                .request(method.clone(), format!("{}{path}", self.base));
+            if let Some(data) = body {
+                request = request.json(data);
+            }
+            if route == "/agent/chat" || route.ends_with("/agent-changes") {
+                request = request.header("Accept", "text/event-stream");
+            }
+            let client = if route == "/auth/native/session/redeem" {
+                "desktop-login"
+            } else {
+                "workspace"
+            };
+            request.header("x-ngertiin-client", client).send()
         };
-        let response = request
-            .header("x-ngertiin-client", client)
-            .send()
-            .context("Workspace unavailable")?;
+        // Invalidate on both sides of a write, including an indeterminate transport failure.
+        if method != Method::GET {
+            self.invalidate_reads();
+        }
+        let result = cache::transmit(&method, path, send, |error| {
+            current() && cache::unanswered(error)
+        });
+        if method != Method::GET {
+            self.invalidate_reads();
+        }
+        let response = result.context("Workspace unavailable")?;
         #[cfg(all(target_os = "macos", not(test)))]
         if path.starts_with("/auth/")
-            && response.cookies().any(|c| {
-                c.name() == "ngertiin_session" || c.name().starts_with("ngertiin_account_")
-            })
+            && response
+                .cookies()
+                .any(|c| desktop_core::workspace_cookie_path(c.name()).is_some())
         {
             self.persist_session()?;
         }
@@ -372,37 +392,43 @@ impl Workspace {
     }
 
     pub fn chats(&self, team: &str) -> Result<Vec<Value>> {
-        let mut rows = vec![];
-        for kind in ["&kind=channel", ""] {
-            let page=self.get(&format!("/agent/conversations?teamId={team}&scope=mine&archived=exclude&sort=activity&limit=100{kind}"))?;
-            let items = page["conversations"]
-                .as_array()
-                .context("No conversations list")?;
-            for entry in items {
-                id(&entry["sessionId"])?;
-                // Bot sessions include private orchestration. Display the DM channel only.
-                if (entry["kind"] == "channel"
-                    || entry["avatar"].as_str().is_none_or(str::is_empty))
-                    && !rows
-                        .iter()
-                        .any(|r: &Value| r["sessionId"] == entry["sessionId"])
-                {
-                    rows.push(entry.clone())
-                }
-            }
-        }
-        Ok(rows)
+        self.visible_chats(team)
     }
 
     pub fn thread(&self, team: &str, sid: &str) -> Result<Value> {
-        let v = self.get(&format!("/agent/conversations/{sid}?teamId={team}"))?;
-        ensure!(
-            v["sessionId"] == sid
-                && v["teamId"] == team
-                && (v["kind"] == "channel" || v["avatar"].as_str().is_none_or(str::is_empty)),
-            "Conversation unavailable"
-        );
-        Ok(v)
+        self.read_thread(team, sid, true)
+    }
+
+    pub(crate) fn cached_thread(&self, team: &str, sid: &str) -> Result<Value> {
+        self.read_thread(team, sid, false)
+    }
+
+    fn read_thread(&self, team: &str, sid: &str, force: bool) -> Result<Value> {
+        let path = format!("/agent/conversations/{sid}?teamId={team}&tail=60&window=1");
+        self.snapshot(
+            team,
+            &format!("thread/{sid}"),
+            cache::Kind::Thread,
+            force,
+            || {
+                // The server bounds the message window. Leave room for conversation metadata.
+                let mut bytes = Vec::new();
+                const LIMIT: u64 = 8 * 1024 * 1024;
+                self.request(&path, None)?
+                    .take(LIMIT + 1)
+                    .read_to_end(&mut bytes)?;
+                ensure!(bytes.len() as u64 <= LIMIT, "Conversation too large");
+                let v: Value = serde_json::from_slice(&bytes)?;
+                ensure!(
+                    v["sessionId"] == sid
+                        && v["teamId"] == team
+                        && (v["kind"] == "channel"
+                            || v["avatar"].as_str().is_none_or(str::is_empty)),
+                    "Conversation unavailable"
+                );
+                Ok(v)
+            },
+        )
     }
 
     pub fn previews(
@@ -410,13 +436,16 @@ impl Workspace {
         team: &str,
         sid: &str,
         bot: String,
+        cancelled: std::sync::Arc<std::sync::atomic::AtomicBool>,
     ) -> Result<std::sync::mpsc::Receiver<String>> {
         let mut reader =
             BufReader::new(self.request(&format!("/teams/{team}/agent-changes"), None)?);
         let (tx, rx) = std::sync::mpsc::sync_channel(16);
         let sid = sid.to_owned();
         std::thread::spawn(move || {
-            while let Ok(Some(event)) = read_frame(&mut reader) {
+            while !cancelled.load(std::sync::atomic::Ordering::Relaxed)
+                && let Ok(Some(event)) = read_frame(&mut reader)
+            {
                 let preview = &event["replyPreview"];
                 if event["sessionId"] != sid || preview["botId"] != bot {
                     continue;
@@ -442,57 +471,7 @@ impl Workspace {
         size: usize,
         data: reqwest::blocking::Body,
     ) -> Result<Value> {
-        let path = format!("/teams/{team}/file-transfers");
-        let mime = match Path::new(name).extension().and_then(|ext| ext.to_str()) {
-            Some("zip") => Some("application/zip"),
-            Some("txt") => Some("text/plain"),
-            _ => None,
-        };
-        let group = self.post(
-            &path,
-            json!({
-                "direction":"upload",
-                "files":[{"fileName":name,"size":size,"contentType":mime}]
-            }),
-        )?;
-        let group_id = id(&group["groupId"])?;
-        let url = reqwest::Url::parse(
-            group["files"][0]["uploadUrl"]
-                .as_str()
-                .context("Missing upload URL")?,
-        )?;
-        ensure!(
-            url.scheme() == "http"
-                && url.host_str() == Some("127.0.0.1")
-                && url.port().is_some()
-                && url.username().is_empty()
-                && url.password().is_none()
-                && url.path().starts_with("/files-"),
-            "Expected the disposable object store"
-        );
-        // Never forward workspace credentials or signed URLs to another origin.
-        let storage = Client::builder()
-            .no_proxy()
-            .redirect(Policy::none())
-            .timeout(Duration::from_secs(20))
-            .build()?;
-        storage
-            .put(url)
-            .body(data)
-            .send()
-            .and_then(Response::error_for_status)
-            .map_err(|_| anyhow::anyhow!("Upload failed. Retry the attachment."))?;
-        let result = self.post(&format!("{path}/{group_id}/finalize"), json!({}))?;
-        ensure!(
-            result["status"] == "ready"
-                && result["groupId"] == group_id
-                && result["files"][0]["fileName"] == name,
-            "File not ready"
-        );
-        let file = &result["files"][0];
-        Ok(
-            json!({"type":"transfer-upload","groupId":group_id,"status":"ready","files":[{"fileName":name,"status":file["status"],"size":file["size"]}]}),
-        )
+        self.upload_batch(team, vec![(name.into(), size, data)])
     }
 
     pub fn terminal(
@@ -564,18 +543,27 @@ impl Workspace {
                 .0,
         )
     }
+    #[cfg(test)]
     pub fn stream(&self, body: &Value, event: impl FnMut(Value)) -> Result<()> {
         self.stream_with_reconnect(body, &Default::default(), event)
+    }
+
+    pub(crate) fn admit(&self, body: &Value) -> Result<bool> {
+        Ok(self.request("/agent/chat", Some(body))?.status() == 202)
     }
 
     pub fn stream_with_reconnect(
         &self,
         body: &Value,
-        reconnect: &std::sync::atomic::AtomicBool,
+        cancelled: &std::sync::atomic::AtomicBool,
         mut event: impl FnMut(Value),
     ) -> Result<()> {
         let mut offset = body["resumeFrom"].as_u64().unwrap_or(0);
         for attempt in 0..3 {
+            ensure!(
+                !cancelled.load(std::sync::atomic::Ordering::Relaxed),
+                "Detached"
+            );
             let resume = json!({"teamId":body["teamId"],"streamId":body["streamId"],"id":body["id"],"messages":[],"resume":true,"resumeFrom":offset});
             let r = match self.request(
                 "/agent/chat",
@@ -595,6 +583,10 @@ impl Workspace {
             let mut reader = BufReader::new(r);
             let mut resumed = attempt > 0;
             loop {
+                ensure!(
+                    !cancelled.load(std::sync::atomic::Ordering::Relaxed),
+                    "Detached"
+                );
                 let frame = match read_frame(&mut reader) {
                     Ok(Some(frame)) => frame,
                     Ok(None) => break,
@@ -611,15 +603,12 @@ impl Workspace {
                     "atlas-stream-done" | "atlas-turn-complete" | "atlas-turn-paused"
                 );
                 if resumed {
-                    event(json!({"type":"fixture-resumed"}));
+                    event(json!({"type":"resumed"}));
                     resumed = false;
                 }
                 event(frame);
                 if done {
                     return Ok(());
-                }
-                if reconnect.swap(false, std::sync::atomic::Ordering::Relaxed) {
-                    break;
                 }
             }
             drop(reader);

@@ -58,7 +58,7 @@ fn workspace_flow() -> Result<()> {
             thread["faces"][0]["id"] == bot && thread["faces"][0]["agent"].is_object(),
             "Wrong DM identity"
         );
-        let preview = api.previews(team, channel, bot.to_owned())?;
+        let preview = api.previews(team, channel, bot.to_owned(), Default::default())?;
         let msg_id = Uuid::new_v4().to_string();
         let mut edit = rune::TextEdit::default();
         edit.insert_pill(bot, "@Dara");
@@ -97,6 +97,75 @@ fn workspace_flow() -> Result<()> {
             "Private OpenCode tool input leaked into the DM"
         );
         eprintln!("Verified single DM admission, Bot identity, final reply and private tool input");
+    }
+    {
+        let viewer = id(&owner["id"])?;
+        let mut choices = api.recipients(team, viewer, None)?;
+        if !choices.iter().any(|c| c.bot && c.name == "Lina") {
+            api.post(
+                &format!("/agent/bots?teamId={team}"),
+                json!({"title":"Lina","agentRuntime":"opencode","runtimeId":runtime}),
+            )?;
+            choices = api.recipients(team, viewer, None)?;
+        }
+        let members: Vec<_> = ["Dara", "Lina"]
+            .into_iter()
+            .filter_map(|name| choices.iter().find(|c| c.bot && c.name == name).cloned())
+            .collect();
+        ensure!(members.len() == 2, "Missing team Bot");
+        let group = api.open_or_create_channel(team, true, "Orbit review", &members)?;
+        let chat = api.thread(team, &group)?;
+        let mut state = crate::State {
+            api: Some(api.clone()),
+            team: team.into(),
+            chat,
+            ..Default::default()
+        };
+        ensure!(state.addressed_bot().is_err(), "Ambiguous group send");
+        state.insert_recipient(members[1].clone());
+        state.edit.paste(&format!(" desktop-test-group-{group}"));
+        let selected = state.addressed_bot()?.context("Missing selected Bot")?;
+        ensure!(selected == members[1].id);
+        let msg = json!(Uuid::new_v4().to_string());
+        let data = state.addressed_payload(&msg, Some(&selected));
+        let path = format!("/agent/conversations/{group}/channel-messages?teamId={team}");
+        let mut wrong = data.clone();
+        wrong["expectedReplyAgentId"] = json!(members[0].id);
+        ensure!(
+            api.send(Method::POST, &path, Some(&wrong))?.status() == 409,
+            "Stale selection accepted"
+        );
+        api.post(&path, data)?;
+        wait(|| {
+            let chat = api.thread(team, &group)?;
+            let rows = chat["messages"].as_array().context("No group timeline")?;
+            let answers: Vec<_> = rows
+                .iter()
+                .filter(|m| m["metadata"]["sender"]["type"] == "agent")
+                .collect();
+            ensure!(
+                answers
+                    .iter()
+                    .all(|a| a["metadata"]["sender"]["id"] == selected),
+                "Unexpected Bot answered"
+            );
+            Ok((answers.len() == 1
+                && answers[0]["parts"][0]["text"] == "Installed fixture completed.")
+                .then_some(()))
+        })?;
+        ensure!(
+            api.chats(team)?
+                .iter()
+                .all(|c| !members.iter().any(|bot| bot.id == c["sessionId"])),
+            "Private Bot thread listed"
+        );
+        api.archive_chat(team, &group, true)?;
+        ensure!(!api.chats(team)?.iter().any(|c| c["sessionId"] == group));
+        api.archive_chat(team, &group, false)?;
+        ensure!(api.chats(team)?.iter().any(|c| c["sessionId"] == group));
+        eprintln!(
+            "Verified group selection, stale recipient rejection, private threads, archive and restore"
+        );
     }
     let sid = Uuid::new_v4().to_string();
     let body = |msg: Value| json!({"streamId":Uuid::new_v4().to_string(),"teamId":team,"id":sid,"messages":[msg],"agentRuntime":"opencode","runtimeId":runtime,"clientCapabilities":{"serverQueue":true}});
@@ -260,6 +329,68 @@ fn workspace_flow() -> Result<()> {
     let (name, bytes) = crate::attachment::pack(&root, &samples)?;
     api.upload(team, &name, bytes)?;
     eprintln!("Verified interrupted upload, explicit retry, attachment delivery and folder upload");
+    let mut batch = vec![];
+    for name in ["review.pdf", "tone.wav", "motion.mp4"] {
+        if root.join(name).is_file() {
+            let bytes = std::fs::read(root.join(name))?;
+            batch.push((name.to_owned(), bytes.len(), bytes.into()));
+        }
+    }
+    let total = batch.len();
+    let upload = api.upload_batch(team, batch)?;
+    let group = id(&upload["groupId"])?;
+    let mut media = message("desktop-test-normal");
+    media["parts"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"type":"data-attachment","data":upload}));
+    api.stream(&body(media), |_| {})?;
+    saved("Installed fixture completed.")?;
+    let transfer = transcript::Files::new(team, &sid, false, group)?;
+    let files = transfer.files(&api)?;
+    ensure!(files.len() == total);
+    for file in files {
+        let name = file["fileName"].as_str().context("Missing sample")?;
+        ensure!(matches!(name, "review.pdf" | "tone.wav" | "motion.mp4"));
+        let bytes = transfer.bytes(&api, id(&file["id"])?, 4 * 1024 * 1024)?;
+        ensure!(
+            bytes == std::fs::read(root.join(name))?,
+            "Downloaded media changed"
+        );
+    }
+    eprintln!("Verified {total} media and document transfers through the scoped download route");
+    let question_id = Uuid::new_v4().to_string();
+    let mut ask = body(message("desktop-test-question"));
+    ask["id"] = json!(question_id);
+    api.stream(&ask, |_| {})?;
+    let question = wait(|| {
+        let thread = api.thread(team, &question_id)?;
+        if !thread["activeRun"].is_null() {
+            return Ok(None);
+        }
+        let open = &thread["inputRequests"][0];
+        ensure!(
+            open["question"] == "Which folder should hold the review?",
+            "No fixture question was saved"
+        );
+        Ok(Some(open.clone()))
+    })?;
+    let key = id(&question["id"])?;
+    let path = format!("/agent/conversations/{question_id}/decisions/{key}/answer?teamId={team}");
+    let answer = crate::turn::test_choice(question, "Use the blue folder")?;
+    let mut stale = answer.clone();
+    stale["expected"]["version"] = json!("2020-01-01T00:00:00.000Z");
+    ensure!(
+        api.send(Method::POST, &path, Some(&stale))?.status() == 409,
+        "Stale answer accepted"
+    );
+    ensure!(api.post(&path, answer)?["ok"] == true);
+    wait(|| {
+        Ok(api.thread(team, &question_id)?["inputRequests"][0]
+            .is_null()
+            .then_some(()))
+    })?;
+    eprintln!("Verified open question, stale answer rejection and versioned choice");
     project(&api, &root, team, id(&owner["id"])?, runtime)?;
     api.sign_out()?;
     Ok(())

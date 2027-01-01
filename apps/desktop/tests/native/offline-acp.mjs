@@ -202,7 +202,7 @@ for await (const line of createInterface({ input: process.stdin })) {
         .join("\n") ?? "";
     const action = [
       ...payload.matchAll(
-        /\bdesktop-test-(pause|permission|resume|normal|file|goal|scroll|preview)\b/g,
+        /\bdesktop-test-(pause|permission|resume|normal|file|goal|scroll|preview|question)\b/g,
       ),
     ].at(-1)?.[1];
     const prompt = { id, permission: ++request };
@@ -273,6 +273,15 @@ for await (const line of createInterface({ input: process.stdin })) {
         expected_revision: 0,
       }).catch(() => "error");
       complete(sessionId, result === "ok" ? "tracked." : "could not track.");
+    } else if (action === "question" && !payload.includes("Use the blue folder")) {
+      const result = await callWorkspaceTool(sessionId, "request_user_decision", {
+        label: "Choose the review folder",
+        category: "preference",
+        question: "Which folder should hold the review?",
+        body: "Choose one folder for this disposable review.",
+        options: ["Use the blue folder", "Use the green folder"],
+      }).catch(() => "error");
+      complete(sessionId, result === "ok" ? "asked." : "could not ask.");
     } else if (action === "pause") {
       text(sessionId, "waiting for stop.");
       prompt.timer = setTimeout(() => complete(sessionId, "Expired."), 55000);

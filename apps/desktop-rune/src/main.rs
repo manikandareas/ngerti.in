@@ -2,7 +2,12 @@
 mod account;
 mod attachment;
 mod client;
+mod conversations;
 mod design;
+mod transcript;
+mod turn;
+#[cfg(test)]
+use turn::approval_message;
 mod i18n;
 mod media;
 mod platform;
@@ -67,6 +72,9 @@ struct State {
     api: Option<Workspace>,
     platform: platform::Platform,
     account: account::Account,
+    conversations: conversations::Conversations,
+    transcript: transcript::Transcript,
+    turn: turn::Turn,
     nav: workspace::Navigation,
     email: TextEdit,
     code: TextEdit,
@@ -83,7 +91,6 @@ struct State {
     notice: String,
     partial: String,
     stream: String,
-    reconnect: std::sync::Arc<std::sync::atomic::AtomicBool>,
     approval: Option<Value>,
     pending: Option<Value>,
     terminal: Option<terminal::Terminal>,
@@ -108,6 +115,9 @@ impl Default for State {
             api: None,
             platform: Default::default(),
             account: Default::default(),
+            conversations: Default::default(),
+            transcript: Default::default(),
+            turn: Default::default(),
             nav: Default::default(),
             email: TextEdit::default(),
             code: TextEdit::default(),
@@ -124,7 +134,6 @@ impl Default for State {
             notice: String::new(),
             partial: String::new(),
             stream: String::new(),
-            reconnect: Default::default(),
             approval: None,
             pending: None,
             terminal: None,
@@ -163,9 +172,6 @@ impl State {
                     return;
                 }
                 s.busy = false;
-                s.approval = None;
-                s.stream.clear();
-                s.partial.clear();
                 match result {
                     Ok(apply) => apply(s),
                     Err(e) if !s.user.is_empty() && client::session_expired(&e) => {
@@ -173,7 +179,6 @@ impl State {
                     }
                     Err(e) => {
                         s.notice = e.to_string();
-                        s.pending = None
                     }
                 }
             })
@@ -255,288 +260,6 @@ impl State {
             Err(_) => self.notice = "Could not save notes.txt.".into(),
         }
     }
-    fn attach(&mut self, path: PathBuf) {
-        if self.sample_team.as_ref() != Some(&self.team)
-            || self.queue_busy
-            || self.busy
-            || self.chat.is_null()
-            || self.chat["readOnly"] == true
-        {
-            return;
-        }
-        let Some(root) = self.root.clone() else {
-            return;
-        };
-        self.attachment = Some(path.clone());
-        self.upload = None;
-        let team = self.team.clone();
-        self.run(move |api, _| {
-            let (name, data) = attachment::pack(&root, &path)?;
-            let upload = api.upload(&team, &name, data)?;
-            Ok(Box::new(move |s| s.upload = Some(upload)))
-        })
-    }
-    fn submit(&mut self) {
-        if self.queue_busy
-            || self.api.is_none()
-            || self.edit.is_composing()
-            || self.chat["readOnly"] == true
-            || self.approval.is_some()
-        {
-            return;
-        }
-        if self.busy {
-            if !self.stream.is_empty() && !self.partial.is_empty() {
-                self.enqueue()
-            }
-            return;
-        }
-        if self.edit.text.trim().is_empty() && self.upload.is_none() {
-            return;
-        }
-        if self.attachment.is_some() && self.upload.is_none() {
-            self.notice = "Retry or remove the attachment first.".into();
-            return;
-        }
-        let Ok(sid) = id(&self.chat["sessionId"]).map(str::to_owned) else {
-            return;
-        };
-        let team = self.team.clone();
-        let mut msg = message(&self.edit.text);
-        if let Some(data) = &self.upload {
-            msg["parts"]
-                .as_array_mut()
-                .unwrap()
-                .push(json!({"type":"data-attachment","data":data}))
-        }
-        self.pending = Some(msg.clone());
-        if self.chat["kind"] == "channel" {
-            let mut payload = channel_payload(&self.edit, &msg["id"]);
-            if let Some(upload) = &self.upload {
-                payload["upload"] = upload["groupId"].clone()
-            }
-            let bot = self.chat["agentSessionIds"]
-                .as_array()
-                .and_then(|ids| ids.first())
-                .filter(|_| self.chat["group"] != true)
-                .and_then(Value::as_str)
-                .map(str::to_owned);
-            let generation = self.generation + 1;
-            self.run(move |api, handle| {
-                let reader = bot.and_then(|bot| api.previews(&team, &sid, bot).ok());
-                api.post(
-                    &format!("/agent/conversations/{sid}/channel-messages?teamId={team}"),
-                    payload,
-                )?;
-                handle.update(move |s, _| {
-                    if s.generation == generation {
-                        s.accept()
-                    }
-                });
-                let mut chat = api.thread(&team, &sid)?;
-                for _ in 0..24 {
-                    if let Some(preview) = reader.as_ref().and_then(|r| r.try_iter().last()) {
-                        handle.update(move |s, _| {
-                            if s.generation == generation {
-                                s.partial = preview
-                            }
-                        })
-                    }
-                    let messages = chat["messages"]
-                        .as_array()
-                        .context("Missing channel messages")?;
-                    if let Some(i) = messages.iter().position(|v| v["id"] == msg["id"])
-                        && messages[i + 1..]
-                            .iter()
-                            .any(|v| v["metadata"]["sender"]["type"] == "agent")
-                    {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(250));
-                    chat = api.thread(&team, &sid)?;
-                }
-                Ok(Box::new(move |s| s.settle(chat)))
-            })
-        } else {
-            self.task(msg, false)
-        }
-    }
-    fn accept(&mut self) {
-        self.edit = TextEdit::default();
-        self.attachment = None;
-        self.upload = None;
-        self.save()
-    }
-    fn settle(&mut self, chat: Value) {
-        if let Some(row) = self
-            .rows
-            .iter_mut()
-            .find(|r| r["sessionId"] == chat["sessionId"])
-        {
-            row["lastMessage"] = chat["lastMessage"].clone()
-        }
-        self.chat = chat;
-        self.pending = None;
-        platform::notify(self);
-    }
-    fn turn(&self, msg: Value) -> Value {
-        let mut body = json!({"teamId":self.team,"id":self.chat["sessionId"],"streamId":Uuid::new_v4().to_string(),"messages":[msg],"clientCapabilities":{"serverQueue":true}});
-        for key in ["agentRuntime", "runtimeId"] {
-            if self.chat[key].is_string() {
-                body[key] = self.chat[key].clone()
-            }
-        }
-        body
-    }
-    fn enqueue(&mut self) {
-        if self.queue_busy || self.edit.text.trim().is_empty() {
-            return;
-        }
-        let Some(api) = self.api.clone() else { return };
-        let Some(handle) = self.handle.clone() else {
-            return;
-        };
-        let body = self.turn(message(&self.edit.text));
-        let generation = self.generation;
-        self.queue_busy = true;
-        std::thread::spawn(move || {
-            let mut queued = false;
-            let result = api.stream(&body, |frame| queued |= frame["type"] == "queued");
-            handle.update(move |s, _| {
-                if s.generation != generation
-                    || s.chat["sessionId"] != body["id"]
-                    || s.team != body["teamId"]
-                {
-                    return;
-                }
-                s.queue_busy = false;
-                match result {
-                    Ok(()) => {
-                        s.accept();
-                        s.notice = if queued {
-                            "Queued"
-                        } else {
-                            "Sent. Refresh to see the reply."
-                        }
-                        .into()
-                    }
-                    Err(e) if client::session_expired(&e) => s.expire_session(),
-                    Err(e) => s.notice = e.to_string(),
-                }
-            })
-        });
-    }
-    fn task(&mut self, msg: Value, decision: bool) {
-        let mut body = self.turn(msg);
-        self.stream = body["streamId"].as_str().unwrap().to_owned();
-        if decision {
-            body["resumeReason"] = json!("approval-decision");
-            body["continueAfterInterruption"] = json!(true)
-        }
-        self.reconnect = Default::default();
-        let reconnect = self.reconnect.clone();
-        self.run(move |api, handle| {
-            let mut tools = std::collections::HashMap::new();
-            let mut admitted = decision;
-            api.stream_with_reconnect(&body, &reconnect, |frame| {
-                let kind = frame["type"].as_str();
-                if !admitted
-                    && matches!(
-                        kind,
-                        Some(
-                            "queued"
-                                | "text-delta"
-                                | "tool-input-available"
-                                | "atlas-turn-complete"
-                        )
-                    )
-                {
-                    admitted = true;
-                    let stream = body["streamId"].clone();
-                    handle.update(move |s, _| {
-                        if s.stream == stream {
-                            s.accept()
-                        }
-                    });
-                }
-                if kind == Some("tool-input-available") {
-                    if let Some(call) = frame["toolCallId"].as_str() {
-                        tools.insert(call.to_owned(), frame);
-                    }
-                    return;
-                }
-                let tool = frame["toolCallId"]
-                    .as_str()
-                    .filter(|_| kind == Some("tool-approval-request"))
-                    .and_then(|call| tools.remove(call));
-                let stream = body["streamId"].clone();
-                handle.update(move |s, _| {
-                    if s.stream != stream {
-                        return;
-                    }
-                    match frame["type"].as_str() {
-                        Some("text-delta") => s.partial.push_str(
-                            frame["delta"]
-                                .as_str()
-                                .or(frame["textDelta"].as_str())
-                                .unwrap_or_default(),
-                        ),
-                        Some("queued") => s.notice = "Queued".into(),
-                        Some("fixture-resumed") => s.notice = "Stream resumed".into(),
-                        Some("tool-approval-request") => {
-                            if let Some(tool) =
-                                tool.filter(|t| approval_message(t, &frame, false).is_ok())
-                            {
-                                s.approval = Some(json!({"tool":tool,"request":frame}));
-                                platform::notify(s);
-                            } else {
-                                s.notice = "Unsupported approval. Stop this test run.".into()
-                            }
-                        }
-                        _ => (),
-                    }
-                })
-            })?;
-            let chat = api.thread(id(&body["teamId"])?, id(&body["id"])?)?;
-            Ok(Box::new(move |s| s.settle(chat)))
-        })
-    }
-    fn stop(&mut self) {
-        if self.stream.is_empty() {
-            return;
-        }
-        let stream = self.stream.clone();
-        let Some(api) = self.api.clone() else { return };
-        let handle = self.handle.clone().unwrap();
-        self.notice = "Stopping…".into();
-        std::thread::spawn(move || {
-            let result = api.post(&format!("/agent/chat/{stream}/abort"), json!({}));
-            handle.update(move |s, _| {
-                if s.stream == stream {
-                    s.notice = if result
-                        .is_ok_and(|r| matches!(r["status"].as_str(), Some("local" | "forwarded")))
-                    {
-                        "Stop requested"
-                    } else {
-                        "Stop unconfirmed"
-                    }
-                    .into()
-                }
-            });
-        });
-    }
-    fn answer(&mut self, approved: bool) {
-        let Some(a) = self.approval.take() else {
-            return;
-        };
-        if self.stream.is_empty() || self.chat["canRespondToRun"] == false {
-            return;
-        }
-        if let Ok(msg) = approval_message(&a["tool"], &a["request"], approved) {
-            self.busy = false;
-            self.task(msg, true)
-        }
-    }
 }
 
 fn read_notes(path: &std::path::Path) -> Result<String> {
@@ -558,29 +281,6 @@ fn channel_payload(edit: &TextEdit, id: &Value) -> Value {
         payload["mentions"] = json!(mentions)
     }
     payload
-}
-
-fn approval_message(tool: &Value, request: &Value, approved: bool) -> Result<Value> {
-    ensure!(
-        tool["toolCallId"] == request["toolCallId"]
-            && tool["toolName"] == "Read the fixture"
-            && tool["input"] == json!({"path":"fixture.txt"}),
-        "Unexpected test action"
-    );
-    for key in ["toolCallId", "approvalId"] {
-        ensure!(
-            request[key]
-                .as_str()
-                .is_some_and(|v| !v.is_empty() && v.len() <= 512),
-            "Missing approval identifier"
-        );
-    }
-    Ok(
-        json!({"id":Uuid::new_v4().to_string(),"role":"assistant","parts":[{
-            "type":"dynamic-tool","toolName":tool["toolName"],"state":"approval-responded","input":tool["input"],
-            "toolCallId":request["toolCallId"],"approval":{"id":request["approvalId"],"approved":approved}
-        }]}),
-    )
 }
 
 // Serialize snapshots so older writes cannot overwrite a more recent draft or tab layout.

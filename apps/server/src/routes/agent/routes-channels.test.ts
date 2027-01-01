@@ -301,6 +301,55 @@ describe('agents in a channel', () => {
 })
 
 describe('posting to a channel', () => {
+  test('a group address chooses the selected Bot even when two Bots have the same name', async () => {
+    const { config } = await import('@/config')
+    const origin = new URL(config.auth.workspaceOrigin ?? config.auth.publicBaseUrl).origin
+    const notices = await import('@/lib/agent/channel-notice')
+    const wake = spyOn(notices, 'notifyAgent').mockResolvedValue(undefined)
+    try {
+      const channelId = await createChannel()
+
+      await seedAgent('a', OWNER, { title: 'Shade' })
+      await seedAgent('b', OWNER, { title: 'Shade' })
+      await agentConversations().updateOne(
+        { sessionId: channelId },
+        { $set: { group: true, agentSessionIds: ['a', 'b'] } },
+      )
+      const response = await send('POST', `/conversations/${channelId}/channel-messages`, {
+        text: `${origin}/teams/${TEAM}/agent/b?mention=bot hello`,
+        expectedReplyAgentId: 'b',
+      })
+
+      expect(response.status).toBe(201)
+      expect(appended[0]?.messages[0]?.metadata).toMatchObject({ replyAgentId: 'b' })
+      expect(wake).toHaveBeenCalledTimes(1)
+      expect(wake.mock.calls[0]?.[1]).toBe('b')
+    } finally {
+      wake.mockRestore()
+    }
+  })
+
+  test('a stale selection or an unrecognized address cannot silently wake the default Bot', async () => {
+    const channelId = await createChannel()
+    const post = (expectedReplyAgentId: string | null) =>
+      send('POST', `/conversations/${channelId}/channel-messages`, {
+        text: '@Shade https://unrelated.example/teams/' + TEAM + '/agent/b?mention=bot',
+        expectedReplyAgentId,
+      })
+    await agentConversations().updateOne(
+      { sessionId: channelId },
+      { $set: { agentSessionIds: ['a'] } },
+    )
+    expect((await post(null)).status).toBe(409)
+    expect((await post('b')).status).toBe(409)
+    await agentConversations().updateOne(
+      { sessionId: channelId },
+      { $set: { group: true, agentSessionIds: ['a', 'b'] } },
+    )
+    expect((await post('b')).status).toBe(409)
+    expect(appended).toHaveLength(0)
+  })
+
   test('records the message with its sender and starts nothing', async () => {
     const channelId = await createChannel()
     const response = await send('POST', `/conversations/${channelId}/channel-messages`, {

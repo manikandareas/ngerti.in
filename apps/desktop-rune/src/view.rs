@@ -1,5 +1,5 @@
 use super::*;
-use rune::{Cx, El, ScrollSpec, TextStyle, col, el, row, spacer, text_input};
+use rune::{Cx, El, TextStyle, col, el, row, spacer, text_input};
 use rune_kit::{CodeEditor, Kit, diff::DiffView};
 
 use crate::design::{Palette, chat_avatar, label};
@@ -221,105 +221,8 @@ pub fn conversation(s: &State, p: &Palette, width: f32, scale: f32, mut bar: El)
             .child(spacer());
     }
     let kit = Kit::neutral(p.dark);
-    let mut history = col().w(width).gap(16.).py(23.);
-    let mut find = workspace::find::Transcript::new(s, &kit);
-    for msg in s.chat["messages"]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .chain(s.pending.iter())
-    {
-        if msg["role"] != "user" && msg["role"] != "assistant" {
-            continue;
-        }
-        let me = if s.chat["kind"] == "channel" {
-            msg["metadata"]["sender"]["id"] == s.user || s.pending.as_ref() == Some(msg)
-        } else {
-            msg["role"] == "user"
-        };
-        let content = message_content(msg);
-        if content.is_empty() {
-            continue;
-        }
-        let mut line = row().w_full().gap(9.);
-        if let Some(id) = msg["id"].as_str() {
-            line = line.key(format!("message-{id}"))
-        }
-        if me {
-            line = line.child(spacer()).child(
-                col()
-                    .max_w(width * 0.8)
-                    .px(13.)
-                    .py(11.)
-                    .radius(16.)
-                    .fill(p.bubble)
-                    .child(find.plain(
-                        &content,
-                        label(&content, 14., 400., p.ink).wrap().selectable(true),
-                    )),
-            );
-        } else {
-            line = line.child(chat_avatar(s, &s.chat, 26., p.dark)).child(
-                col()
-                    .max_w(width - 54.)
-                    .gap(5.)
-                    .px(13.)
-                    .py(10.)
-                    .radius(16.)
-                    .fill(p.assistant)
-                    .child(label(
-                        msg["metadata"]["sender"]["name"].as_str().unwrap_or(name),
-                        13.,
-                        600.,
-                        p.ink,
-                    ))
-                    .child(find.markdown(&content)),
-            );
-        }
-        history = history.child(if s.pending.as_ref() == Some(msg) {
-            design::SEND.apply(line)
-        } else {
-            line
-        });
-    }
-    if s.pending.is_some() || !s.partial.is_empty() {
-        history = history.child(
-            row()
-                .gap(10.)
-                .center_y()
-                .child(chat_avatar(s, &s.chat, 26., p.dark))
-                .child(if s.partial.is_empty() {
-                    label(&format!("{name} is thinking…"), 13., 400., p.muted)
-                } else {
-                    find.markdown(&s.partial)
-                }),
-        )
-    }
-    if let Some(bar) = find.bar(s, p, width) {
-        surface = surface.child(bar);
-    }
-    surface = surface.child(
-        p.scrollbar(
-            col()
-                .key(workspace::find::history_key(s))
-                .w_full()
-                .grow(1.)
-                .min_h(0.)
-                .center_y()
-                .scroll(ScrollSpec { stick_bottom: true })
-                .child(history),
-        ),
-    );
-    if s.approval.is_some() {
-        surface = surface.child(
-            row()
-                .gap(10.)
-                .center_y()
-                .child(label("Read fixture.txt?", 14., 500., p.ink))
-                .child(p.button("Allow once", |s| s.answer(true)))
-                .child(p.button("Deny", |s| s.answer(false))),
-        );
-    }
+    surface = crate::transcript::render(s, p, width, &kit, surface);
+    surface = crate::turn::controls(s, p, surface);
     let mut actions = row().key("composer-actions").w_full().center_y().gap(6.);
     if s.root.is_some() && s.sample_team.as_ref() == Some(&s.team) {
         let attach_samples = |s: &mut State| {
@@ -350,65 +253,184 @@ pub fn conversation(s: &State, p: &Palette, width: f32, scale: f32, mut bar: El)
         );
     }
 
-    if let Some(agent) = s.chat["faces"]
-        .as_array()
-        .and_then(|v| v.iter().find(|f| f["agent"].is_object()))
-    {
-        let id = agent["id"].as_str().unwrap_or("").to_string();
-        let mention = format!("@{}", agent["name"].as_str().unwrap_or("Bot"));
-        let key = format!("mention-{id}");
+    let writable = s.chat["readOnly"] != true && !s.awaiting_admission();
+    let can_attach =
+        writable && !s.busy && s.attachment.is_none() && (!s.turn_active() || s.turn.can_queue(s));
+    let mut form = col()
+        .w(width)
+        .padding(12.)
+        .gap(6.)
+        .radius(18.)
+        .key("composer-drop")
+        .on_drop_files(|s: &mut State, files, _| s.attach_paths(files.to_vec()));
+    if s.sample_team.as_ref() != Some(&s.team) {
+        actions = actions
+            .child(
+                p.icon_button("paperclip", "Choose files", |s| s.select_files(false))
+                    .key("choose-files")
+                    .disabled(!can_attach),
+            )
+            .child(
+                p.icon_button("folder", "Choose folder", |s| s.select_files(true))
+                    .key("choose-folder")
+                    .disabled(!can_attach),
+            );
+    }
+    if s.chat["kind"] == "channel" {
         actions = actions.child(
-            p.button_raw(&mention.clone(), move |s| {
-                if !s.busy {
-                    s.edit.insert_pill(id.clone(), &mention)
-                }
-            })
-            .key(key),
+            p.icon_button("at-sign", "Mention", State::mention)
+                .key("choose-mention")
+                .disabled(!writable || s.busy),
         );
     }
-    if let Some(path) = &s.attachment {
+    if s.chat["group"] != true
+        && width >= 380.
+        && let Some(agent) = s.chat["faces"]
+            .as_array()
+            .and_then(|v| v.iter().find(|f| f["agent"].is_object()))
+    {
+        let id = agent["id"].as_str().unwrap_or("").to_string();
+        let name = agent["name"].as_str().unwrap_or("Bot").to_owned();
+        let key = format!("mention-{id}");
         actions = actions.child(
-            label(
-                path.file_name().and_then(|v| v.to_str()).unwrap_or("File"),
+            p.button_raw(&format!("@{name}"), move |s| {
+                s.insert_recipient(crate::conversations::Recipient {
+                    id: id.clone(),
+                    name: name.clone(),
+                    bot: true,
+                    detail: String::new(),
+                })
+            })
+            .max_w((width - 270.).clamp(90., 180.))
+            .key(key)
+            .disabled(!writable || s.busy),
+        );
+    }
+    if s.attachment.is_some() {
+        let title = if let Some(files) = s.upload.as_ref().and_then(|up| up["files"].as_array()) {
+            files
+                .iter()
+                .filter_map(|file| file["fileName"].as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        } else {
+            s.conversations
+                .paths
+                .iter()
+                .filter_map(|path| path.file_name()?.to_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        let mut staged = row()
+            .key("attachment-row")
+            .w_full()
+            .center_y()
+            .gap(6.)
+            .child(
+                label(&title, 12., 500., p.muted)
+                    .key("draft-filename")
+                    .grow(1.)
+                    .min_w(0.)
+                    .max_lines(1),
+            );
+        if s.upload.is_none() {
+            staged = staged.child(if s.busy {
+                label(tr("Uploading…"), 12., 400., p.muted)
+            } else {
+                p.button("Retry", State::retry_attachment)
+                    .key("retry-attachment")
+            })
+        }
+        form = form.child(
+            staged.child(
+                p.button("Remove", |s| {
+                    if !s.busy && !s.awaiting_admission() {
+                        s.attachment = None;
+                        s.upload = None;
+                        s.conversations.paths.clear();
+                        s.conversations.pasted = None;
+                    }
+                })
+                .key("remove-attachment")
+                .disabled(s.busy || !writable),
+            ),
+        );
+    }
+    if let Some(voice) = &s.conversations.voice {
+        let line = row()
+            .key("voice-controls")
+            .w_full()
+            .center_y()
+            .gap(5.)
+            .child(label(
+                &format!("{:.1} s", voice.rec.elapsed()),
                 12.,
                 500.,
                 p.muted,
+            ));
+        let line = if voice.ready.is_some() {
+            line.child(spacer()).child(
+                p.button(
+                    if voice.attempted {
+                        "Retry"
+                    } else {
+                        "Transcribe"
+                    },
+                    State::transcribe_voice,
+                )
+                .key("voice-transcribe")
+                .disabled(s.busy),
             )
-            .key("draft-filename")
-            .max_w(150.)
-            .max_lines(1),
+        } else {
+            line.child(
+                el().h(4.)
+                    .w((voice.rec.level().meter() * 72.).max(2.))
+                    .fill(p.accent)
+                    .radius(2.),
+            )
+            .child(spacer())
+            .child(
+                p.icon_button("square", "Stop recording", State::voice_stop)
+                    .key("voice-stop")
+                    .disabled(voice.stopping),
+            )
+        };
+        form = form.child(
+            line.child(
+                p.button("Discard", |s| s.conversations.voice = None)
+                    .key("voice-discard")
+                    .disabled(s.busy),
+            ),
         );
-        if s.upload.is_none() && !s.busy {
-            actions = actions.child(
-                p.button("Retry", |s| {
-                    if let Some(path) = s.attachment.clone() {
-                        s.attach(path)
-                    }
-                })
-                .key("retry-attachment"),
-            )
-        }
+    } else {
         actions = actions.child(
-            p.button("Remove", |s| {
-                if !s.busy {
-                    s.attachment = None;
-                    s.upload = None
-                }
-            })
-            .key("remove-attachment"),
+            p.icon_button("mic", "Record voice", State::voice_start)
+                .key("voice-start")
+                .disabled(s.busy || !writable || (s.turn_active() && !s.turn.can_queue(s))),
         );
     }
-    if !s.stream.is_empty() && !s.partial.is_empty() && s.approval.is_none() {
-        actions = actions
-            .child(p.button("Queue", State::submit).key("queue-message"))
-            .child(
-                p.button("Reconnect stream", |s| {
-                    s.reconnect
-                        .store(true, std::sync::atomic::Ordering::Relaxed);
-                    s.notice = "Reconnecting…".into();
-                })
-                .key("reconnect-stream"),
-            )
+    let can_send = writable
+        && !s.busy
+        && s.conversations.voice.is_none()
+        && (s.attachment.is_none() || s.upload.is_some())
+        && (!s.edit.text.trim().is_empty() || s.upload.is_some());
+    if s.turn.can_queue(s) {
+        form = form.child(
+            row()
+                .key("queue-controls")
+                .w_full()
+                .center_y()
+                .gap(6.)
+                .child(
+                    p.button("Queue", State::submit)
+                        .key("queue-message")
+                        .disabled(!can_send),
+                )
+                .child(
+                    p.button("Reconnect stream", State::reconcile)
+                        .key("reconnect-stream"),
+                ),
+        );
     }
     actions = actions
         .child(spacer().key("action-spacer"))
@@ -417,34 +439,61 @@ pub fn conversation(s: &State, p: &Palette, width: f32, scale: f32, mut bar: El)
                 .key("toggle-dock"),
         )
         .child(if !s.stream.is_empty() {
-            p.button("Stop", State::stop).key("stop-message")
+            p.button("Stop", State::stop)
+                .key("stop-message")
+                .disabled(!s.can_respond())
         } else {
-            let can_send = !s.busy
-                && !s.queue_busy
-                && s.chat["readOnly"] != true
-                && (!s.edit.text.trim().is_empty() || s.upload.is_some());
+            let enabled = can_send && !s.turn_active();
             p.icon_button("arrow-up", "Send", State::submit)
                 .key("send-message")
                 .size(32., 32.)
                 .radius(16.)
-                .disabled(!can_send)
-                .focusable(can_send)
-                .fill(if can_send { p.selected } else { p.hover })
-                .opacity(if can_send { 1. } else { 0.45 })
+                .disabled(!enabled)
+                .focusable(enabled)
+                .fill(if enabled { p.selected } else { p.hover })
+                .opacity(if enabled { 1. } else { 0.45 })
         });
-    let input = text_input(&s.edit, TextStyle::new(15., 400.))
+    let hint = if s.chat["group"] == true
+        && s.chat["agentSessionIds"]
+            .as_array()
+            .is_some_and(|a| a.len() > 1)
+    {
+        tr("Choose one Bot to answer this message.").to_owned()
+    } else {
+        tr("Message {name}").replace("{name}", name)
+    };
+    let input = text_input(&s.edit, TextStyle::new(15., 400.).lh(22.))
         .key("composer")
         .landmark_entry()
         .label(tr("Message"))
-        .placeholder(tr("Message {name}").replace("{name}", name), p.muted)
+        .placeholder(hint, p.muted)
         .w_full()
-        .h(50.)
         .color(p.ink)
         .on_edit_opt(|s: &mut State| {
-            (!s.queue_busy
+            (s.chat["readOnly"] != true
+                && !s.awaiting_admission()
                 && (!s.busy
-                    || (!s.stream.is_empty() && !s.partial.is_empty() && s.approval.is_none())))
+                    || s.attachment.is_some() && s.upload.is_none()
+                    || s.conversations.voice.is_some()))
             .then_some(&mut s.edit)
+        })
+        .on_input_change(|s: &mut State, tx| {
+            if !s.edit.is_composing() {
+                let delay = Duration::from_millis(350);
+                s.conversations.draft_due = Some(std::time::Instant::now() + delay);
+                tx.wake_after(delay);
+            }
+        })
+        .on_input_paste(|s: &mut State, clip, _| {
+            if !clip.files().is_empty() {
+                s.attach_paths(clip.files().to_vec());
+                true
+            } else if let Some(image) = clip.image() {
+                s.paste_image(image.png());
+                true
+            } else {
+                false
+            }
         })
         .on_submit(|s: &mut State, _| {
             if s.nav.mod_send {
@@ -455,29 +504,11 @@ pub fn conversation(s: &State, p: &Palette, width: f32, scale: f32, mut bar: El)
                 s.submit();
             }
         });
+    let form = form
+        .child(rune::auto_grow(input, 2, if width < 370. { 3 } else { 6 }).w_full())
+        .child(actions);
     surface
-        .child(
-            design::COMPOSER.apply(
-                p.composer_style(
-                    col()
-                        .w(width)
-                        .padding(12.)
-                        .gap(6.)
-                        .radius(18.)
-                        .key("composer-drop")
-                        .on_drop_files(|s: &mut State, files, _| {
-                            if let [path] = files {
-                                s.attach(path.clone())
-                            } else {
-                                s.notice = "Drop one test file or one folder.".into()
-                            }
-                        })
-                        .child(input)
-                        .child(actions),
-                    scale,
-                ),
-            ),
-        )
+        .child(design::COMPOSER.apply(p.composer_style(form, scale)))
         .child(el().h(12.))
 }
 pub fn render(s: &State, cx: &mut Cx<State>) -> El {
@@ -550,46 +581,9 @@ pub fn render(s: &State, cx: &mut Cx<State>) -> El {
     workspace::overlay(s, &p, w, h, root)
 }
 
+#[cfg(test)]
 fn message_content(msg: &Value) -> String {
-    let Some(parts) = msg["parts"].as_array() else {
-        return String::new();
-    };
-    let mut content = parts
-        .iter()
-        .filter(|v| v["type"] == "text")
-        .filter_map(|v| v["text"].as_str())
-        .collect::<String>();
-    for part in parts {
-        let transfer = if part["type"] == "data-attachment" {
-            &part["data"]
-        } else {
-            part
-        };
-        if !matches!(
-            transfer["type"].as_str(),
-            Some("transfer-upload" | "transfer-download")
-        ) {
-            continue;
-        }
-        for file in transfer["files"].as_array().into_iter().flatten() {
-            let Some(name) = file["fileName"].as_str() else {
-                continue;
-            };
-            if !content.is_empty() {
-                content.push('\n');
-            }
-            content.push_str(&format!("📎 {name}"));
-            if let Some(bytes) = file["size"].as_u64() {
-                let size = match bytes {
-                    0..1024 => format!("{bytes} B"),
-                    1024..1048576 => format!("{:.1} KB", bytes as f64 / 1024.),
-                    _ => format!("{:.1} MB", bytes as f64 / 1048576.),
-                };
-                content.push_str(&format!(" {size}"))
-            }
-        }
-    }
-    content
+    crate::transcript::message_content(msg)
 }
 
 #[test]

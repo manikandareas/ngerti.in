@@ -66,6 +66,7 @@ impl Remote {
         let https = origin.is_empty() || server_origin(origin)?.scheme() == "https";
         let mut builder = reqwest::Client::builder()
             .https_only(https)
+            .retry(reqwest::retry::never())
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(Duration::from_secs(5));

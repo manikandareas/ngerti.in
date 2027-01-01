@@ -17,7 +17,10 @@ pub(super) struct Find {
 }
 
 pub(crate) fn history_key(s: &State) -> String {
-    format!("history-{}", s.chat["sessionId"])
+    let key = format!("history-{}", s.chat["sessionId"]);
+    s.transcript
+        .cursor()
+        .map_or_else(|| key.clone(), |cursor| format!("{key}-page-{cursor}"))
 }
 
 fn mark(index: usize) -> String {
@@ -158,9 +161,24 @@ impl<'a> Transcript<'a> {
     }
 
     pub(crate) fn markdown(&mut self, text: &str) -> El {
-        let doc = Markdown::new(text);
+        self.document(text, Markdown::borrowed())
+    }
+
+    pub(crate) fn streaming(&mut self, text: &str) -> El {
+        self.document(
+            text,
+            Markdown::borrowed()
+                .key("live-reply")
+                .streaming(true)
+                .streaming_motion(false),
+        )
+    }
+
+    fn document(&mut self, text: &str, doc: Markdown) -> El {
+        // Markdown links are styled only. Never resolve URLs or mount external content.
+        let doc = doc.link_menu(false);
         if self.query.is_empty() || self.count == LIMIT {
-            return doc.build(self.kit);
+            return doc.build_str(self.kit, text);
         }
         let ranges = Markdown::find(text, self.query, Case::Folded(Fold::default()));
         doc.highlights(ranges.into_iter().take(LIMIT - self.count).map(|range| {
@@ -173,7 +191,7 @@ impl<'a> Transcript<'a> {
                     .key(mark(index)),
             )
         }))
-        .build(self.kit)
+        .build_str(self.kit, text)
     }
 
     pub(crate) fn bar(&self, s: &State, p: &Palette, width: f32) -> Option<El> {
@@ -215,10 +233,12 @@ impl<'a> Transcript<'a> {
             })
             .build(self.kit);
         let mut panel = col().gap(4.).child(bar);
-        if s.chat["messagesFirstIndex"].as_u64().is_some_and(|n| n > 0) {
+        if s.transcript.cursor().is_some()
+            || s.chat["messagesFirstIndex"].as_u64().is_some_and(|n| n > 0)
+        {
             panel = panel.child(
                 label(
-                    tr("Earlier messages are not loaded and are not searched."),
+                    tr("Search covers the displayed messages only."),
                     11.,
                     400.,
                     p.muted,

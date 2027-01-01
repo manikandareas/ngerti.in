@@ -92,6 +92,9 @@ impl Platform {
     pub fn set_zoom(&mut self, percent: u16) {
         self.zoom = Some(percent.clamp(50, 200))
     }
+    pub(crate) fn foreground(&self) -> bool {
+        self.focused && !self.suspended()
+    }
     pub fn suspended(&self) -> bool {
         self.locked || self.inactive || self.asleep
     }
@@ -166,11 +169,12 @@ pub fn poll(s: &mut State, now: f64, tx: &mut Tx) -> bool {
     }
     notifications::sync(s);
     tray::sync(s, now, tx);
+    let playing = crate::transcript::poll(s, tx) | media::poll(s, now, tx);
     if !s.platform.flush(tx, false) {
         s.notice = tr("Could not save desktop preferences.").into();
         return true;
     }
-    media::poll(s, now, tx)
+    playing
 }
 
 fn power(s: &mut State, event: PowerEvent, tx: &mut Tx) {
@@ -194,6 +198,8 @@ fn power(s: &mut State, event: PowerEvent, tx: &mut Tx) {
         s.clear_provider_key();
         s.save();
         s.media = None;
+        s.transcript = Default::default();
+        s.conversations.voice = None;
         #[cfg(target_os = "macos")]
         {
             s.preview = None;
@@ -347,6 +353,8 @@ pub fn run(mut app: App<State>, root: Option<&Path>) {
             s.clear_security();
             s.clear_provider_key();
             s.media = None;
+            s.transcript = Default::default();
+            s.conversations.voice = None;
             s.save();
         })
         .on_open_args(|s, _, _| {

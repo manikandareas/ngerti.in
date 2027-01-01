@@ -109,6 +109,8 @@ impl State {
         let user = self.user.clone();
         if self.team != team {
             self.save();
+            self.leave_turn();
+            self.portraits = Default::default();
             self.clear_team_settings();
             self.close_code();
             platform::clear_notifications(self);
@@ -128,8 +130,11 @@ impl State {
             self.approval = None;
             self.team = team.clone();
         }
+        if let Some(api) = self.api.as_mut() {
+            api.select_scope(&user, &team);
+        }
         self.run(move |api, _| {
-            let rows = api.chats(&team)?;
+            let rows = api.cached_chats(&team)?;
             let mut layout = Layout::load(&root, &user, &team, &rows);
             if layout.session.is_none()
                 && let Ok(saved) = std::fs::read_to_string(root.join(format!("rune-{user}")))
@@ -151,6 +156,7 @@ impl State {
                 if let Some(id) = selected {
                     s.open(id)
                 } else {
+                    s.leave_turn();
                     s.nav.visit(Surface::Empty);
                     s.chat = Value::Null;
                 }
@@ -166,7 +172,7 @@ impl State {
         let user = self.user.clone();
         let root = self.root.clone();
         self.run(move |api, _| {
-            let chat = api.thread(&team, &sid)?;
+            let chat = api.cached_thread(&team, &sid)?;
             flush_writes();
             let draft = root
                 .and_then(|p| std::fs::read(p.join(format!("draft-{user}-{team}-{sid}.json"))).ok())
@@ -176,11 +182,14 @@ impl State {
                 s.close_code();
                 s.nav.activate(&sid);
                 s.nav.settings = false;
+                if s.chat["sessionId"] != sid {
+                    s.leave_turn();
+                    s.attachment = None;
+                    s.upload = None;
+                    s.edit = draft.restore();
+                }
                 s.chat = chat;
-                s.approval = None;
-                s.attachment = None;
-                s.upload = None;
-                s.edit = draft.restore();
+                s.restore_turn();
                 s.save_workspace();
             }))
         })
@@ -323,12 +332,96 @@ impl State {
         self.close_code();
         self.nav.visit(surface);
         self.nav.listing = Value::Null;
+        let team = self.team.clone();
         self.run(move |api, _| {
-            let data = api.get(&url)?;
+            let data = api.cached_listing(&team, &url)?;
             Ok(Box::new(move |s| s.nav.listing = data))
         });
     }
+    // Foreground reads never take over a running turn, editor, local draft or navigation.
+    pub(crate) fn refresh_visible_workspace(&self) {
+        if !self.in_workspace() || !self.platform.foreground() || self.busy || self.turn_active() {
+            return;
+        }
+        let (Some(api), Some(handle)) = (self.api.clone(), self.handle.clone()) else {
+            return;
+        };
+        let surface = self.nav.surface.current().clone();
+        let sid = match &surface {
+            Surface::Chat(key) => Some(key.clone()),
+            _ => None,
+        };
+        let team = self.team.clone();
+        let listing = match &surface {
+            Surface::Chat(_) | Surface::Empty => None,
+            _ => Some(panels::listing_url(&surface, &team)),
+        };
+        if api.visible_reads_fresh(sid.as_deref(), listing.as_deref()) {
+            return;
+        }
+        let user = self.user.clone();
+        let generation = self.generation;
+        let foreground = self.account.foreground;
+        std::thread::spawn(move || {
+            let result = (|| -> Result<_> {
+                let rows = api.cached_chats(&team)?;
+                let chat = sid
+                    .as_deref()
+                    .filter(|id| rows.iter().any(|r| r["sessionId"] == *id))
+                    .map(|id| api.cached_thread(&team, id))
+                    .transpose()?;
+                let data = listing
+                    .as_deref()
+                    .map(|url| api.cached_listing(&team, url))
+                    .transpose()?;
+                Ok((rows, chat, data))
+            })();
+            handle.update(move |s, _| {
+                if s.generation != generation
+                    || s.account.foreground != foreground
+                    || s.user != user
+                    || s.team != team
+                    || s.busy
+                    || s.turn_active()
+                    || !s.in_workspace()
+                    || !s.platform.foreground()
+                    || s.nav.surface.current() != &surface
+                {
+                    return;
+                }
+                match result {
+                    Ok((rows, chat, data)) => {
+                        s.rows = rows;
+                        if let Some(chat) = chat {
+                            s.chat = chat;
+                            s.restore_turn();
+                        } else if matches!(surface, Surface::Chat(_)) {
+                            // The current account can no longer see the selected conversation.
+                            s.save();
+                            s.leave_turn();
+                            s.close_code();
+                            s.chat = Value::Null;
+                            s.edit = TextEdit::default();
+                            s.nav.visit(Surface::Empty);
+                            if let Some(api) = &s.api {
+                                api.invalidate_reads();
+                            }
+                        }
+                        if let Some(data) = data {
+                            s.nav.listing = data;
+                        }
+                    }
+                    Err(e) if client::session_expired(&e) => s.expire_session(),
+                    Err(e) => s.notice = e.to_string(),
+                }
+            });
+        });
+    }
+
     pub fn refresh(&mut self) {
+        if let Some(api) = &self.api {
+            api.invalidate_reads();
+        }
         if self.nav.settings {
             self.open_account()
         } else if self.nav.dock_open() && self.in_workspace() {

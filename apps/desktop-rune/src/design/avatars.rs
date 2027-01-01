@@ -393,13 +393,15 @@ fn bot(s: &State, agent: &Value, id: &Value, diameter: f32, p: &Palette, single:
     };
     let disc = if agent["isChiefOfStaff"] == true {
         thread_local! {
-            static MARK: Pixels = Pixels::from_rgba(7, 4, CROWN.to_vec());
+            static MARK: Pixels = Pixels::from_rgba(
+                128, 128, include_bytes!(concat!(env!("OUT_DIR"), "/crown.rgba")).to_vec()
+            );
         }
         let dot = (diameter / 18.).max(1.);
         let mark = el()
-            .size(7. * dot, 4. * dot)
-            .absolute(-1.05 * dot, -1.4 * dot)
-            .rotate(-20_f32.to_radians())
+            // Preserve the centre of the original 7 × 4 mark at (-15%, -35%).
+            .size(8. * dot, 8. * dot)
+            .absolute(-1.55 * dot, -3.4 * dot)
             .image_filter(ImageFilter::Nearest);
         disc.child(MARK.with(|pixels| mark.pixels(pixels)))
     } else {

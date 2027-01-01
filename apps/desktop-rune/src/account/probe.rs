@@ -115,6 +115,33 @@ fn account_flow() -> Result<()> {
             .as_array()
             .is_some_and(Vec::is_empty)
     );
+    ensure!(answer(&format!("near-expiry {guest_id}"))? == "done");
+    ensure!(api.get("/auth/me")?["id"] == guest_id);
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
+    loop {
+        let sessions = api.get("/auth/sessions")?;
+        let current = &sessions["sessions"][0];
+        ensure!(current["current"] == true);
+        let time = |key: &str| -> Result<time::OffsetDateTime> {
+            Ok(time::OffsetDateTime::parse(
+                current[key].as_str().context("Missing session date")?,
+                &time::format_description::well_known::Rfc3339,
+            )?)
+        };
+        if time("expiresAt")? - time("createdAt")? == time::Duration::days(30) {
+            break;
+        }
+        ensure!(
+            std::time::Instant::now() < deadline,
+            "Session was not renewed to its cap"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    std::thread::sleep(Duration::from_secs(6));
+    ensure!(session_expired(&api.get("/auth/me").unwrap_err()));
+    api.forget_expired()?;
+    ensure!(api.workspace_cookies()?.is_empty());
+    ensure!(matches!(verify("guest@example.test")?, Login::SignedIn(_)));
     api.change(Method::DELETE, "/auth/accounts", None)?;
     ensure!(session_expired(&api.get("/auth/me").unwrap_err()));
     let Login::Challenge(token) = verify("mfa@example.test")? else {

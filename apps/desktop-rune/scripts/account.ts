@@ -138,6 +138,9 @@ try {
         test.stdin.write((await authenticator(mfa.secret, mfa.code)) + '\n')
       } else if (line === 'recovery') {
         test.stdin.write(mfa.recoveryCodes[0] + '\n')
+      } else if (/^near-expiry [a-f0-9]{24}$/.test(line)) {
+        await fixture.testTunnel({ step: 'near-expiry', userId: line.split(' ')[1] })
+        test.stdin.write('done\n')
       } else if (line === 'revoke') {
         if (!(await mfa.request('sessions')).revoked) throw Error('Revocation failed')
         test.stdin.write('done\n')
@@ -146,6 +149,7 @@ try {
     }
   }
   if ((await test.exited) || !verified) throw Error('Account probe failed')
+  console.log('Verified renewal capped at 30 days, then expiry and local session removal.')
   if (browserPath) console.log('Verified passkey cancellation, WebAuthn registration and removal.')
   console.log(
     'Verified email, profile, teams, first Bot, invitations, role checks, switching, TOTP setup and disable, recovery-code replacement, MFA sign-in and revocation.',

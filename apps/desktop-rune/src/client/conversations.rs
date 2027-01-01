@@ -212,7 +212,7 @@ impl Workspace {
             "Workspace changed"
         );
         let file = Part::bytes(wav)
-            .file_name("recording.wav")
+            .file_name("dictation.wav")
             .mime_str("audio/wav")?;
         let reply = self
             .client

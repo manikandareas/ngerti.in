@@ -37,6 +37,12 @@ fn workspace_flow() -> Result<()> {
         .find(|v| v["name"] == "Orbit Lab")
         .context("Sign in to Orbit Lab in the reference app")?["id"])?;
     api.select_scope(id(&owner["id"])?, team);
+    if env::var("NGERTIIN_TEST_AUDIO").as_deref() == Ok("1") {
+        let wav = std::fs::read(root.join("tone.wav"))?;
+        let text = api.transcribe(team, wav)?;
+        ensure!(text.starts_with("Desktop sample ") && text.ends_with(" accepted"));
+        eprintln!("Verified generated WAV through the voice route and synthetic upstream");
+    }
     let runtimes = api.get(&format!("/teams/{team}/agent-runtimes"))?;
     let runtime = id(&runtimes["runtimes"]
         .as_array()
@@ -200,6 +206,28 @@ fn workspace_flow() -> Result<()> {
     }
     ensure!(text == "Installed fixture ", "Missing first delta");
     let resume = json!({"streamId":turn["streamId"],"id":sid,"teamId":team,"messages":[],"resume":true,"resumeFrom":offset});
+    if env::var("NGERTIIN_TEST_DISCONNECT").as_deref() == Ok("1") {
+        // Only this reader loses its route. The private listener never completes TLS.
+        let stalled = std::net::TcpListener::bind("127.0.0.1:0")?;
+        let mut offline = api.clone();
+        offline.base = format!("https://{}/_workspace", stalled.local_addr()?);
+        let start = Instant::now();
+        while start.elapsed() < Duration::from_secs(45) {
+            let error = offline
+                .stream(&resume, |_| panic!("Unexpected offline frame"))
+                .unwrap_err();
+            ensure!(
+                error
+                    .downcast_ref::<reqwest::Error>()
+                    .is_some_and(reqwest::Error::is_timeout),
+                "Expected a transport timeout"
+            );
+        }
+        eprintln!(
+            "Verified resume timeouts for {} seconds",
+            start.elapsed().as_secs()
+        );
+    }
     api.stream(&resume, |f| {
         if f["type"] == "text-delta" {
             text.push_str(f["delta"].as_str().unwrap_or_default())
